@@ -358,7 +358,8 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
         state.activityReadyServerKeys.clear(); state.activityAgents.clear();
         state.switcherDelegationExpanded = false; state.switcherDelegationOverrides.clear();
       }, { key: agentKey, theme });
-      await page.keyboard.press("Control+k");
+      const platformShortcut = await page.evaluate(() => macPlatform() ? "Meta+k" : "Control+k");
+      await page.keyboard.press(platformShortcut);
       const keyboardPanel = page.locator("#unread-agents-panel");
       const keyboardSearch = keyboardPanel.locator("[data-unread-agent-search]");
       const keyboardGroup = keyboardPanel.locator('[data-switcher-group="keyboard-parent"]');
@@ -401,6 +402,36 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
       assert.equal(await keyboardPanel.locator("[data-open-agent]").count(), 1);
       await page.keyboard.press("Shift+Tab");
       assert.equal(await focused("[data-toggle-switcher-delegation]"), true, "Shift+Tab must reach header from initial search");
+      await assertVisibleFocus(page);
+      const headerFacts = await keyboardPanel.locator(".unread-panel-header").evaluate(header => {
+        const title = header.querySelector("strong").getBoundingClientRect();
+        const shortcut = header.querySelector("kbd");
+        const key = shortcut.getBoundingClientRect();
+        const toggle = header.querySelector("[data-toggle-switcher-delegation]");
+        const box = toggle.getBoundingClientRect();
+        const style = getComputedStyle(toggle);
+        return { gap: key.left - title.right, shortcut: shortcut.textContent,
+          text: toggle.textContent.trim(), name: toggle.getAttribute("aria-label"),
+          expanded: toggle.getAttribute("aria-expanded"), iconCount: toggle.querySelectorAll("svg").length,
+          border: parseFloat(style.borderWidth), width: box.width, height: box.height,
+          clearance: innerWidth - box.right, overlap: key.right - box.left };
+      });
+      assert.equal(headerFacts.gap, 8, "platform shortcut must sit directly beside Agents");
+      assert.equal(headerFacts.shortcut, await page.evaluate(() => agentSwitcherShortcutLabel()));
+      assert.equal(headerFacts.text, "");
+      assert.equal(headerFacts.iconCount, 1);
+      assert.equal(headerFacts.border, 0);
+      assert.equal(headerFacts.name, "Expand delegated agents (2)");
+      assert.equal(headerFacts.expanded, "false");
+      assert(headerFacts.width >= 44 && headerFacts.height >= 44);
+      assert(headerFacts.clearance >= 0 && headerFacts.overlap <= 0);
+      if (captureDir) await page.screenshot({ path: path.join(captureDir, `${device}-${theme}-header-focus.png`) });
+      await page.keyboard.press("Space");
+      assert.equal(await keyboardPanel.locator("[data-toggle-switcher-delegation]").getAttribute("aria-expanded"), "true");
+      await assertVisibleFocus(page);
+      await page.keyboard.press("Space");
+      assert.equal(await keyboardPanel.locator("[data-toggle-switcher-delegation]").getAttribute("aria-expanded"), "false");
+      results.push({ device, theme, viewport, browser: browser.version(), deviceScaleFactor: await page.evaluate(() => devicePixelRatio), headerFacts });
       await page.keyboard.press("Enter");
       assert.equal(await keyboardPanel.locator("[data-open-agent]").count(), 3);
       await page.keyboard.press("Tab");
