@@ -849,8 +849,8 @@ h3 {
 
 .unread-panel-header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: baseline;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
   gap: 8px;
   min-width: 0;
 }
@@ -884,6 +884,7 @@ h3 {
 }
 
 .unread-panel-header kbd {
+  justify-self: start;
   display: inline-flex;
   align-items: center;
   min-height: 24px;
@@ -10897,7 +10898,18 @@ body:has(.inquiry-form-full-screen) {
   outline-offset: -3px;
 }
 
-.switcher-delegation-toggle { min-height: 44px; padding: 6px 8px; gap: 4px; }
+.switcher-delegation-toggle {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.switcher-delegation-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
 .switcher-delegation-toggle .ui-icon, .switcher-group-toggle .ui-icon { width: 16px; height: 16px; }
 .switcher-delegation-toggle[aria-expanded="true"] .ui-icon,
 .switcher-group-toggle[aria-expanded="true"] .ui-icon { transform: rotate(180deg); }
