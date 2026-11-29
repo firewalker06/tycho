@@ -11290,7 +11290,7 @@ Dir.mktmpdir("tycho-remote-ui-smoke") do |dir|
     raise "Failed to seed inquiry receipt fixture: #{out}" unless status.success?
   end
 
-  if ENV["TYCHO_REMOTE_UI_MANUAL_SCHEDULE_QUEUE_ONLY"] == "1"
+  if ENV["TYCHO_REMOTE_UI_MANUAL_SCHEDULE_QUEUE_ONLY"] == "1" || ENV["TYCHO_REMOTE_UI_QUEUE_STALE_RESPONSE_ONLY"] == "1"
     out, status = Open3.capture2e(env, RbConfig.ruby, "test/browser/manual_schedule_queue_fixture.rb", fixture.fetch(:workspace), chdir: ROOT)
     raise "Failed to seed manual schedule queue fixture: #{out}" unless status.success?
   end
@@ -11356,6 +11356,10 @@ Dir.mktmpdir("tycho-remote-ui-smoke") do |dir|
     agent_key ||= create_agent(base_url)
     if ENV["TYCHO_REMOTE_UI_MANUAL_SCHEDULE_QUEUE_ONLY"] == "1"
       run_conversation_browser_smoke!(dir:, base_url:, agent_key:, browser:, test_name: "manual_schedule_queue_smoke")
+      next
+    end
+    if ENV["TYCHO_REMOTE_UI_QUEUE_STALE_RESPONSE_ONLY"] == "1"
+      run_conversation_browser_smoke!(dir:, base_url:, agent_key:, browser:, test_name: "queue_stale_response_smoke")
       next
     end
     if ENV["TYCHO_REMOTE_UI_QUEUE_RESULT_ONLY"] == "1"

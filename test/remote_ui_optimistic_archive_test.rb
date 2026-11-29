@@ -42,6 +42,7 @@ module RemoteUIOptimisticArchiveTest
             activityReadyServerKeys: new Set(),
             archivedAgentKeys: new Set(),
             archivedAgentCatalogConfirmedKeys: new Set(),
+            agentDetailRequestSequences: new Map(),
             resourceMutationGeneration: 0,
             bulkArchiveSelection: new Set(),
             bulkArchiveMode: true,
