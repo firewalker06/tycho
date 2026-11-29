@@ -4,6 +4,35 @@ All notable changes to Tycho will be documented in this file.
 
 ## Unreleased
 
+## 0.17.0 - 2026-11-29
+
+### Agent Focus and delegation
+
+- Expand Focus with editable groups and items, file attachments, safe title and
+  subtitle limits, legacy batch handling, and improved refresh behavior.
+- Improve delegated-agent discovery, project labels, archive actions, and
+  running-parent visibility. Allow concurrent agents in one workspace.
+- Reject local file links in agent summaries and strengthen structured output
+  validation.
+
+### Remote UI workflows and layout
+
+- Add side conversations, in-panel editors, responsive resource grids, and
+  fixed panel slots. Keep panels, attachments, and conversation content stable
+  during refresh.
+- Improve mobile composer and inquiry layouts, iOS keyboard positioning,
+  textarea sizing, and agent header metadata.
+- Add a Focus empty state and simplify the Agents switcher.
+
+### Scheduling, workspaces, and usage
+
+- Keep due queues running when schedules are stopped and support concurrent
+  agents in the same workspace.
+- Add workspace file-layout support and update OpenAI model pricing and tier
+  estimates.
+
+See [v0.17.0 release notes](docs/releases/v0.17.0.md).
+
 ## 0.16.0 - 2026-11-15
 
 ### Agent state and queue storage
