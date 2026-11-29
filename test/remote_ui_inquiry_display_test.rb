@@ -12,7 +12,7 @@ script = <<~'JS'
       const held = new Promise(resolve => release = resolve);
       const context = {state: {agentDetails: {[key]: {key, latest_inquiry: {id: current}, awaiting_input: true}},
         agents: [], activityAgents: new Map([[key,{key,awaiting_input:false}]]), activityReadyServerKeys: new Set(),
-        agentDetailGenerations: new Map(), resourceMutationGeneration: 0,
+        agentDetailGenerations: new Map(), agentDetailRequestSequences: new Map(), archivedAgentKeys: new Set(), resourceMutationGeneration: 0,
         pendingPromptAttachments: {}, pendingInquirySubmissionDrafts: new Map()},
         TychoInquirySubmissions: {storage: () => ({}), Answers: function(options) {Object.assign(this,options); this.ready=Promise.resolve();}},
         pendingAttachmentsFor: () => [], safeLocalStorageRemove: () => {}, revokePendingAttachment: () => {},
@@ -47,7 +47,7 @@ script = <<~'JS'
       const initial={key:"agent",name:"Old",running:false,latest_inquiry:{id:"A"},awaiting_input:true};
       const state={agentDetails:{agent:initial},agents:[initial],activityAgents:new Map([["agent",{...initial}]]),
         activityReadyServerKeys:new Set(),archivedAgentKeys:new Set(),archivedAgentCatalogConfirmedKeys:new Set(),
-        agentDetailGenerations:new Map(),resourceMutationGeneration:0};
+        agentDetailGenerations:new Map(),agentDetailRequestSequences:new Map(),resourceMutationGeneration:0};
       const ctx={state,reconcileOptimisticPromptQueue:()=>{},reconcilePromptSubmissions:()=>{},activityFields:agent=>({...agent}),
         resourceRequest:()=>({server:{key:"local"}}),scopeApiResponse:data=>data,
         apiGet:async()=>({agent:{...initial,name:"New",running:false,latest_inquiry:null,awaiting_input:false}})};

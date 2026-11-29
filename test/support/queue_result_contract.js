@@ -9,7 +9,7 @@ function fixture(kind = "process") {
   let resolve, reject, reads = 0, writes = 0, refreshes = 0;
   const agent = { key: "fixture", name: "Original agent", running: false, prompt_queue: { entries: [{ id: "a" }, { id: "b" }], processing: { message: "Waiting for the workspace." } } };
   const selection = new Set(["a", "b"]);
-  const state = { agents: [agent], agentDetails: { fixture: agent }, activityAgents: new Map(), agentDetailGenerations: new Map(),
+  const state = { agents: [agent], agentDetails: { fixture: agent }, activityAgents: new Map(), agentDetailGenerations: new Map(), agentDetailRequestSequences: new Map(), archivedAgentKeys: new Set(),
     resourceMutationGeneration: 0, promptQueueSelections: new Map([["fixture", selection]]), pendingPromptQueueActions: new Map() };
   const messages = [], applied = [], diagnostics = [];
   const c = { state, console: {warn: (...args) => diagnostics.push(args), debug: (...args) => diagnostics.push(args)}, location: { hash: "#agent/fixture" }, clearTimeout, arrayValue: x => x || [],
