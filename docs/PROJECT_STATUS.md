@@ -599,15 +599,16 @@ Key references:
 
 ## Current Focus
 
-**v0.16.0 release preparation**: prepare the minor release for durable Focus,
-central queue storage, native DeepSeek Harness, project creation/deletion,
-schedule controls, custom themes and server images, and Remote UI refinements
-through merged PR #369. Queue migration requires all writers to stop together
-and a complete logs backup before first load. Version, changelog, release notes,
-and upgrade guidance are prepared; exact-head local CI gates review readiness.
-Operator merge and publication remain pending. GitHub, Homebrew, website, and
-social delivery have separate results. Website work belongs to `tycho-site`
-after merge and tag. See [v0.16.0 notes](releases/v0.16.0.md).
+**v0.17.0 release preparation**: prepare the minor release for Focus groups
+and attachments, workspace concurrency, delegated-agent management, side
+conversations, panel editors and grids, mobile composer and inquiry fixes,
+structured-output validation, current OpenAI pricing, and the queue refresh,
+archive race, and paired caret fixes from merged PR #405. Version, changelog,
+release notes, and upgrade guidance are prepared for independent review. The
+exact-head local CI signoff, operator merge, and publication remain pending.
+GitHub, Homebrew, website, and social delivery have separate results. Website
+work belongs to `tycho-site` after merge and tag. See
+[v0.17.0 notes](releases/v0.17.0.md).
 
 **v0.15.0 release preparation**: a minor release for native stdin prompt
 transport, custom transport contracts, experimental agy support, message and

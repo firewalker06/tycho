@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+## 0.17.0
+
+Upgrade through Homebrew or update the source checkout. Ruby 4.0.9 or later
+remains required. No new manual state conversion is required.
+
+### Check Focus and Remote UI behavior
+
+- Focus supports groups, items, and file attachments. Existing Focus documents
+  remain readable; legacy batch records receive compatibility handling.
+- Agents can run concurrently in one workspace. Check workspace file layout
+  access and the intended project before starting concurrent work.
+- Mobile composer, inquiry, side conversation, and panel layouts have changed.
+  Check these flows on your supported devices after upgrade.
+- OpenAI cost estimates use updated model pricing and tier estimates. Historical
+  saved usage records are not rewritten.
+
+### Verify the upgrade
+
+```bash
+tycho --version
+tycho doctor
+tycho agent list
+tycho schedule list
+```
+
+Expect version `0.17.0`. Existing projects, agents, schedules, queues,
+credentials, attachments, and memory need no manual reset.
+
 ## Current source checkout
 
 Ruby 4.0.9 or later is required. Upgrade Ruby before running `bundle install`
