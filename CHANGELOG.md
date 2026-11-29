@@ -12,6 +12,7 @@ All notable changes to Tycho will be documented in this file.
   subtitle limits, legacy batch handling, and improved refresh behavior.
 - Improve delegated-agent discovery, project labels, archive actions, and
   running-parent visibility. Allow concurrent agents in one workspace.
+- Keep delegated-agent expand/collapse caret icons paired with their state.
 - Reject local file links in agent summaries and strengthen structured output
   validation.
 
@@ -22,6 +23,8 @@ All notable changes to Tycho will be documented in this file.
   during refresh.
 - Improve mobile composer and inquiry layouts, iOS keyboard positioning,
   textarea sizing, and agent header metadata.
+- Refresh pending Conversation queues and guard against stale queue and agent
+  detail responses. Keep archived agents retired across late reads.
 - Add a Focus empty state and simplify the Agents switcher.
 
 ### Scheduling, workspaces, and usage

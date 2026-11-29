@@ -602,7 +602,8 @@ Key references:
 **v0.17.0 release preparation**: prepare the minor release for Focus groups
 and attachments, workspace concurrency, delegated-agent management, side
 conversations, panel editors and grids, mobile composer and inquiry fixes,
-structured-output validation, and current OpenAI pricing. Version, changelog,
+structured-output validation, current OpenAI pricing, and the queue refresh,
+archive race, and paired caret fixes from merged PR #405. Version, changelog,
 release notes, and upgrade guidance are prepared for independent review. The
 exact-head local CI signoff, operator merge, and publication remain pending.
 GitHub, Homebrew, website, and social delivery have separate results. Website
