@@ -90,6 +90,28 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
       delete scheduleAfter.schedule.session_run_count;
       assert.deepEqual(scheduleAfter, scheduleBefore, "manual action must leave schedule controls and history unchanged");
       assert.equal(writes, 1);
+      if (theme === "dark" && status === "paused") {
+        await page.evaluate(() => {
+          document.hasFocus = () => false;
+          syncPollingWindow();
+        });
+        assert.equal(await page.evaluate(() => pollingWindowIsActive()), false, "fixture must pause global polling");
+        assert(await page.locator('[data-queue-action="process-all"]').isEnabled(),
+          "explicit queue processing must remain available while global polling is paused");
+        const remove = await page.request.post(`${baseUrl}/agents/${key}/prompt-queue/remove`, { data: {
+          entry_ids: ["later"], expected_entry_ids: ["later"], reason: "synthetic queue refresh repro",
+        } });
+        assert(remove.ok(), "external queue update must succeed");
+        const removedAgent = (await remove.json()).agent;
+        assert.equal(removedAgent.prompt_queue.entries.length, 0, "server fixture must remove the final queued message");
+        await page.waitForFunction(agentKey => state.agentDetails[agentKey]?.prompt_queue?.entries.length === 0, key, { timeout: 10000 });
+        assert.equal(await page.evaluate(agentKey => state.pendingPromptQueueActions.has(agentKey), key), false);
+        await page.locator("[data-prompt-queue]").waitFor({ state: "detached", timeout: 10000 });
+        assert.equal(await page.evaluate(() => pollingWindowIsActive()), false, "queue refresh must not resume global polling");
+        assert.equal((await (await page.request.get(`${baseUrl}/schedules/${key}`)).json()).schedule.status, "paused",
+          "queue refresh must preserve the explicit schedule pause");
+        if (captureDir) await page.screenshot({ path: path.join(captureDir, `manual-queue-global-poll-paused-after-update-${width}.png`) });
+      }
       await page.goto(`${baseUrl}/ui#agent/${key}-inquiry`, { waitUntil: "networkidle" });
       await page.locator("[data-prompt-queue] > summary").click();
       assert((await page.locator("[data-prompt-queue]").innerText()).includes("Answer the inquiry or send a new prompt"));

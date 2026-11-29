@@ -423,11 +423,16 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
       assert.equal(headerFacts.border, 0);
       assert.equal(headerFacts.name, "Expand delegated agents (2)");
       assert.equal(headerFacts.expanded, "false");
+      assert.equal(await keyboardPanel.locator("[data-toggle-switcher-delegation] svg path").nth(0).getAttribute("d"), "m7 8 5-5 5 5");
+      assert.equal(await keyboardPanel.locator("[data-toggle-switcher-delegation] svg path").nth(1).getAttribute("d"), "m7 16 5 5 5-5");
       assert(headerFacts.width >= 44 && headerFacts.height >= 44);
       assert(headerFacts.clearance >= 0 && headerFacts.overlap <= 0);
       if (captureDir) await page.screenshot({ path: path.join(captureDir, `${device}-${theme}-header-focus.png`) });
       await page.keyboard.press("Space");
       assert.equal(await keyboardPanel.locator("[data-toggle-switcher-delegation]").getAttribute("aria-expanded"), "true");
+      assert.equal(await keyboardPanel.locator("[data-toggle-switcher-delegation]").getAttribute("aria-label"), "Collapse delegated agents (2)");
+      assert.equal(await keyboardPanel.locator("[data-toggle-switcher-delegation] svg path").nth(0).getAttribute("d"), "m7 3 5 5 5-5");
+      assert.equal(await keyboardPanel.locator("[data-toggle-switcher-delegation] svg path").nth(1).getAttribute("d"), "m7 21 5-5 5 5");
       await assertVisibleFocus(page);
       await page.keyboard.press("Space");
       assert.equal(await keyboardPanel.locator("[data-toggle-switcher-delegation]").getAttribute("aria-expanded"), "false");

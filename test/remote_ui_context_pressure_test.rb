@@ -86,6 +86,7 @@ module RemoteUIContextPressureTest
           archivedAgentKeys: new Set(),
           archivedAgentCatalogConfirmedKeys: new Set(),
           agentDetails: { source: { key: "source", running: true } },
+          agentDetailRequestSequences: new Map(),
           activityRevision: "old",
           resourceMutationGeneration: 0,
         };
