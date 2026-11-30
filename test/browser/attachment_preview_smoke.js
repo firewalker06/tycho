@@ -230,9 +230,91 @@ module.exports = async function attachmentPreviewSmoke({ browser, baseUrl, agent
     "The client rendered an iframe for HTML above the preview limit");
   await capture("attachment-html-over-limit-fallback");
   fs.writeFileSync(htmlPath, initialHtml);
+  await page.goto(summaryUrl, { waitUntil: "networkidle" });
+  await page.locator(".agent-summary-viewer .summary-outcome-grid").waitFor();
+  async function scheduledGlobalPoll() {
+    await page.evaluate(async () => {
+      const previousSequence = state.resourceRequestSequence;
+      state.lastShellUpdatedAt = null;
+      schedule(50);
+      const deadline = Date.now() + 12_000;
+      while (state.resourceRequestSequence === previousSequence || state.refreshInFlight) {
+        if (Date.now() > deadline) throw new Error("No completed timer-driven global poll");
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      if (!state.lastShellUpdatedAt) throw new Error("The global poll did not refresh the shell");
+    });
+  }
+  const countWithoutPreviewBefore = await page.locator(".agent-summary-viewer .summary-outcome-grid").innerText();
+  await page.evaluate((key) => { findAgent(key).run_count = 737; }, agentKey);
+  await scheduledGlobalPoll();
+  const countWithoutPreviewAfter = await page.locator(".agent-summary-viewer .summary-outcome-grid").innerText();
+  await assert(/Total Runs\s+737/i.test(countWithoutPreviewAfter),
+    `A global poll did not update the Summary count without an open preview: ${JSON.stringify({ before: countWithoutPreviewBefore, after: countWithoutPreviewAfter })}`);
+  await open("Interactive report");
+  await pane.locator("iframe").contentFrame().locator("body").evaluate((body) => { body.dataset.reviewPollState = "kept"; });
+  const reviewComposer = page.locator("#composer textarea");
+  await reviewComposer.scrollIntoViewIfNeeded();
+  await reviewComposer.click();
+  await page.keyboard.type("edit");
+  await page.keyboard.press("Meta+z");
+  const undoBeforePoll = await reviewComposer.inputValue();
+  await page.keyboard.press("Meta+Shift+z");
+  const redoBeforePoll = await reviewComposer.inputValue();
+  await page.evaluate(() => {
+    window.reviewPreviewNode = document.querySelector(".summary-attachment-preview-pane");
+    window.reviewComposerNode = document.querySelector("#composer textarea");
+    window.reviewPreviewDisconnects = 0;
+    window.reviewPreviewObserver = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.removedNodes) {
+          if (node === window.reviewPreviewNode || node.contains?.(window.reviewPreviewNode)) window.reviewPreviewDisconnects += 1;
+        }
+      }
+    });
+    window.reviewPreviewObserver.observe(document.querySelector("#view"), { childList: true, subtree: true });
+  });
+  let reviewAttachmentReads = 0;
+  const countReviewAttachmentRead = (request) => {
+    if (request.url().includes(`/attachments/${htmlId}`)) reviewAttachmentReads += 1;
+  };
+  page.on("request", countReviewAttachmentRead);
+  await page.evaluate((key) => { findAgent(key).run_count = 738; }, agentKey);
+  const countWithPreviewBefore = await page.locator(".agent-summary-viewer .summary-outcome-grid").innerText();
+  await assert(/Total Runs\s+737/i.test(countWithPreviewBefore), "The test fixture changed the visible count before the poll");
+  for (let cycle = 0; cycle < 3; cycle += 1) await scheduledGlobalPoll();
+  const reviewPoll = await page.evaluate((agentKey) => ({
+    samePreview: window.reviewPreviewNode === document.querySelector(".summary-attachment-preview-pane"),
+    previewDisconnects: window.reviewPreviewDisconnects,
+    sameComposer: window.reviewComposerNode === document.querySelector("#composer textarea"),
+    composerConnected: window.reviewComposerNode?.isConnected === true,
+    runCount: document.querySelector(".agent-summary-viewer .summary-outcome-grid")?.innerText.match(/Total Runs\s+(\d+)/i)?.[1],
+  }));
+  reviewPoll.htmlReaderState = await pane.locator("iframe").contentFrame().locator("body").getAttribute("data-review-poll-state");
+  await page.evaluate(() => window.reviewPreviewObserver.disconnect());
+  page.off("request", countReviewAttachmentRead);
+  await assert(undoBeforePoll === "" && redoBeforePoll === "edit", "The composer undo history did not work before polling");
+  await assert(reviewPoll.samePreview && reviewPoll.previewDisconnects === 0,
+    `Global polling replaced the open Summary preview: ${JSON.stringify(reviewPoll)}`);
+  await assert(reviewPoll.sameComposer && reviewPoll.composerConnected,
+    `Global polling replaced the mounted composer: ${JSON.stringify(reviewPoll)}`);
+  await assert(Number(reviewPoll.runCount) === 738,
+    `Global polling did not update the Summary run count with the preview open: ${JSON.stringify(reviewPoll)}`);
+  await assert(reviewPoll.htmlReaderState === "kept" && reviewAttachmentReads === 0,
+    `Global polling reloaded the HTML preview: ${JSON.stringify({ ...reviewPoll, reviewAttachmentReads })}`);
+  await page.locator("#composer textarea").focus();
+  await page.keyboard.press("Meta+z");
+  const undoAfterPoll = await page.locator("#composer textarea").inputValue();
+  await page.keyboard.press("Meta+Shift+z");
+  const redoAfterPoll = await page.locator("#composer textarea").inputValue();
+  await assert(undoAfterPoll === "" && redoAfterPoll === "edit",
+    `Global polling cleared native composer undo history: ${JSON.stringify({ undoAfterPoll, redoAfterPoll })}`);
+  const reviewGlobalPollResults = { countWithoutPreviewBefore, countWithoutPreviewAfter, countWithPreviewBefore, ...reviewPoll, reviewAttachmentReads, undoBeforePoll, redoBeforePoll, undoAfterPoll, redoAfterPoll };
+  console.log(`review-global-poll-results: ${JSON.stringify(reviewGlobalPollResults)}`);
+  await capture("attachment-poll-summary-count-composer-undo");
   console.log(`attachment-poll-results: ${JSON.stringify(pollResults)}`);
   console.log(`attachment-additional-poll-results: ${JSON.stringify(additionalPollResults)}`);
-  if (captureDir) fs.writeFileSync(path.join(captureDir, "attachment-poll-results.json"), JSON.stringify({ thirdPanel: pollResults, alternateLayouts: additionalPollResults }, null, 2));
+  if (captureDir) fs.writeFileSync(path.join(captureDir, "attachment-poll-results.json"), JSON.stringify({ thirdPanel: pollResults, alternateLayouts: additionalPollResults, summaryAndComposer: reviewGlobalPollResults }, null, 2));
   if (process.env.TYCHO_REMOTE_UI_ATTACHMENT_POLL_ONLY === "1") {
     await assert(errors.length === 0, `Browser errors: ${errors.join("; ")}`);
     console.log("attachment-poll-smoke: ok");

@@ -78,6 +78,9 @@ module RemoteUIAttachmentPreviewTest
           assert(!context.state.summaryAttachmentPreview.loading, "Current selection never completed");
           agent.run_count += 1;
           context.reconcileSummaryAttachmentPreview();
+          assert(context.state.summaryAttachmentPreview.id === "two", "A run-count update cleared the selected attachment");
+          agent.current_run_id = "run-2";
+          context.reconcileSummaryAttachmentPreview();
           assert(context.state.summaryAttachmentPreview === null, "New run retained stale attachment");
 
           const wrongOwner = context.openSummaryAttachmentPreview("one", "a");
