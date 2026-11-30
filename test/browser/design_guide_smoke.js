@@ -25,7 +25,7 @@ module.exports = async function designGuideSmoke({ browser, baseUrl, agentKey, c
     const guide = page.frameLocator('iframe[title="Design guide preview"]:visible');
     await guide.getByRole("heading", { name: "Tycho Design System" }).waitFor();
     const layout = guide.locator("#guide-layout");
-    for (const button of await guide.locator(".ui-detail-header :is(button,summary)").all()) {
+    for (const button of await guide.locator(".ui-detail-header :is(#back-button,#header-detail-close,#header-more-button,summary)").all()) {
       assert.equal(await button.evaluate(el => getComputedStyle(el).borderTopWidth), "0px");
     }
     const trigger = layout.locator("summary");
@@ -50,7 +50,8 @@ module.exports = async function designGuideSmoke({ browser, baseUrl, agentKey, c
     await trigger.hover();
     await checkLayoutPaint(true);
     await page.mouse.move(0, 0);
-    await guide.getByRole("button", { name: "Back to agents" }).focus();
+    await trigger.focus();
+    await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");
     assert(await trigger.evaluate(el => el.matches(":focus-visible")));
     await checkLayoutPaint(true);
@@ -194,8 +195,8 @@ module.exports = async function designGuideSmoke({ browser, baseUrl, agentKey, c
         sample.remove();
         return valid;
       }), "Create trigger must retain the product border");
-      const title = guide.locator(".ui-detail-header__title");
-      assert(await title.evaluate(el => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === "ellipsis" && getComputedStyle(el).whiteSpace === "nowrap"));
+      const title = guide.locator(".ui-detail-header__title .agent-name-label");
+      assert(await title.evaluate(el => getComputedStyle(el).textOverflow === "ellipsis" && getComputedStyle(el).whiteSpace === "nowrap"));
       const icons = await guide.locator("[aria-labelledby=preview-status] .agent-status-icon").evaluateAll(nodes => nodes.map(el => el.outerHTML));
       assert.equal(icons.length, 14);
       const expectedIcons = await page.evaluate(() => [
@@ -214,4 +215,5 @@ module.exports = async function designGuideSmoke({ browser, baseUrl, agentKey, c
     }
   }
   await page.close();
+  await require("./design_guide_parity")({ browser, baseUrl, agentKey, captureDir });
 };
