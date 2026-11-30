@@ -2005,6 +2005,7 @@ module HQ
 
   class RemoteService
     ATTACHMENT_CONTENT_LIMIT = 512 * 1024
+    HTML_ATTACHMENT_CONTENT_LIMIT = 5_000_000
     ATTACHMENT_TEXT_SNIFF_LIMIT = 64 * 1024
     HTML_PREVIEW_ASSET_LIMIT = 2 * 1024 * 1024
     HTML_PREVIEW_ASSET_TYPES = {
@@ -2811,10 +2812,11 @@ module HQ
       end
 
       size = File.size(path)
+      content_limit = payload["format"].to_s == "html" ? HTML_ATTACHMENT_CONTENT_LIMIT : ATTACHMENT_CONTENT_LIMIT
       payload["content"] = RequestTiming.measure("attachment_read") do
-        File.open(path, "rb") { |file| file.read(ATTACHMENT_CONTENT_LIMIT) }.to_s.scrub
+        File.open(path, "rb") { |file| file.read(content_limit) }.to_s.scrub
       end
-      payload["content_truncated"] = size > ATTACHMENT_CONTENT_LIMIT
+      payload["content_truncated"] = size > content_limit
       if payload["format"].to_s == "html" && !payload["content_truncated"]
         payload["preview_assets"] = html_preview_assets(payload["content"], path, agent.workspace)
       end
