@@ -124,7 +124,7 @@ module.exports = async ({ browser, baseUrl, captureDir, advanceInquiry, waitForI
     const expanded=await measure(page);bannerFits(expanded);
     if(width>=900) {
       if (!longForm) assertPanel(normal,expanded);
-      assert.equal(expanded.conversationVisibility, 'visible', 'full-height editor keeps the Conversation pane visible');
+      assert.equal(expanded.conversationVisibility, 'hidden', 'expanded inquiry uses the Conversation column');
       if(captureDir && process.env.TYCHO_REMOTE_UI_INQUIRY_BASELINE === "1" && width===1260 && !long && !longForm) {
         fs.mkdirSync(captureDir,{recursive:true});
         await page.screenshot({path:path.join(captureDir,"inquiry-before-oversized-desktop.png")});

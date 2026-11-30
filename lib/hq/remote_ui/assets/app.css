@@ -11865,9 +11865,10 @@ body:has([data-agent-workspace]) .app-shell { height: 100dvh; min-height: 0; ove
 }
 
 @media (min-width: 900px) {
-  /* Keep an expanded inquiry dock from consuming the Conversation grid track. */
+  /* Expand the answer editor across both rows of its Conversation column. */
   .agent-workspace.has-detail:is(.side-conversation-workspace, .has-focus-panel):not(.agent-workspace-full-view):has(> .agent-dock > #inquiry-form.inquiry-form-full-height) {
-    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+    > .agent-dock { grid-row: 1 / -1; max-height: none; }
+    > .agent-conversation-pane { visibility: hidden; }
   }
 
   /* Let the expanded Conversation editor fill both panel tracks. */
