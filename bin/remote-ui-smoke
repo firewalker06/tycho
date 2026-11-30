@@ -793,6 +793,11 @@ def run_attachment_preview_smoke!(dir:, base_url:, agent_key:, fixture:, browser
     ["Interactive report", "report.html"], ["Download package", "package.bin"], ["Missing report", "missing.md"]
   ].map { |title, path| { "type" => "file", "title" => title, "path" => File.join(workspace, path), "created_at" => Time.now.iso8601 } }
   records << { "type" => "link", "title" => "External reference", "url" => "https://example.com/review", "created_at" => Time.now.iso8601 }
+  if ENV["TYCHO_REMOTE_UI_DESIGN_GUIDE_ONLY"] == "1"
+    guide = File.join(workspace, "design-guide.html")
+    FileUtils.cp(File.join(ROOT, "docs/design-system/guide.html"), guide)
+    records << { "type" => "file", "title" => "Design guide", "path" => guide, "created_at" => Time.now.iso8601 }
+  end
   if ENV["TYCHO_REMOTE_UI_JSON_PREVIEW_ONLY"] == "1"
     File.write(File.join(workspace, "schedule-resume.json"), '{  "name": "Schedule Resume",  "url": "https://example.test/",  "steps": [{"id": 1, "label": "open"}, {"id": 2, "label": "resume"}],  "enabled": true  }')
     File.write(File.join(workspace, "events.jsonl"), %({"a":1}\n{"b":2}\n))
@@ -919,7 +924,9 @@ def run_attachment_preview_smoke!(dir:, base_url:, agent_key:, fixture:, browser
   node_dir = File.join(dir, "node")
   install_playwright!(node_dir)
   script = File.join(node_dir, "attachment-preview.js")
-  smoke_file = if ENV["TYCHO_REMOTE_UI_CONTENT_PANELS_ONLY"] == "1"
+  smoke_file = if ENV["TYCHO_REMOTE_UI_DESIGN_GUIDE_ONLY"] == "1"
+                 "design_guide_smoke.js"
+               elsif ENV["TYCHO_REMOTE_UI_CONTENT_PANELS_ONLY"] == "1"
                  "content_panels_smoke.js"
                elsif ENV["TYCHO_REMOTE_UI_MARKDOWN_IMAGES_ONLY"] == "1"
                  "markdown_images_smoke.js"
@@ -6019,68 +6026,6 @@ title: !123 value
             !legacyActionContract.touchTargets) {
           throw new Error(`Legacy actions lost the shared button contract: ${JSON.stringify(legacyActionContract)}`);
         }
-
-        const designSystemPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
-        await designSystemPage.goto(`${baseUrl}/design-system`, { waitUntil: "networkidle" });
-        const metadataBadgeContract = await designSystemPage.locator(".ui-metadata-badge").evaluateAll((badges) => ({
-          count: badges.length,
-          metadataKind: badges.every((badge) => badge.getAttribute("data-kind") === "metadata"),
-          noStatusIntent: badges.every((badge) => !badge.hasAttribute("data-intent")),
-          overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-        }));
-        if (metadataBadgeContract.count < 6 || !metadataBadgeContract.metadataKind ||
-            !metadataBadgeContract.noStatusIntent || metadataBadgeContract.overflow) {
-          throw new Error(`Metadata badge preview lost its neutral contract: ${JSON.stringify(metadataBadgeContract)}`);
-        }
-        if (await designSystemPage.locator(".ui-status").count() < 6) {
-          throw new Error("Metadata badge preview no longer demonstrates the separate product status contract");
-        }
-        const feedbackContract = await designSystemPage.evaluate(() => {
-          const empty = document.querySelector('.ui-empty-state[data-state="empty"]');
-          const loading = document.querySelector('.ui-loading-state[data-state="loading"]');
-          const staticAlerts = Array.from(document.querySelectorAll(
-            'section[aria-labelledby="preview-feedback"] .ui-alert'
-          ));
-          return {
-            emptyIsQuiet: Boolean(empty && !empty.hasAttribute("role") && !empty.hasAttribute("aria-live")),
-            loadingIsPolite: Boolean(
-              loading &&
-              loading.getAttribute("role") === "status" &&
-              loading.getAttribute("aria-live") === "polite" &&
-              loading.getAttribute("aria-atomic") === "true"
-            ),
-            loadingHasTextAlternative: Boolean(loading?.querySelector("strong")?.textContent.trim()),
-            loadingImageIsDecorative: loading?.querySelector("img")?.getAttribute("alt") === "",
-            staticAlertsAreQuiet: staticAlerts.length === 4 &&
-              staticAlerts.every((alert) => !alert.hasAttribute("role") && !alert.hasAttribute("aria-live")),
-          };
-        });
-        if (!Object.values(feedbackContract).every(Boolean)) {
-          throw new Error(`Feedback preview lost its announcement contract: ${JSON.stringify(feedbackContract)}`);
-        }
-        if (captureDir) {
-          await designSystemPage.screenshot({
-            path: path.join(captureDir, "design-system-preview-390x844.png"),
-            fullPage: true,
-          });
-          await designSystemPage.locator('section[aria-labelledby="preview-feedback"]').screenshot({
-            path: path.join(captureDir, "feedback-states-390x844.png"),
-          });
-          await designSystemPage.setViewportSize({ width: 768, height: 1024 });
-          await designSystemPage.screenshot({
-            path: path.join(captureDir, "design-system-preview-768x1024.png"),
-            fullPage: true,
-          });
-          await designSystemPage.setViewportSize({ width: 1440, height: 900 });
-          await designSystemPage.screenshot({
-            path: path.join(captureDir, "design-system-preview-1440x900.png"),
-            fullPage: true,
-          });
-          await designSystemPage.locator('section[aria-labelledby="preview-feedback"]').screenshot({
-            path: path.join(captureDir, "feedback-states-1440x900.png"),
-          });
-        }
-        await designSystemPage.close();
 
         if (captureDir) {
           const productMetadataPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -11654,7 +11599,7 @@ if ENV["TYCHO_REMOTE_UI_CONVERSATION_ANIMATION_ONLY"] == "1"
       run_conversation_browser_smoke!(dir:, base_url:, agent_key:, browser:, test_name: "conversation_animation_smoke")
       exit 0
     end
-    if ENV["TYCHO_REMOTE_UI_CONTENT_PANELS_ONLY"] == "1" || ENV["TYCHO_REMOTE_UI_MARKDOWN_IMAGES_ONLY"] == "1" || ENV["TYCHO_REMOTE_UI_ATTACHMENT_PREVIEW_ONLY"] == "1" || ENV["TYCHO_REMOTE_UI_ATTACHMENT_FILTER_ONLY"] == "1" || ENV["TYCHO_REMOTE_UI_ATTACHMENT_LOAD_ONLY"] == "1" || ENV["TYCHO_REMOTE_UI_JSON_PREVIEW_ONLY"] == "1"
+    if ENV["TYCHO_REMOTE_UI_DESIGN_GUIDE_ONLY"] == "1" || ENV["TYCHO_REMOTE_UI_CONTENT_PANELS_ONLY"] == "1" || ENV["TYCHO_REMOTE_UI_MARKDOWN_IMAGES_ONLY"] == "1" || ENV["TYCHO_REMOTE_UI_ATTACHMENT_PREVIEW_ONLY"] == "1" || ENV["TYCHO_REMOTE_UI_ATTACHMENT_FILTER_ONLY"] == "1" || ENV["TYCHO_REMOTE_UI_ATTACHMENT_LOAD_ONLY"] == "1" || ENV["TYCHO_REMOTE_UI_JSON_PREVIEW_ONLY"] == "1"
       run_attachment_preview_smoke!(dir:, base_url:, agent_key:, fixture:, browser:)
       exit 0
     end

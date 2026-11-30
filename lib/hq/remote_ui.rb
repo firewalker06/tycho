@@ -8,7 +8,6 @@ module HQ
   class RemoteUI
     ROOT = File.expand_path("remote_ui", __dir__)
     TEMPLATE_PATH = File.join(ROOT, "templates", "index.html.erb")
-    DESIGN_SYSTEM_TEMPLATE_PATH = File.join(ROOT, "templates", "design_system.html.erb")
     DESIGN_SYSTEM_CSS_PATH = File.join(ROOT, "assets", "design_system.css")
     CSS_PATH = File.join(ROOT, "assets", "app.css")
     LIGHT_CSS_PATH = File.join(ROOT, "assets", "light.css")
@@ -66,7 +65,6 @@ module HQ
     end.freeze
     ASSET_VERSION_PATHS = [
       TEMPLATE_PATH,
-      DESIGN_SYSTEM_TEMPLATE_PATH,
       DESIGN_SYSTEM_CSS_PATH,
       CSS_PATH,
       LIGHT_CSS_PATH,
@@ -109,10 +107,6 @@ module HQ
 
     def self.index
       ERB.new(asset_content(TEMPLATE_PATH)).result(binding)
-    end
-
-    def self.design_system_index
-      ERB.new(asset_content(DESIGN_SYSTEM_TEMPLATE_PATH)).result(binding)
     end
 
     def self.css

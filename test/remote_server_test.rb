@@ -8950,52 +8950,6 @@ module RemoteServerTest
     end
     assert(!response[:body].include?("refresh-button"), "expected root shell to omit the header refresh button")
 
-    design_system_request = HQ::RemoteServer.const_get(:Request).new(
-      method: "GET",
-      path: "/design-system",
-      headers: {},
-      body: ""
-    )
-    assert(server.send(:ui_request?, design_system_request),
-           "expected /design-system to be recognized as a public UI route")
-    design_system = server.send(:route_ui, "/design-system")
-    assert(design_system[:content_type].include?("text/html"),
-           "expected /design-system to return HTML")
-    assert(design_system[:body].include?("Tycho Design System"),
-           "expected the design-system preview to identify itself")
-    assert(design_system[:body].include?('class="ui-button" data-variant="brand"'),
-           "expected the design-system preview to include a semantic primary action")
-    assert(design_system[:body].include?('aria-describedby="preview-prompt-error"'),
-           "expected the design-system preview to connect invalid fields and errors")
-    assert(design_system[:body].include?("Menu overlay") &&
-           design_system[:body].include?('class="ui-overlay-surface"'),
-           "expected the design-system preview to document menu overlays")
-    assert(design_system[:body].include?("Confirmation flow") &&
-           design_system[:body].include?("ui-confirmation-dialog__panel"),
-           "expected the design-system preview to document consequential confirmations")
-    assert(design_system[:body].include?("Detail header") &&
-           design_system[:body].include?('class="ui-detail-header ui-surface"') &&
-           design_system[:body].include?("ui-detail-header__metadata"),
-           "expected the design-system preview to document focused-route header anatomy")
-    assert(design_system[:body].include?("Section navigation") &&
-           design_system[:body].include?('class="ui-section-nav"') &&
-           design_system[:body].include?('class="ui-form-section-heading"'),
-           "expected the design-system preview to document shared composite structure")
-    assert(design_system[:body].include?("Searchable collection") &&
-           design_system[:body].include?('class="ui-search-field"') &&
-           design_system[:body].include?('class="ui-collection-summary"'),
-           "expected the design-system preview to document search and result-feedback structure")
-    assert(design_system[:body].include?("Metadata badges") &&
-           design_system[:body].scan('class="ui-badge ui-metadata-badge"').length >= 5 &&
-           design_system[:body].include?("Health, urgency, progress, selection, and filtering"),
-           "expected the design-system preview to distinguish metadata from product status")
-    assert(design_system[:body].include?('class="ui-empty-state" data-state="empty"') &&
-           design_system[:body].include?('class="ui-empty-state ui-loading-state tycho-loading-state"') &&
-           design_system[:body].include?('role="status" aria-live="polite" aria-atomic="true"'),
-           "expected the design-system preview to distinguish empty and announced loading states")
-    assert(design_system[:body].match?(%r{href="/ui\.css\?v=[0-9a-f]{12}"}),
-           "expected the design-system preview stylesheet to be asset-versioned")
-
     service_worker = server.send(:route_ui, "/service-worker.js")
     assert(service_worker[:content_type].include?("javascript"), "expected service worker route to return JavaScript")
     assert(service_worker.dig(:headers, "Service-Worker-Allowed") == "/",
