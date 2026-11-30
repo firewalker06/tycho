@@ -1,0 +1,119 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+module.exports = async function designGuideSmoke({ browser, baseUrl, agentKey, captureDir }) {
+  const page = await browser.newPage();
+  const agent = (await (await page.request.get(`${baseUrl}/agents/${agentKey}`)).json()).agent;
+  const id = agent.attachments.find(item => item.title === "Design guide").id;
+  const { attachment } = await (await page.request.get(`${baseUrl}/attachments/${id}`)).json();
+  const file = fs.readFileSync(path.resolve(__dirname, "../../docs/design-system/guide.html"));
+  assert(file.length <= 5_000_000);
+  if (attachment.content_truncated) assert.equal(Buffer.byteLength(attachment.content), 512 * 1024);
+  else assert.equal(attachment.content, file.toString());
+  for (const [device, width, height] of [["desktop", 1920, 1080], ["tablet", 1180, 820], ["mobile", 390, 844]]) {
+    await page.setViewportSize({ width, height });
+    if (device === "desktop") {
+      await page.goto(`${baseUrl}/ui#agent/${agentKey}/summary/preview-current`);
+      await page.locator(`.agent-detail-pane [data-preview-summary-attachment="${id}"]`).first().click();
+    } else if (device === "tablet") {
+      await page.goto(`${baseUrl}/ui#attachment/${id}`);
+    } else {
+      await page.goto(`${baseUrl}/ui#agent/${agentKey}/attachment/${id}`);
+    }
+    if (attachment.content_truncated) {
+      await page.getByText("This HTML file is too large to preview safely.", { exact: false }).filter({ visible: true }).first().waitFor();
+      console.log(`Design guide attachment: ${device}, download fallback, ${file.length} bytes`);
+      continue;
+    }
+    const guide = page.frameLocator('iframe[title="Design guide preview"]:visible');
+    await guide.getByRole("heading", { name: "Tycho Design System" }).waitFor();
+    const measurements = await guide.locator("body").evaluate(body => {
+      const rect = el => el.getBoundingClientRect();
+      const controls = [...body.querySelectorAll('[data-ds-form="lifecycle"] .ui-grid .ui-input')];
+      const group = body.querySelector('[data-ds-form="inquiry"] [role="group"]');
+      const choices = group.querySelectorAll('label');
+      return {
+        menu: [...body.querySelectorAll(".more-menu-item strong")].map(el => [el.clientWidth, el.scrollWidth]),
+        controls: controls.map(el => [rect(el).x, rect(el).y, rect(el).height, rect(el.labels[0]).y]),
+        choiceGap: rect(choices[1]).top - rect(choices[0]).bottom,
+        errorGap: rect(body.querySelector("#preview-environments-error")).top - rect(group).bottom
+      };
+    });
+    console.log(device, JSON.stringify(measurements));
+    assert(measurements.menu.every(([available, text]) => available >= text), "Menu action label is clipped");
+    if (device === "tablet") {
+      const columns = measurements.controls;
+      assert.equal(new Set(columns.map(([x]) => x)).size, 3);
+      for (const index of [1, 2, 3]) {
+        const values = columns.map(column => column[index]);
+        assert(Math.max(...values) - Math.min(...values) <= 1, "Configuration rows are misaligned");
+      }
+    }
+    assert(measurements.choiceGap <= 4 && measurements.errorGap <= 6);
+    const inquiry = guide.locator("#guide-inquiry");
+    assert.deepEqual(await inquiry.locator("select, textarea, input:not([type=checkbox])").evaluateAll(elements =>
+      elements.map(el => [el.name, el.type])), [
+      ["strategy", "select-one"], ["pause", "select-one"], ["tag", "text"],
+      ["rollback", "textarea"], ["error_rate", "number"], ["batch_size", "number"]
+    ]);
+    const choices = inquiry.getByRole("checkbox");
+    assert.equal(await choices.count(), 2);
+    await choices.first().check();
+    await choices.last().check();
+    assert(await choices.first().isChecked() && await choices.last().isChecked());
+    assert(await inquiry.locator("#preview-environments-error").isHidden());
+    assert(await inquiry.getByRole("button").isEnabled());
+    await choices.first().uncheck();
+    await choices.last().uncheck();
+    assert.equal(await inquiry.getByRole("group").getAttribute("aria-invalid"), "true");
+    assert(await inquiry.getByRole("button").isDisabled());
+    if (captureDir) {
+      for (const [name, selector] of [["menu", ".more-menu"], ["configuration", '[data-ds-form="lifecycle"]'], ["choices", '[data-ds-form="inquiry"] [role="group"]']]) {
+        const target = guide.locator(selector);
+        await target.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: path.join(captureDir, device + "-" + name + ".png") });
+      }
+    }
+    const themes = await page.evaluate(() => [
+      { id: "dracula", canvas: "#282a36" }, { id: "nord", canvas: "#e5e9f0" },
+      ...TychoAppearance.getThemeState().examples.map(t => ({ id: t.id, canvas: t.colors.canvas, photo: t.photo }))
+    ]);
+    assert.equal(await guide.locator("#appearance option").count(), themes.length);
+    for (const { id: theme, canvas, photo } of themes) {
+      await guide.getByLabel("Appearance").selectOption(theme);
+      const observed = await guide.locator("body").evaluate(el => {
+        const backdrop = getComputedStyle(el, "::before");
+        return { canvas: getComputedStyle(el).backgroundColor, image: backdrop.backgroundImage,
+          position: backdrop.backgroundPosition, opacity: backdrop.opacity, vignette: getComputedStyle(el, "::after").opacity };
+      });
+      const rgb = canvas.slice(1).match(/../g).map(pair => parseInt(pair, 16)).join(", ");
+      assert.equal(observed.canvas, `rgb(${rgb})`);
+      if (photo) {
+        const bytes = await (await page.request.get(new URL(photo, baseUrl).href)).body();
+        assert(observed.image === `url("data:image/webp;base64,${bytes.toString("base64")}")`, "Photo must match the active product artwork");
+        assert.equal(observed.position, "50% 50%");
+        assert.equal(observed.opacity, "0.2");
+        assert.equal(observed.vignette, "0.5");
+      } else assert.equal(observed.image, "none");
+      const title = guide.locator(".ui-detail-header__title");
+      assert(await title.evaluate(el => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === "ellipsis" && getComputedStyle(el).whiteSpace === "nowrap"));
+      const icons = await guide.locator(".agent-status-icon").evaluateAll(nodes => nodes.map(el => el.outerHTML));
+      assert.equal(icons.length, 14);
+      const expectedIcons = await page.evaluate(() => [
+        ["unread", "Unread"], ["running", "Running"], ["awaiting-input", "Answer required"], ["paused", "Paused"],
+        ["stopped", "Stopped"], ["idle", "Idle"], ["no_action_needed", "No action needed"], ["completed", "Completed"],
+        ["succeeded", "Succeeded"], ["partial", "Partial"], ["blocked", "Blocked"], ["cancelled", "Cancelled"],
+        ["failed", "Failed"], ["error", "Error"]
+      ].map(([status, label]) => agentStatusIcon(status, label)));
+      assert.deepEqual(icons, expectedIcons);
+      assert.equal(await guide.locator(".ui-status").count(), 6);
+      assert.equal(await guide.locator(".ui-alert").count(), 5);
+      assert(await guide.locator("html").evaluate(el => el.scrollWidth <= el.clientWidth));
+      assert(await guide.locator(".tycho-loading-logo").evaluate(el => el.complete && el.naturalWidth > 0));
+      if (captureDir) await page.screenshot({ path: path.join(captureDir, `design-guide-${device}-${theme}.png`) });
+      console.log(`Design guide attachment: ${device}, ${theme}, ${canvas}`);
+    }
+  }
+  await page.close();
+};
