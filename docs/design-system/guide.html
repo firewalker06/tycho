@@ -1854,6 +1854,7 @@ button:disabled {
 .guide-menu .more-menu-item {width:100%}
 #guide-layout [role=menu] {left:0;right:auto}
 #guide-layout summary {background:transparent;border:0}
+:is(#guide-layout,#header-layout) summary {background:transparent;border:0}
 .guide-create [role=menu] {left:0;right:auto;min-width:190px}
 :is(#guide-layout,#header-layout) > summary {width:42px;min-width:42px;height:42px;min-height:42px;border-radius:8px;color:var(--muted)}
 :is(#guide-layout,#header-layout)[open] > summary, :is(#guide-layout,#header-layout) > summary:is(:hover,:focus-visible) {background:var(--panel-soft);color:var(--text)}
@@ -2200,8 +2201,8 @@ button:not(:disabled) { cursor: pointer; }
       </section>
 
       <section class="ui-stack" aria-labelledby="preview-detail-header">
-        <h2 id="preview-detail-header" class="ui-heading" data-level="2">Detail header</h2>
-        <p class="ui-text" data-tone="muted">The switcher shows three unread agents. The hard hat identifies the parent agent. On a narrow screen, the header shows Back and More. The title and subtitle shorten to fit.</p>
+        <h2 id="preview-detail-header" class="ui-heading" data-level="2">Dropdown Toggle</h2>
+        <p class="ui-text" data-tone="muted">Use a dropdown toggle to make a deliberate choice between modes in a small space. Mark the current choice in the menu. The detail header below keeps the current product layout as the example.</p>
         <div class="product-example guide-header"><header class="app-header detail-header">
         <div class="header-row ui-detail-header">
           <button id="back-button" class="icon-button ui-button ui-icon-button ui-detail-header__back" type="button" aria-label="Back to agents" title="Back">
@@ -2290,7 +2291,7 @@ button:not(:disabled) { cursor: pointer; }
         </div>
       </header></div>
       </section>
-      <section class="ui-stack" aria-labelledby="layout-choices"><h2 class="ui-heading" id="layout-choices">Detail layout menu</h2><details class="guide-menu" id="guide-layout"><summary class="ui-detail-header__action" aria-label="View layout: Conversation and detail" aria-haspopup="menu"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <section class="ui-stack" aria-labelledby="layout-choices"><h3 class="ui-heading" id="layout-choices">Mode selection</h3><details class="guide-menu" id="guide-layout"><summary class="ui-detail-header__action" aria-label="View layout: Conversation and detail" aria-haspopup="menu"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
       <rect width="18" height="18" x="3" y="3" rx="2"></rect>
       <path d="M12 3v18"></path>
     </svg></summary><div role="menu" aria-label="View layout"><button type="button" class="more-menu-item single-line focused-view-menu-item active" role="menuitemradio" aria-checked="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
