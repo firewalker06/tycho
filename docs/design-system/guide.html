@@ -1804,7 +1804,7 @@ button:disabled {
 }
 .side-conversation-controls svg { width: 16px; height: 16px; flex-shrink: 0; }
 .side-conversation-controls .side-conversation-back { display: none; }
-.focused-view-menu-item {
+.guide-menu .focused-view-menu-item {
   grid-template-columns: 24px minmax(0, 1fr) 12px;
 }
 
@@ -1846,61 +1846,88 @@ button:disabled {
   line-height: 16px;
 }
 
-.switcher-tree-row {
-  display: flex;
-  align-items: stretch;
-  gap: 0;
-  margin-left: calc(var(--switcher-depth, 0) * 12px);
+.agent-group .agent-row.delegated-agent-row {
+  width: calc(100% - min(calc(var(--delegation-depth) * 22px), 66px));
+  margin-left: min(calc(var(--delegation-depth) * 22px), 66px);
+  border-left: 2px solid color-mix(in srgb, var(--accent) 48%, var(--border));
+}
+
+.agent-delegation-tree {
+  display: grid;
   min-width: 0;
+  overflow: hidden;
   border: 1px solid var(--border);
-  border-left-width: 3px;
   border-radius: 8px;
   background: var(--panel);
-  overflow: hidden;
 }
 
-.unread-agents-panel .switcher-tree-row > .switcher-agent-row {
-  flex: 1;
+.agent-delegation-parent-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
   min-width: 0;
+}
+
+.agent-delegation-parent-row > .agent-row {
   border: 0;
   border-radius: 0;
-  background: transparent;
+  box-shadow: none;
+}
+.agent-delegation-parent-row > .agent-row:focus-visible {
+  outline: 0;
+  box-shadow: inset 0 0 0 2px var(--ds-focus-ring);
 }
 
-.unread-agents-panel .switcher-tree-row > .switcher-agent-row.selected {
-  outline: none;
-}
+.agent-delegation-children[hidden] { display: none; }
+.agent-delegation-children { display: grid; }
+.agent-delegation-children .agent-row { border-width: 1px 0 0; border-radius: 0; }
 
-.switcher-tree-row:has(> .switcher-agent-row.selected) {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 18%, var(--panel-soft));
-  outline: 2px solid color-mix(in srgb, var(--accent) 34%, transparent);
-  outline-offset: 0;
-}
-
-.unread-agents-panel .switcher-tree-row > .switcher-group-toggle {
-  flex: 0 0 auto;
-  align-self: stretch;
-  min-width: 56px;
+.delegation-tree-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 44px;
   min-height: 44px;
-  padding: 6px 10px;
-  gap: 6px;
+  align-self: stretch;
+  padding: 4px 8px;
   border: 0;
   border-left: 1px solid var(--border);
   border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+  color: var(--text);
 }
 
-.switcher-tree-row:has(> .switcher-agent-row.selected) > .switcher-group-toggle {
-  border-left-color: var(--accent);
+.delegation-tree-toggle .ui-icon { width: 16px; height: 16px; transition: transform 120ms ease; }
+.delegation-tree-toggle[aria-expanded="true"] .ui-icon { transform: rotate(180deg); }
+
+.delegated-running-count {
+  position: absolute;
+  top: 0;
+  left: calc(50% + 11px);
+  display: inline-grid;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
+  width: max-content;
+  padding: 0 3px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
 }
 
-.unread-agents-panel .switcher-tree-row > :is(.switcher-agent-row, .switcher-group-toggle):focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -3px;
+.agent-row-status {
+  position: relative;
+  display: inline-grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  flex: 0 0 42px;
 }
-
 
 .ui-detail-header :is(.ui-detail-header__back,.ui-detail-header__action) {border:0;background:transparent;box-shadow:none}
 .guide-menu {position:relative;width:max-content;max-width:100%}
@@ -1911,10 +1938,12 @@ button:disabled {
 .guide-create [role=menu] {left:0;right:auto;min-width:190px}
 .guide-create summary {position:relative;width:var(--touch-target);height:var(--touch-target);border-radius:8px;background:var(--accent);color:var(--bg)}
 .guide-create summary svg:last-child {position:absolute;right:2px;bottom:2px;width:12px;height:12px}
-.guide-create[open] summary svg:last-child,.switcher-group-toggle[aria-expanded=true] svg {transform:rotate(180deg)}
+.guide-create[open] summary svg:last-child {transform:rotate(180deg)}
 .guide-attachments {position:relative;width:var(--touch-target);color:var(--info);background:transparent;border:0}
-.guide-tree {display:grid;gap:6px;max-width:28rem}
-.guide-tree .switcher-agent-row {padding:10px}
+.guide-tree {max-width:30rem}
+.guide-tree .agent-row {display:flex;align-items:center;gap:8px;padding:8px;color:var(--text);background:var(--panel)}
+.guide-tree .row-title {display:grid}
+.guide-tree small {color:var(--muted)}
 .guide-tree [hidden] {display:none}
 
 </style>
@@ -2188,9 +2217,28 @@ button:disabled {
 <section class="ui-stack" aria-labelledby="guide-attachment-count"><h2 class="ui-heading" data-level="2" id="guide-attachment-count">Attachment count</h2><p class="ui-text" data-tone="muted">The paperclip in the composer shows how many attachments are available. Select it to see the files.</p><button type="button" class="guide-attachments ui-icon-button" aria-label="Show attachments" aria-expanded="false" aria-controls="guide-files"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
       <path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"></path>
     </svg><span class="attachment-count">2</span></button><div id="guide-files" hidden><strong>Attachments</strong><ul><li>Release notes.md</li><li>Test results.txt</li></ul></div></section>
-<section class="ui-stack" aria-labelledby="guide-tree"><h2 class="ui-heading" data-level="2" id="guide-tree">Delegated agents</h2><p class="ui-text" data-tone="muted">In the agent switcher, the count beside the parent shows its delegated agents. Use the arrow to hide or show the branch.</p><div class="guide-tree unread-agents-panel"><div class="switcher-tree-row"><strong class="switcher-agent-row">Release verification</strong><button type="button" class="ui-button switcher-group-toggle" aria-label="Collapse delegated agents for Release verification (2)" aria-expanded="true" aria-controls="guide-children"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+<section class="ui-stack" aria-labelledby="guide-tree"><h2 class="ui-heading" data-level="2" id="guide-tree">Delegated agents</h2><p class="ui-text" data-tone="muted">In the Agents list, the badge on the status icon counts running descendants. The arrow shows the total. Select the arrow to show or hide the descendants.</p>
+        <div class="guide-tree agent-group"><div class="agent-delegation-tree" role="group" aria-label="Release verification with 2 delegated agents">
+          <div class="agent-delegation-parent-row"><div class="agent-row" style="--delegation-depth:1"><span class="agent-row-status"><span class="agent-status-icon running" data-intent="active" role="img" aria-label="Running" title="Running"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <path d="m15 10.42 4.8-5.07"></path>
+      <path d="M19 18h3"></path>
+      <path d="M9.5 22 21.414 9.415A2 2 0 0 0 21.2 6.4l-5.61-4.208A1 1 0 0 0 14 3v2a2 2 0 0 1-1.394 1.906L8.677 8.053A1 1 0 0 0 8 9c-.155 6.393-2.082 9-4 9a2 2 0 0 0 0 4h14"></path>
+    </svg></span><span class="delegated-running-count" aria-label="1 delegated agent running">1</span></span><span class="row-title"><strong>Release verification</strong><small>Host / Release / codex</small></span></div>
+            <button type="button" class="ui-button delegation-tree-toggle" aria-expanded="true" aria-controls="guide-children" aria-label="Hide Release verification with 2 delegated agents"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
       <path d="m6 9 6 6 6-6"></path>
-    </svg><span>2</span></button></div><div id="guide-children" class="guide-tree"><div class="switcher-tree-row" style="--switcher-depth:1"><span class="switcher-agent-row">Review changes</span></div><div class="switcher-tree-row" style="--switcher-depth:1"><span class="switcher-agent-row">Check tests</span></div></div></div></section>
+    </svg><span>2</span></button>
+          </div>
+          <div class="agent-delegation-children" id="guide-children">
+            <div class="agent-row delegated-agent-row" style="--delegation-depth:1"><span class="agent-row-status"><span class="agent-status-icon running" data-intent="active" role="img" aria-label="Running" title="Running"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <path d="m15 10.42 4.8-5.07"></path>
+      <path d="M19 18h3"></path>
+      <path d="M9.5 22 21.414 9.415A2 2 0 0 0 21.2 6.4l-5.61-4.208A1 1 0 0 0 14 3v2a2 2 0 0 1-1.394 1.906L8.677 8.053A1 1 0 0 0 8 9c-.155 6.393-2.082 9-4 9a2 2 0 0 0 0 4h14"></path>
+    </svg></span></span><span class="row-title"><strong>Review changes</strong><small>Running / Release / codex</small></span></div>
+            <div class="agent-row delegated-agent-row" style="--delegation-depth:1"><span class="agent-row-status"><span class="agent-status-icon detail" data-intent="neutral" role="img" aria-label="Idle" title="Idle"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M20 6 9 17l-5-5"></path>
+    </svg></span></span><span class="row-title"><strong>Check tests</strong><small>Idle / Release / codex</small></span></div>
+          </div>
+        </div></div></section>
 <section class="ui-stack" aria-labelledby="guide-create"><h2 class="ui-heading" data-level="2" id="guide-create">Create menu</h2><p class="ui-text" data-tone="muted">Open the plus and caret in the header to choose what to create.</p><details class="guide-menu guide-create"><summary aria-label="Create" aria-haspopup="menu"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
       <path d="M5 12h14"></path>
       <path d="M12 5v14"></path>
@@ -2376,7 +2424,7 @@ Check the error rate before you resume traffic.</textarea>
           const target = document.getElementById(button.getAttribute("aria-controls"));
           target.hidden = !target.hidden;
           button.setAttribute("aria-expanded", !target.hidden);
-          if (button.matches(".switcher-group-toggle")) button.setAttribute("aria-label", (target.hidden ? "Expand" : "Collapse") + " delegated agents for Release verification (2)");
+          if (button.matches(".delegation-tree-toggle")) button.setAttribute("aria-label", (target.hidden ? "Show" : "Hide") + " Release verification with 2 delegated agents");
         });
       }
       for (const menu of document.querySelectorAll(".guide-menu")) {

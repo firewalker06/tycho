@@ -39,7 +39,7 @@ module.exports = async function designGuideSmoke({ browser, baseUrl, agentKey, c
     assert.deepEqual(await panels.locator('[aria-pressed=true]').allTextContents().then(labels => labels.map(label => label.trim())), ["Focus", "PRs"]);
     await guide.getByRole("button", { name: "Show attachments" }).click();
     assert(await guide.locator("#guide-files").isVisible());
-    const branch = guide.locator(".switcher-group-toggle");
+    const branch = guide.locator(".delegation-tree-toggle");
     await branch.click();
     assert(await guide.locator("#guide-children").isHidden());
     await branch.click();
@@ -121,7 +121,7 @@ module.exports = async function designGuideSmoke({ browser, baseUrl, agentKey, c
       } else assert.equal(observed.image, "none");
       const title = guide.locator(".ui-detail-header__title");
       assert(await title.evaluate(el => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === "ellipsis" && getComputedStyle(el).whiteSpace === "nowrap"));
-      const icons = await guide.locator(".agent-status-icon").evaluateAll(nodes => nodes.map(el => el.outerHTML));
+      const icons = await guide.locator("[aria-labelledby=preview-status] .agent-status-icon").evaluateAll(nodes => nodes.map(el => el.outerHTML));
       assert.equal(icons.length, 14);
       const expectedIcons = await page.evaluate(() => [
         ["unread", "Unread"], ["running", "Running"], ["awaiting-input", "Answer required"], ["paused", "Paused"],
