@@ -43,7 +43,7 @@ async function compare(live, guide, selectors, label) {
 async function capturePair(browser, live, guide, filename, label) {
   const images = await Promise.all([live, guide].map(node => node.screenshot({ animations: "disabled" })));
   const width = Math.ceil((await live.boundingBox()).width);
-  const sheet = await browser.newPage({ viewport: { width: width * 2 + 24, height: 500 } });
+  const sheet = await browser.newPage({ viewport: { width: Math.max(360, width * 2 + 24), height: 500 } });
   await sheet.setContent('<style>*{box-sizing:border-box}body{margin:0;background:#eee;color:#222;font:16px system-ui}main{display:flex;gap:8px;padding:8px;width:max-content}figure{margin:0}img{display:block}figcaption{padding:0 0 6px}</style><main></main>');
   await sheet.locator("main").evaluate((main, data) => {
     data.forEach(({ title, image }) => {
@@ -133,6 +133,30 @@ module.exports = async function designGuideParity({ browser, baseUrl, agentKey, 
           const statusIcons = element => Array.from(element.querySelectorAll(".agent-status-icon svg"), svg => svg.innerHTML.trim());
           if (state === "expanded") assert.deepEqual(await sample.evaluate(statusIcons), await tree.evaluate(statusIcons));
           await capture(tree, sample, state);
+        }
+
+        const { agent } = await (await livePage.request.get(baseUrl + "/agents/" + agentKey)).json();
+        const attachment = agent.attachments.find(item => item.title === "Design guide");
+        await guidePage.goto(baseUrl + "/ui#attachment/" + attachment.id);
+        const frame = guidePage.frameLocator('iframe[title="Design guide preview"]:visible');
+        await frame.getByLabel("Appearance").selectOption(theme === "dark" ? "dracula" : "nord");
+        const productCreate = livePage.locator("#quick-agent-fab");
+        const exampleCreate = frame.locator(".guide-create summary");
+        const iconStyles = trigger => Array.from(trigger.querySelectorAll("svg"), svg => {
+          const style = getComputedStyle(svg);
+          return [style.width, style.height, style.strokeWidth, style.stroke, style.transform];
+        });
+        for (const state of ["closed", "open"]) {
+          if (state === "open") {
+            await productCreate.click();
+            await exampleCreate.click();
+          }
+          assert.equal(await exampleCreate.evaluate(el => el.parentElement.open), state === "open");
+          assert.equal(await productCreate.evaluate(el => el.parentElement.open), state === "open");
+          const expected = await productCreate.evaluate(iconStyles);
+          assert.deepEqual(await exampleCreate.evaluate(iconStyles), expected, label + " Create " + state);
+          if (captureDir) await capturePair(browser, productCreate, exampleCreate,
+            path.join(captureDir, [device, theme, "create", state].join("-") + ".png"), theme + " " + state);
         }
       } finally { await context.close(); }
     }
