@@ -142,6 +142,42 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
   await frames();
   results.push(await measure("summary-closed-focus-closed"));
 
+  for (const [width, height] of [[2534, 1354], [1180, 820]]) {
+    await page.setViewportSize({ width, height });
+    for (const kind of ["summary", "focus", "pull-requests", null]) {
+      if (kind) await toggle(kind).click();
+      await frames();
+      const before = await measure("collapsed");
+      const panel = kind && page.locator(`[data-side-kind="${kind}"]`);
+      const panelBox = panel && await panel.boundingBox();
+      const answer = page.locator("#inquiry-form select").first();
+      await answer.selectOption({ index: 1 });
+      const value = await answer.inputValue();
+      const expand = page.locator("[data-toggle-inquiry-full-screen]");
+      await expand.click();
+      await frames();
+      const label = `${width}-${kind || "no-panel"}`;
+      const expanded = await measure(label);
+      if (captureDir) await page.screenshot({ path: path.join(captureDir, `${label}.png`) });
+      if (kind) {
+        assert(Math.abs(expanded.dock.y - expanded.root.y) <= 2, `${label}: dock starts at ${expanded.dock.y}, workspace starts at ${expanded.root.y}`);
+        assert.equal(expanded.dock.bottom, before.dock.bottom);
+        assert.equal(expanded.dock.width, before.dock.width);
+        assert.equal(await toggle(kind).getAttribute("aria-pressed"), "true");
+        assert(await panel.isVisible());
+        assert.deepEqual(await panel.boundingBox(), panelBox);
+      }
+      assert.equal(await expand.getAttribute("aria-pressed"), "true");
+      assert((await controlsReachable()).every(control => control.inViewport && control.hit));
+      await expand.click();
+      await frames();
+      const collapsed = await measure("collapsed");
+      assert.equal(collapsed.dock.y, before.dock.y);
+      assert.equal(await answer.inputValue(), value);
+      if (kind) await toggle(kind).click();
+    }
+  }
+
   await page.setViewportSize({ width: 1440, height: 820 });
   await frames();
   await page.goto(`${baseUrl}/ui#agent/${agentKey}/summary`, { waitUntil: "networkidle" });
@@ -171,8 +207,8 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
   for (const item of results.filter(result => result.label.includes("focus-open-expanded"))) {
     assert(item.focus.visibleTextPresent && item.focus.display !== "none", `${item.label}: populated Focus must be visible`);
     assert.equal(item.toggles.focus, "true", `${item.label}: Focus must remain selected`);
-    assert(item.conversation.visibility === "visible" && item.conversation.height > 0,
-      `${item.label}: Conversation must have visible height: ${JSON.stringify(item.conversation)}`);
+    assert(item.conversation.visibility === "hidden" && item.dock.y === item.root.y,
+      `${item.label}: inquiry must fill the Conversation column: ${JSON.stringify(item.conversation)}`);
     assert(item.dock.overflowY === "auto" && item.dock.scrollHeight > item.dock.clientHeight,
       `${item.label}: the dock must scroll the long answer form: ${JSON.stringify(item.dock)}`);
     assert(item.controlsAfterScroll?.every(control => control.hit && control.inViewport),
