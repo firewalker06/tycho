@@ -9,25 +9,113 @@ module.exports = async function designGuideSmoke({ browser, baseUrl, agentKey, c
   const { attachment } = await (await page.request.get(`${baseUrl}/attachments/${id}`)).json();
   const file = fs.readFileSync(path.resolve(__dirname, "../../docs/design-system/guide.html"));
   assert(file.length <= 5_000_000);
-  if (attachment.content_truncated) assert.equal(Buffer.byteLength(attachment.content), 512 * 1024);
-  else assert.equal(attachment.content, file.toString());
-  for (const [device, width, height] of [["desktop", 1920, 1080], ["tablet", 1180, 820], ["mobile", 390, 844]]) {
+  assert(!attachment.content_truncated, "The guide must render in the attachment preview");
+  assert.equal(attachment.content, file.toString());
+  for (const [device, width, height] of [["desktop", 1920, 1080], ["tablet", 1180, 820], ["wide", 1680, 960], ["mobile", 390, 844]]) {
+    await page.goto("about:blank");
     await page.setViewportSize({ width, height });
     if (device === "desktop") {
       await page.goto(`${baseUrl}/ui#agent/${agentKey}/summary/preview-current`);
       await page.locator(`.agent-detail-pane [data-preview-summary-attachment="${id}"]`).first().click();
-    } else if (device === "tablet") {
+    } else if (["tablet", "wide"].includes(device)) {
       await page.goto(`${baseUrl}/ui#attachment/${id}`);
     } else {
       await page.goto(`${baseUrl}/ui#agent/${agentKey}/attachment/${id}`);
     }
-    if (attachment.content_truncated) {
-      await page.getByText("This HTML file is too large to preview safely.", { exact: false }).filter({ visible: true }).first().waitFor();
-      console.log(`Design guide attachment: ${device}, download fallback, ${file.length} bytes`);
-      continue;
-    }
     const guide = page.frameLocator('iframe[title="Design guide preview"]:visible');
     await guide.getByRole("heading", { name: "Tycho Design System" }).waitFor();
+    const layout = guide.locator("#guide-layout");
+    for (const button of await guide.locator(".ui-detail-header :is(#back-button,#header-detail-close,#header-more-button,summary)").all()) {
+      assert.equal(await button.evaluate(el => getComputedStyle(el).borderTopWidth), "0px");
+    }
+    const trigger = layout.locator("summary");
+    async function checkLayoutPaint(active) {
+      const matches = await trigger.evaluate((el, active) => {
+        const sample = document.createElement("span");
+        sample.style.backgroundColor = active ? "var(--panel-soft)" : "transparent";
+        sample.style.color = active ? "var(--text)" : "var(--muted)";
+        el.append(sample);
+        const style = getComputedStyle(el);
+        const icon = getComputedStyle(el.querySelector("svg"));
+        const expected = getComputedStyle(sample);
+        const valid = style.borderTopWidth === "0px" && style.backgroundColor === expected.backgroundColor &&
+          icon.stroke === expected.color && icon.width === "17px";
+        sample.remove();
+        return valid;
+      }, active);
+      assert(matches, "Layout trigger paint must match the product state");
+    }
+    await page.mouse.move(0, 0);
+    await checkLayoutPaint(false);
+    await trigger.hover();
+    await checkLayoutPaint(true);
+    await page.mouse.move(0, 0);
+    await trigger.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    assert(await trigger.evaluate(el => el.matches(":focus-visible")));
+    await checkLayoutPaint(true);
+    for (const menu of [layout, guide.locator(".guide-create")]) {
+      const summary = menu.locator("summary");
+      await summary.press("ArrowDown");
+      const items = menu.locator("button");
+      await page.keyboard.press("End");
+      assert(await items.last().evaluate(el => el === document.activeElement));
+      if (menu === layout) await checkLayoutPaint(true);
+      await page.keyboard.press("Home");
+      assert(await items.first().evaluate(el => el === document.activeElement));
+      await page.keyboard.press("Escape");
+      assert(await summary.evaluate(el => el === document.activeElement && !el.parentElement.open));
+    }
+    await layout.locator("summary").click();
+    await layout.getByRole("menuitemradio", { name: "Detail only" }).click();
+    await layout.locator("summary").click();
+    assert.equal(await layout.getByRole("menuitemradio", { checked: true }).innerText(), "Detail only");
+    if (captureDir) await page.screenshot({ path: path.join(captureDir, device + "-layout.png") });
+    await layout.getByRole("menuitemradio", { name: "Conversation and detail" }).click();
+    const panels = guide.getByRole("group", { name: "Side Conversations" });
+    await panels.getByRole("button", { name: "Focus" }).click();
+    await panels.getByRole("button", { name: "PRs" }).click();
+    assert.deepEqual(await panels.locator('[aria-pressed=true]').allTextContents().then(labels => labels.map(label => label.trim())), ["Focus", "PRs"]);
+    const mobile = await panels.evaluate(el => el.ownerDocument.defaultView.innerWidth < 900);
+    const wide = await panels.evaluate(el => el.ownerDocument.defaultView.innerWidth >= 1440);
+    assert.equal(await guide.locator("#example-conversation").isVisible(), !mobile);
+    assert.equal(await guide.locator("#example-focus").isVisible(), wide);
+    assert(await guide.locator("#example-pull-requests").isVisible());
+    assert(await guide.locator("#example-summary").isHidden());
+    if (captureDir) {
+      await guide.locator(".guide-panel-workspace").scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(captureDir, device + "-panels.png") });
+    }
+    if (mobile) {
+      await panels.getByRole("button", { name: "Conversation" }).click();
+      assert(await guide.locator("#example-conversation").isVisible());
+      assert(await guide.locator("#example-pull-requests").isHidden());
+      for (const name of ["Focus", "PRs", "Conversation"]) {
+        assert.equal(await panels.getByRole("button", { name }).getAttribute("aria-pressed"), "true");
+      }
+    }
+    await panels.getByRole("button", { name: "PRs" }).click();
+    assert(await guide.locator("#example-focus").isVisible());
+    await panels.getByRole("button", { name: "Focus" }).click();
+    assert(await guide.locator("#example-conversation").isVisible());
+    assert(await guide.locator("#example-focus").isHidden());
+    await panels.getByRole("button", { name: "Summary" }).click();
+    assert(await guide.locator("#example-summary").isVisible());
+    await guide.getByRole("button", { name: "Show attachments" }).click();
+    assert(await guide.locator("#guide-files").isVisible());
+    const branch = guide.locator(".delegation-tree-toggle");
+    await branch.click();
+    assert(await guide.locator("#guide-children").isHidden());
+    await branch.click();
+    const create = guide.locator(".guide-create");
+    await create.locator("summary").click();
+    await create.getByRole("menuitem", { name: "New project" }).click();
+    assert.equal(await guide.locator("#guide-create-choice").innerText(), "New project");
+    if (captureDir) {
+      await guide.locator("#guide-tree").scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(captureDir, device + "-agents.png") });
+    }
     const measurements = await guide.locator("body").evaluate(body => {
       const rect = el => el.getBoundingClientRect();
       const controls = [...body.querySelectorAll('[data-ds-form="lifecycle"] .ui-grid .ui-input')];
@@ -96,9 +184,20 @@ module.exports = async function designGuideSmoke({ browser, baseUrl, agentKey, c
         assert.equal(observed.opacity, "0.2");
         assert.equal(observed.vignette, "0.5");
       } else assert.equal(observed.image, "none");
-      const title = guide.locator(".ui-detail-header__title");
-      assert(await title.evaluate(el => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === "ellipsis" && getComputedStyle(el).whiteSpace === "nowrap"));
-      const icons = await guide.locator(".agent-status-icon").evaluateAll(nodes => nodes.map(el => el.outerHTML));
+      assert(await create.locator("summary").evaluate(el => {
+        const sample = document.createElement("span");
+        sample.style.color = document.documentElement.dataset.appearance === "light" ?
+          "var(--nord3)" : "color-mix(in srgb,var(--accent) 68%,var(--border))";
+        el.append(sample);
+        const style = getComputedStyle(el);
+        const valid = style.borderTopWidth === "1px" && style.borderTopStyle === "solid" &&
+          style.borderTopColor === getComputedStyle(sample).color;
+        sample.remove();
+        return valid;
+      }), "Create trigger must retain the product border");
+      const title = guide.locator(".ui-detail-header__title .agent-name-label");
+      assert(await title.evaluate(el => getComputedStyle(el).textOverflow === "ellipsis" && getComputedStyle(el).whiteSpace === "nowrap"));
+      const icons = await guide.locator("[aria-labelledby=preview-status] .agent-status-icon").evaluateAll(nodes => nodes.map(el => el.outerHTML));
       assert.equal(icons.length, 14);
       const expectedIcons = await page.evaluate(() => [
         ["unread", "Unread"], ["running", "Running"], ["awaiting-input", "Answer required"], ["paused", "Paused"],
@@ -116,4 +215,5 @@ module.exports = async function designGuideSmoke({ browser, baseUrl, agentKey, c
     }
   }
   await page.close();
+  await require("./design_guide_parity")({ browser, baseUrl, agentKey, captureDir });
 };
