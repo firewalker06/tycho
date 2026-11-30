@@ -2,6 +2,33 @@ const assert = require("node:assert/strict");
 
 const path = require("node:path");
 
+async function assertMissingFields(form, missing) {
+  const fields = await form.locator("[data-inquiry-field]").evaluateAll(nodes => nodes.map(field => {
+    const control = field.querySelector("[data-inquiry-control]");
+    const errors = Array.from(field.querySelectorAll("[data-inquiry-field-error]"))
+      .filter(error => error.getClientRects().length && error.textContent.trim());
+    return {
+      key: field.dataset.inquiryField,
+      invalid: control.getAttribute("aria-invalid"),
+      visibleErrors: errors.length,
+      associated: errors.length === 1 && control.getAttribute("aria-errormessage") === errors[0].id
+    };
+  }));
+  assert.deepEqual(fields.filter(field => field.invalid === "true").map(field => field.key), missing);
+  for (const field of fields) {
+    const invalid = missing.includes(field.key);
+    assert.equal(field.invalid, String(invalid), field.key);
+    assert.equal(field.visibleErrors, invalid ? 1 : 0, field.key);
+    assert.equal(field.associated, invalid, field.key);
+  }
+  const status = form.getByRole("status").filter({hasText: /required field|Ready to send/});
+  const count = missing.length;
+  assert.equal(await status.textContent(), count
+    ? `${count} required field${count === 1 ? "" : "s"} remaining.`
+    : "Ready to send.");
+  assert.equal(await form.locator("button[type=submit]").isDisabled(), count > 0);
+}
+
 module.exports = async ({browser, baseUrl, captureDir, waitForInquiryRuns}) => {
   for (const [index, [width, height]] of [[1024, 768], [1440, 900], [390, 844]].entries()) {
     const context = await browser.newContext({viewport: {width, height}});
@@ -39,9 +66,9 @@ module.exports = async ({browser, baseUrl, captureDir, waitForInquiryRuns}) => {
       if (!await form.isVisible()) await page.locator(".mobile-inquiry > summary").click();
       const invalid = form.locator("[data-inquiry-field].invalid");
       const status = form.locator("[data-inquiry-validation]");
-      const error = invalid.locator("[data-inquiry-field-error]");
-      await error.waitFor();
-      const gap = await invalid.evaluate(field => parseFloat(getComputedStyle(field).rowGap));
+      await invalid.first().waitFor();
+      await assertMissingFields(form, ["choice", "regions", "response"]);
+      const gap = await invalid.first().evaluate(field => parseFloat(getComputedStyle(field).rowGap));
       const statusHeight = (await status.boundingBox()).height;
       console.log(JSON.stringify({width, height, ...geometry, gap, statusHeight}));
       if (width > 640) {
@@ -51,14 +78,15 @@ module.exports = async ({browser, baseUrl, captureDir, waitForInquiryRuns}) => {
       assert(gap <= 4);
       assert(statusHeight <= 1);
       assert.match(await status.textContent(), /required/i);
-      const control = invalid.locator("[data-inquiry-control]");
-      assert.equal(await control.getAttribute("aria-errormessage"), await error.getAttribute("id"));
       if (captureDir) await form.screenshot({path: path.join(captureDir, `inquiry-${width}.png`)});
-      await control.fill("Synthetic answer");
+      await form.locator('[name="response"]').fill("Roll out");
+      await assertMissingFields(form, ["choice", "regions"]);
       const choice = form.locator(".inquiry-choice").first();
       assert((await choice.boundingBox()).height >= 44);
       await choice.click();
-      await form.locator('[name="response"]').fill("Roll out");
+      await assertMissingFields(form, ["choice"]);
+      await form.locator('[name="choice"]').fill("Synthetic answer");
+      await assertMissingFields(form, []);
       await form.locator('[name="count"]').fill("3");
       await form.locator('[name="city"]').selectOption("Tokyo");
       await form.locator('[name="allowed"]').selectOption("No");
