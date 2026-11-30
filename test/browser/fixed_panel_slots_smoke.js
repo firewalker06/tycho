@@ -159,6 +159,39 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir, metadataFixtur
       assert(Math.abs(full.pane.width - (full.root.width - 12 * (full.slots - 1)) / full.slots) < 1.1 && Math.abs(full.pane.x - full.root.x) < 1.1, "detail-only retains the fixed slot width and left alignment");
       assert.equal(await page.locator(".agent-conversation-pane").isVisible(), false);
       assert.equal(await page.locator('[data-view-mode="wide"]').count(), 0, "fixed slots do not offer a conflicting widen action");
+
+      await setPanels(["focus", "summary"], "compact");
+      await page.evaluate(key => setAgentDetailViewMode(`${key}:summary`, "full"), agentKey);
+      const focusAndSummary = await page.evaluate(() => {
+        const root = document.querySelector("[data-agent-workspace]");
+        const focus = root.querySelector('[data-side-kind="focus"]');
+        const summary = root.querySelector('[data-side-kind="summary"]');
+        const style = getComputedStyle(root);
+        const rootBox = root.getBoundingClientRect();
+        const contentWidth = root.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        return {
+          root: { x: rootBox.x, width: rootBox.width },
+          slots: Number(root.dataset.panelSlots),
+          columns: style.gridTemplateColumns.split(/\s+/).length,
+          gap: parseFloat(style.columnGap),
+          contentWidth,
+          focus: focus.getBoundingClientRect().toJSON(),
+          summary: summary.getBoundingClientRect().toJSON(),
+        };
+      });
+      const detailSlotWidth = (focusAndSummary.contentWidth - 12 * (focusAndSummary.slots - 1)) / focusAndSummary.slots;
+      assert.equal(focusAndSummary.slots, capacity(width));
+      assert.equal(focusAndSummary.columns, capacity(width), "detail-only with Focus and Summary keeps the fixed grid tracks");
+      assert.equal(focusAndSummary.gap, 12);
+      assert(Math.abs(focusAndSummary.focus.width - detailSlotWidth) < 1.1 &&
+        Math.abs(focusAndSummary.summary.width - detailSlotWidth) < 1.1,
+        `detail-only keeps both Focus and Summary visible: ${JSON.stringify(focusAndSummary)}`);
+      assert(Math.abs(focusAndSummary.focus.x - focusAndSummary.root.x) < 1.1 &&
+        Math.abs(focusAndSummary.summary.x - (focusAndSummary.root.x + detailSlotWidth + 12)) < 1.1,
+        `detail-only keeps Focus and Summary in their fixed slots: ${JSON.stringify(focusAndSummary)}`);
+      assert.equal(await page.locator(".agent-conversation-pane").isVisible(), false);
+      assert.equal(await page.locator("[data-agent-dock]").isVisible(), false);
+      results.push({ theme, width, rail: "compact", open: ["focus", "summary"], detailOnly: focusAndSummary });
       await page.evaluate(key => setAgentDetailViewMode(`${key}:summary`, "balanced"), agentKey);
     }
     if (width === 1440 && theme === "dark") {
