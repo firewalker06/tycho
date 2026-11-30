@@ -10,7 +10,7 @@ module.exports = async function attachmentPreviewSmoke({ browser, baseUrl, agent
   const attachments = Object.fromEntries(agent.attachments.map((item) => [item.title, item]));
   const summaryUrl = `${baseUrl}/ui#agent/${agentKey}/summary/preview-current`;
   const pane = page.locator(".summary-attachment-preview-pane");
-  const previewButton = (title) => page.locator(`.agent-detail-pane [data-preview-summary-attachment="${attachments[title].id}"]`).first();
+  const previewButton = (title) => page.locator(`.agent-detail-pane [data-preview-summary-attachment="${attachments[title].id}"]:visible`).first();
   async function open(title) {
     await previewButton(title).click();
     await page.waitForFunction(() => document.querySelector(".summary-attachment-preview-scroll")?.getAttribute("aria-busy") === "false");
@@ -60,7 +60,7 @@ module.exports = async function attachmentPreviewSmoke({ browser, baseUrl, agent
         state.lastShellUpdatedAt = null;
         // Require the normal poll render path even if all fixture data is equal.
         state.renderedViewHtml = "";
-        await refresh({ preserveFocusedWorkspace: true });
+        await refresh();
       }, cycle);
     }
     const result = await page.evaluate(() => ({
@@ -90,8 +90,157 @@ module.exports = async function attachmentPreviewSmoke({ browser, baseUrl, agent
     // Restore the shared fixture for the existing lifecycle and layout checks.
     fs.writeFileSync(attachments[title].path, title === "Release review" ? originalReview : "<h1>Interactive report</h1><script>document.body.dataset.preview = 'ready'</script>");
   }
+  const additionalPollResults = [];
+  for (const { title, width } of [
+    { title: "Notes", width: 1920 },
+    { title: "Diagram", width: 1920 },
+    { title: "Interactive report", width: 1920 },
+  ]) {
+    await page.setViewportSize({ width: 1920, height: 900 });
+    await page.goto(summaryUrl, { waitUntil: "networkidle" });
+    await previewButton(title).waitFor({ state: "visible" });
+    await open(title);
+    await page.setViewportSize({ width, height: 900 });
+    const id = attachments[title].id;
+    let attachmentReads = 0;
+    const countRead = (request) => {
+      if (request.url().includes(`/attachments/${id}`)) attachmentReads += 1;
+    };
+    page.on("request", countRead);
+    await page.evaluate(() => {
+      window.pollPreviewNode = document.querySelector(".summary-attachment-preview-pane .attachment-viewer");
+      window.pollPreviewScroll = document.querySelector(".summary-attachment-preview-scroll");
+      window.pollPreviewScroll.scrollTop = 250;
+      window.pollPreviewScrollTop = window.pollPreviewScroll.scrollTop;
+      window.pollPreviewDisconnects = 0;
+      window.pollPreviewObserver = new MutationObserver((records) => {
+        for (const record of records) {
+          for (const node of record.removedNodes) {
+            if (node === window.pollPreviewNode || node.contains?.(window.pollPreviewNode)) window.pollPreviewDisconnects += 1;
+          }
+        }
+      });
+      window.pollPreviewObserver.observe(document.querySelector("#view"), { childList: true, subtree: true });
+    });
+    if (title === "Interactive report") {
+      await pane.locator("iframe").contentFrame().locator("body").waitFor();
+      await pane.locator("iframe").contentFrame().locator("body").evaluate((body) => { body.dataset.readerState = "kept-wide-layout"; });
+    }
+    if (title === "Diagram") await pane.locator("img").evaluate((image) => image.decode());
+    for (let cycle = 0; cycle < 3; cycle += 1) {
+      await page.evaluate(async () => {
+        state.lastShellUpdatedAt = null;
+        state.renderedViewHtml = "";
+        await refresh({ preserveFocusedWorkspace: true });
+      });
+    }
+    const result = await page.evaluate(() => ({
+      sameNode: window.pollPreviewNode === document.querySelector(".summary-attachment-preview-pane .attachment-viewer"),
+      disconnects: window.pollPreviewDisconnects,
+      scrollBefore: window.pollPreviewScrollTop,
+      scrollAfter: document.querySelector(".summary-attachment-preview-scroll").scrollTop,
+      imageUrlBefore: window.pollPreviewNode.querySelector("img")?.src || null,
+      imageUrlAfter: document.querySelector(".summary-attachment-preview-pane img")?.src || null,
+    }));
+    if (title === "Interactive report") {
+      result.htmlReaderState = await pane.locator("iframe").contentFrame().locator("body").getAttribute("data-reader-state");
+    }
+    await page.evaluate(() => window.pollPreviewObserver.disconnect());
+    page.off("request", countRead);
+    result.attachmentReads = attachmentReads;
+    additionalPollResults.push({ title, width, ...result });
+    await assert(result.sameNode && result.disconnects === 0 && result.scrollBefore === result.scrollAfter && attachmentReads === 0,
+      `Global polling refreshed the ${title} preview: ${JSON.stringify({ title, width, ...result })}`);
+    if (title === "Notes") await assert(result.scrollBefore > 0, "Plain-text preview did not keep its scroll position");
+    if (title === "Diagram") await assert(result.imageUrlBefore === result.imageUrlAfter, "Global polling reloaded the image preview");
+    if (title === "Interactive report") await assert(result.htmlReaderState === "kept-wide-layout", "Global polling restarted the HTML document");
+    await capture(`attachment-poll-stable-${title.toLowerCase().replaceAll(" ", "-")}-${width}`);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileAttachmentId = attachments["Interactive report"].id;
+  await page.goto(`${baseUrl}/ui#agent/${agentKey}/attachment/${mobileAttachmentId}`, { waitUntil: "networkidle" });
+  await page.locator(".agent-attachment-viewer iframe").contentFrame().locator("body").waitFor();
+  await page.locator(".agent-attachment-viewer iframe").contentFrame().locator("body").evaluate((body) => { body.dataset.readerState = "kept-mobile"; });
+  let mobileAttachmentReads = 0;
+  const countMobileAttachmentRead = (request) => {
+    if (request.url().includes(`/attachments/${mobileAttachmentId}`)) mobileAttachmentReads += 1;
+  };
+  page.on("request", countMobileAttachmentRead);
+  await page.evaluate(() => {
+    window.mobilePollPreview = document.querySelector(".agent-attachment-viewer");
+    window.mobilePollDisconnects = 0;
+    window.mobilePollObserver = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.removedNodes) {
+          if (node === window.mobilePollPreview || node.contains?.(window.mobilePollPreview)) window.mobilePollDisconnects += 1;
+        }
+      }
+    });
+    window.mobilePollObserver.observe(document.querySelector("#view"), { childList: true, subtree: true });
+  });
+  for (let cycle = 0; cycle < 3; cycle += 1) {
+    await page.evaluate(async () => {
+      state.lastShellUpdatedAt = null;
+      state.renderedViewHtml = "";
+      await refresh();
+    });
+  }
+  const mobilePoll = await page.evaluate(() => ({
+    sameNode: window.mobilePollPreview === document.querySelector(".agent-attachment-viewer"),
+    disconnects: window.mobilePollDisconnects,
+  }));
+  mobilePoll.htmlReaderState = await page.locator(".agent-attachment-viewer iframe").contentFrame().locator("body").getAttribute("data-reader-state");
+  await page.evaluate(() => window.mobilePollObserver.disconnect());
+  page.off("request", countMobileAttachmentRead);
+  await assert(mobilePoll.sameNode && mobilePoll.disconnects === 0 && mobileAttachmentReads === 0 && mobilePoll.htmlReaderState === "kept-mobile",
+    `Global polling refreshed the standalone mobile preview: ${JSON.stringify({ ...mobilePoll, attachmentReads: mobileAttachmentReads })}`);
+  additionalPollResults.push({ title: "Interactive report", width: 390, layout: "standalone attachment", ...mobilePoll, attachmentReads: mobileAttachmentReads });
+  await page.setViewportSize({ width: 1920, height: 900 });
+  await page.goto(summaryUrl, { waitUntil: "networkidle" });
+  await open("Interactive report");
+  const htmlId = attachments["Interactive report"].id;
+  const htmlPath = attachments["Interactive report"].path;
+  const initialHtml = fs.readFileSync(htmlPath, "utf8");
+  const writeHtmlAtSize = (heading, size) => {
+    const start = `<html><body><h1>${heading}</h1>`;
+    const end = "</body></html>";
+    fs.writeFileSync(htmlPath, start + " ".repeat(size - Buffer.byteLength(start) - Buffer.byteLength(end)) + end);
+  };
+  const refreshHtml = async () => {
+    await pane.locator("summary[aria-label='Attachment actions']").click();
+    await pane.locator(`[data-refresh-attachment="${htmlId}"]`).click();
+  };
+  writeHtmlAtSize("Five million byte preview", 5_000_000);
+  await refreshHtml();
+  await pane.locator("iframe.html-attachment-frame").contentFrame().getByRole("heading", { name: "Five million byte preview" }).waitFor();
+  const maxHtmlResponse = (await (await page.request.get(`${baseUrl}/attachments/${htmlId}`)).json()).attachment;
+  await assert(Buffer.byteLength(maxHtmlResponse.content) === 5_000_000 && !maxHtmlResponse.content_truncated && Object.hasOwn(maxHtmlResponse, "preview_assets"),
+    "The client did not receive the inclusive 5,000,000-byte HTML preview payload");
+  const htmlFrame = pane.locator("iframe.html-attachment-frame");
+  await assert((await htmlFrame.getAttribute("sandbox")).split(/\s+/).sort().join(" ") === "allow-popups allow-scripts",
+    "The maximum-size HTML preview lost its sandbox restrictions");
+  await capture("attachment-html-five-million-preview");
+  writeHtmlAtSize("Over preview limit", 5_000_001);
+  await refreshHtml();
+  await pane.getByText("This HTML file is too large to preview safely.").waitFor();
+  const oversizedHtmlResponse = (await (await page.request.get(`${baseUrl}/attachments/${htmlId}`)).json()).attachment;
+  await assert(Buffer.byteLength(oversizedHtmlResponse.content) === 5_000_000 && oversizedHtmlResponse.content_truncated && !Object.hasOwn(oversizedHtmlResponse, "preview_assets"),
+    "The server did not return the truncated HTML fallback above the 5,000,000-byte boundary");
+  await assert(await pane.locator("iframe.html-attachment-frame").count() === 0,
+    "The client rendered an iframe for HTML above the preview limit");
+  await capture("attachment-html-over-limit-fallback");
+  fs.writeFileSync(htmlPath, initialHtml);
   console.log(`attachment-poll-results: ${JSON.stringify(pollResults)}`);
-  if (captureDir) fs.writeFileSync(path.join(captureDir, "attachment-poll-results.json"), JSON.stringify(pollResults, null, 2));
+  console.log(`attachment-additional-poll-results: ${JSON.stringify(additionalPollResults)}`);
+  if (captureDir) fs.writeFileSync(path.join(captureDir, "attachment-poll-results.json"), JSON.stringify({ thirdPanel: pollResults, alternateLayouts: additionalPollResults }, null, 2));
+  if (process.env.TYCHO_REMOTE_UI_ATTACHMENT_POLL_ONLY === "1") {
+    await assert(errors.length === 0, `Browser errors: ${errors.join("; ")}`);
+    console.log("attachment-poll-smoke: ok");
+    await page.close();
+    return;
+  }
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto(summaryUrl, { waitUntil: "networkidle" });
   await open("Release review");
   await page.evaluate((key) => {
     const agent = findAgent(key);

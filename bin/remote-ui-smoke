@@ -784,7 +784,7 @@ def run_attachment_preview_smoke!(dir:, base_url:, agent_key:, fixture:, browser
   agents = JSON.parse(File.read(File.join(fixture.fetch(:logs_dir), "managed_agents.json")))
   agent = agents.find { |item| item["key"] == agent_key }
   workspace = fixture.fetch(:workspace)
-  File.write(File.join(workspace, "notes.txt"), "Plain text preview\n")
+  File.write(File.join(workspace, "notes.txt"), 100.times.map { |index| "Plain text preview line #{index + 1}\n" }.join)
   File.write(File.join(workspace, "missing.md"), "# File removed after catalog load\n")
   File.write(File.join(workspace, "report.html"), "<h1>Interactive report</h1><script>document.body.dataset.preview = 'ready'</script>")
   File.binwrite(File.join(workspace, "package.bin"), "binary\x00package")
