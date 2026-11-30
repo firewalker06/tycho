@@ -1936,6 +1936,19 @@ button:disabled {
 .guide-menu [role=menu] {position:absolute;z-index:2;top:calc(100% + 6px);right:0;width:max-content;max-width:76vw;padding:6px;background:var(--panel);border:1px solid var(--border);border-radius:8px}
 .guide-menu .more-menu-item {width:100%}
 .guide-create [role=menu] {left:0;right:auto;min-width:190px}
+#guide-layout > summary {width:42px;min-width:42px;height:42px;min-height:42px;border-radius:8px;color:var(--muted)}
+#guide-layout[open] > summary, #guide-layout > summary:is(:hover,:focus-visible) {background:var(--panel-soft);color:var(--text)}
+#guide-layout > summary .ui-icon {width:17px;height:17px}
+.guide-create summary {border:1px solid color-mix(in srgb,var(--accent) 68%,var(--border))}
+:root[data-appearance="light"] .guide-create summary {border-color:var(--nord3);color:var(--nord0);background:var(--ds-action-brand)}
+.guide-panel-workspace {display:flex;gap:8px}
+.guide-panel-workspace article {flex:1;min-width:0;padding:12px}
+.guide-panel-workspace article[hidden] {display:none}
+@media (max-width:899px) {
+  .side-conversation-controls .side-conversation-back {display:inline-flex}
+  .side-conversation-controls .ui-button {min-height:40px;padding-inline:6px;font-size:14px}
+  .side-conversation-controls [data-side-conversation="focus"] {border-inline-start:1px solid var(--border);border-radius:0}
+}
 .guide-create summary {position:relative;width:var(--touch-target);height:var(--touch-target);border-radius:8px;background:var(--accent);color:var(--bg)}
 .guide-create summary svg:last-child {position:absolute;right:2px;bottom:2px;width:12px;height:12px}
 .guide-create[open] summary svg:last-child {transform:rotate(180deg)}
@@ -2196,13 +2209,14 @@ button:disabled {
         </header>
       </section>
 
-      <section class="ui-stack" aria-labelledby="guide-panels"><h2 class="ui-heading" data-level="2" id="guide-panels">Side conversations</h2><p class="ui-text" data-tone="muted">Open up to two panels. Select an open panel to close it. Opening a third closes the oldest.</p><div class="side-conversation-controls" role="group" aria-label="Side Conversations"><button type="button" class="ui-button" data-side-conversation="focus" aria-pressed="false"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <section class="ui-stack" aria-labelledby="guide-panels"><h2 class="ui-heading" data-level="2" id="guide-panels">Side conversations</h2><p class="ui-text" data-tone="muted">Open up to two panels. Select an open panel to close it. Opening a third closes the oldest.</p><div class="side-conversation-controls" role="group" aria-label="Side Conversations">
+          <button type="button" class="ui-button side-conversation-back" data-side-conversation="conversation" aria-controls="example-conversation" aria-pressed="false"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"></path></svg><span>Conversation</span></button><button type="button" class="ui-button" data-side-conversation="focus" aria-controls="example-focus" aria-pressed="false"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
       <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path>
       <path d="M14 2v4a2 2 0 0 0 2 2h4"></path>
       <path d="M10 9H8"></path>
       <path d="M16 13H8"></path>
       <path d="M16 17H8"></path>
-    </svg><span>Focus</span></button><button type="button" class="ui-button" data-side-conversation="summary" aria-pressed="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+    </svg><span>Focus</span></button><button type="button" class="ui-button" data-side-conversation="summary" aria-controls="example-summary" aria-pressed="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
       <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
       <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
       <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
@@ -2210,10 +2224,17 @@ button:disabled {
       <path d="M7 8h8"></path>
       <path d="M7 12h10"></path>
       <path d="M7 16h6"></path>
-    </svg><span>Summary</span></button><button type="button" class="ui-button" data-side-conversation="pull-requests" aria-pressed="false"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+    </svg><span>Summary</span></button><button type="button" class="ui-button" data-side-conversation="pull-requests" aria-controls="example-pull-requests" aria-pressed="false"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
       <path d="m16 18 6-6-6-6"></path>
       <path d="m8 6-6 6 6 6"></path>
-    </svg><span>PRs</span></button></div></section>
+    </svg><span>PRs</span></button></div>
+        <div class="guide-panel-workspace">
+          <article id="example-conversation" class="ui-surface"><strong>Conversation</strong><p>Please check the release branch.</p></article>
+          <article id="example-focus" class="ui-surface" hidden><strong>Focus</strong><p>Verify the release tests.</p></article>
+          <article id="example-summary" class="ui-surface"><strong>Summary</strong><p>The release tests passed.</p></article>
+          <article id="example-pull-requests" class="ui-surface" hidden><strong>PRs</strong><p>#42 · Update release notes</p></article>
+        </div>
+      </section>
 <section class="ui-stack" aria-labelledby="guide-attachment-count"><h2 class="ui-heading" data-level="2" id="guide-attachment-count">Attachment count</h2><p class="ui-text" data-tone="muted">The paperclip in the composer shows how many attachments are available. Select it to see the files.</p><button type="button" class="guide-attachments ui-icon-button" aria-label="Show attachments" aria-expanded="false" aria-controls="guide-files"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
       <path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"></path>
     </svg><span class="attachment-count">2</span></button><div id="guide-files" hidden><strong>Attachments</strong><ul><li>Release notes.md</li><li>Test results.txt</li></ul></div></section>
@@ -2413,12 +2434,33 @@ Check the error rate before you resume traffic.</textarea>
 
       const panels = document.querySelector(".side-conversation-controls");
       let openPanels = ["summary"];
+      let showConversation = false;
+      const mobilePanels = matchMedia("(max-width:899px)");
+      const threeColumns = matchMedia("(min-width:1440px)");
+      function displayPanels() {
+        const chat = showConversation || !openPanels.length;
+        const visible = openPanels.slice(threeColumns.matches ? -2 : -1);
+        for (const button of panels.querySelectorAll("button")) {
+          const key = button.dataset.sideConversation;
+          const conversation = key === "conversation";
+          button.setAttribute("aria-pressed", conversation ? chat : openPanels.includes(key));
+          const panel = document.getElementById(button.getAttribute("aria-controls"));
+          panel.hidden = conversation ? mobilePanels.matches && !chat : !visible.includes(key) || (mobilePanels.matches && chat);
+          panel.style.order = conversation ? 0 : openPanels.indexOf(key) + 1;
+        }
+      }
       panels.addEventListener("click", event => {
         const key = event.target.closest("button")?.dataset.sideConversation;
         if (!key) return;
-        openPanels = openPanels.includes(key) ? openPanels.filter(item => item !== key) : [...openPanels, key].slice(-2);
-        for (const button of panels.querySelectorAll("button")) button.setAttribute("aria-pressed", openPanels.includes(button.dataset.sideConversation));
+        showConversation = key === "conversation";
+        if (!showConversation) {
+          openPanels = openPanels.includes(key) ? openPanels.filter(item => item !== key) : [...openPanels, key].slice(-2);
+        }
+        displayPanels();
       });
+      mobilePanels.addEventListener("change", displayPanels);
+      threeColumns.addEventListener("change", displayPanels);
+      displayPanels();
       for (const button of document.querySelectorAll(".guide-attachments,.guide-tree button")) {
         button.addEventListener("click", () => {
           const target = document.getElementById(button.getAttribute("aria-controls"));
@@ -2446,10 +2488,14 @@ Check the error rate before you resume traffic.</textarea>
         });
         menu.addEventListener("keydown", event => {
           if (event.key === "Escape") { menu.open = false; trigger.focus(); }
-          if (!["ArrowDown","ArrowUp"].includes(event.key)) return;
+          if (!["ArrowDown","ArrowUp","Home","End"].includes(event.key)) return;
           event.preventDefault();
           menu.open = true;
           const index = items.indexOf(document.activeElement);
+          if (event.key === "Home" || event.key === "End") {
+            items[event.key === "Home" ? 0 : items.length - 1].focus();
+            return;
+          }
           const next = index < 0 ? (event.key === "ArrowUp" ? items.length - 1 : 0) : (index + (event.key === "ArrowUp" ? -1 : 1) + items.length) % items.length;
           items[next].focus();
         });
