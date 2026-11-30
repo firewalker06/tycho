@@ -515,7 +515,7 @@ Key references:
 - [research/claude-json-schema-research.md](./research/claude-json-schema-research.md) and [research/codex-json-schema-research.md](./research/codex-json-schema-research.md) — agent stream formats.
 - [REMOTE_SERVER.md](./REMOTE_SERVER.md) — Remote Sessions server architecture, runtime behavior, and API endpoint reference.
 - [HARNESS_INVENTORY.md](./HARNESS_INVENTORY.md) and [CUSTOM_HARNESSES.md](./CUSTOM_HARNESSES.md) — native harness behavior, compatibility, and custom profile contracts.
-- [Remote UI component guide](design-system/guide.html) — Standalone examples of shared controls and states in Dark and Light (Nord).
+- [Remote UI component guide](design-system/guide.html) — Standalone examples of shared controls and states in all six built-in themes.
 - [WEB_PUSH_BEHAVIOR.md](./WEB_PUSH_BEHAVIOR.md) — current browser push grouping, silent-notification, and PWA badge behavior.
 - [SCHEDULED_RUNS.md](./SCHEDULED_RUNS.md) — scheduled-run configuration, daemon behavior, command targets, and runtime semantics.
 - [USAGE_METRICS.md](./USAGE_METRICS.md) — normalized run/native-session schema, provider cost semantics, query/backfill operations, archive behavior, and recovery.

@@ -1,10 +1,16 @@
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
 const path = require("node:path");
 
 module.exports = async function designGuideSmoke({ browser, baseUrl, agentKey, captureDir }) {
   const page = await browser.newPage();
   const agent = (await (await page.request.get(`${baseUrl}/agents/${agentKey}`)).json()).agent;
   const id = agent.attachments.find(item => item.title === "Design guide").id;
+  const { attachment } = await (await page.request.get(`${baseUrl}/attachments/${id}`)).json();
+  const file = fs.readFileSync(path.resolve(__dirname, "../../docs/design-system/guide.html"));
+  assert(file.length <= 5_000_000);
+  if (attachment.content_truncated) assert.equal(Buffer.byteLength(attachment.content), 512 * 1024);
+  else assert.equal(attachment.content, file.toString());
   for (const [device, width, height] of [["desktop", 1920, 1080], ["mobile", 390, 844]]) {
     await page.setViewportSize({ width, height });
     if (device === "desktop") {
@@ -13,11 +19,45 @@ module.exports = async function designGuideSmoke({ browser, baseUrl, agentKey, c
     } else {
       await page.goto(`${baseUrl}/ui#agent/${agentKey}/attachment/${id}`);
     }
+    if (attachment.content_truncated) {
+      await page.getByText("This HTML file is too large to preview safely.", { exact: false }).filter({ visible: true }).first().waitFor();
+      console.log(`Design guide attachment: ${device}, download fallback, ${file.length} bytes`);
+      continue;
+    }
     const guide = page.frameLocator('iframe[title="Design guide preview"]:visible');
     await guide.getByRole("heading", { name: "Tycho Design System" }).waitFor();
-    for (const [theme, canvas] of [["dark", "rgb(40, 42, 54)"], ["light", "rgb(229, 233, 240)"]]) {
+    const themes = await page.evaluate(() => [
+      { id: "dracula", canvas: "#282a36" }, { id: "nord", canvas: "#e5e9f0" },
+      ...TychoAppearance.getThemeState().examples.map(t => ({ id: t.id, canvas: t.colors.canvas, photo: t.photo }))
+    ]);
+    assert.equal(await guide.locator("#appearance option").count(), themes.length);
+    for (const { id: theme, canvas, photo } of themes) {
       await guide.getByLabel("Appearance").selectOption(theme);
-      assert.equal(await guide.locator("body").evaluate(el => getComputedStyle(el).backgroundColor), canvas);
+      const observed = await guide.locator("body").evaluate(el => {
+        const backdrop = getComputedStyle(el, "::before");
+        return { canvas: getComputedStyle(el).backgroundColor, image: backdrop.backgroundImage,
+          position: backdrop.backgroundPosition, opacity: backdrop.opacity, vignette: getComputedStyle(el, "::after").opacity };
+      });
+      const rgb = canvas.slice(1).match(/../g).map(pair => parseInt(pair, 16)).join(", ");
+      assert.equal(observed.canvas, `rgb(${rgb})`);
+      if (photo) {
+        const bytes = await (await page.request.get(new URL(photo, baseUrl).href)).body();
+        assert(observed.image === `url("data:image/webp;base64,${bytes.toString("base64")}")`, "Photo must match the active product artwork");
+        assert.equal(observed.position, "50% 50%");
+        assert.equal(observed.opacity, "0.2");
+        assert.equal(observed.vignette, "0.5");
+      } else assert.equal(observed.image, "none");
+      const title = guide.locator(".ui-detail-header__title");
+      assert(await title.evaluate(el => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === "ellipsis" && getComputedStyle(el).whiteSpace === "nowrap"));
+      const icons = await guide.locator(".agent-status-icon").evaluateAll(nodes => nodes.map(el => el.outerHTML));
+      assert.equal(icons.length, 14);
+      const expectedIcons = await page.evaluate(() => [
+        ["unread", "Unread"], ["running", "Running"], ["awaiting-input", "Answer required"], ["paused", "Paused"],
+        ["stopped", "Stopped"], ["idle", "Idle"], ["no_action_needed", "No action needed"], ["completed", "Completed"],
+        ["succeeded", "Succeeded"], ["partial", "Partial"], ["blocked", "Blocked"], ["cancelled", "Cancelled"],
+        ["failed", "Failed"], ["error", "Error"]
+      ].map(([status, label]) => agentStatusIcon(status, label)));
+      assert.deepEqual(icons, expectedIcons);
       assert.equal(await guide.locator(".ui-status").count(), 6);
       assert.equal(await guide.locator(".ui-alert").count(), 5);
       assert(await guide.locator("html").evaluate(el => el.scrollWidth <= el.clientWidth));
