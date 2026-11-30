@@ -1741,6 +1741,26 @@ button:disabled {
 }
 
 
+
+/* Share the label, control, and help tracks across each configuration row. */
+.configuration-fields > .ui-field {
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: var(--ds-space-1);
+}
+.guide-choices { display: grid; gap: 2px; }
+.guide-choices label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 10px;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.guide-choices input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
 </style>
 </head>
 <body>
@@ -1912,13 +1932,25 @@ button:disabled {
           <div class="ui-overlay-surface" data-overlay-kind="menu" role="menu" aria-label="Example agent actions" style="position:relative;width:min(100%,20rem)">
             <div class="more-menu">
               <button class="more-menu-item single-line" type="button" role="menuitem">
+                <svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9l-.81-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path>
+    </svg>
                 <strong>View project</strong>
               </button>
               <button class="more-menu-item single-line" type="button" role="menuitem">
+                <svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M12 20h9"></path>
+      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
+    </svg>
                 <strong>Edit agent</strong>
               </button>
               <span class="more-menu-separator" role="separator" aria-hidden="true"></span>
               <button class="more-menu-item single-line danger" type="button" role="menuitem">
+                <svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path>
+      <path d="M12 10v6"></path>
+      <path d="m15 13-3 3-3-3"></path>
+    </svg>
                 <strong>Archive agent</strong>
               </button>
             </div>
@@ -2026,7 +2058,7 @@ button:disabled {
             <strong>Configuration</strong>
             <span>Identity and runtime</span>
           </div>
-          <div class="ui-grid">
+          <div class="ui-grid configuration-fields">
             <div class="ui-field">
               <label class="ui-field__label" for="preview-name">Agent name</label>
               <input class="ui-input" id="preview-name" value="Release verifier" aria-describedby="preview-name-help">
@@ -2091,23 +2123,38 @@ button:disabled {
       <section class="ui-stack" aria-labelledby="preview-inquiry">
         <h2 id="preview-inquiry" class="ui-heading" data-level="2">Inquiry decision</h2>
         <p class="ui-text" data-tone="muted">Mark required answers and explain what the operator must supply before sending.</p>
-        <form class="ui-surface ui-stack" data-ds-form="inquiry" aria-label="Agent inquiry example" aria-describedby="preview-inquiry-status">
+        <form class="ui-surface ui-stack" id="guide-inquiry" data-ds-form="inquiry" aria-label="Release handoff inquiry">
           <div class="ui-alert" data-intent="warning">
-            <div><strong class="ui-alert__title">Decision required</strong>Choose at least one deployment environment before the agent continues.</div>
+            <div><strong class="ui-alert__title">Release handoff</strong>Confirm the target environments and supply any rollout instructions.</div>
           </div>
-          <div class="ui-field ui-surface">
-            <div class="ui-field__label" id="preview-environments-label">Environments <span class="ui-badge" data-intent="warning">Required</span></div>
-            <span class="ui-field__description" id="preview-environments-description">Select every environment included in this release.</span>
-            <div class="ui-stack" role="group" aria-labelledby="preview-environments-label" aria-describedby="preview-environments-description" aria-errormessage="preview-environments-error" aria-invalid="true">
-              <label class="ui-cluster"><input type="checkbox"> Staging</label>
-              <label class="ui-cluster"><input type="checkbox"> Production</label>
+          <div class="ui-field">
+            <strong class="ui-field__label" id="preview-environments-label">Target environments (required)</strong>
+            <div class="guide-choices" role="group" aria-labelledby="preview-environments-label" aria-invalid="true" aria-describedby="preview-environments-error">
+              <label><input type="checkbox" name="environment" value="staging"> Staging</label>
+              <label><input type="checkbox" name="environment" value="production"> Production</label>
             </div>
-            <span class="ui-field__error" id="preview-environments-error">Choose at least one environment.</span>
+            <span class="ui-field__error" id="preview-environments-error" aria-live="polite">Choose at least one environment.</span>
           </div>
-          <p class="ui-field__error" id="preview-inquiry-status" role="status" aria-live="polite">Environments is required.</p>
-          <div class="ui-cluster" data-collapse="mobile">
-            <button class="ui-button" data-variant="brand" type="button" disabled>Send answer</button>
-          </div>
+          <label class="ui-field"><span class="ui-field__label">Rollout strategy (single choice)</span>
+            <select class="ui-input" name="strategy"><option>Canary</option><option>Rolling update</option><option>Blue-green</option></select>
+          </label>
+          <label class="ui-field"><span class="ui-field__label">Pause after the first batch? (boolean)</span>
+            <select class="ui-input" name="pause"><option value="">Choose…</option><option>Yes</option><option>No</option></select>
+          </label>
+          <label class="ui-field"><span class="ui-field__label">Release tag (text)</span>
+            <input class="ui-input" type="text" name="tag" value="v2.4.1">
+          </label>
+          <label class="ui-field"><span class="ui-field__label">Rollback instructions (multiline)</span>
+            <textarea class="ui-input" name="rollback" rows="4">Restore the previous release.
+Check the error rate before you resume traffic.</textarea>
+          </label>
+          <label class="ui-field"><span class="ui-field__label">Maximum error rate, percent (number)</span>
+            <input class="ui-input" type="number" name="error_rate" step="any" value="0.5">
+          </label>
+          <label class="ui-field"><span class="ui-field__label">Hosts per batch (integer)</span>
+            <input class="ui-input" type="number" name="batch_size" step="1" value="3">
+          </label>
+          <div class="ui-cluster"><button class="ui-button" type="button" data-variant="brand" disabled>Send answer</button></div>
         </form>
       </section>
       <details><summary>Theme photo credits</summary>
@@ -2117,6 +2164,14 @@ button:disabled {
       </details>
     </main>
     <script>
+      const inquiry = document.getElementById("guide-inquiry");
+      const environments = inquiry.querySelector('[role="group"]');
+      environments.addEventListener("change", () => {
+        const missing = !environments.querySelector("input:checked");
+        environments.setAttribute("aria-invalid", String(missing));
+        document.getElementById("preview-environments-error").hidden = !missing;
+        inquiry.querySelector("button").disabled = missing;
+      });
       document.getElementById("appearance").addEventListener("change", event => {
         const option = event.target.selectedOptions[0];
         const root = document.documentElement;
