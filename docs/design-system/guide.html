@@ -1761,6 +1761,162 @@ button:disabled {
   background: var(--bg);
 }
 .guide-choices input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.side-conversation-controls {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0;
+  flex-shrink: 0;
+  width: max-content;
+  max-width: 100%;
+  margin-block: 6px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  overflow-x: auto;
+}
+.side-conversation-controls .ui-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  white-space: nowrap;
+}
+.side-conversation-controls :is([data-side-conversation="summary"], [data-side-conversation="pull-requests"]) {
+  border-inline-start: 1px solid var(--border);
+}
+.side-conversation-controls [data-side-conversation="focus"] { border-radius: 7px 0 0 7px; }
+.side-conversation-controls [data-side-conversation="pull-requests"] { border-radius: 0 7px 7px 0; }
+.side-conversation-controls .ui-button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: none;
+}
+.side-conversation-controls .ui-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+.side-conversation-controls svg { width: 16px; height: 16px; flex-shrink: 0; }
+.side-conversation-controls .side-conversation-back { display: none; }
+.focused-view-menu-item {
+  grid-template-columns: 24px minmax(0, 1fr) 12px;
+}
+
+.focused-view-menu-item::after {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: center;
+  justify-self: center;
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  content: "";
+}
+
+.focused-view-menu-item.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.focused-view-menu-item.active::after {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.attachment-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--bg);
+  border-radius: 999px;
+  background: var(--info);
+  color: var(--bg);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 16px;
+}
+
+.switcher-tree-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  margin-left: calc(var(--switcher-depth, 0) * 12px);
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  border-radius: 8px;
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.unread-agents-panel .switcher-tree-row > .switcher-agent-row {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.unread-agents-panel .switcher-tree-row > .switcher-agent-row.selected {
+  outline: none;
+}
+
+.switcher-tree-row:has(> .switcher-agent-row.selected) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--panel-soft));
+  outline: 2px solid color-mix(in srgb, var(--accent) 34%, transparent);
+  outline-offset: 0;
+}
+
+.unread-agents-panel .switcher-tree-row > .switcher-group-toggle {
+  flex: 0 0 auto;
+  align-self: stretch;
+  min-width: 56px;
+  min-height: 44px;
+  padding: 6px 10px;
+  gap: 6px;
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.switcher-tree-row:has(> .switcher-agent-row.selected) > .switcher-group-toggle {
+  border-left-color: var(--accent);
+}
+
+.unread-agents-panel .switcher-tree-row > :is(.switcher-agent-row, .switcher-group-toggle):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+
+
+.ui-detail-header :is(.ui-detail-header__back,.ui-detail-header__action) {border:0;background:transparent;box-shadow:none}
+.guide-menu {position:relative;width:max-content;max-width:100%}
+.guide-menu summary {display:grid;place-items:center;cursor:pointer;list-style:none}
+.guide-menu summary::-webkit-details-marker {display:none}
+.guide-menu [role=menu] {position:absolute;z-index:2;top:calc(100% + 6px);right:0;width:max-content;max-width:76vw;padding:6px;background:var(--panel);border:1px solid var(--border);border-radius:8px}
+.guide-menu .more-menu-item {width:100%}
+.guide-create [role=menu] {left:0;right:auto;min-width:190px}
+.guide-create summary {position:relative;width:var(--touch-target);height:var(--touch-target);border-radius:8px;background:var(--accent);color:var(--bg)}
+.guide-create summary svg:last-child {position:absolute;right:2px;bottom:2px;width:12px;height:12px}
+.guide-create[open] summary svg:last-child,.switcher-group-toggle[aria-expanded=true] svg {transform:rotate(180deg)}
+.guide-attachments {position:relative;width:var(--touch-target);color:var(--info);background:transparent;border:0}
+.guide-tree {display:grid;gap:6px;max-width:28rem}
+.guide-tree .switcher-agent-row {padding:10px}
+.guide-tree [hidden] {display:none}
+
 </style>
 </head>
 <body>
@@ -1990,11 +2146,18 @@ button:disabled {
             </div>
           </div>
           <div class="ui-detail-header__actions">
-            <button class="ui-button ui-icon-button ui-detail-header__action" type="button" aria-label="Change detail layout"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+            <details class="guide-menu" id="guide-layout"><summary class="ui-detail-header__action" aria-label="View layout: Conversation and detail" aria-haspopup="menu"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
       <rect width="18" height="18" x="3" y="3" rx="2"></rect>
-      <path d="M15 3v18"></path>
-      <path d="m10 15-3-3 3-3"></path>
-    </svg></button>
+      <path d="M12 3v18"></path>
+    </svg></summary><div role="menu" aria-label="View layout"><button type="button" class="more-menu-item single-line focused-view-menu-item active" role="menuitemradio" aria-checked="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <rect width="18" height="18" x="3" y="3" rx="2"></rect>
+      <path d="M12 3v18"></path>
+    </svg><strong>Conversation and detail</strong></button><button type="button" class="more-menu-item single-line focused-view-menu-item" role="menuitemradio" aria-checked="false"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M15 3h6v6"></path>
+      <path d="m21 3-7 7"></path>
+      <path d="m3 21 7-7"></path>
+      <path d="M9 21H3v-6"></path>
+    </svg><strong>Detail only</strong></button></div></details>
             <button class="ui-button ui-icon-button ui-detail-header__action" type="button" aria-label="More detail actions"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
       <circle cx="12" cy="12" r="1"></circle>
       <circle cx="19" cy="12" r="1"></circle>
@@ -2004,7 +2167,42 @@ button:disabled {
         </header>
       </section>
 
-      <section class="ui-stack" aria-labelledby="preview-section-navigation">
+      <section class="ui-stack" aria-labelledby="guide-panels"><h2 class="ui-heading" data-level="2" id="guide-panels">Side conversations</h2><p class="ui-text" data-tone="muted">Open up to two panels. Select an open panel to close it. Opening a third closes the oldest.</p><div class="side-conversation-controls" role="group" aria-label="Side Conversations"><button type="button" class="ui-button" data-side-conversation="focus" aria-pressed="false"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path>
+      <path d="M14 2v4a2 2 0 0 0 2 2h4"></path>
+      <path d="M10 9H8"></path>
+      <path d="M16 13H8"></path>
+      <path d="M16 17H8"></path>
+    </svg><span>Focus</span></button><button type="button" class="ui-button" data-side-conversation="summary" aria-pressed="true"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+      <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+      <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+      <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+      <path d="M7 8h8"></path>
+      <path d="M7 12h10"></path>
+      <path d="M7 16h6"></path>
+    </svg><span>Summary</span></button><button type="button" class="ui-button" data-side-conversation="pull-requests" aria-pressed="false"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <path d="m16 18 6-6-6-6"></path>
+      <path d="m8 6-6 6 6 6"></path>
+    </svg><span>PRs</span></button></div></section>
+<section class="ui-stack" aria-labelledby="guide-attachment-count"><h2 class="ui-heading" data-level="2" id="guide-attachment-count">Attachment count</h2><p class="ui-text" data-tone="muted">The paperclip in the composer shows how many attachments are available. Select it to see the files.</p><button type="button" class="guide-attachments ui-icon-button" aria-label="Show attachments" aria-expanded="false" aria-controls="guide-files"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"></path>
+    </svg><span class="attachment-count">2</span></button><div id="guide-files" hidden><strong>Attachments</strong><ul><li>Release notes.md</li><li>Test results.txt</li></ul></div></section>
+<section class="ui-stack" aria-labelledby="guide-tree"><h2 class="ui-heading" data-level="2" id="guide-tree">Delegated agents</h2><p class="ui-text" data-tone="muted">In the agent switcher, the count beside the parent shows its delegated agents. Use the arrow to hide or show the branch.</p><div class="guide-tree unread-agents-panel"><div class="switcher-tree-row"><strong class="switcher-agent-row">Release verification</strong><button type="button" class="ui-button switcher-group-toggle" aria-label="Collapse delegated agents for Release verification (2)" aria-expanded="true" aria-controls="guide-children"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <path d="m6 9 6 6 6-6"></path>
+    </svg><span>2</span></button></div><div id="guide-children" class="guide-tree"><div class="switcher-tree-row" style="--switcher-depth:1"><span class="switcher-agent-row">Review changes</span></div><div class="switcher-tree-row" style="--switcher-depth:1"><span class="switcher-agent-row">Check tests</span></div></div></div></section>
+<section class="ui-stack" aria-labelledby="guide-create"><h2 class="ui-heading" data-level="2" id="guide-create">Create menu</h2><p class="ui-text" data-tone="muted">Open the plus and caret in the header to choose what to create.</p><details class="guide-menu guide-create"><summary aria-label="Create" aria-haspopup="menu"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M5 12h14"></path>
+      <path d="M12 5v14"></path>
+    </svg><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <path d="m6 9 6 6 6-6"></path>
+    </svg></summary><div role="menu" aria-label="Create"><button type="button" class="more-menu-item single-line " role="menuitem"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M5 12h14"></path>
+      <path d="M12 5v14"></path>
+    </svg><strong>New agent</strong></button><button type="button" class="more-menu-item single-line " role="menuitem"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9l-.81-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path>
+    </svg><strong>New project</strong></button></div></details><output id="guide-create-choice"></output></section>
+<section class="ui-stack" aria-labelledby="preview-section-navigation">
         <h2 id="preview-section-navigation" class="ui-heading" data-level="2">Section navigation</h2>
         <nav class="ui-section-nav" aria-label="Example settings sections">
           <button type="button" aria-current="location">Connection</button>
@@ -2164,6 +2362,51 @@ Check the error rate before you resume traffic.</textarea>
       </details>
     </main>
     <script>
+
+      const panels = document.querySelector(".side-conversation-controls");
+      let openPanels = ["summary"];
+      panels.addEventListener("click", event => {
+        const key = event.target.closest("button")?.dataset.sideConversation;
+        if (!key) return;
+        openPanels = openPanels.includes(key) ? openPanels.filter(item => item !== key) : [...openPanels, key].slice(-2);
+        for (const button of panels.querySelectorAll("button")) button.setAttribute("aria-pressed", openPanels.includes(button.dataset.sideConversation));
+      });
+      for (const button of document.querySelectorAll(".guide-attachments,.guide-tree button")) {
+        button.addEventListener("click", () => {
+          const target = document.getElementById(button.getAttribute("aria-controls"));
+          target.hidden = !target.hidden;
+          button.setAttribute("aria-expanded", !target.hidden);
+          if (button.matches(".switcher-group-toggle")) button.setAttribute("aria-label", (target.hidden ? "Expand" : "Collapse") + " delegated agents for Release verification (2)");
+        });
+      }
+      for (const menu of document.querySelectorAll(".guide-menu")) {
+        const trigger = menu.querySelector("summary");
+        const items = [...menu.querySelectorAll("button")];
+        menu.addEventListener("click", event => {
+          const selected = event.target.closest("button");
+          if (!selected) return;
+          if (menu.id === "guide-layout") {
+            for (const item of items) {
+              item.classList.toggle("active", item === selected);
+              item.setAttribute("aria-checked", item === selected);
+            }
+            trigger.replaceChildren(selected.querySelector("svg").cloneNode(true));
+            trigger.setAttribute("aria-label", "View layout: " + selected.textContent.trim());
+          } else document.querySelector("#guide-create-choice").textContent = selected.textContent.trim();
+          menu.open = false;
+          trigger.focus();
+        });
+        menu.addEventListener("keydown", event => {
+          if (event.key === "Escape") { menu.open = false; trigger.focus(); }
+          if (!["ArrowDown","ArrowUp"].includes(event.key)) return;
+          event.preventDefault();
+          menu.open = true;
+          const index = items.indexOf(document.activeElement);
+          const next = index < 0 ? (event.key === "ArrowUp" ? items.length - 1 : 0) : (index + (event.key === "ArrowUp" ? -1 : 1) + items.length) % items.length;
+          items[next].focus();
+        });
+        document.addEventListener("click", event => { if (!menu.contains(event.target)) menu.open = false; });
+      }
       const inquiry = document.getElementById("guide-inquiry");
       const environments = inquiry.querySelector('[role="group"]');
       environments.addEventListener("change", () => {

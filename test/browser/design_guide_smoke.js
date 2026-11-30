@@ -9,8 +9,8 @@ module.exports = async function designGuideSmoke({ browser, baseUrl, agentKey, c
   const { attachment } = await (await page.request.get(`${baseUrl}/attachments/${id}`)).json();
   const file = fs.readFileSync(path.resolve(__dirname, "../../docs/design-system/guide.html"));
   assert(file.length <= 5_000_000);
-  if (attachment.content_truncated) assert.equal(Buffer.byteLength(attachment.content), 512 * 1024);
-  else assert.equal(attachment.content, file.toString());
+  assert(!attachment.content_truncated, "The guide must render in the attachment preview");
+  assert.equal(attachment.content, file.toString());
   for (const [device, width, height] of [["desktop", 1920, 1080], ["tablet", 1180, 820], ["mobile", 390, 844]]) {
     await page.setViewportSize({ width, height });
     if (device === "desktop") {
@@ -21,13 +21,36 @@ module.exports = async function designGuideSmoke({ browser, baseUrl, agentKey, c
     } else {
       await page.goto(`${baseUrl}/ui#agent/${agentKey}/attachment/${id}`);
     }
-    if (attachment.content_truncated) {
-      await page.getByText("This HTML file is too large to preview safely.", { exact: false }).filter({ visible: true }).first().waitFor();
-      console.log(`Design guide attachment: ${device}, download fallback, ${file.length} bytes`);
-      continue;
-    }
     const guide = page.frameLocator('iframe[title="Design guide preview"]:visible');
     await guide.getByRole("heading", { name: "Tycho Design System" }).waitFor();
+    const layout = guide.locator("#guide-layout");
+    for (const button of await guide.locator(".ui-detail-header :is(button,summary)").all()) {
+      assert.equal(await button.evaluate(el => getComputedStyle(el).borderTopWidth), "0px");
+    }
+    await layout.locator("summary").click();
+    await layout.getByRole("menuitemradio", { name: "Detail only" }).click();
+    await layout.locator("summary").click();
+    assert.equal(await layout.getByRole("menuitemradio", { checked: true }).innerText(), "Detail only");
+    if (captureDir) await page.screenshot({ path: path.join(captureDir, device + "-layout.png") });
+    await layout.getByRole("menuitemradio", { name: "Conversation and detail" }).click();
+    const panels = guide.getByRole("group", { name: "Side Conversations" });
+    await panels.getByRole("button", { name: "Focus" }).click();
+    await panels.getByRole("button", { name: "PRs" }).click();
+    assert.deepEqual(await panels.locator('[aria-pressed=true]').allTextContents().then(labels => labels.map(label => label.trim())), ["Focus", "PRs"]);
+    await guide.getByRole("button", { name: "Show attachments" }).click();
+    assert(await guide.locator("#guide-files").isVisible());
+    const branch = guide.locator(".switcher-group-toggle");
+    await branch.click();
+    assert(await guide.locator("#guide-children").isHidden());
+    await branch.click();
+    const create = guide.locator(".guide-create");
+    await create.locator("summary").click();
+    await create.getByRole("menuitem", { name: "New project" }).click();
+    assert.equal(await guide.locator("#guide-create-choice").innerText(), "New project");
+    if (captureDir) {
+      await guide.locator("#guide-tree").scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(captureDir, device + "-agents.png") });
+    }
     const measurements = await guide.locator("body").evaluate(body => {
       const rect = el => el.getBoundingClientRect();
       const controls = [...body.querySelectorAll('[data-ds-form="lifecycle"] .ui-grid .ui-input')];
