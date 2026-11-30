@@ -4058,6 +4058,21 @@ module RemoteServerTest
              "expected referenced workspace JavaScript to be packaged for the sandboxed preview")
       assert(!html_attachment.fetch("preview_assets").key?("private.txt"),
              "expected non-web workspace files to stay outside the HTML preview package")
+      html_path = File.join(workspace, "docs/lesson.html")
+      File.binwrite(html_path, "<html>" + (" " * (300_000 - 13)) + "</html>")
+      html_attachment = service.attachment(attachments.find { |item| item["title"] == "HTML lesson" }["id"])
+      assert(html_attachment["content"].bytesize == 300_000 && !html_attachment["content_truncated"],
+             "expected HTML above the previous 250 KB boundary to preview")
+      File.binwrite(html_path, "<html>" + (" " * (HQ::RemoteService::HTML_ATTACHMENT_CONTENT_LIMIT - 13)) + "</html>")
+      html_attachment = service.attachment(attachments.find { |item| item["title"] == "HTML lesson" }["id"])
+      assert(html_attachment["content"].bytesize == 5_000_000 && !html_attachment["content_truncated"],
+             "expected HTML at the inclusive 5,000,000-byte boundary to preview")
+      assert(html_attachment.key?("preview_assets"), "expected in-bound HTML to retain isolated preview asset packaging")
+      File.binwrite(html_path, "<html>" + (" " * (HQ::RemoteService::HTML_ATTACHMENT_CONTENT_LIMIT - 12)) + "</html>")
+      html_attachment = service.attachment(attachments.find { |item| item["title"] == "HTML lesson" }["id"])
+      assert(html_attachment["content"].bytesize == 5_000_000 && html_attachment["content_truncated"],
+             "expected HTML above 5,000,000 bytes to return a truncated fallback payload")
+      assert(!html_attachment.key?("preview_assets"), "oversized HTML must not package preview assets")
       link_attachment = service.attachment(attachments.find { |item| item["title"] == "Implementation PR" }["id"])
       assert(!link_attachment.key?("content"), "expected link attachments to skip local file content")
       image_attachment = service.attachment(attachments.find { |item| item["title"] == "UI screenshot" }["id"])
@@ -11112,7 +11127,9 @@ module RemoteServerTest
            js[:body].include?("breaks: options.breaks === true"),
            "expected only markdown attachment call sites to opt into single-newline breaks")
     assert(js[:body].include?("function renderHtmlAttachment") &&
-           js[:body].include?('sandbox="allow-popups allow-scripts"'),
+           js[:body].include?('sandbox="allow-popups allow-scripts"') &&
+           js[:body].include?("if (attachment?.content_truncated)") &&
+           js[:body].include?("This HTML file is too large to preview safely."),
            "expected HTML attachments to render in a script-capable sandbox")
     assert(js[:body].include?("function sandboxedHtmlDocument") &&
            js[:body].include?("\"form-action 'none'\"") &&
