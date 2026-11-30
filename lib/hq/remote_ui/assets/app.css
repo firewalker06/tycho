@@ -11721,6 +11721,16 @@ body:has([data-agent-workspace]) .app-shell { height: 100dvh; min-height: 0; ove
   min-height: 0;
   margin-inline: 0;
 }
+@media (min-width: 900px) {
+  /* The generic panel-slot grid is declared later than the detail-only rule.
+     Keep a full-view attachment on one track across the tablet breakpoint. */
+  .agent-workspace.agent-workspace-full-view.has-detail:not(.content-panels-managed) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .agent-workspace.agent-workspace-full-view.has-detail:not(.content-panels-managed) .agent-detail-pane {
+    grid-column: 1 / -1;
+  }
+}
 .side-conversation-workspace .agent-pr-diff-layout { grid-template-columns: minmax(0, 1fr); }
 :root { --safe-area-bottom: env(safe-area-inset-bottom, 0px); }
 .agent-workspace:is(.has-detail, .conversation-only) .agent-dock {

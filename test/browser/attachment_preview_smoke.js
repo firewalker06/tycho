@@ -19,6 +19,84 @@ module.exports = async function attachmentPreviewSmoke({ browser, baseUrl, agent
   async function capture(name) {
     if (captureDir) await page.screenshot({ path: path.join(captureDir, `${name}.png`), fullPage: false });
   }
+  if (process.env.TYCHO_REMOTE_UI_ATTACHMENT_LAYOUT_ONLY === "1") {
+    const htmlPath = attachments["Interactive report"].path;
+    const writeHtmlAtSize = (heading, size) => {
+      const start = `<html><body><h1>${heading}</h1>`;
+      const end = "</body></html>";
+      fs.writeFileSync(htmlPath, start + " ".repeat(size - Buffer.byteLength(start) - Buffer.byteLength(end)) + end);
+    };
+    writeHtmlAtSize("Tablet layout guide", 5_000_000);
+    const layouts = [];
+    const layoutFailures = [];
+    for (const [title, width] of [["Notes", 899], ["Notes", 900], ["Notes", 1024], ["Interactive report", 1024], ["Interactive report", 1439], ["Interactive report", 1440]]) {
+      await page.setViewportSize({ width, height: 820 });
+      const id = attachments[title].id;
+      await page.goto(`${baseUrl}/ui#agent/${agentKey}/attachment/${id}`, { waitUntil: "networkidle" });
+      await page.locator(".agent-attachment-viewer").waitFor();
+      await page.evaluate((key) => {
+        state.agentDetailViewMode[`${key}:attachment`] = "full";
+        render();
+      }, agentKey);
+      if (title === "Interactive report") await page.locator(".agent-attachment-viewer iframe").contentFrame().locator("h1").waitFor();
+      const measurement = await page.evaluate(({ title, width }) => {
+        const box = (selector) => {
+          const element = document.querySelector(selector);
+          if (!element) return null;
+          const rect = element.getBoundingClientRect();
+          return { x: rect.x, right: rect.right, width: rect.width };
+        };
+        const workspace = document.querySelector(".agent-workspace");
+        return {
+          title, width, workspace: box(".agent-workspace"), detail: box(".agent-detail-pane"),
+          viewer: box(".agent-attachment-viewer"), columns: getComputedStyle(workspace).gridTemplateColumns,
+          mode: workspace.classList.contains("agent-workspace-full-view"),
+          overflow: document.documentElement.scrollWidth > innerWidth,
+        };
+      }, { title, width });
+      layouts.push(measurement);
+      await capture(`attachment-layout-${title === "Notes" ? "small" : "html"}-${width}`);
+      console.log(`attachment-layout-measurement: ${JSON.stringify(measurement)}`);
+      if (!measurement.mode || measurement.detail.width < measurement.workspace.width - 2 ||
+          measurement.viewer.width < measurement.detail.width - 6 || measurement.overflow) {
+        layoutFailures.push(measurement);
+      }
+    }
+    const splitLayouts = [];
+    for (const width of [1024, 1439, 1440]) {
+      await page.setViewportSize({ width, height: 820 });
+      await page.goto(summaryUrl, { waitUntil: "networkidle" });
+      await open("Release review");
+      const measurement = await page.evaluate((width) => {
+        const box = (selector) => {
+          const rect = document.querySelector(selector).getBoundingClientRect();
+          return { x: rect.x, right: rect.right, width: rect.width };
+        };
+        const workspace = document.querySelector(".agent-workspace");
+        const summary = document.querySelector(".agent-detail-pane");
+        const preview = document.querySelector(".summary-attachment-preview-pane");
+        return { width, workspace: box(".agent-workspace"), summary: box(".agent-detail-pane"), preview: box(".summary-attachment-preview-pane"),
+          visible: preview.getClientRects().length > 0, columns: getComputedStyle(workspace).gridTemplateColumns,
+          mode: workspace.dataset.visiblePanels || "", overflow: document.documentElement.scrollWidth > innerWidth,
+          gaps: preview.getBoundingClientRect().left >= summary.getBoundingClientRect().right };
+      }, width);
+      splitLayouts.push(measurement);
+      await capture(`attachment-layout-normal-split-${width}`);
+      await assert(measurement.visible && measurement.gaps && measurement.preview.width > 100 && !measurement.overflow,
+        `Normal Summary split layout failed: ${JSON.stringify(measurement)}`);
+      if (width >= 1440) {
+        await assert(measurement.summary.width >= 440 && measurement.preview.width >= 430,
+          `Three-panel Summary split is too narrow: ${JSON.stringify(measurement)}`);
+      }
+      await page.evaluate(() => closeSummaryAttachmentPreview());
+    }
+    if (captureDir) fs.writeFileSync(path.join(captureDir, "attachment-layout-results.json"), JSON.stringify({ layouts, splitLayouts }, null, 2));
+    if (layoutFailures.length) throw new Error(`Full-display attachment does not fill the content area: ${JSON.stringify(layoutFailures)}`);
+    await assert(errors.length === 0, `Browser errors: ${errors.join("; ")}`);
+    console.log(`attachment-layout-smoke: ok ${JSON.stringify({ layouts, splitLayouts })}`);
+    await page.close();
+    return;
+  }
   await page.goto(summaryUrl, { waitUntil: "networkidle" });
   await previewButton("Release review").waitFor();
   await open("Release review");
