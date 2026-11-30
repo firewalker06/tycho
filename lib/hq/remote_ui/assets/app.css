@@ -8343,9 +8343,10 @@ body:has(.inquiry-form-full-screen) {
   font-weight: 650;
 }
 
-.inquiry-field {
+.inquiry-form .inquiry-field {
   align-content: start;
-  gap: 6px;
+  gap: var(--ds-space-1);
+  padding: 8px 10px;
   box-shadow: none;
   scroll-margin-block: 12px;
 }
@@ -8443,11 +8444,6 @@ body:has(.inquiry-form-full-screen) {
     max-height: min(24dvh, 220px);
   }
 
-  .inquiry-field {
-    gap: 5px;
-    padding: 9px 10px;
-  }
-
   .inquiry-feedback-field textarea {
     min-height: 76px;
   }
@@ -8460,7 +8456,7 @@ body:has(.inquiry-form-full-screen) {
 
 .inquiry-choice-list {
   display: grid;
-  gap: 7px;
+  gap: 2px;
 }
 
 .inquiry-choice {
@@ -9287,6 +9283,7 @@ body:has(.inquiry-form-full-screen) {
 }
 
 .agent-form .field-card {
+  align-content: start;
   box-shadow: none;
 }
 
@@ -9400,6 +9397,14 @@ body:has(.inquiry-form-full-screen) {
 .agent-advanced-fields > .field-card {
   height: 100%;
   box-shadow: none;
+}
+
+@media (min-width: 641px) {
+  .agent-advanced-fields > .field-card {
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    row-gap: var(--ds-space-1);
+  }
 }
 
 .agent-sort-option {
@@ -9619,12 +9624,13 @@ body:has(.inquiry-form-full-screen) {
 }
 
 .inquiry-validation {
-  min-height: 18px;
+  margin: 0;
   color: var(--warning);
   font-size: 12px;
 }
 
 .inquiry-validation.ready {
+  min-height: 18px;
   color: var(--ok);
 }
 

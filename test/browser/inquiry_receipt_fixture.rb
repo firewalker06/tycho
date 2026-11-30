@@ -86,7 +86,7 @@ review_fields = if initial_position
                     { "key" => "choice", "label" => "Your answer", "input_type" => "text", "required" => true },
                     { "key" => "regions", "label" => "Regions", "input_type" => "multi_select", "options" => ["Jakarta, Indonesia", "Tokyo"], "required" => true }
                   ]
-                elsif ENV["TYCHO_REMOTE_UI_INQUIRY_BLOCKER_CASE"] == "blocker-complete-draft"
+                elsif ENV["TYCHO_REMOTE_UI_INQUIRY_BLOCKER_CASE"] == "blocker-complete-draft" || ENV["TYCHO_REMOTE_UI_FORM_GEOMETRY_ONLY"] == "1"
                   [
                     { "key" => "choice", "label" => "Your answer", "input_type" => "text", "required" => true },
                     { "key" => "regions", "label" => "Regions", "input_type" => "multi_select", "options" => ["Jakarta, Indonesia", "Tokyo"], "required" => true },
