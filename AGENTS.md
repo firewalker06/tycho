@@ -258,3 +258,5 @@ Also call out changes to Bubbletea input handling, bracketed paste behavior, or 
 - Set `TYCHO_REMOTE_UI_DESIGN_GUIDE_ONLY=1` with `bin/remote-ui-smoke` to check the standalone component guide in the desktop attachment pane and mobile attachment viewer across all six built-in themes. Servers with the old content limit show the download fallback. Use `TYCHO_REMOTE_UI_CAPTURE_DIR` outside the checkout for screenshots.
 
 - Set `TYCHO_REMOTE_UI_INQUIRY_RECEIPT_ONLY=1 TYCHO_REMOTE_UI_FORM_GEOMETRY_ONLY=1` with `bin/remote-ui-smoke` to measure Advanced control alignment and inline inquiry validation at tablet, desktop, and mobile widths.
+
+- Set `TYCHO_REMOTE_UI_SCROLL_REFRESH_ONLY=1` with `bin/remote-ui-smoke` to check mobile conversation scrolling, boundary gestures, draft retention, and manual refresh. Add `TYCHO_REMOTE_UI_SCROLL_REFRESH_WEBKIT=1` for modeled WebKit touch input.
