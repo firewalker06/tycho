@@ -488,5 +488,9 @@ to keep agents with questions active. Clear the second choice to keep unselected
 descendants active. An explicitly selected descendant remains selected.
 
 The archive uses the existing server work-state check and archive history.
-A changed work state requires a new review and confirmation. The result names
-agents that remain active, including failed server groups.
+A changed work state requires a new review and confirmation. A server preview
+fixes the descendant scope before the dialog opens. If that scope changes, the
+server rejects the batch under the archive lock. The UI restores the selected
+roots. Retry obtains a fresh preview and needs explicit confirmation; Cancel
+keeps the agents active. The result names agents that remain active, including
+failed server groups.

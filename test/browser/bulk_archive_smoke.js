@@ -32,6 +32,16 @@ module.exports = async ({ browser, baseUrl, captureDir, metadataFixture }) => {
     };
     const question = async agent => execFileSync(metadataFixture.ruby,
       [path.join(__dirname, "bulk_archive_fixture.rb"), agent.key], { env: fixtureEnv });
+    const runSelected = async () => {
+      await page.waitForFunction(() => !state.refreshInFlight);
+      for (let attempt = 0; attempt < 2 && !(await page.locator("[data-run-bulk-archive]:visible").count()); attempt++) {
+        if (width < 600) await page.locator(".agent-mobile-toolbar-trigger").press("Enter");
+        else await page.locator("[data-toggle-bulk-archive]:visible").first().click();
+      }
+      await page.locator("[data-run-bulk-archive]:visible").first().click();
+      await page.locator("[data-confirmation-accept]").waitFor();
+      await page.waitForFunction(() => document.activeElement?.matches("[data-confirmation-cancel]"));
+    };
     const open = async agents => {
       await page.goto(`${baseUrl}/ui#agents`, { waitUntil: "networkidle" });
       await page.evaluate(() => { cancelBulkArchiveMode(); navigate({ type: "tab", tab: "agents" }); });
@@ -47,15 +57,7 @@ module.exports = async ({ browser, baseUrl, captureDir, metadataFixture }) => {
         }
         await input.check();
       }
-      for (let attempt = 0; attempt < 2 && !(await page.locator("[data-run-bulk-archive]:visible").count()); attempt++) {
-        if (width < 600) {
-          await page.locator(".agent-mobile-toolbar-trigger").press("Enter");
-        } else {
-          await page.locator("[data-toggle-bulk-archive]:visible").first().click();
-        }
-      }
-      await page.locator("[data-run-bulk-archive]:visible").first().click();
-      await page.locator("[data-confirmation-accept]").waitFor();
+      await runSelected();
     };
     const active = async key => (await (await context.request.get(`${baseUrl}/agents`)).json()).agents.some(agent => agent.key === key);
     const accept = async () => {
@@ -63,6 +65,90 @@ module.exports = async ({ browser, baseUrl, captureDir, metadataFixture }) => {
       await page.locator("[data-confirmation-accept]").click();
       return (await response).json();
     };
+    let scopeChecks = {};
+    if (!baseline) {
+      const parent = await create(`Scope parent ${width}`);
+      const child = await create(`Scope child ${width}`, parent);
+      const posts = [];
+      const recordArchive = request => {
+        if (request.url().endsWith("/agents/archive") && request.method() === "POST") posts.push(request.postDataJSON());
+      };
+      page.on("request", recordArchive);
+      await open([parent, child]);
+      const late = await create(`Late descendant ${width}`, child);
+      await page.evaluate(async () => { await refresh({ force: true }); });
+      if (captureDir) await page.screenshot({ path: path.join(captureDir, `scope-before-${width}.png`) });
+      const responsePromise = page.waitForResponse(response => response.url().endsWith("/agents/archive") && response.request().method() === "POST");
+      const data = await accept();
+      const response = await responsePromise;
+      const result = { width, status: response.status(), data, parentActive: await active(parent.key), childActive: await active(child.key), lateActive: await active(late.key), requested: response.request().postDataJSON() };
+      if (captureDir) fs.writeFileSync(path.join(captureDir, `scope-first-${width}.json`), JSON.stringify(result, null, 2));
+      assert.equal(response.status(), 409, "A new descendant requires fresh confirmation");
+      assert.equal(data.details.scope_changed, true);
+      assert(result.parentActive && result.childActive && result.lateActive);
+      assert.equal(data.archive_count, undefined, "A stale scope must not report archive success");
+      assert.deepEqual(posts[0].keys.toSorted(), [parent.key, child.key].toSorted(), "Refresh must not silently expand the old confirmation");
+      const waitForSelection = async () => page.waitForFunction(keys =>
+        !state.refreshInFlight && state.bulkArchiveMode && keys.every(key => state.bulkArchiveSelection.has(key) &&
+          state.agents.some(agent => agent.key === key) && !state.archivedAgentKeys.has(key) &&
+          document.querySelector(`[data-select-agent='${key}']`)?.checked), [parent.key, child.key]);
+      await waitForSelection();
+      assert.equal(await page.locator("#confirmation-dialog").evaluate(node => node.open), false);
+      await page.waitForFunction(() => document.querySelector("#growl")?.textContent.includes("confirm again"));
+      if (captureDir) await page.screenshot({ path: path.join(captureDir, `scope-conflict-${width}.png`) });
+      assert.equal(posts.length, 1, "A conflict must not auto-retry with a larger scope");
+
+      // Another writer changes the next confirmation, without a client refresh.
+      await runSelected();
+      assert.match(await page.locator('[data-confirmation-choice="includeDescendants"]').locator("..").innerText(), /1 additional/);
+      const secondLate = await create(`Second late descendant ${width}`, parent);
+      const second = await accept();
+      assert.equal(second.details.scope_changed, true);
+      await waitForSelection();
+      assert.equal(posts.length, 2);
+      for (const agent of [parent, child, late, secondLate]) assert(await active(agent.key));
+
+      // Fresh scope, then cancellation: neither consent nor a POST survives Cancel.
+      await runSelected();
+      assert.match(await page.locator('[data-confirmation-choice="includeDescendants"]').locator("..").innerText(), /2 additional/);
+      await page.locator("[data-confirmation-cancel]").click();
+      assert.equal(posts.length, 2);
+      for (const agent of [parent, child, late, secondLate]) assert(await active(agent.key));
+      await waitForSelection();
+
+      await runSelected();
+      if (captureDir) await page.screenshot({ path: path.join(captureDir, `scope-reconfirm-${width}.png`) });
+      const retried = await accept();
+      const expectedKeys = [parent.key, child.key, late.key, secondLate.key].toSorted();
+      assert.equal(retried.archive_count, 4);
+      assert.equal(posts.length, 3);
+      assert.deepEqual(posts[2].keys.toSorted(), expectedKeys);
+      assert.equal(new Set(posts[2].keys).size, 4);
+      assert.deepEqual(posts[2].expected_descendant_scope.root_keys.toSorted(), [parent.key, child.key].toSorted());
+      assert.deepEqual(posts[2].expected_descendant_scope.member_keys.toSorted(), expectedKeys);
+      for (const agent of [parent, child, late, secondLate]) assert.equal(await active(agent.key), false);
+      await page.waitForFunction(keys => keys.every(key => !state.agents.some(agent => agent.key === key)), expectedKeys);
+      await page.evaluate(async () => { await refresh({ force: true }); });
+      if (captureDir) await page.screenshot({ path: path.join(captureDir, `scope-retried-${width}.png`) });
+      page.off("request", recordArchive);
+      const optOutParent = await create(`Scope opt-out ${width}`);
+      await open([optOutParent]);
+      await page.locator('[data-confirmation-choice="includeDescendants"]').uncheck();
+      const optOutChild = await create(`Unselected new child ${width}`, optOutParent);
+      const optOutRequest = page.waitForRequest(request => request.url().endsWith("/agents/archive") && request.method() === "POST");
+      const optOutResult = await accept();
+      assert.equal(optOutResult.archive_count, 1);
+      assert.equal((await optOutRequest).postDataJSON().expected_descendant_scope, undefined);
+      assert(await active(optOutChild.key));
+      scopeChecks = { scopeConflict: true, repeatedScopeConflict: true, noUnconfirmedExpansion: true,
+        scopeCancel: true, scopeRetry: true, scopeOptOut: true, scopeArchived: retried.archive_count, scopePosts: posts.length };
+      if (process.env.TYCHO_REMOTE_UI_BULK_ARCHIVE_SCOPE_ONLY === "1") {
+        assert.deepEqual(errors, []);
+        results.push({ width, ...scopeChecks });
+        await context.close();
+        continue;
+      }
+    }
     const parent = await create(`Bulk parent ${width}`);
     const child = await create(`Bulk child ${width}`, parent);
     const grandchild = await create(`Bulk grandchild ${width}`, child);
@@ -179,11 +265,13 @@ module.exports = async ({ browser, baseUrl, captureDir, metadataFixture }) => {
     await page.waitForFunction(key => document.querySelector("#growl")?.textContent.includes(key), fail.key);
     if (captureDir) await page.screenshot({ path: path.join(captureDir, `bulk-partial-${width}.png`) });
     assert.deepEqual(errors, []);
-    results.push({ width, defaultsVisible: true, cancel: true, alternatives: true, independentChoices: true, emptySelectionNoPost: true, keyboard: true, geometry, mixed: true, deduplicatedKeys: body.keys.length, realArchived: defaults.archived.length, workChanged: true, partialFailure: true });
+    results.push({ width, ...scopeChecks, defaultsVisible: true, cancel: true, alternatives: true, independentChoices: true, emptySelectionNoPost: true, keyboard: true, geometry, mixed: true, deduplicatedKeys: body.keys.length, realArchived: defaults.archived.length, workChanged: true, partialFailure: true });
     await context.close();
   }
   const assets = ["app.js", "design_system.css"].map(file => [file, createHash("sha256").update(fs.readFileSync(path.join(__dirname, "../../lib/hq/remote_ui/assets", file))).digest("hex")]);
-  const report = { browser: browser.version(), baseline: Boolean(baseline), deviceScaleFactor: 1, colorScheme: "dark", height: 900, assets: Object.fromEntries(assets), results };
+  const archiveSources = ["lib/hq/domain/agent_store.rb", "lib/hq/remote_server.rb"].map(file =>
+    [file, createHash("sha256").update(fs.readFileSync(path.join(__dirname, "../..", file))).digest("hex")]);
+  const report = { archiveSources: Object.fromEntries(archiveSources), browser: browser.version(), baseline: Boolean(baseline), deviceScaleFactor: 1, colorScheme: "dark", height: 900, assets: Object.fromEntries(assets), results };
   if (captureDir) fs.writeFileSync(path.join(captureDir, baseline ? "bulk-baseline.json" : "bulk-results.json"), JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report));
 };

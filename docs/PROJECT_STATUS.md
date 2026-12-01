@@ -10,7 +10,16 @@ type: project
 
 ## Last Updated
 
-2026-11-27
+2026-12-01
+
+## Bulk archive descendant confirmation
+
+The Agents page confirms a server-provided descendant scope. Both question and
+descendant choices remain enabled by default. The archive store checks the
+confirmed membership and work states under its exclusive lock before stopping
+or archiving targets. A changed scope returns a conflict and restores selected
+roots for a fresh preview and explicit confirmation. The server never expands
+an accepted target list. See [Remote Sessions API](REMOTE_SERVER.md).
 
 ## OpenAI cost estimates
 
