@@ -51,7 +51,12 @@ constrained row while Stop stays fixed at the right.
 Each Focus section has an accessible heading toggle. A header button collapses
 all sections when any are open, or expands all when all are closed. Per-agent
 choices survive polling and panel navigation in the current browser session.
-Displayed Focus uses a snapshot and retains its DOM during global polling.
+Displayed Focus and Summary use snapshots and retain their DOM during global polling.
+Summary totals stay tied to the open snapshot until deliberate refresh or navigation.
+Unchanged PR panels and Conversation messages also retain their nodes, including
+when responsive layouts hide them. Conversation metadata, new-message controls,
+and global agent indicators remain live. A saved PR diff can finish rendering
+beside Summary. See the [card 940 audit](research/card-940-panel-polling.md).
 Icon-only manual Refresh and bulk controls have accessible labels and tooltips.
 Explicit manual fetching retrieves Focus; background detail replies cannot replace
 it. See [Focus refresh](REMOTE_UI_FOCUS_REFRESH.md).

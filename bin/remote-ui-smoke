@@ -240,6 +240,11 @@ end
 def fake_github_response(method, path, headers, request_body)
   if method == "GET" && path == "/repos/example/web/pulls/123" &&
      headers["accept"].to_s.include?("application/vnd.github.diff")
+    if ENV["TYCHO_REMOTE_UI_PANEL_POLL_ONLY"] == "1"
+      diff = +"diff --git a/lib/example.rb b/lib/example.rb\n--- a/lib/example.rb\n+++ b/lib/example.rb\n@@ -1,80 +1,80 @@\n"
+      diff << 80.times.map { |index| "-old #{index}\n+new #{index}\n" }.join
+      return ["200 OK", "application/vnd.github.diff", diff]
+    end
     return ["200 OK", "application/vnd.github.diff", <<~DIFF]
       diff --git a/lib/example.rb b/lib/example.rb
       index 1111111..2222222 100644
@@ -11445,6 +11450,12 @@ Dir.mktmpdir("tycho-remote-ui-smoke") do |dir|
     end
     if ENV["TYCHO_REMOTE_UI_SUMMARY_ATTACHMENT_LAYOUT_ONLY"] == "1"
       run_conversation_browser_smoke!(dir:, base_url:, agent_key:, browser:, test_name: "summary_attachment_layout_smoke")
+      next
+    end
+    if ENV["TYCHO_REMOTE_UI_PANEL_POLL_ONLY"] == "1"
+      associate_agent_pull_request(fixture.fetch(:logs_dir), agent_key)
+      seed_conversation_tail_fixture(env, agent_key, 20)
+      run_conversation_browser_smoke!(dir:, base_url:, agent_key:, browser:, metadata_fixture: { logsDir: fixture.fetch(:logs_dir) }, test_name: "panel_poll_smoke")
       next
     end
     if ENV["TYCHO_REMOTE_UI_SCROLL_REFRESH_ONLY"] == "1"
