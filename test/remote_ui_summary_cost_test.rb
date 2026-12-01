@@ -10,7 +10,7 @@ module RemoteUISummaryCostTest
       const fs = require("node:fs"), vm = require("node:vm"), assert = require("node:assert/strict");
       const source = fs.readFileSync("lib/hq/remote_ui/assets/app.js", "utf8");
       const context = {
-        state: { conversations: {} }, escapeHtml: String, escapeAttr: String,
+        state: { conversations: {}, agentSummarySnapshots: new Map(), panelContentVersions: new Map() }, escapeHtml: String, escapeAttr: String,
         normalizedSummarySections: () => [], usableRunSummaryContent: () => true,
         runSummaryDetailContent: block => block.content, runSummaryNumber: block => block.metadata.run_number,
         runSummaryId: block => block.metadata.summary_id, statusLabel: () => "success",
@@ -22,7 +22,8 @@ module RemoteUISummaryCostTest
       };
       vm.createContext(context);
       for (const [start, end] of [
-        ["function renderAgentSummaryView(", "function renderSummaryFreshnessRegion("],
+        ["function panelContentAttributes(", "function preservedPollContentByKey("],
+        ["function displayedAgentSummary(", "function renderSummaryFreshnessRegion("],
         ["function latestRunSummaryFromAgent(", "function usableRunSummaryContent("],
         ["function sessionCostSnapshotText(", "function runSummaryNavigation("],
         ["function formatCurrencyMetric(", "function formatDurationMetric("]

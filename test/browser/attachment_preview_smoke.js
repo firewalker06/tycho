@@ -327,8 +327,8 @@ module.exports = async function attachmentPreviewSmoke({ browser, baseUrl, agent
   await page.evaluate((key) => { findAgent(key).run_count = 737; }, agentKey);
   await scheduledGlobalPoll();
   const countWithoutPreviewAfter = await page.locator(".agent-summary-viewer .summary-outcome-grid").innerText();
-  await assert(/Total Runs\s+737/i.test(countWithoutPreviewAfter),
-    `A global poll did not update the Summary count without an open preview: ${JSON.stringify({ before: countWithoutPreviewBefore, after: countWithoutPreviewAfter })}`);
+  await assert(countWithoutPreviewAfter === countWithoutPreviewBefore,
+    `A global poll changed the open Summary snapshot: ${JSON.stringify({ before: countWithoutPreviewBefore, after: countWithoutPreviewAfter })}`);
   await open("Interactive report");
   await pane.locator("iframe").contentFrame().locator("body").evaluate((body) => { body.dataset.reviewPollState = "kept"; });
   const reviewComposer = page.locator("#composer textarea");
@@ -359,7 +359,7 @@ module.exports = async function attachmentPreviewSmoke({ browser, baseUrl, agent
   page.on("request", countReviewAttachmentRead);
   await page.evaluate((key) => { findAgent(key).run_count = 738; }, agentKey);
   const countWithPreviewBefore = await page.locator(".agent-summary-viewer .summary-outcome-grid").innerText();
-  await assert(/Total Runs\s+737/i.test(countWithPreviewBefore), "The test fixture changed the visible count before the poll");
+  await assert(countWithPreviewBefore === countWithoutPreviewAfter, "Opening a preview changed the Summary snapshot");
   for (let cycle = 0; cycle < 3; cycle += 1) await scheduledGlobalPoll();
   const reviewPoll = await page.evaluate((agentKey) => ({
     samePreview: window.reviewPreviewNode === document.querySelector(".summary-attachment-preview-pane"),
@@ -376,8 +376,8 @@ module.exports = async function attachmentPreviewSmoke({ browser, baseUrl, agent
     `Global polling replaced the open Summary preview: ${JSON.stringify(reviewPoll)}`);
   await assert(reviewPoll.sameComposer && reviewPoll.composerConnected,
     `Global polling replaced the mounted composer: ${JSON.stringify(reviewPoll)}`);
-  await assert(Number(reviewPoll.runCount) === 738,
-    `Global polling did not update the Summary run count with the preview open: ${JSON.stringify(reviewPoll)}`);
+  await assert(String(reviewPoll.runCount) === countWithPreviewBefore.match(/Total Runs\s+(\d+)/i)?.[1],
+    `Global polling changed the Summary snapshot with the preview open: ${JSON.stringify(reviewPoll)}`);
   await assert(reviewPoll.htmlReaderState === "kept" && reviewAttachmentReads === 0,
     `Global polling reloaded the HTML preview: ${JSON.stringify({ ...reviewPoll, reviewAttachmentReads })}`);
   await page.locator("#composer textarea").focus();
@@ -672,7 +672,9 @@ module.exports = async function attachmentPreviewSmoke({ browser, baseUrl, agent
   await page.goto(summaryUrl, { waitUntil: "networkidle" });
   await open("Release review");
   await page.evaluate(() => { findAgent(parseRoute().key).run_count += 1; syncFocusedSummaryFreshness(findAgent(parseRoute().key)); });
-  await assert(await pane.count() === 0, "New run retained stale preview during focused polling");
+  await assert(await pane.count() === 1, "Global status changes cleared the open preview snapshot");
+  await page.evaluate(() => { findAgent(parseRoute().key).current_run_id = "deliberate-new-context"; render(); });
+  await assert(await pane.count() === 0, "Deliberate context change retained a stale preview");
 
   // Verify the exact boundary and resize into the existing detail view.
   await page.goto(summaryUrl, { waitUntil: "networkidle" });
