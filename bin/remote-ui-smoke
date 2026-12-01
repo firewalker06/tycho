@@ -600,6 +600,12 @@ def write_project_metadata_lifecycle_fixture(dir, fixture)
 end
 
 def run_conversation_browser_smoke!(dir:, base_url:, agent_key:, browser:, test_name:, fixture_env: nil, metadata_fixture: nil)
+  if test_name == "bulk_archive_smoke"
+    fixture_path = File.join(dir, "archive-fixture.json")
+    File.write(fixture_path, JSON.generate(fixture_env))
+    metadata_fixture = { env_path: fixture_path, ruby: RbConfig.ruby }
+    fixture_env = nil
+  end
   node_dir = File.join(dir, "node")
   FileUtils.mkdir_p(node_dir)
   playwright_module = ENV.fetch("TYCHO_PLAYWRIGHT_PATH", "playwright")
@@ -11482,6 +11488,10 @@ Dir.mktmpdir("tycho-remote-ui-smoke") do |dir|
     end
     if ENV["TYCHO_REMOTE_UI_OPTIMISTIC_ARCHIVE_ONLY"] == "1"
       run_conversation_browser_smoke!(dir:, base_url:, agent_key:, browser:, test_name: "optimistic_archive_smoke")
+      next
+    end
+    if ENV["TYCHO_REMOTE_UI_BULK_ARCHIVE_ONLY"] == "1"
+      run_conversation_browser_smoke!(dir:, base_url:, agent_key:, browser:, test_name: "bulk_archive_smoke", fixture_env: env)
       next
     end
     if ENV["TYCHO_REMOTE_UI_ARCHIVE_DELEGATES_ONLY"] == "1"

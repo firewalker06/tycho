@@ -23,6 +23,7 @@ module HQ
     StaleScheduleTarget = Class.new(StandardError)
     StoppedScheduleTarget = Class.new(StandardError)
     ArchiveWorkChanged = Class.new(StandardError)
+    ArchiveScopeChanged = Class.new(StandardError)
     class ArchivePartialFailure < StandardError
       attr_reader :stopped_agent_keys, :affected_agent_keys
 
@@ -1304,11 +1305,35 @@ module HQ
       end
     end
 
+    def preview_archive(keys)
+      with_exclusive_lock do
+        agents, = load_with_poll_events_unlocked(process_delegations: false, dispatch_prompt_queues: false)
+        roots = Array(keys).map(&:to_s).uniq.sort
+        unknown = roots - agents.map(&:key)
+        raise ArgumentError, "Unknown agent: #{unknown.first}" unless unknown.empty?
+
+        targets = archive_scope_agents_unlocked(agents, roots)
+        { root_keys: roots, member_keys: targets.map(&:key).sort, agents: targets }
+      end
+    end
+
     def archive_agents!(keys, root: AGENT_ARCHIVE_DIR, context_replacement: false, replacement: nil,
-                        expected_work_states: nil)
+                        expected_work_states: nil, expected_descendant_scope: nil)
       with_exclusive_lock do
         agents, = load_with_poll_events_unlocked(process_delegations: false, dispatch_prompt_queues: false)
         requested = Array(keys).map(&:to_s).uniq
+        if expected_descendant_scope
+          roots = expected_descendant_scope.fetch("root_keys")
+          expected_members = expected_descendant_scope.fetch("member_keys")
+          unknown_roots = roots - agents.map(&:key)
+          current_members = archive_scope_agents_unlocked(agents, roots).map(&:key).sort
+          unless unknown_roots.empty? && current_members == expected_members.sort
+            raise ArchiveScopeChanged, roots.join(",")
+          end
+          unless (requested - current_members).empty?
+            raise ArgumentError, "Archive targets are outside the confirmed descendant scope"
+          end
+        end
         targets = requested.map do |key|
           agents.find { |agent| agent.key == key } || raise(ArgumentError, "Unknown agent: #{key}")
         end
@@ -1327,6 +1352,8 @@ module HQ
                            agents.any? { |agent| agent.key == replacement.key })
           raise ArgumentError, "Archive replacement must be a new unstarted agent"
         end
+        # Response metadata must describe this validated snapshot, not an earlier service read.
+        yield targets if block_given?
         source_paths = targets.flat_map(&:log_files)
         transaction = FileTransaction.new([AGENTS_FILE, DELEGATIONS_FILE, *source_paths])
         archive_snapshots = targets.to_h do |target|
@@ -1540,6 +1567,24 @@ module HQ
     end
 
     private
+
+    # Archive and delegation writers share the agent-store lock. Include active
+    # descendants through archived intermediate nodes, using the same ledger as the UI.
+    def archive_scope_agents_unlocked(agents, roots)
+      children = @delegation_coordinator.relationship_index.fetch(:children)
+      visited = roots.to_h { |key| [key, true] }
+      pending = roots.dup
+      until pending.empty?
+        children.fetch(pending.pop, []).each do |relation|
+          key = relation.dig("child", "agent_key")
+          next if visited[key]
+
+          visited[key] = true
+          pending << key
+        end
+      end
+      agents.select { |agent| visited[agent.key] }
+    end
 
     def accept_active_prompt_unlocked!(target, agents, prompt:, actor:, event_id:, message_metadata:, attachments:,
                                        delayed:, delay:, client_request_id:, source:, retire_inquiry_id:, start:,

@@ -551,7 +551,8 @@ Conversation entries are projected from `AgentChatLog#chat_blocks` when availabl
 | `GET` | `/agents/{key}` | Read one managed agent. | <!-- local-path-ok -->
 | `PATCH` / `PUT` | `/agents/{key}` | Edit one idle managed agent. | <!-- local-path-ok -->
 | `DELETE` | `/agents/{key}` | Archive one idle managed agent. | <!-- local-path-ok -->
-| `POST` | `/agents/archive` | Archive multiple idle managed agents from a `keys` array, returning archived, skipped, and failed keys. | <!-- local-path-ok -->
+| `POST` | `/agents/archive/preview` | Read the active descendant scope and work states for selected `keys`, without archiving. | <!-- local-path-ok -->
+| `POST` | `/agents/archive` | Archive selected `keys`, with optional work-state and descendant-scope confirmation guards. | <!-- local-path-ok -->
 | `GET` | `/agents/{key}/conversation` | Read the rendered conversation blocks for one agent. | <!-- local-path-ok -->
 | `GET` | `/agents/{key}/pull-requests` | List GitHub pull requests from that agent's persistent local catalog, including cached origin title and status, without waiting on GitHub. | <!-- local-path-ok -->
 | `POST` | `/agents/{key}/pull-requests` | Attach an exact GitHub PR URL to the agent; requires the current `catalog_revision`. | <!-- local-path-ok -->
@@ -1195,9 +1196,35 @@ curl 'http://127.0.0.1:7373/agents/archived?page=1&per_page=50&q=auth&project_ke
 
 The response contains `agents` plus `pagination.page`, `per_page`, `total`, `total_pages`, and `next_page`. Hidden project archives are omitted using visibility captured at archive time.
 
+### `POST /agents/archive/preview` <!-- local-path-ok -->
+
+Send selected agent keys in `keys`. The response contains `scope.root_keys`,
+`scope.member_keys`, and an `agents` array with each target's `archive_work_token`.
+The scope includes selected agents and all active descendants, including active
+agents below archived intermediate nodes. Overlapping selections are deduplicated.
+The server reads the agents and delegation ledger under the agent-store lock.
+This preview does not stop or archive agents and does not dispatch pending work.
+
 ### `POST /agents/archive` <!-- local-path-ok -->
 
-Archives multiple idle agents from a `keys` array. Callback-only queues use the same archive-with-history behavior. Running agents are skipped; missing keys, unresolved active or suspended inquiries, and ordinary or mixed pending queues are reported per agent without blocking safe archives in the same request. Single-agent archive routes return `409 Conflict` for the same unsafe states. Peer-server proxy requests preserve these payload and conflict semantics.
+Archives the unique targets in `keys`, stops selected running agents, and records
+pending work as aborted in archive history. Unguarded requests report individual
+failures without undoing other successful targets. Peer requests use the same API.
+
+For a confirmed batch, send `expected_work_states`, keyed by every target key.
+For **Archive all descendants**, also send `expected_descendant_scope` with the
+preview's `root_keys` and `member_keys`. Retain the full preview scope even when
+question handling excludes some members from `keys`. The server checks both the
+current scope and work states under the same exclusive lock used by archive,
+before stopping agents or moving files. It never expands submitted targets.
+
+A changed scope returns HTTP `409` with `details.scope_changed: true`. No target
+in that server batch is archived. Obtain a fresh preview and require explicit
+confirmation again. The UI restores the selected roots for retry; Cancel sends
+no archive request. With **Archive all descendants** cleared, the UI sends only
+the chosen targets and their work-state guard. Malformed scope confirmations
+return HTTP `400`. Existing work-state conflicts and archive rollback behavior
+remain in place.
 
 ```bash
 curl -X POST http://127.0.0.1:7373/agents/archive \
@@ -1215,13 +1242,13 @@ Response:
       "archive_path": "HOME/.tycho/logs/agents/archive/20260508-001431-web-charlie-agent-8"
     }
   ],
-  "skipped": [
+  "skipped": [],
+  "failed": [
     {
       "agent_key": "web-delta-agent-3",
-      "reason": "running"
+      "error": "Agent not found"
     }
   ],
-  "failed": [],
   "archive_count": 1
 }
 ```
