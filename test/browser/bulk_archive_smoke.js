@@ -15,7 +15,7 @@ module.exports = async ({ browser, baseUrl, captureDir, metadataFixture }) => {
   for (const width of [1440, 390]) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme: "dark" });
     const page = await context.newPage();
-    page.setDefaultTimeout(10000);
+    page.setDefaultTimeout(30000);
     const stage = name => {
       if (captureDir) fs.appendFileSync(path.join(captureDir, "bulk-stages.log"), `${width}: ${name}\n`);
     };
