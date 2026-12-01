@@ -65,7 +65,7 @@ Summary totals stay tied to the open snapshot until deliberate refresh or naviga
 Unchanged PR panels and Conversation messages also retain their nodes, including
 when responsive layouts hide them. Conversation metadata, new-message controls,
 and global agent indicators remain live. A saved PR diff can finish rendering
-beside Summary. See the [card 940 audit](research/card-940-panel-polling.md).
+beside Summary.
 Icon-only manual Refresh and bulk controls have accessible labels and tooltips.
 Explicit manual fetching retrieves Focus; background detail replies cannot replace
 it. See [Focus refresh](REMOTE_UI_FOCUS_REFRESH.md).
