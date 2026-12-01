@@ -128,19 +128,24 @@ module RemoteUIOptimisticArchiveTest
         // Bulk archive across two servers: a failed group must not restore an agent the other server archived.
         const archiveSelectedAgents = extractAsync("archiveSelectedAgents");
         for (const scenario of ["ok", "partial"]) {
-          const context = makeContext([{ key: "a", server_key: "s1" }, { key: "b", server_key: "s2" }]);
+          const context = makeContext([{ key: "a", server_key: "s1", archive_work_token: "a-token" }, { key: "b", server_key: "s2", archive_work_token: "b-token" }]);
           context.state.bulkArchiveSelection = new Set(["a", "b"]);
           context.selectedBulkArchiveKeys = () => ["a", "b"];
-          context.confirmAction = async () => true;
+          context.loadArchiveTargets = async keys => keys.map(key => context.findAgent(key));
+          context.confirmAction = async () => ({ ignoreQuestions: true, includeDescendants: true });
           context.arrayValue = value => value || [];
           context.serverDisplayName = () => "Server";
           context.resourceServer = serverKey => ({ key: serverKey });
           context.resourceApiPath = (serverKey, path) => `${serverKey}:${path}`;
           context.resourceHeaders = () => ({});
-          context.resourceRawKey = key => key;
+          context.resourceRawKey = agent => agent.key;
           context.resourceClientKey = (serverKey, key) => key;
           context.readJson = async response => response.body;
-          context.fetch = async path => {
+          context.fetch = async (path, options) => {
+            const payload = JSON.parse(options.body);
+            const key = path.startsWith("s1:") ? "a" : "b";
+            assert.deepEqual(payload.keys, [key]);
+            assert.deepEqual(payload.expected_work_states, { [key]: `${key}-token` });
             if (path.startsWith("s1:")) return { body: { archived: [{ agent_key: "a" }] } };
             if (scenario === "partial") throw new Error("server s2 unreachable");
             return { body: { archived: [{ agent_key: "b" }] } };
@@ -161,7 +166,7 @@ module RemoteUIOptimisticArchiveTest
             assert.deepEqual(shown, ["b"], "Failed group must restore only its own agent");
             assert(context.state.archivedAgentKeys.has("a"), "Agent archived by the healthy server must stay archived");
             assert(!context.state.archivedAgentKeys.has("b"), "Unconfirmed agent must not stay archived");
-            assert(context.calls.some(call => call[0] === "growl" && /Archive failed for some agents/.test(call[1]) && call[2] === "fail"),
+            assert(context.calls.some(call => call[0] === "growl" && /Kept active: b.*Archive failed:/.test(call[1]) && call[2] === "fail"),
               "Partial bulk failure must show an error");
           }
         }

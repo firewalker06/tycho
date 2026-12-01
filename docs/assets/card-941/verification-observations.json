@@ -1,0 +1,92 @@
+{
+  "1440:defaultsVisible": [
+    true
+  ],
+  "1440:cancel": [
+    true
+  ],
+  "1440:alternatives": [
+    true
+  ],
+  "1440:independentChoices": [
+    true
+  ],
+  "1440:emptySelectionNoPost": [
+    true
+  ],
+  "1440:keyboard": [
+    true
+  ],
+  "1440:mixed": [
+    true
+  ],
+  "1440:workChanged": [
+    true
+  ],
+  "1440:partialFailure": [
+    true
+  ],
+  "1440:deduplicatedKeys": [
+    5
+  ],
+  "1440:realArchived": [
+    5
+  ],
+  "1440:overflow-px": [
+    0
+  ],
+  "1440:minChoiceHeight-px": [
+    44
+  ],
+  "1440:left-px": [
+    480
+  ],
+  "1440:right-px": [
+    960
+  ],
+  "390:defaultsVisible": [
+    true
+  ],
+  "390:cancel": [
+    true
+  ],
+  "390:alternatives": [
+    true
+  ],
+  "390:independentChoices": [
+    true
+  ],
+  "390:emptySelectionNoPost": [
+    true
+  ],
+  "390:keyboard": [
+    true
+  ],
+  "390:mixed": [
+    true
+  ],
+  "390:workChanged": [
+    true
+  ],
+  "390:partialFailure": [
+    true
+  ],
+  "390:deduplicatedKeys": [
+    5
+  ],
+  "390:realArchived": [
+    5
+  ],
+  "390:overflow-px": [
+    0
+  ],
+  "390:minChoiceHeight-px": [
+    44
+  ],
+  "390:left-px": [
+    16
+  ],
+  "390:right-px": [
+    374
+  ]
+}

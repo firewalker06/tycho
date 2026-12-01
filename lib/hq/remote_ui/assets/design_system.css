@@ -806,6 +806,22 @@ textarea.ui-input {
   min-width: 0;
 }
 
+.ui-confirmation-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.ui-confirmation-choice input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--ds-feedback-danger);
+}
+
 .ui-confirmation-dialog__actions {
   grid-column: 1 / -1;
   display: flex;

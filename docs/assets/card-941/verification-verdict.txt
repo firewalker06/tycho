@@ -1,0 +1,392 @@
+[
+  {
+    "check": "1440:defaultsVisible",
+    "op": "eq",
+    "expect": true,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      true
+    ],
+    "evaluated": [
+      true
+    ]
+  },
+  {
+    "check": "1440:cancel",
+    "op": "eq",
+    "expect": true,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      true
+    ],
+    "evaluated": [
+      true
+    ]
+  },
+  {
+    "check": "1440:alternatives",
+    "op": "eq",
+    "expect": true,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      true
+    ],
+    "evaluated": [
+      true
+    ]
+  },
+  {
+    "check": "1440:independentChoices",
+    "op": "eq",
+    "expect": true,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      true
+    ],
+    "evaluated": [
+      true
+    ]
+  },
+  {
+    "check": "1440:emptySelectionNoPost",
+    "op": "eq",
+    "expect": true,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      true
+    ],
+    "evaluated": [
+      true
+    ]
+  },
+  {
+    "check": "1440:keyboard",
+    "op": "eq",
+    "expect": true,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      true
+    ],
+    "evaluated": [
+      true
+    ]
+  },
+  {
+    "check": "1440:mixed",
+    "op": "eq",
+    "expect": true,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      true
+    ],
+    "evaluated": [
+      true
+    ]
+  },
+  {
+    "check": "1440:workChanged",
+    "op": "eq",
+    "expect": true,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      true
+    ],
+    "evaluated": [
+      true
+    ]
+  },
+  {
+    "check": "1440:partialFailure",
+    "op": "eq",
+    "expect": true,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      true
+    ],
+    "evaluated": [
+      true
+    ]
+  },
+  {
+    "check": "1440:deduplicatedKeys",
+    "op": "eq",
+    "expect": 5,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      5
+    ],
+    "evaluated": [
+      5
+    ]
+  },
+  {
+    "check": "1440:realArchived",
+    "op": "eq",
+    "expect": 5,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      5
+    ],
+    "evaluated": [
+      5
+    ]
+  },
+  {
+    "check": "1440:overflow-px",
+    "op": "le",
+    "expect": 1,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "1440:minChoiceHeight-px",
+    "op": "ge",
+    "expect": 44,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      44
+    ],
+    "evaluated": [
+      44
+    ]
+  },
+  {
+    "check": "1440:left-px",
+    "op": "ge",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      480
+    ],
+    "evaluated": [
+      480
+    ]
+  },
+  {
+    "check": "1440:right-px",
+    "op": "le",
+    "expect": 1440,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      960
+    ],
+    "evaluated": [
+      960
+    ]
+  },
+  {
+    "check": "390:defaultsVisible",
+    "op": "eq",
+    "expect": true,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      true
+    ],
+    "evaluated": [
+      true
+    ]
+  },
+  {
+    "check": "390:cancel",
+    "op": "eq",
+    "expect": true,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      true
+    ],
+    "evaluated": [
+      true
+    ]
+  },
+  {
+    "check": "390:alternatives",
+    "op": "eq",
+    "expect": true,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      true
+    ],
+    "evaluated": [
+      true
+    ]
+  },
+  {
+    "check": "390:independentChoices",
+    "op": "eq",
+    "expect": true,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      true
+    ],
+    "evaluated": [
+      true
+    ]
+  },
+  {
+    "check": "390:emptySelectionNoPost",
+    "op": "eq",
+    "expect": true,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      true
+    ],
+    "evaluated": [
+      true
+    ]
+  },
+  {
+    "check": "390:keyboard",
+    "op": "eq",
+    "expect": true,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      true
+    ],
+    "evaluated": [
+      true
+    ]
+  },
+  {
+    "check": "390:mixed",
+    "op": "eq",
+    "expect": true,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      true
+    ],
+    "evaluated": [
+      true
+    ]
+  },
+  {
+    "check": "390:workChanged",
+    "op": "eq",
+    "expect": true,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      true
+    ],
+    "evaluated": [
+      true
+    ]
+  },
+  {
+    "check": "390:partialFailure",
+    "op": "eq",
+    "expect": true,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      true
+    ],
+    "evaluated": [
+      true
+    ]
+  },
+  {
+    "check": "390:deduplicatedKeys",
+    "op": "eq",
+    "expect": 5,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      5
+    ],
+    "evaluated": [
+      5
+    ]
+  },
+  {
+    "check": "390:realArchived",
+    "op": "eq",
+    "expect": 5,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      5
+    ],
+    "evaluated": [
+      5
+    ]
+  },
+  {
+    "check": "390:overflow-px",
+    "op": "le",
+    "expect": 1,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "390:minChoiceHeight-px",
+    "op": "ge",
+    "expect": 44,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      44
+    ],
+    "evaluated": [
+      44
+    ]
+  },
+  {
+    "check": "390:left-px",
+    "op": "ge",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      16
+    ],
+    "evaluated": [
+      16
+    ]
+  },
+  {
+    "check": "390:right-px",
+    "op": "le",
+    "expect": 390,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      374
+    ],
+    "evaluated": [
+      374
+    ]
+  }
+]

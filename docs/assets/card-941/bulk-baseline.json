@@ -1,0 +1,56 @@
+{
+  "browser": "158.0.8127.37",
+  "baseline": true,
+  "results": [
+    {
+      "width": 1440,
+      "baseline": true,
+      "controls": 0,
+      "response": {
+        "archived": [
+          {
+            "agent_key": "web-agent-20261201-043332-420842",
+            "archived_delegation_callback_count": 0,
+            "schedule_reconciled": false
+          },
+          {
+            "agent_key": "web-agent-20261201-043332-531019",
+            "archived_delegation_callback_count": 0,
+            "schedule_reconciled": false
+          }
+        ],
+        "skipped": [],
+        "failed": [],
+        "archive_count": 2
+      },
+      "parentActive": false,
+      "childActive": true,
+      "inquiryActive": false
+    },
+    {
+      "width": 390,
+      "baseline": true,
+      "controls": 0,
+      "response": {
+        "archived": [
+          {
+            "agent_key": "web-agent-20261201-043334-366663",
+            "archived_delegation_callback_count": 0,
+            "schedule_reconciled": false
+          },
+          {
+            "agent_key": "web-agent-20261201-043334-435639",
+            "archived_delegation_callback_count": 0,
+            "schedule_reconciled": false
+          }
+        ],
+        "skipped": [],
+        "failed": [],
+        "archive_count": 2
+      },
+      "parentActive": false,
+      "childActive": true,
+      "inquiryActive": false
+    }
+  ]
+}

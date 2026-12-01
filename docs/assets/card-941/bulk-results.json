@@ -1,0 +1,53 @@
+{
+  "browser": "158.0.8127.37",
+  "baseline": false,
+  "deviceScaleFactor": 1,
+  "colorScheme": "dark",
+  "height": 900,
+  "assets": {
+    "app.js": "3ab38af216bf672d99f032c47332374272dbf9206257430a835333389b5b37c8",
+    "design_system.css": "136039635355d90b647e30d4c195789a9c175cddf98327ed4a7e2c3c6eb381ac"
+  },
+  "results": [
+    {
+      "width": 1440,
+      "defaultsVisible": true,
+      "cancel": true,
+      "alternatives": true,
+      "independentChoices": true,
+      "emptySelectionNoPost": true,
+      "keyboard": true,
+      "geometry": {
+        "overflow": 0,
+        "minChoiceHeight": 44,
+        "left": 480,
+        "right": 960
+      },
+      "mixed": true,
+      "deduplicatedKeys": 5,
+      "realArchived": 5,
+      "workChanged": true,
+      "partialFailure": true
+    },
+    {
+      "width": 390,
+      "defaultsVisible": true,
+      "cancel": true,
+      "alternatives": true,
+      "independentChoices": true,
+      "emptySelectionNoPost": true,
+      "keyboard": true,
+      "geometry": {
+        "overflow": 0,
+        "minChoiceHeight": 44,
+        "left": 16,
+        "right": 374
+      },
+      "mixed": true,
+      "deduplicatedKeys": 5,
+      "realArchived": 5,
+      "workChanged": true,
+      "partialFailure": true
+    }
+  ]
+}
