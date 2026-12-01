@@ -51,6 +51,8 @@ module RemoteServerTest
     assert_remote_archive_reconciles_scheduled_agent_state
     assert_remote_agent_bulk_archive
     assert_archive_confirmation_is_bound_to_current_work
+    assert_bulk_archive_rejects_changed_descendant_scope
+    assert_archive_scope_preview_and_validation
     assert_guarded_bulk_archive_stops_and_aborts_selected_work
     assert_partial_archive_failure_preserves_stopped_work
     assert_partial_archive_failure_preserves_parent_queue
@@ -2120,6 +2122,124 @@ module RemoteServerTest
           nil
         end
       end
+    end
+  end
+
+  def assert_bulk_archive_rejects_changed_descendant_scope
+    with_remote_temp_store do |dir|
+      workspace = File.join(dir, "workspace")
+      write_project_workspace(workspace)
+      registry = registry_for_project(dir, workspace)
+      service = HQ::RemoteService.new(registry:)
+      server = HQ::RemoteServer.new
+      create = lambda do |name, parent = nil|
+        attrs = { "project_key" => "web", "template_key" => "custom", "name" => name,
+                  "prompt" => "Synthetic descendant scope race.", "agent" => "codex" }
+        attrs["parent_agent_key"] = parent[:key] if parent
+        service.create_agent(attrs)
+      end
+      preview = lambda do |roots|
+        body = server.send(:route, service, "POST", "/agents/archive/preview", { "keys" => roots }, nil).fetch(:body)
+        { "keys" => body.fetch(:scope).fetch(:member_keys),
+          "expected_descendant_scope" => JSON.parse(JSON.generate(body.fetch(:scope))),
+          "expected_work_states" => body.fetch(:agents).to_h { |agent| [agent[:key], agent[:archive_work_token]] } }
+      end
+      conflict = lambda do |payload|
+        error = begin
+          server.send(:route, service, "POST", "/agents/archive", payload, nil)
+          nil
+        rescue HQ::RemoteServer::Error => exception
+          exception
+        end
+        assert(error && error.status == 409 && error.details[:scope_changed] == true,
+               "a changed descendant set must require fresh confirmation, not archive a stale selection")
+      end
+      parent = create.call("Scope parent")
+      original = preview.call([parent[:key], parent[:key]])
+      child = create.call("Late child", parent)
+      assert(service.agent(parent[:key])[:archive_work_token] == original.fetch("expected_work_states").fetch(parent[:key]),
+             "adding a descendant must reproduce the race without changing the parent work token")
+      conflict.call(original)
+      assert(service.agents.map { |agent| agent[:key] }.sort == [parent[:key], child[:key]].sort,
+             "the original conflict must leave the entire tree active")
+
+      overlapping = preview.call([parent[:key], child[:key], parent[:key]])
+      assert(overlapping.fetch("keys").sort == [parent[:key], child[:key]].sort,
+             "the preview must deduplicate overlapping roots and descendants")
+      store = service.instance_variable_get(:@agent_store)
+      archive = store.method(:archive_agents!)
+      grandchild = nil
+      # Inject a real writer after RemoteService reads its agents, immediately
+      # before AgentStore acquires its archive lock. A service-only guard misses it.
+      other_service = HQ::RemoteService.new(registry:)
+      store.define_singleton_method(:archive_agents!) do |*args, **kwargs, &block|
+        grandchild = other_service.create_agent(
+          "project_key" => "web", "template_key" => "custom", "name" => "Late grandchild",
+          "prompt" => "Synthetic lock-boundary race.", "agent" => "codex", "parent_agent_key" => child[:key]
+        )
+        archive.call(*args, **kwargs, &block)
+      end
+      begin
+        conflict.call(overlapping)
+      ensure
+        store.singleton_class.remove_method(:archive_agents!)
+      end
+      keys = [parent[:key], child[:key], grandchild[:key]].sort
+      assert(service.agents.map { |agent| agent[:key] }.sort == keys && HQ::AgentArchiveStore.new.all.empty?,
+             "the lock-boundary conflict must not stop or archive any confirmed or new target")
+
+      fresh = preview.call([parent[:key], child[:key]])
+      assert(fresh.fetch("keys").sort == keys, "a fresh preview must include the newly added grandchild")
+      fresh["keys"] += [parent[:key], child[:key]]
+      result = service.archive_agents(fresh)
+      assert(result[:archive_count] == 3 && result[:archived].map { |item| item[:agent_key] }.sort == keys,
+             "a fresh confirmed retry must archive each overlapping target exactly once")
+      assert(service.agents.empty?, "the successful retry must archive the entire confirmed tree")
+      conflict.call(fresh)
+    end
+  end
+
+  def assert_archive_scope_preview_and_validation
+    with_remote_temp_store do |dir|
+      workspace = File.join(dir, "workspace")
+      write_project_workspace(workspace)
+      service = HQ::RemoteService.new(registry: registry_for_project(dir, workspace))
+      create = lambda do |parent = nil|
+        attrs = { "project_key" => "web", "template_key" => "custom", "prompt" => "Synthetic scope validation.", "agent" => "codex" }
+        attrs["parent_agent_key"] = parent[:key] if parent
+        service.create_agent(attrs)
+      end
+      parent = create.call
+      child = create.call(parent)
+      grandchild = create.call(child)
+      unrelated = create.call
+      snapshot = service.preview_archive_agents("keys" => [parent[:key]])
+      expected = snapshot[:agents].to_h { |agent| [agent[:key], agent[:archive_work_token]] }
+      scope = JSON.parse(JSON.generate(snapshot[:scope]))
+      [false, {}, { "root_keys" => [parent[:key]], "member_keys" => "invalid" },
+       { "root_keys" => [unrelated[:key]], "member_keys" => [parent[:key]] }].each do |invalid|
+        error = begin
+          service.archive_agents("keys" => [parent[:key]], "expected_work_states" => { parent[:key] => expected.fetch(parent[:key]) },
+                                 "expected_descendant_scope" => invalid)
+          nil
+        rescue HQ::RemoteServer::Error => exception
+          exception
+        end
+        assert(error&.status == 400, "invalid descendant-scope confirmation must fail before mutation")
+      end
+      service.archive_agent(child[:key])
+      error = begin
+        service.archive_agents("keys" => expected.keys, "expected_work_states" => expected, "expected_descendant_scope" => scope)
+        nil
+      rescue HQ::RemoteServer::Error => exception
+        exception
+      end
+      assert(error&.status == 409 && error.details[:scope_changed], "a removed descendant must also require new confirmation")
+      fresh = service.preview_archive_agents("keys" => [parent[:key], grandchild[:key]])
+      assert(fresh[:scope][:member_keys].sort == [parent[:key], grandchild[:key]].sort,
+             "active descendants through archived intermediate nodes must remain in the preview")
+      assert(service.agents.map { |agent| agent[:key] }.sort == [parent[:key], grandchild[:key], unrelated[:key]].sort,
+             "preview and refused requests must not archive or expand into unrelated agents")
     end
   end
 

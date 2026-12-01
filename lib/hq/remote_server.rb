@@ -560,6 +560,7 @@ module HQ
       return accepted(service.start_schedule_daemon(body)) if method == "POST" && parts == ["schedules", "daemon", "start"]
       return accepted(service.stop_schedule_daemon) if method == "POST" && parts == ["schedules", "daemon", "stop"]
       return accepted(service.restart_schedule_daemon(body)) if method == "POST" && parts == ["schedules", "daemon", "restart"]
+      return ok(service.preview_archive_agents(body)) if method == "POST" && parts == ["agents", "archive", "preview"]
       return ok(service.archive_agents(body)) if method == "POST" && parts == ["agents", "archive"]
       return created(project: service.create_project(body)) if method == "POST" && parts == ["projects"]
       return ok(project_creation: service.project_creation) if method == "GET" && parts == ["setup", "project-creation"]
@@ -4507,6 +4508,19 @@ module HQ
       })
     end
 
+    def preview_archive_agents(attrs)
+      keys = Array(attrs["keys"]).map { |key| key.to_s.strip }.reject(&:empty?).uniq
+      raise Error.new("Missing agent keys") if keys.empty?
+
+      preview = @agent_store.preview_archive(keys)
+      {
+        scope: preview.slice(:root_keys, :member_keys),
+        agents: preview.fetch(:agents).map { |agent| agent_payload(agent) }
+      }
+    rescue ArgumentError => e
+      raise Error.new(e.message, status: 404)
+    end
+
     def archive_agents(attrs)
       payload = attrs || {}
       keys = Array(payload["keys"]).map { |key| key.to_s.strip }.reject(&:empty?).uniq
@@ -4517,16 +4531,34 @@ module HQ
         raise Error.new("Archive work confirmation is incomplete", status: 400)
       end
 
+      scope = payload["expected_descendant_scope"]
+      unless scope.nil?
+        valid = expected && scope.is_a?(Hash) && %w[root_keys member_keys].all? do |name|
+          scope[name].is_a?(Array) && !scope[name].empty? &&
+            scope[name].all? { |key| key.is_a?(String) && !key.strip.empty? }
+        end
+        raise Error.new("Invalid descendant scope confirmation", status: 400) unless valid
+
+        scope = scope.slice("root_keys", "member_keys").transform_values { |values| values.map(&:strip).uniq.sort }
+        unless (scope.fetch("root_keys") - scope.fetch("member_keys")).empty? &&
+               (keys - scope.fetch("member_keys")).empty?
+          raise Error.new("Archive targets are outside the confirmed descendant scope", status: 400)
+        end
+      end
+
       current = load_all_agents
       agents_by_key = current.to_h { |agent| [agent.key, agent] }
       if expected
         unknown = keys.reject { |key| agents_by_key.key?(key) }
-        raise Error.new("Unknown agent: #{unknown.first}", status: 404) unless unknown.empty?
+        raise Error.new("Unknown agent: #{unknown.first}", status: 404) unless unknown.empty? || scope
 
-        callback_counts = keys.to_h do |key|
-          [key, agents_by_key.fetch(key).queued_prompts.count { |entry| entry["source"] == "delegation_callback" }]
+        callback_counts = {}
+        paths = @agent_store.archive_agents!(keys, expected_work_states: expected.transform_keys(&:to_s), expected_descendant_scope: scope) do |targets|
+          agents_by_key = targets.to_h { |agent| [agent.key, agent] }
+          callback_counts = targets.to_h do |target|
+            [target.key, target.queued_prompts.count { |entry| entry["source"] == "delegation_callback" }]
+          end
         end
-        paths = @agent_store.archive_agents!(keys, expected_work_states: expected.transform_keys(&:to_s))
         archived = keys.map do |key|
           target = agents_by_key.fetch(key)
           @conversation_blocks_cache.delete(target.key)
@@ -4574,6 +4606,9 @@ module HQ
         failed: failed,
         archive_count: archived.length
       }
+    rescue AgentStore::ArchiveScopeChanged => e
+      raise Error.new("Descendants changed after confirmation. Review the selection and confirm again.", status: 409,
+                      details: { scope_changed: true, root_keys: e.message.split(",") })
     rescue AgentStore::ArchiveWorkChanged => e
       raise Error.new("Agent work changed after confirmation. Review it and confirm again.", status: 409,
                       details: { work_changed: true, agent_keys: e.message.split(",") })
