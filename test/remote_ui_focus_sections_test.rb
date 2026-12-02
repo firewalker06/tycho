@@ -19,6 +19,24 @@ module RemoteUIFocusSectionsTest
         const helpers = source.slice(source.indexOf("function agentFocusSectionEntries("), source.indexOf("function renderAgentFocusSection("));
         const section = title => ({ title, items: [{ title: "Task" }] });
         const agents = { a: { key: "a", focus: { sections: [section("Work"), section("Notes"), section("Notes")] } }, b: { key: "b", focus: { sections: [section("Work")] } }, c: { key: "c", focus: { sections: [{ title: "Done", completed: true, items: [{ title: "Finished", completed: true }] }] } } };
+        // Render with the real icon catalog so an undefined disclosure icon fails CI.
+        const iconsStart = source.indexOf("const ICONS =");
+        const icons = source.slice(iconsStart, source.indexOf("\n};", iconsStart) + 3);
+        const renderSection = source.slice(source.indexOf("function renderAgentFocusSection("), source.indexOf("function renderAgentFocusItem("));
+        const iconHelper = source.slice(source.indexOf("function iconSvg("), source.indexOf("// Official upstream marks;"));
+        const renderContext = {
+          cssIdent: value => value, escapeAttr: value => String(value), escapeHtml: value => String(value),
+          focusEditingEntry: () => null, moreMenuHtml: () => "", moreMenuButton: () => "",
+          renderAgentFocusItem: () => "",
+        };
+        vm.runInNewContext(icons + iconHelper + renderSection, renderContext);
+        for (const icon of ["note", "todo_working", "todo_pending", "blocked", "todo_done"]) for (const collapsed of [false, true]) {
+          const html = renderContext.renderAgentFocusSection({ section: { title: "Work", icon, items: [] }, index: 0, key: "work", collapsed }, agents.a);
+          const caret = html.match(/class="agent-focus-caret"[^>]*>([\s\S]*?)<\/span>/)?.[1];
+          assert.match(caret || "", /<svg\b/, `caret SVG required when collapsed=${collapsed}`);
+          assert.match(caret, /<path\b[^>]*d="[^"]+"/, "caret must contain a drawn path");
+          assert(html.includes(`aria-expanded="${!collapsed}"`));
+        }
         let renders = 0;
         const context = { state: { agentFocusCollapsedSections: new Map(), agentFocusExpandedCompletedSections: new Map(), agentFocusSnapshots: new Map() }, findAgent: key => agents[key], render: () => { renders += 1; } };
         vm.runInNewContext(snapshots + helpers, context);

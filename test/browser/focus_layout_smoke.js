@@ -35,9 +35,18 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
           const card = section.querySelector('.agent-focus-attachments > li');
           const marker = rect(section.querySelector('[data-focus-add-item]'));
           const toggle = section.querySelector('.agent-focus-section-toggle');
+          const caret = toggle.querySelector('.agent-focus-caret svg');
+          const path = caret?.querySelector('path');
+          const caretBox = caret && rect(caret);
+          const caretStyle = caret && getComputedStyle(caret);
+          const pathStyle = path && getComputedStyle(path);
+          const toggleBox = rect(toggle);
           return { titleX: title?.x, subtitleX: subtitle?.x, attachmentX: card && rect(card).x,
             railX: box.x + parseFloat(rail.left) + parseFloat(rail.width), railBottom: box.bottom - parseFloat(rail.bottom),
             lastMarkerCenter: marker.y + marker.height / 2, railDisplay: rail.display,
+            caretPath: path?.getAttribute('d') || '',
+            caretVisible: Boolean(path && caretBox.width > 0 && caretBox.height > 0 && caretStyle.visibility === 'visible' && caretStyle.display !== 'none' && Number(caretStyle.opacity) > 0 && pathStyle.stroke !== 'none' && Number(pathStyle.strokeWidth.replace('px', '')) > 0),
+            caretInsideIcon: Boolean(caretBox && caretBox.left >= toggleBox.left && caretBox.right <= toggleBox.right && caretBox.top >= toggleBox.top && caretBox.bottom <= toggleBox.bottom),
             expanded: toggle?.getAttribute('aria-expanded'), icon: toggle?.dataset.focusIcon,
             toggleWidth: toggle && rect(toggle).width, toggleHeight: toggle && rect(toggle).height,
             overflow: document.documentElement.scrollWidth - innerWidth };
@@ -46,6 +55,9 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
         if (!baseline) {
           assert.equal(facts.overflow, 0);
           assert.equal(facts.icon, 'note');
+          assert(facts.caretVisible, `${width}/${theme}/${stateName}: visible caret path required`);
+          assert(facts.caretInsideIcon, 'caret stays inside the group icon control');
+          assert.equal(facts.caretPath, stateName === 'expanded' ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6');
           assert(facts.toggleWidth >= 44 && facts.toggleHeight >= 44);
           if (stateName === 'expanded') {
             assert(Math.abs(facts.attachmentX - facts.titleX) <= 1, JSON.stringify(facts));
