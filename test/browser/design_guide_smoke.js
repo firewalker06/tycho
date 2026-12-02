@@ -170,6 +170,7 @@ module.exports = async function designGuideSmoke({ browser, baseUrl, agentKey, c
       const group = body.querySelector('[data-ds-form="inquiry"] [role="group"]');
       const choices = group.querySelectorAll('label');
       return {
+        configurationColumns: getComputedStyle(body.querySelector(".configuration-fields")).gridTemplateColumns.split(/\s+/).length,
         menu: [...body.querySelectorAll(".more-menu-item strong")].map(el => [el.clientWidth, el.scrollWidth]),
         controls: controls.map(el => [rect(el).x, rect(el).y, rect(el).height, rect(el.labels[0]).y]),
         choiceGap: rect(choices[1]).top - rect(choices[0]).bottom,
@@ -178,11 +179,21 @@ module.exports = async function designGuideSmoke({ browser, baseUrl, agentKey, c
     });
     console.log(device, JSON.stringify(measurements));
     assert(measurements.menu.every(([available, text]) => available >= text), "Menu action label is clipped");
-    if (device === "tablet") {
-      const columns = measurements.controls;
-      assert.equal(new Set(columns.map(([x]) => x)).size, 3);
-      for (const index of [1, 2, 3]) {
-        const values = columns.map(column => column[index]);
+    // The sidebar changes the available form width independently of the
+    // outer viewport. Verify the responsive grid and each physical row.
+    const columnCount = Math.min(measurements.configurationColumns, measurements.controls.length);
+    assert.equal(new Set(measurements.controls.map(([x]) => x)).size, columnCount);
+    const rows = [];
+    for (const control of measurements.controls) {
+      const row = rows.find(items => Math.abs(items[0][1] - control[1]) <= 1);
+      if (row) row.push(control);
+      else rows.push([control]);
+    }
+    assert.equal(rows.length, Math.ceil(measurements.controls.length / columnCount));
+    for (const [index, row] of rows.entries()) {
+      assert.equal(row.length, Math.min(columnCount, measurements.controls.length - index * columnCount));
+      for (const coordinate of [1, 2, 3]) {
+        const values = row.map(control => control[coordinate]);
         assert(Math.max(...values) - Math.min(...values) <= 1, "Configuration rows are misaligned");
       }
     }

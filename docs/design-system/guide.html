@@ -1988,10 +1988,27 @@ button:not(:disabled) { cursor: pointer; }
 }
 
 
-.guide-contents-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:4px 24px;margin:0;padding-inline-start:24px}
-.guide-contents-list a {display:inline-flex;align-items:center;min-height:44px;padding-block:6px}
+.guide-shell {display:grid;grid-template-columns:15rem minmax(0,1fr);align-items:start;gap:24px;width:min(100%,90rem);margin-inline:auto;padding:24px}
+.guide-shell > .ui-page {width:100%;margin:0;padding:0;min-width:0}
+.guide-sidebar {position:sticky;top:16px;min-width:0;max-height:calc(100dvh - 32px);overflow:auto;overscroll-behavior:contain;font-size:14px;line-height:1.4}
+.guide-contents-disclosure > summary {min-height:44px;cursor:pointer;list-style-position:inside;border:1px solid var(--border);border-radius:8px;background:var(--panel);padding:8px 12px;font-weight:600}
+.guide-contents-disclosure > summary:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+.guide-contents h2 {font-size:16px}
+.guide-contents-list {display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin:0;padding-inline-start:24px}
+.guide-contents-list a {display:flex;align-items:center;min-height:44px;padding-block:6px;color:var(--accent);text-underline-offset:3px}
 .ui-page > section > h2 {scroll-margin-block-start:16px}
 .ui-page > section > h2:focus-visible {outline:2px solid var(--accent);outline-offset:4px}
+@media (min-width:900px) {
+  .guide-contents-disclosure[open] > summary {display:none}
+}
+@media (max-width:899px) {
+  .guide-shell {display:block;padding:12px}
+  .guide-shell > .ui-page {margin-top:16px}
+  .guide-sidebar {top:0;z-index:30;max-height:none;overflow:visible;background:var(--bg);padding-block:8px}
+  .guide-contents {max-height:60dvh;overflow:auto;overscroll-behavior:contain;margin-top:8px;padding:12px}
+  .guide-contents h2 {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .ui-page > section > h2 {scroll-margin-block-start:76px}
+}
 .guide-composer-controls {align-items:flex-end}
 .guide-composer-controls .ui-field {width:12.5rem;max-width:100%}
 
@@ -2273,24 +2290,11 @@ textarea {line-height:1.4}
 </style>
 </head>
 <body>
-    <main class="ui-page ui-stack" style="--ds-stack-gap: var(--ds-space-6)">
-      <header class="ui-stack" style="--ds-stack-gap: var(--ds-space-2)">
-
-        <h1 class="ui-heading" data-level="1">Tycho Design System</h1>
-        <p class="ui-text">Use these examples when you build an agent screen. Tab through the controls to inspect keyboard focus. Product actions are samples.</p>
-        <label class="ui-field">Appearance
-          <select class="ui-input" id="appearance">
-            <option value="dracula" data-mode="dark">Dark (Dracula)</option>
-            <option value="nord" data-mode="light">Light (Nord)</option>
-            <option data-mode="light" value="builtin:senggigi-beach">Senggigi Beach</option>
-            <option data-mode="dark" value="builtin:depok-city">Depok City</option>
-            <option data-mode="light" value="builtin:waking-up">Waking Up</option>
-            <option data-mode="dark" value="builtin:cyberpunk">Cyberspace</option>
-          </select>
-        </label>
-      </header>
-
-      <nav class="ui-surface ui-stack guide-contents" aria-labelledby="guide-contents-title">
+    <div class="guide-shell">
+      <aside class="guide-sidebar" aria-label="Guide navigation">
+        <details class="guide-contents-disclosure">
+          <summary aria-controls="guide-contents-nav">Table of contents</summary>
+      <nav id="guide-contents-nav" class="ui-surface ui-stack guide-contents" aria-labelledby="guide-contents-title">
         <h2 id="guide-contents-title" class="ui-heading" data-level="2">Table of contents</h2>
         <ol class="guide-contents-list">
           <li><a class="ui-link" href="#preview-foundations">Foundations</a></li>
@@ -2313,6 +2317,24 @@ textarea {line-height:1.4}
           <li><a class="ui-link" href="#preview-inquiry">Inquiry decision</a></li>
         </ol>
       </nav>
+        </details>
+      </aside>
+    <main class="ui-page ui-stack" style="--ds-stack-gap: var(--ds-space-6)">
+      <header class="ui-stack" style="--ds-stack-gap: var(--ds-space-2)">
+
+        <h1 class="ui-heading" data-level="1">Tycho Design System</h1>
+        <p class="ui-text">Use these examples when you build an agent screen. Tab through the controls to inspect keyboard focus. Product actions are samples.</p>
+        <label class="ui-field">Appearance
+          <select class="ui-input" id="appearance">
+            <option value="dracula" data-mode="dark">Dark (Dracula)</option>
+            <option value="nord" data-mode="light">Light (Nord)</option>
+            <option data-mode="light" value="builtin:senggigi-beach">Senggigi Beach</option>
+            <option data-mode="dark" value="builtin:depok-city">Depok City</option>
+            <option data-mode="light" value="builtin:waking-up">Waking Up</option>
+            <option data-mode="dark" value="builtin:cyberpunk">Cyberspace</option>
+          </select>
+        </label>
+      </header>
 
       <section class="ui-stack" aria-labelledby="preview-foundations">
         <h2 id="preview-foundations" class="ui-heading" data-level="2" tabindex="-1">Foundations</h2>
@@ -2935,7 +2957,25 @@ Check the error rate before you resume traffic.</textarea>
         <p>Waking Up and Cyberspace are generated Tycho artwork.</p>
       </details>
     </main>
+    </div>
     <script>
+
+      const contentsDisclosure = document.querySelector('.guide-contents-disclosure');
+      const contentsToggle = contentsDisclosure.querySelector('summary');
+      const wideContents = matchMedia('(min-width:900px)');
+      function syncContentsLayout() {
+        const focusedInside = contentsDisclosure.contains(document.activeElement);
+        contentsDisclosure.open = wideContents.matches;
+        if (!wideContents.matches && focusedInside) contentsToggle.focus({ preventScroll: true });
+      }
+      wideContents.addEventListener('change', syncContentsLayout);
+      syncContentsLayout();
+      contentsDisclosure.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || wideContents.matches || !contentsDisclosure.open) return;
+        event.preventDefault();
+        contentsDisclosure.open = false;
+        contentsToggle.focus();
+      });
 
       // Fragment URLs in srcdoc inherit the viewer base URL. Keep navigation
       // inside this document while retaining real anchor targets for exports.
@@ -2944,6 +2984,7 @@ Check the error rate before you resume traffic.</textarea>
         const target = link && document.getElementById(link.getAttribute('href').slice(1));
         if (!target) return;
         event.preventDefault();
+        if (!wideContents.matches) contentsDisclosure.open = false;
         target.focus({ preventScroll: true });
         target.scrollIntoView({ block: 'start' });
       });
