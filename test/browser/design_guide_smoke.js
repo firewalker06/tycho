@@ -57,7 +57,11 @@ module.exports = async function designGuideSmoke({ browser, baseUrl, agentKey, c
     await composer.scrollIntoViewIfNeeded();
     assert(await composer.evaluate(el => el.scrollWidth <= el.clientWidth));
     if (captureDir) await page.screenshot({ path: path.join(captureDir, device + '-conversation-form-top.png') });
-    await send.scrollIntoViewIfNeeded();
+    await send.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+    const sendBox = await send.boundingBox();
+    const frameBox = await page.locator('iframe[title="Design guide preview"]:visible').boundingBox();
+    assert(sendBox.y >= frameBox.y - 1 && sendBox.y + sendBox.height <= frameBox.y + frameBox.height + 1,
+      'Send fits inside the visible attachment frame');
     assert(await send.evaluate(el => {
       const r = el.getBoundingClientRect();
       return r.top >= 0 && r.bottom <= innerHeight + 1 &&
