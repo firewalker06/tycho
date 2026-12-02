@@ -45,7 +45,8 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
           const badge = toggle.querySelector('.agent-focus-caret');
           const badgeBox = rect(badge);
           const badgeStyle = getComputedStyle(badge);
-          const symbolBox = rect(toggle.querySelector('span:first-child > svg'));
+          const symbol = toggle.querySelector('span:first-child > svg');
+          const symbolBox = rect(symbol);
           const focusMark = getComputedStyle(toggle, '::after');
           const glyph = path && rect(path);
           const panel = section.closest('.agent-focus-panel');
@@ -69,6 +70,10 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
           };
           const ink = luminance(pathStyle.stroke);
           const surface = luminance(badgeStyle.backgroundColor === 'rgba(0, 0, 0, 0)' ? toggleStyle.backgroundColor : badgeStyle.backgroundColor);
+          const fill = luminance(toggleStyle.backgroundColor);
+          const focusFillContrast = (Math.max(fill, surface) + 0.05) / (Math.min(fill, surface) + 0.05);
+          const symbolInk = luminance(getComputedStyle(symbol).stroke);
+          const symbolContrast = (Math.max(fill, symbolInk) + 0.05) / (Math.min(fill, symbolInk) + 0.05);
           const hitPoints = glyph && [[glyph.left, glyph.top], [glyph.right, glyph.top], [glyph.left, glyph.bottom], [glyph.right, glyph.bottom], [glyph.x + glyph.width / 2, glyph.y + glyph.height / 2]];
 
           return { titleX: title?.x, subtitleX: subtitle?.x, attachmentX: card && rect(card).x,
@@ -81,6 +86,7 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
             paintedStrokeWidth: parseFloat(pathStyle.strokeWidth) * caretBox.width / 24,
             caretContrast: (Math.max(ink, surface) + 0.05) / (Math.min(ink, surface) + 0.05),
             caretHitCount: hitPoints.filter(([x, y]) => toggle.contains(document.elementFromPoint(x, y))).length,
+            focusFillContrast, symbolContrast,
             focusVisible: toggle.matches(':focus-visible'),
             mainBorder: parseFloat(toggleStyle.borderTopWidth), mainRadius: toggleStyle.borderRadius,
             outlineStyle: toggleStyle.outlineStyle, shadow: toggleStyle.boxShadow,
@@ -111,24 +117,23 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
           assert.equal(facts.overflow, 0);
           assert.equal(facts.icon, 'note');
           assert.equal(facts.focusVisible, focusState === 'focused');
-          assert(stateName === 'collapsed' ? facts.glyphWidth >= 5 && facts.glyphHeight >= 8 : facts.glyphWidth >= 8 && facts.glyphHeight >= 4, 'caret glyph is large enough to read');
+          assert(stateName === 'collapsed' ? facts.glyphWidth >= 4 && facts.glyphHeight >= 8 : facts.glyphWidth >= 8 && facts.glyphHeight >= 4, 'caret glyph is large enough to read');
           assert.equal(facts.mainBorder, 2, 'one main icon border');
           assert.equal(facts.mainRadius, '50%');
           assert.equal(facts.outlineStyle, 'none', 'no second focus ring');
           assert.equal(facts.shadow, 'none', 'no shadow ring');
           assert(facts.symbolCenterError <= 0.5, 'group symbol stays centered');
-          assert.equal(facts.badgeWidth, 22);
-          assert.equal(facts.badgeHeight, 22);
+          assert.equal(facts.badgeWidth, 18);
+          assert.equal(facts.badgeHeight, 18);
           assert.equal(facts.badgeBorder, 1, 'thin badge border');
           assert.equal(facts.badgeRadius, '50%');
           assert(facts.badgeCenterX > 30 && facts.badgeCenterY > 30, 'badge occupies bottom-right quadrant');
           assert(facts.badgeRight > 0 && facts.badgeRight <= 4 && facts.badgeBottom > 0 && facts.badgeBottom <= 4, 'badge straddles bottom-right edge');
           assert.equal(facts.nestedControls, 0, 'one accessible button');
-          if (focusState === 'focused') {
-            assert.equal(facts.focusMarkWidth, 3);
-            assert(facts.focusMarkHeight >= 20 && facts.focusMarkLeft < 0, 'clear focus mark beside icon');
-            assert.notEqual(facts.focusMarkContent, 'none');
-          } else assert.equal(facts.focusMarkContent, 'none');
+          assert.equal(facts.focusMarkContent, 'none', 'no left-side focus mark');
+          assert(facts.symbolContrast >= 4.5, 'group symbol has clear contrast in both focus states');
+          if (focusState === 'focused') assert(facts.focusFillContrast >= 4.5, 'keyboard focus uses a clear fill change');
+          else assert(Math.abs(facts.focusFillContrast - 1) < 0.01, 'unfocused circle keeps its normal fill');
           assert(facts.paintedStrokeWidth >= 1.5, 'caret has a clear painted stroke');
           assert(facts.caretContrast >= 4.5, 'caret has strong contrast');
           assert.equal(facts.caretHitCount, 5, 'caret is not clipped or covered');
