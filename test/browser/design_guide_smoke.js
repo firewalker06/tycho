@@ -24,6 +24,48 @@ module.exports = async function designGuideSmoke({ browser, baseUrl, agentKey, c
     }
     const guide = page.frameLocator('iframe[title="Design guide preview"]:visible');
     await guide.getByRole("heading", { name: "Tycho Design System" }).waitFor();
+    const composer = guide.locator('.guide-composer #composer');
+    const draft = composer.getByRole('textbox', { name: 'Prompt', exact: true });
+    const send = composer.getByRole('button', { name: 'Send prompt', exact: true });
+    await guide.getByRole('button', { name: 'Reset', exact: true }).click();
+    assert.equal(await draft.inputValue(), '');
+    assert(await send.isEnabled(), 'Product permits empty draft submission for validation');
+    await send.click();
+    assert.match(await guide.locator('#guide-composer-feedback').innerText(), /Enter a prompt/);
+    await guide.getByRole('button', { name: 'Use sample draft' }).click();
+    assert.match(await draft.inputValue(), /release notes/);
+    await composer.getByRole('button', { name: 'Upload file', exact: true }).click();
+    assert(await composer.getByText('release-notes.txt', { exact: true }).isVisible());
+    await composer.getByRole('button', { name: 'Remove attachment' }).click();
+    assert(!await composer.locator('.pending-attachments').isVisible());
+    await composer.getByRole('button', { name: 'Insert skill' }).click();
+    assert.match(await draft.inputValue(), /\$review$/);
+    await composer.locator('summary[aria-label="Inquiry actions"]').press('ArrowDown');
+    await composer.getByRole('menuitem', { name: 'Restore inquiry' }).click();
+    assert.match(await guide.locator('#guide-composer-feedback').innerText(), /Mock inquiry restored/);
+    await composer.getByRole('button', { name: 'Expand editor', exact: true }).click();
+    assert(await composer.getByRole('button', { name: 'Collapse editor', exact: true }).isVisible());
+    await guide.locator('#guide-composer-state').selectOption('sending');
+    assert(await send.isDisabled());
+    await guide.locator('#guide-composer-state').selectOption('running');
+    await composer.getByRole('button', { name: 'Queue', exact: true }).click();
+    assert.equal(await draft.inputValue(), '');
+    assert.equal(await guide.locator('#guide-composer-feedback').innerText(), 'Prompt queued locally.');
+    await guide.getByRole('button', { name: 'Reset', exact: true }).click();
+    await guide.getByRole('button', { name: 'Use sample draft' }).click();
+    await composer.getByRole('button', { name: 'Upload file', exact: true }).click();
+    await composer.scrollIntoViewIfNeeded();
+    assert(await composer.evaluate(el => el.scrollWidth <= el.clientWidth));
+    if (captureDir) await page.screenshot({ path: path.join(captureDir, device + '-conversation-form-top.png') });
+    await send.scrollIntoViewIfNeeded();
+    assert(await send.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= innerHeight + 1 &&
+        el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }), 'Send is visible and reachable inside the preview');
+    if (captureDir) await page.screenshot({ path: path.join(captureDir, device + '-conversation-form.png') });
+    await send.click();
+    assert.equal(await guide.locator('#guide-composer-feedback').innerText(), 'Prompt sent locally.');
     const layout = guide.locator("#guide-layout");
     for (const button of await guide.locator(".ui-detail-header :is(#back-button,#header-detail-close,#header-more-button,summary)").all()) {
       assert.equal(await button.evaluate(el => getComputedStyle(el).borderTopWidth), "0px");

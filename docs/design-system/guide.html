@@ -1987,6 +1987,283 @@ button:not(:disabled) { cursor: pointer; }
   span.harness-mark {flex:none;width:16px;height:16px;background:currentColor;color:var(--harness-mark-color,white);mask:var(--harness-mark-src) center/contain no-repeat}
 }
 
+
+/* Prompt composer: product rules, scoped to the standalone sample. */
+.guide-composer {max-width:48rem}
+@scope (.guide-composer) {
+textarea {width:100%;min-width:0;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);padding:10px 12px;line-height:1.4}
+button,
+input,
+select,
+textarea {
+  min-width: 0;
+  font: inherit;
+}
+button {
+  min-height: 42px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  padding: 0 12px;
+}
+button:not(:disabled),
+a.icon-button,
+a.inline-icon-button,
+.button-link {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+button.primary,
+.button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+button:disabled {
+  opacity: 0.5;
+}
+#prompt-input {
+  field-sizing: content;
+  min-height: calc(2lh + 20px);
+  max-height: calc(4lh + 20px);
+  resize: none;
+  overflow-y: auto;
+}
+.composer-submission-error {
+  margin: 0;
+  border: 1px solid color-mix(in srgb, var(--danger) 55%, var(--border));
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--danger) 9%, var(--panel));
+  color: color-mix(in srgb, var(--danger) 82%, var(--text));
+  font-size: 13px;
+  line-height: 1.4;
+}
+.attachment-copy {
+  flex: 1 1 auto;
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+.attachment-copy strong {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attachment-copy span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.pending-attachments {
+  display: grid;
+  gap: 8px;
+  border: 1px solid color-mix(in srgb, var(--info) 42%, var(--border));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--info) 7%, var(--panel));
+  padding: 9px;
+}
+.pending-attachment-header,
+.pending-attachment {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 9px;
+}
+.pending-attachment-header {
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12px;
+}
+.pending-attachments > summary { cursor: pointer; list-style: none; }
+.pending-attachments > summary::-webkit-details-marker { display: none; }
+.pending-attachments-toggle { display: inline-flex; align-items: center; justify-content: center; }
+.pending-attachments-toggle .ui-icon { width: 16px; height: 16px; transition: transform 140ms ease; }
+.pending-attachments[open] .pending-attachments-toggle .ui-icon { transform: rotate(180deg); }
+.pending-attachment-header strong {
+  color: var(--text);
+  font-size: 13px;
+}
+.pending-attachment-list {
+  display: grid;
+  gap: 7px;
+}
+.pending-attachment {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-soft);
+  padding: 7px;
+}
+.pending-attachment .icon-button {
+  min-width: 44px;
+  width: 44px;
+  min-height: 44px;
+}
+.pending-attachment-thumb {
+  display: inline-grid;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--info) 44%, var(--border));
+  border-radius: 8px;
+  color: var(--info);
+  object-fit: cover;
+}
+.composer {
+  position: relative;
+  display: grid;
+  gap: 8px;
+}
+.composer-content {
+  position: relative;
+  display: grid;
+  min-height: 0;
+  gap: 8px;
+}
+.inquiry-lifecycle-action {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+.composer-editor-shell {
+  position: relative;
+  display: grid;
+  min-height: 0;
+}
+.composer:not(.composer-full-screen) .composer-editor-shell #prompt-input {
+  padding-right: 54px;
+}
+.composer:not(.composer-full-screen) .composer-full-screen-button {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-grid;
+  width: 36px;
+  min-height: 36px;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--muted);
+}
+.composer-full-screen-button .ui-icon,
+.composer-close-button .ui-icon {
+  display: block;
+  margin: 0;
+}
+
+.send-row {
+  justify-content: space-between;
+}
+.send-row button {
+  flex: 0 0 auto;
+}
+.send-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.composer-action-menu {
+  position: relative;
+}
+.composer-action-menu > summary {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  list-style: none;
+  cursor: pointer;
+}
+.composer-action-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.composer-action-popover {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 12;
+  width: min(250px, calc(100vw - 32px));
+  padding: 6px;
+}
+.send-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.agent-running-indicator {display:inline-grid;place-items:center;width:34px;height:34px;color:var(--accent)}
+.agent-running-indicator .ui-icon {width:17px;height:17px}
+.agent-live-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.skill-toggle-button,
+.attachment-toggle-button,
+.linked-agents-toggle-button,
+.attachment-upload-button {
+  position: relative;
+  display: inline-grid;
+  min-width: 36px;
+  width: 36px;
+  min-height: 36px;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--accent);
+  line-height: 1;
+}
+.composer-action-menu > summary {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+.composer:not(.composer-full-screen) .composer-editor-shell #prompt-input {
+  min-height: 92px;
+  max-height: calc(6lh + 20px);
+}
+.composer-speech-control {
+  position: absolute;
+  top: 48px;
+  right: 6px;
+  z-index: 2;
+  display: inline-grid;
+}
+
+.composer-speech-button {
+  display: inline-grid;
+  width: 36px;
+  min-height: 36px;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--muted);
+  line-height: 1;
+}
+.composer-speech-button .ui-icon {
+  display: block;
+  margin: 0;
+}
+.attachment-upload-button {color:var(--pink)}
+:where(button, textarea, summary):focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+.send-row {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.ui-icon {display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+textarea {line-height:1.4}
+.composer-editor-shell #prompt-input {padding-right:54px}
+.composer-action-popover {border:1px solid var(--border);border-radius:8px;background:var(--panel)}
+.composer-action-menu > summary {width:34px;height:34px}
+.composer-action-menu > summary .ui-icon, .attachment-upload-button .ui-icon, .skill-toggle-button .ui-icon, .icon-button .ui-icon {width:20px;height:20px}
+[hidden] {display:none!important}
+.guide-expanded #prompt-input {height:280px;max-height:280px;field-sizing:fixed}
+@media(max-width:640px) {button,summary {min-height:44px}.composer-action-menu > summary {min-height:44px}}
+}
 </style>
 </head>
 <body>
@@ -2535,6 +2812,56 @@ button:not(:disabled) { cursor: pointer; }
         </div>
       </section>
 
+<section class="ui-stack" aria-labelledby="preview-conversation-form">
+<h2 id="preview-conversation-form" class="ui-heading" data-level="2">Conversation form</h2>
+<p class="ui-text" data-tone="muted">The prompt composer uses a growing text field, file upload, tools, and Send prompt. Inquiry actions appear when an inquiry can be restored. An empty draft keeps Send prompt available. This example uses local mock data and sends no requests.</p>
+<div class="ui-cluster"><button class="ui-button" type="button" id="guide-fill-draft">Use sample draft</button><button class="ui-button" type="button" id="guide-reset-draft">Reset</button><label>Agent state <select class="ui-input" id="guide-composer-state"><option value="idle">Idle</option><option value="running">Running</option><option value="sending">Sending</option></select></label></div>
+<div class="product-example guide-composer"><form id="composer" class="composer" aria-label="Conversation example"><div class="composer-content">
+<div class="composer-editor-shell"><textarea id="prompt-input" name="prompt" rows="2" placeholder="Send a prompt" aria-label="Prompt" enterkeyhint="enter"></textarea>
+<button class="composer-full-screen-button" type="button" aria-label="Expand editor" aria-pressed="false"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M15 3h6v6"></path>
+      <path d="m21 3-7 7"></path>
+      <path d="m3 21 7-7"></path>
+      <path d="M9 21H3v-6"></path>
+    </svg></button><span class="composer-speech-control"><button class="composer-speech-button" type="button" aria-label="Speech recognition unavailable in this local demo" disabled><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
+      <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+      <path d="M12 19v3"></path>
+    </svg></button></span></div>
+<details class="pending-attachments" open hidden><summary class="pending-attachment-header"><strong>Ready to attach</strong><span>1/10</span><span class="pending-attachments-toggle"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <path d="m6 9 6 6 6-6"></path>
+    </svg></span></summary><div class="pending-attachment-list"><div class="pending-attachment"><span class="pending-attachment-thumb"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path>
+      <path d="M14 2v4a2 2 0 0 0 2 2h4"></path>
+      <path d="M10 9H8"></path>
+      <path d="M16 13H8"></path>
+      <path d="M16 17H8"></path>
+    </svg></span><span class="attachment-copy"><strong>release-notes.txt</strong><span>Mock text file · 128 bytes</span></span><button class="icon-button ui-button ui-icon-button" type="button" aria-label="Remove attachment"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M18 6 6 18"></path>
+      <path d="m6 6 12 12"></path>
+    </svg></button></div></div></details>
+<div class="send-row"><div class="send-tools"><button class="attachment-upload-button" type="button" aria-label="Upload file" title="Add mock file"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+      <polyline points="17 8 12 3 7 8"></polyline>
+      <line x1="12" x2="12" y1="3" y2="15"></line>
+    </svg></button><button class="skill-toggle-button" type="button" aria-label="Insert skill"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <rect width="18" height="18" x="3" y="3" rx="2"></rect>
+      <path d="m9 15 6-6"></path>
+    </svg></button><div class="inquiry-lifecycle-action"><details class="composer-action-menu"><summary class="ui-button ui-icon-button" aria-label="Inquiry actions" aria-haspopup="menu"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="1"></circle>
+      <circle cx="19" cy="12" r="1"></circle>
+      <circle cx="5" cy="12" r="1"></circle>
+    </svg></summary><div class="composer-action-popover" role="menu" aria-label="Inquiry actions"><button class="more-menu-item" type="button" role="menuitem"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+      <path d="M3 3v5h5"></path>
+    </svg><span>Restore inquiry</span></button></div></details></div></div><div class="send-actions"><span class="agent-live-actions"><span class="agent-running-indicator" aria-label="Agent running" hidden><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M22 12a1 1 0 0 1-10 0 1 1 0 0 0-10 0"></path>
+      <path d="M7 20.7a1 1 0 1 1 5-8.7 1 1 0 1 0 5-8.6"></path>
+      <path d="M7 3.3a1 1 0 1 1 5 8.6 1 1 0 1 0 5 8.6"></path>
+      <circle cx="12" cy="12" r="10"></circle>
+    </svg></span><button class="primary ui-button" data-variant="brand" type="submit">Send prompt</button></span></div></div>
+</div></form></div><p id="guide-composer-feedback" class="ui-text" data-tone="muted" role="status" aria-live="polite">Local demo ready.</p>
+</section>
       <section class="ui-stack" aria-labelledby="preview-inquiry">
         <h2 id="preview-inquiry" class="ui-heading" data-level="2">Inquiry decision</h2>
         <p class="ui-text" data-tone="muted">Mark required answers and explain what the operator must supply before sending.</p>
@@ -2656,6 +2983,58 @@ Check the error rate before you resume traffic.</textarea>
         });
         document.addEventListener("click", event => { if (!menu.contains(event.target)) menu.open = false; });
       }
+
+      const composer = document.querySelector('.guide-composer #composer');
+      const draft = composer.querySelector('textarea');
+      const send = composer.querySelector('[type=submit]');
+      const pendingFile = composer.querySelector('.pending-attachments');
+      const upload = composer.querySelector('.attachment-upload-button');
+      const feedback = document.getElementById('guide-composer-feedback');
+      const composerState = document.getElementById('guide-composer-state');
+      function updateComposerState() {
+        send.disabled = composerState.value === 'sending';
+        composer.querySelector('.agent-running-indicator').hidden = composerState.value !== 'running';
+        send.textContent = composerState.value === 'running' ? 'Queue' : 'Send prompt';
+        draft.placeholder = composerState.value === 'running' ? 'Queue another prompt' : send.disabled ? 'sending...' : 'Send a prompt';
+      }
+      composerState.addEventListener('change', updateComposerState);
+      document.getElementById('guide-fill-draft').onclick = () => { draft.value = 'Check the release notes and report the test results.'; draft.focus(); };
+      document.getElementById('guide-reset-draft').onclick = () => {
+        draft.value = ''; pendingFile.hidden = true; upload.disabled = false;
+        composerState.value = 'idle'; updateComposerState();
+        composer.classList.remove('guide-expanded');
+        const expand = composer.querySelector('.composer-full-screen-button');
+        expand.setAttribute('aria-pressed', 'false');
+        expand.setAttribute('aria-label', 'Expand editor');
+        composer.querySelector('details.composer-action-menu').open = false;
+        feedback.textContent = 'Local demo ready.';
+      };
+      upload.onclick = () => { pendingFile.hidden = false; feedback.textContent = 'Mock file added. No file was uploaded.'; };
+      composer.querySelector('[aria-label="Remove attachment"]').onclick = () => { pendingFile.hidden = true; };
+      composer.querySelector('.skill-toggle-button').onclick = () => { draft.value += (draft.value ? ' ' : '') + '$review'; draft.focus(); };
+      composer.querySelector('.composer-full-screen-button').onclick = event => {
+        const expanded = composer.classList.toggle('guide-expanded');
+        event.currentTarget.setAttribute('aria-pressed', String(expanded));
+        event.currentTarget.setAttribute('aria-label', expanded ? 'Collapse editor' : 'Expand editor');
+      };
+      const actions = composer.querySelector('.composer-action-menu');
+      actions.querySelector('button').onclick = () => { feedback.textContent = 'Mock inquiry restored. Your draft stays in this example.'; actions.open = false; actions.querySelector('summary').focus(); };
+      actions.addEventListener('keydown', event => {
+        if (event.key === 'Escape') { actions.open = false; actions.querySelector('summary').focus(); }
+        if (event.key === 'ArrowDown') { event.preventDefault(); actions.open = true; actions.querySelector('button').focus(); }
+      });
+      document.addEventListener('click', event => { if (!actions.contains(event.target)) actions.open = false; });
+      // Attachment previews block native form submission. Keep the demo local.
+      function submitMockPrompt(event) {
+        event.preventDefault();
+        if (send.disabled) return;
+        if (!draft.value.trim() && pendingFile.hidden) { feedback.textContent = 'Enter a prompt or add the mock file.'; draft.focus(); return; }
+        feedback.textContent = composerState.value === 'running' ? 'Prompt queued locally.' : 'Prompt sent locally.';
+        draft.value = ''; pendingFile.hidden = true;
+      }
+      composer.onsubmit = submitMockPrompt;
+      send.onclick = submitMockPrompt;
+
       const inquiry = document.getElementById("guide-inquiry");
       const environments = inquiry.querySelector('[role="group"]');
       environments.addEventListener("change", () => {
