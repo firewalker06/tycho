@@ -81,6 +81,13 @@ module.exports = async function designGuideParity({ browser, baseUrl, agentKey, 
         await guidePage.getByLabel("Appearance").selectOption(theme === "dark" ? "dracula" : "nord");
         await livePage.evaluate(() => document.fonts.ready);
         await guidePage.evaluate(() => document.fonts.ready);
+        // These are static geometry comparisons. Let startup reads finish and
+        // pause periodic reads before installing synthetic header/tree data.
+        await livePage.evaluate(() => {
+          Object.defineProperty(document, "hasFocus", { configurable: true, value: () => false });
+          syncPollingWindow();
+        });
+        await livePage.waitForFunction(() => state.initialRouteLoaded && !state.refreshInFlight && !state.activityInFlight);
         await installAgents(livePage, agentKey);
         const label = device + " " + theme;
         async function fit(live, guide, host) {
