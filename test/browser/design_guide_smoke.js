@@ -11,6 +11,7 @@ module.exports = async function designGuideSmoke({ browser, baseUrl, agentKey, c
   assert(file.length <= 5_000_000);
   assert(!attachment.content_truncated, "The guide must render in the attachment preview");
   assert.equal(attachment.content, file.toString());
+  await require("./design_guide_navigation_smoke")({ browser, baseUrl, attachmentId: id, captureDir });
   await require("./design_guide_inquiry_menu_parity")({ browser, baseUrl, agentKey, attachmentId: id, captureDir });
   for (const [device, width, height] of [["desktop", 1920, 1080], ["tablet", 1180, 820], ["wide", 1680, 960], ["mobile", 390, 844]]) {
     await page.goto("about:blank");
