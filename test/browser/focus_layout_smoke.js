@@ -4,7 +4,7 @@ const path = require('node:path');
 
 module.exports = async ({ browser, baseUrl, captureDir }) => {
   const results = [];
-  const baseline = process.env.TYCHO_FOCUS_LAYOUT_BASELINE === '1';
+  const baseline = process.env.TYCHO_FOCUS_LAYOUT_OBSERVE_ONLY === '1';
   for (const width of [390, 1440]) for (const theme of ['light', 'dark']) {
     const context = await browser.newContext({ viewport: { width, height: 1000 }, hasTouch: true, deviceScaleFactor: 1 });
     try {
@@ -25,7 +25,7 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
       await page.evaluate(theme => window.TychoAppearance.setPreference(theme), theme);
       if (!await page.locator('[data-agent-focus]').isVisible()) await page.locator('[data-side-conversation="focus"]').click();
       const group = page.locator('.agent-focus-section').first();
-      const measure = async stateName => {
+      const measure = async (stateName, focusState) => {
         const facts = await group.evaluate(section => {
           const rect = e => e.getBoundingClientRect();
           const box = rect(section), rail = getComputedStyle(section, '::before');
@@ -41,9 +41,41 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
           const caretStyle = caret && getComputedStyle(caret);
           const pathStyle = path && getComputedStyle(path);
           const toggleBox = rect(toggle);
+          const glyph = path && rect(path);
+          const panel = section.closest('.agent-focus-panel');
+          const reference = rect(panel.querySelector('[data-focus-edit-item="1:0"] strong'));
+          const empty = panel.querySelector('.agent-focus-empty');
+          const range = document.createRange();
+          range.selectNodeContents(empty);
+          const emptyText = range.getBoundingClientRect();
+          const emptySection = empty.closest('.agent-focus-section');
+          const emptyRail = getComputedStyle(emptySection, '::before');
+          const canvas = document.createElement('canvas').getContext('2d');
+          const luminance = color => {
+            canvas.clearRect(0, 0, 1, 1);
+            canvas.fillStyle = color;
+            canvas.fillRect(0, 0, 1, 1);
+            const channels = [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3).map(v => {
+              const c = v / 255;
+              return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+            });
+            return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+          };
+          const ink = luminance(pathStyle.stroke);
+          const surface = luminance(getComputedStyle(toggle).backgroundColor);
+          const hitPoints = glyph && [[glyph.left, glyph.top], [glyph.right, glyph.top], [glyph.left, glyph.bottom], [glyph.right, glyph.bottom], [glyph.x + glyph.width / 2, glyph.y + glyph.height / 2]];
+
           return { titleX: title?.x, subtitleX: subtitle?.x, attachmentX: card && rect(card).x,
             railX: box.x + parseFloat(rail.left) + parseFloat(rail.width), railBottom: box.bottom - parseFloat(rail.bottom),
             lastMarkerCenter: marker.y + marker.height / 2, railDisplay: rail.display,
+            emptyTextX: emptyText.x, populatedTextX: reference.x,
+            emptyRailClearance: emptyText.x - (rect(emptySection).x + parseFloat(emptyRail.left) + parseFloat(emptyRail.width)),
+            glyphWidth: glyph?.width, glyphHeight: glyph?.height,
+            glyphEdgeClearance: glyph && Math.min(glyph.left - toggleBox.left, toggleBox.right - glyph.right, glyph.top - toggleBox.top, toggleBox.bottom - glyph.bottom),
+            paintedStrokeWidth: parseFloat(pathStyle.strokeWidth) * caretBox.width / 24,
+            caretContrast: (Math.max(ink, surface) + 0.05) / (Math.min(ink, surface) + 0.05),
+            caretHitCount: hitPoints.filter(([x, y]) => toggle.contains(document.elementFromPoint(x, y))).length,
+            focusVisible: toggle.matches(':focus-visible'),
             caretPath: path?.getAttribute('d') || '',
             caretVisible: Boolean(path && caretBox.width > 0 && caretBox.height > 0 && caretStyle.visibility === 'visible' && caretStyle.display !== 'none' && Number(caretStyle.opacity) > 0 && pathStyle.stroke !== 'none' && Number(pathStyle.strokeWidth.replace('px', '')) > 0),
             caretInsideIcon: Boolean(caretBox && caretBox.left >= toggleBox.left && caretBox.right <= toggleBox.right && caretBox.top >= toggleBox.top && caretBox.bottom <= toggleBox.bottom),
@@ -51,10 +83,19 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
             toggleWidth: toggle && rect(toggle).width, toggleHeight: toggle && rect(toggle).height,
             overflow: document.documentElement.scrollWidth - innerWidth };
         });
-        results.push({ width, theme, state: stateName, ...facts });
+        results.push({ width, theme, state: stateName, focusState, ...facts });
+        if (captureDir) await page.screenshot({ path: path.join(captureDir, `${baseline ? 'before' : 'after'}-${width}-${theme}-${stateName}-${focusState}.png`) });
         if (!baseline) {
           assert.equal(facts.overflow, 0);
           assert.equal(facts.icon, 'note');
+          assert.equal(facts.focusVisible, focusState === 'focused');
+          assert(stateName === 'collapsed' ? facts.glyphWidth >= 5 && facts.glyphHeight >= 8 : facts.glyphWidth >= 8 && facts.glyphHeight >= 4, 'caret glyph is large enough to read');
+          assert(facts.glyphEdgeClearance >= 6, 'caret clears the ring and focus outline');
+          assert(facts.paintedStrokeWidth >= 1.5, 'caret has a clear painted stroke');
+          assert(facts.caretContrast >= 4.5, 'caret has strong contrast');
+          assert.equal(facts.caretHitCount, 5, 'caret is not clipped or covered');
+          assert(Math.abs(facts.emptyTextX - facts.populatedTextX) <= 1, 'No items aligns with populated text');
+          assert(facts.emptyRailClearance >= 12, 'No items clears the rail');
           assert(facts.caretVisible, `${width}/${theme}/${stateName}: visible caret path required`);
           assert(facts.caretInsideIcon, 'caret stays inside the group icon control');
           assert.equal(facts.caretPath, stateName === 'expanded' ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6');
@@ -66,23 +107,26 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
             assert(Math.abs(facts.railBottom - facts.lastMarkerCenter) <= 1);
           } else assert.equal(facts.railDisplay, 'none');
         }
-        if (captureDir) await page.screenshot({ path: path.join(captureDir, `${baseline ? 'before' : 'after'}-${width}-${theme}-${stateName}.png`) });
+
       };
       if (captureDir) fs.mkdirSync(captureDir, { recursive: true });
-      await measure('expanded');
-      if (baseline) {
-        await group.locator('summary').click();
-        await group.locator('[data-focus-section]').click();
-      } else {
-        const toggle = group.locator('.agent-focus-section-toggle');
-        assert.equal(await toggle.getAttribute('aria-label'), 'Collapse group: Tycho design system');
+      const toggle = group.locator('.agent-focus-section-toggle');
+      const measureFocusStates = async disclosure => {
         await toggle.focus();
-        await toggle.press('Enter');
-        assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
-        assert(await toggle.evaluate(e => e === document.activeElement));
-      }
-      await measure('collapsed');
-      if (!baseline) {
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Shift+Tab');
+        await measure(disclosure, 'focused');
+        await toggle.evaluate(e => e.blur());
+        await measure(disclosure, 'unfocused');
+      };
+      await measureFocusStates('expanded');
+      assert.equal(await toggle.getAttribute('aria-label'), 'Collapse group: Tycho design system');
+      await toggle.focus();
+      await toggle.press('Enter');
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+      assert(await toggle.evaluate(e => e === document.activeElement));
+      await measureFocusStates('collapsed');
+      {
         const toggle = group.locator('.agent-focus-section-toggle');
         await toggle.press('Space');
         assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
