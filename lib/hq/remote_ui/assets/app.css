@@ -11310,7 +11310,7 @@ body:has(.agent-workspace.has-focus-panel) { overflow: hidden; }
 .agent-focus-section-copy .agent-focus-section-toggle { align-self: center; }
 .agent-focus-section-toggle { grid-column: 1; min-width: 44px; min-height: 44px; padding: 12px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; }
 .agent-focus-section-toggle:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--text); }
-.agent-focus-section-toggle:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+:root .agent-focus-heading-main > .agent-focus-section-toggle:focus-visible { outline: none; box-shadow: none; }
 .agent-focus-item > button { float: none; }
 .agent-focus-item { position: relative; }
 .agent-focus-item.is-completed .agent-focus-item-text strong { color: var(--muted); text-decoration: line-through; }
@@ -12002,16 +12002,28 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
 
 .agent-focus-section:has(> .agent-focus-heading [aria-expanded="false"].agent-focus-section-toggle)::before { display: none; }
 .agent-focus-heading-main > .agent-focus-section-toggle {
-  grid-template-columns: 16px 20px;
-  justify-content: center;
-  align-content: center;
-  gap: 2px;
   padding: 0;
+  background: var(--ds-background-surface);
 }
 .agent-focus-section-toggle > span { display: grid; place-items: center; }
+.agent-focus-section-toggle > span:first-child svg { width: 18px; height: 18px; }
 .agent-focus-section-toggle .agent-focus-caret {
-  width: 20px;
-  height: 20px;
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--text);
+  border-radius: 50%;
+  background: var(--ds-background-surface);
   color: var(--text);
 }
 .agent-focus-section-toggle .agent-focus-caret svg { width: 20px; height: 20px; stroke-width: 3; }
+.agent-focus-section-toggle:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 8px auto 8px -8px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--text);
+}

@@ -41,6 +41,12 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
           const caretStyle = caret && getComputedStyle(caret);
           const pathStyle = path && getComputedStyle(path);
           const toggleBox = rect(toggle);
+          const toggleStyle = getComputedStyle(toggle);
+          const badge = toggle.querySelector('.agent-focus-caret');
+          const badgeBox = rect(badge);
+          const badgeStyle = getComputedStyle(badge);
+          const symbolBox = rect(toggle.querySelector('span:first-child > svg'));
+          const focusMark = getComputedStyle(toggle, '::after');
           const glyph = path && rect(path);
           const panel = section.closest('.agent-focus-panel');
           const reference = rect(panel.querySelector('[data-focus-edit-item="1:0"] strong'));
@@ -62,7 +68,7 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
             return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
           };
           const ink = luminance(pathStyle.stroke);
-          const surface = luminance(getComputedStyle(toggle).backgroundColor);
+          const surface = luminance(badgeStyle.backgroundColor === 'rgba(0, 0, 0, 0)' ? toggleStyle.backgroundColor : badgeStyle.backgroundColor);
           const hitPoints = glyph && [[glyph.left, glyph.top], [glyph.right, glyph.top], [glyph.left, glyph.bottom], [glyph.right, glyph.bottom], [glyph.x + glyph.width / 2, glyph.y + glyph.height / 2]];
 
           return { titleX: title?.x, subtitleX: subtitle?.x, attachmentX: card && rect(card).x,
@@ -76,6 +82,17 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
             caretContrast: (Math.max(ink, surface) + 0.05) / (Math.min(ink, surface) + 0.05),
             caretHitCount: hitPoints.filter(([x, y]) => toggle.contains(document.elementFromPoint(x, y))).length,
             focusVisible: toggle.matches(':focus-visible'),
+            mainBorder: parseFloat(toggleStyle.borderTopWidth), mainRadius: toggleStyle.borderRadius,
+            outlineStyle: toggleStyle.outlineStyle, shadow: toggleStyle.boxShadow,
+            symbolCenterError: Math.abs(symbolBox.x + symbolBox.width / 2 - (toggleBox.x + toggleBox.width / 2)),
+            badgeWidth: badgeBox.width, badgeHeight: badgeBox.height,
+            badgeBorder: parseFloat(badgeStyle.borderTopWidth), badgeRadius: badgeStyle.borderRadius,
+            badgeCenterX: badgeBox.x + badgeBox.width / 2 - toggleBox.x,
+            badgeCenterY: badgeBox.y + badgeBox.height / 2 - toggleBox.y,
+            badgeRight: badgeBox.right - toggleBox.right, badgeBottom: badgeBox.bottom - toggleBox.bottom,
+            focusMarkWidth: parseFloat(focusMark.width) || 0, focusMarkHeight: parseFloat(focusMark.height) || 0,
+            focusMarkContent: focusMark.content, focusMarkLeft: parseFloat(focusMark.left) || 0,
+            nestedControls: toggle.querySelectorAll('button, a, input, [tabindex]').length,
             caretPath: path?.getAttribute('d') || '',
             caretVisible: Boolean(path && caretBox.width > 0 && caretBox.height > 0 && caretStyle.visibility === 'visible' && caretStyle.display !== 'none' && Number(caretStyle.opacity) > 0 && pathStyle.stroke !== 'none' && Number(pathStyle.strokeWidth.replace('px', '')) > 0),
             caretInsideIcon: Boolean(caretBox && caretBox.left >= toggleBox.left && caretBox.right <= toggleBox.right && caretBox.top >= toggleBox.top && caretBox.bottom <= toggleBox.bottom),
@@ -84,20 +101,41 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
             overflow: document.documentElement.scrollWidth - innerWidth };
         });
         results.push({ width, theme, state: stateName, focusState, ...facts });
-        if (captureDir) await page.screenshot({ path: path.join(captureDir, `${baseline ? 'before' : 'after'}-${width}-${theme}-${stateName}-${focusState}.png`) });
+        if (captureDir) {
+          const stem = `${baseline ? 'before' : 'after'}-${width}-${theme}-${stateName}-${focusState}`;
+          await page.screenshot({ path: path.join(captureDir, `${stem}.png`) });
+          const box = await group.locator('.agent-focus-section-toggle').boundingBox();
+          await page.screenshot({ path: path.join(captureDir, `${stem}-icon.png`), clip: { x: box.x - 10, y: box.y - 6, width: box.width + 20, height: box.height + 16 } });
+        }
         if (!baseline) {
           assert.equal(facts.overflow, 0);
           assert.equal(facts.icon, 'note');
           assert.equal(facts.focusVisible, focusState === 'focused');
           assert(stateName === 'collapsed' ? facts.glyphWidth >= 5 && facts.glyphHeight >= 8 : facts.glyphWidth >= 8 && facts.glyphHeight >= 4, 'caret glyph is large enough to read');
-          assert(facts.glyphEdgeClearance >= 6, 'caret clears the ring and focus outline');
+          assert.equal(facts.mainBorder, 2, 'one main icon border');
+          assert.equal(facts.mainRadius, '50%');
+          assert.equal(facts.outlineStyle, 'none', 'no second focus ring');
+          assert.equal(facts.shadow, 'none', 'no shadow ring');
+          assert(facts.symbolCenterError <= 0.5, 'group symbol stays centered');
+          assert.equal(facts.badgeWidth, 22);
+          assert.equal(facts.badgeHeight, 22);
+          assert.equal(facts.badgeBorder, 1, 'thin badge border');
+          assert.equal(facts.badgeRadius, '50%');
+          assert(facts.badgeCenterX > 30 && facts.badgeCenterY > 30, 'badge occupies bottom-right quadrant');
+          assert(facts.badgeRight > 0 && facts.badgeRight <= 4 && facts.badgeBottom > 0 && facts.badgeBottom <= 4, 'badge straddles bottom-right edge');
+          assert.equal(facts.nestedControls, 0, 'one accessible button');
+          if (focusState === 'focused') {
+            assert.equal(facts.focusMarkWidth, 3);
+            assert(facts.focusMarkHeight >= 20 && facts.focusMarkLeft < 0, 'clear focus mark beside icon');
+            assert.notEqual(facts.focusMarkContent, 'none');
+          } else assert.equal(facts.focusMarkContent, 'none');
           assert(facts.paintedStrokeWidth >= 1.5, 'caret has a clear painted stroke');
           assert(facts.caretContrast >= 4.5, 'caret has strong contrast');
           assert.equal(facts.caretHitCount, 5, 'caret is not clipped or covered');
           assert(Math.abs(facts.emptyTextX - facts.populatedTextX) <= 1, 'No items aligns with populated text');
           assert(facts.emptyRailClearance >= 12, 'No items clears the rail');
           assert(facts.caretVisible, `${width}/${theme}/${stateName}: visible caret path required`);
-          assert(facts.caretInsideIcon, 'caret stays inside the group icon control');
+          assert(facts.glyphEdgeClearance >= 0, 'drawn caret stays in the button hit area');
           assert.equal(facts.caretPath, stateName === 'expanded' ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6');
           assert(facts.toggleWidth >= 44 && facts.toggleHeight >= 44);
           if (stateName === 'expanded') {
@@ -130,8 +168,8 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
         const toggle = group.locator('.agent-focus-section-toggle');
         await toggle.press('Space');
         assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
-        await toggle.tap();
-        assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+        await toggle.locator('.agent-focus-caret').tap();
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'false', 'badge touch toggles the same button');
         await page.evaluate(() => refresh({ force: true }));
         assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
         await toggle.tap();
