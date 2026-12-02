@@ -29,7 +29,7 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
       const menu = page.locator('.agent-focus-group-menu').first();
       const trigger = menu.locator('summary');
       await trigger.waitFor({ state: "visible" });
-      assert.equal(await page.locator('.agent-focus-section-toggle').count(), 0);
+      assert.equal(await page.locator('.agent-focus-section-toggle').count(), 2);
       const geometry = await page.locator('.agent-focus-section').first().evaluate(section => {
         const add = section.querySelector('[data-focus-add-item]');
         const box = add.getBoundingClientRect();
@@ -55,11 +55,11 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
         return rect.x >= 0 && rect.right <= innerWidth && rect.y >= 0 && rect.bottom <= innerHeight;
       });
       assert(menuFits, "open group menu fits after refresh");
-      const disclosure = menu.locator('[data-focus-section]');
-      assert.match(await disclosure.innerText(), /Collapse group \(1 items\)/);
+      await page.keyboard.press('Escape');
+      const disclosure = page.locator('.agent-focus-section-toggle').first();
+      assert.equal(await disclosure.getAttribute('aria-expanded'), 'true');
       await disclosure.click();
-      await trigger.click();
-      assert.match(await disclosure.innerText(), /Expand group \(1 items\)/);
+      assert.equal(await disclosure.getAttribute('aria-expanded'), 'false');
       await disclosure.click();
       await trigger.click();
       await menu.locator('[data-focus-complete-group]').click();
