@@ -11571,6 +11571,10 @@ body:has(#confirmation-dialog[open]) [data-project-deletion-status] {
 }
 .side-conversation-controls svg { width: 16px; height: 16px; flex-shrink: 0; }
 .side-conversation-controls .side-conversation-back { display: none; }
+@media (min-width: 900px) {
+  .side-conversation-controls .side-conversation-back { display: inline-flex; }
+  .side-conversation-workspace.side-conversation-hide-chat .agent-conversation-pane { display: none; }
+}
 .side-conversation-body {
   flex: 1;
   min-height: 0;
