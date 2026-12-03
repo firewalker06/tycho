@@ -167,18 +167,47 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     if (width === 1440) {
       await page.evaluate(key => setAgentDetailViewMode(`${key}:summary`, "balanced"), agentKey);
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const composerButton = page.locator(`[data-toggle-composer-full-screen="${agentKey}"]`);
+      assert.equal(await page.locator("[data-agent-summary-page]").count(), 1, "Summary is not visible before composer expansion");
+      await composerButton.click();
+      await page.locator("#composer.composer-full-height").waitFor();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await page.locator("[data-agent-summary-page]").count(), 1, "Summary disappeared while expanding the composer without an attachment");
+      const noAttachmentExpandedBounds = await page.locator("#composer").evaluate(element => element.getBoundingClientRect().toJSON());
+      assert(noAttachmentExpandedBounds.height > 450, `composer did not expand without an attachment: ${JSON.stringify(noAttachmentExpandedBounds)}`);
+      if (captureDir && theme === "dark") await page.screenshot({ path: path.join(captureDir, "card-952-no-attachment-composer-expanded.png") });
+      await composerButton.click();
+      await page.locator("#composer:not(.composer-full-height)").waitFor();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await page.locator("[data-agent-summary-page]").count(), 1, "Summary disappeared when the composer returned to normal height");
+      const noAttachmentNormalBounds = await page.locator("#composer").evaluate(element => element.getBoundingClientRect().toJSON());
+      assert(noAttachmentNormalBounds.height < 250, `composer did not return to normal height: ${JSON.stringify(noAttachmentNormalBounds)}`);
+      if (captureDir && theme === "dark") await page.screenshot({ path: path.join(captureDir, "card-952-no-attachment-composer-normal.png") });
+
       const previewId = await page.locator("[data-agent-summary-page] .summary-attachment-item [data-preview-summary-attachment]").first().getAttribute("data-preview-summary-attachment");
       assert(previewId, "the Summary attachment did not have a preview action");
       await page.evaluate(({ id, key }) => openSummaryAttachmentPreview(id, key, "summary"), { id: previewId, key: agentKey });
       await page.locator(".summary-attachment-preview-pane").waitFor();
       const attachmentId = await page.locator(".summary-attachment-preview-pane").getAttribute("data-state-key");
       assert(attachmentId, "the selected attachment preview did not open");
+      const closeAttachment = page.locator(".summary-attachment-preview-pane [data-close-summary-attachment-preview]");
+      await closeAttachment.waitFor({ state: "visible" });
+      assert.equal(await closeAttachment.getAttribute("aria-label"), "Close attachment preview");
+      if (captureDir && theme === "dark") await page.screenshot({ path: path.join(captureDir, "card-952-attachment-close-visible.png") });
       await page.evaluate(key => setAgentDetailViewMode(`${key}:summary`, "full"), agentKey);
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       assert.equal(await page.locator("[data-agent-summary-page]").count(), 1, "Summary disappeared when changing its detail view");
       assert.equal(await page.locator(".summary-attachment-preview-pane").count(), 1, "the selected attachment disappeared when changing the Summary detail view");
       assert((await page.locator(".summary-attachment-preview-pane").innerText()).includes("Nov 24 daily journal"), "the selected attachment content is not visible after the Summary view change");
       if (captureDir && theme === "dark") await page.screenshot({ path: path.join(captureDir, "card-952-summary-detail-only.png") });
+      await closeAttachment.click();
+      await page.locator(".summary-attachment-preview-pane").waitFor({ state: "detached" });
+      assert.equal(await page.locator("[data-agent-summary-page]").count(), 1, "closing the peer attachment also closed Summary");
+      const summaryAfterClose = await page.locator("[data-agent-summary-page]").evaluate(element => ({ width: element.getBoundingClientRect().width, visibility: getComputedStyle(element).visibility }));
+      assert(summaryAfterClose.width > 0 && summaryAfterClose.visibility === "visible", `closing the attachment did not restore the visible Summary layout: ${JSON.stringify(summaryAfterClose)}`);
+      if (captureDir && theme === "dark") await page.screenshot({ path: path.join(captureDir, "card-952-attachment-closed-summary-visible.png") });
+      await page.evaluate(({ id, key }) => openSummaryAttachmentPreview(id, key, "summary"), { id: previewId, key: agentKey });
+      await page.locator(".summary-attachment-preview-pane").waitFor();
 
       for (const mode of ["wide", "full", "balanced"]) {
         await page.evaluate(({ key, modeName }) => setAgentDetailViewMode(`${key}:summary`, modeName), { key: agentKey, modeName: mode });
@@ -186,7 +215,6 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
         viewModes[mode] = await assertRowsFit(`after ${mode} view with attachment open`);
       }
 
-      const composerButton = page.locator('[data-toggle-composer-full-screen="' + agentKey + '"]');
       await composerButton.click();
       await page.locator("#composer.composer-full-height").waitFor();
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
