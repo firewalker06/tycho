@@ -1873,7 +1873,6 @@ button:disabled {
 .guide-create summary .ui-icon {width:24px;height:24px;stroke-width:2.5}
 .guide-create summary svg:last-child {position:absolute;right:2px;bottom:2px;width:12px;height:12px}
 .guide-create[open] summary svg:last-child {transform:rotate(180deg)}
-.guide-attachments {position:relative;width:var(--touch-target);color:var(--info);background:transparent;border:0}
 
 
 .product-example {container-type:inline-size;min-width:0;font:400 16px/1.4 var(--ds-font-sans)}
@@ -2011,6 +2010,32 @@ button:not(:disabled) { cursor: pointer; }
 }
 .guide-composer-controls {align-items:flex-end}
 .guide-composer-controls .ui-field {width:12.5rem;max-width:100%}
+
+:root[data-appearance="light"] .attachment-count { background: var(--nord8); color: var(--nord0); border-color: var(--nord3); }
+
+/* Shared production composer tool geometry for both guide examples. */
+.guide-attachment-example {display:grid;justify-items:start;gap:8px}
+@scope (.guide-composer, .guide-attachment-example) {
+.skill-toggle-button,
+.attachment-toggle-button,
+.linked-agents-toggle-button,
+.attachment-upload-button {
+  position: relative;
+  display: inline-grid;
+  min-width: 36px;
+  width: 36px;
+  min-height: 36px;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--accent);
+  line-height: 1;
+}
+.attachment-toggle-button {color:var(--info)}
+.attachment-toggle-button .ui-icon {width:20px;height:20px}
+:where(button, textarea, summary):focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+}
 
 /* Prompt composer: product rules, scoped to the standalone sample. */
 .guide-composer {max-width:48rem}
@@ -2227,22 +2252,7 @@ button:disabled {
   align-items: center;
   gap: 8px;
 }
-.skill-toggle-button,
-.attachment-toggle-button,
-.linked-agents-toggle-button,
-.attachment-upload-button {
-  position: relative;
-  display: inline-grid;
-  min-width: 36px;
-  width: 36px;
-  min-height: 36px;
-  place-items: center;
-  border: 0;
-  background: transparent;
-  padding: 0;
-  color: var(--accent);
-  line-height: 1;
-}
+
 .composer-action-menu > summary {
   border: 0;
   background: transparent;
@@ -2276,7 +2286,6 @@ button:disabled {
   margin: 0;
 }
 .attachment-upload-button {color:var(--pink)}
-:where(button, textarea, summary):focus-visible {outline:2px solid var(--accent);outline-offset:2px}
 .send-row {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 .ui-icon {display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 textarea {line-height:1.4}
@@ -2659,9 +2668,9 @@ textarea {line-height:1.4}
           <article id="example-pull-requests" class="ui-surface" hidden><strong>PRs</strong><p>#42 · Update release notes</p></article>
         </div>
       </section>
-<section class="ui-stack" aria-labelledby="guide-attachment-count"><h2 class="ui-heading" data-level="2" id="guide-attachment-count" tabindex="-1">Attachment count</h2><p class="ui-text" data-tone="muted">The paperclip in the composer shows how many attachments are available. Select it to see the files.</p><button type="button" class="guide-attachments ui-icon-button" aria-label="Show attachments" aria-expanded="false" aria-controls="guide-files"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+<section class="ui-stack" aria-labelledby="guide-attachment-count"><h2 class="ui-heading" data-level="2" id="guide-attachment-count" tabindex="-1">Attachment count</h2><p class="ui-text" data-tone="muted">The paperclip in the composer shows how many attachments are available. Select it to see the files.</p><div class="product-example guide-attachment-example"><button type="button" class="guide-attachments attachment-toggle-button" aria-label="Show attachments" title="Attachments" aria-expanded="false" aria-controls="guide-files"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
       <path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"></path>
-    </svg><span class="attachment-count">2</span></button><div id="guide-files" hidden><strong>Attachments</strong><ul><li>Release notes.md</li><li>Test results.txt</li></ul></div></section>
+    </svg><span class="attachment-count">2</span></button><div id="guide-files" hidden><strong>Attachments</strong><ul><li>Release notes.md</li><li>Test results.txt</li></ul></div></div></section>
 <section class="ui-stack" aria-labelledby="guide-tree"><h2 class="ui-heading" data-level="2" id="guide-tree" tabindex="-1">Delegated agents</h2><p class="ui-text" data-tone="muted">In the Agents list, the badge on the status icon counts running descendants. The arrow shows the total. Select the arrow to show or hide the descendants.</p>
         <div class="product-example guide-tree"><div class="agent-group agent-flat-list resource-block-grid"><div class="agent-delegation-tree" role="group" aria-label="Design System Audit and Release Verification with 2 delegated agents">
       <div class="agent-delegation-parent-row">
