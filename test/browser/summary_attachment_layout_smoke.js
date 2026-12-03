@@ -199,7 +199,23 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
       assert.equal(await page.locator("[data-agent-summary-page]").count(), 1, "Summary disappeared when changing its detail view");
       assert.equal(await page.locator(".summary-attachment-preview-pane").count(), 1, "the selected attachment disappeared when changing the Summary detail view");
       assert((await page.locator(".summary-attachment-preview-pane").innerText()).includes("Nov 24 daily journal"), "the selected attachment content is not visible after the Summary view change");
+      const detailOnlyOrder = await page.evaluate(() => {
+        const attachment = document.querySelector(".summary-attachment-preview-pane").getBoundingClientRect();
+        const summary = document.querySelector(".side-conversation-summary").getBoundingClientRect();
+        return { attachment: { left: attachment.left, right: attachment.right, width: attachment.width },
+          summary: { left: summary.left, right: summary.right, width: summary.width } };
+      });
+      assert(detailOnlyOrder.attachment.left < detailOnlyOrder.summary.left,
+        `Attachment must start in the left panel before Summary: ${JSON.stringify(detailOnlyOrder)}`);
+      assert(detailOnlyOrder.attachment.width > 0 && detailOnlyOrder.summary.width > 0,
+        `Detail only must show both content panels: ${JSON.stringify(detailOnlyOrder)}`);
       if (captureDir && theme === "dark") await page.screenshot({ path: path.join(captureDir, "card-952-summary-detail-only.png") });
+      if (captureDir && theme === "dark") {
+        const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+        assert.equal(viewport.width, 1440);
+        assert.equal(viewport.height, 900);
+        await page.screenshot({ path: path.join(captureDir, "card-952-full-detail-only-desktop-1440x900.png"), fullPage: false });
+      }
       await closeAttachment.click();
       await page.locator(".summary-attachment-preview-pane").waitFor({ state: "detached" });
       assert.equal(await page.locator("[data-agent-summary-page]").count(), 1, "closing the peer attachment also closed Summary");
