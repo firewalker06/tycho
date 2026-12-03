@@ -11888,8 +11888,49 @@ body:has([data-agent-workspace]) .app-shell { height: 100dvh; min-height: 0; ove
 
   /* Let the expanded Conversation editor fill both panel tracks. */
   .agent-workspace:is(.has-detail, .conversation-only):not(.agent-workspace-full-view):has(> .agent-dock > #composer.composer-full-height) {
-    > .agent-dock { grid-row: 1 / -1; max-height: none; }
-    > :is(.agent-conversation-pane, .side-conversation-pane) { visibility: hidden; }
+    > .agent-dock { grid-row: 2 / -1; max-height: none; }
+    > .agent-conversation-pane { visibility: hidden; }
+  }
+
+  /* Keep an open Summary attachment visible while the composer fills Conversation. */
+  .agent-workspace.has-attachment-preview:is(.has-detail, .conversation-only):not(.agent-workspace-full-view):has(> .agent-dock > #composer.composer-full-height) {
+    > .agent-dock { grid-column: 1; }
+  }
+
+  .agent-workspace.has-attachment-preview.content-panels-managed:has(> .agent-dock > #composer.composer-full-height) {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+
+  .agent-workspace.has-attachment-preview.content-panels-managed:has(> .agent-dock > #composer.composer-full-height) > .agent-dock {
+    grid-row: 1 / -1;
+    align-self: stretch;
+    min-height: 0;
+    max-height: none;
+    overflow: hidden;
+  }
+
+  .agent-workspace.has-attachment-preview.content-panels-managed:has(> .agent-dock > #composer.composer-full-height) > .summary-attachment-preview-pane {
+    grid-row: 2 / span 2;
+  }
+
+  .agent-workspace.has-attachment-preview.content-panels-managed:has(> .agent-dock > #composer.composer-full-height) > .agent-dock {
+    grid-column: var(--content-panel-column);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    max-height: none;
+    overflow: hidden;
+    align-self: stretch;
+  }
+
+  .agent-workspace.has-attachment-preview.content-panels-managed > .agent-dock > #composer.composer-full-height {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .agent-workspace.has-attachment-preview.content-panels-managed:has(> .agent-dock > #composer.composer-full-height) > .agent-conversation-pane {
+    visibility: hidden;
   }
 }
 

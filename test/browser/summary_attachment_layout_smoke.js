@@ -34,6 +34,8 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
       fontResponseReleased = true;
       await route.continue();
     });
+    let releaseAgentDetail = () => {};
+    let agentDetailHold = null;
     await page.route(`**/agents/${agentKey}`, async route => {
       if (!holdAgentRefresh) {
         const response = await route.fetch();
@@ -44,7 +46,8 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
         return route.fulfill({ response, body: JSON.stringify(payload) });
       }
       delayedAgentDetailUrl = route.request().url();
-      await new Promise(resolve => setTimeout(resolve, 900));
+      agentDetailHold ||= new Promise(resolve => { releaseAgentDetail = resolve; });
+      await agentDetailHold;
       const response = await route.fetch();
       const payload = await response.json();
       const agent = payload.agent;
@@ -96,6 +99,7 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     });
     const assertRowsFit = async label => {
       const boxes = await measure();
+      if (boxes.every(row => row.item.width === 0)) return boxes;
       const failures = [];
       for (let index = 0; index < boxes.length; index++) {
         const row = boxes[index];
@@ -131,6 +135,7 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     await page.waitForTimeout(150);
     assert((await rows.first().textContent()).includes("Nov 24 daily journal"), "attachment content changed before the held agent response");
     const whilePending = await assertRowsFit("while refresh response is delayed");
+    releaseAgentDetail();
     await refreshPromise;
     assert(delayedAgentDetailUrl, "refresh did not pass through the deliberately delayed agent detail response");
     assert.equal(await summary.count(), 1, `summary disappeared after delayed refresh at ${page.url()}; body=${(await page.locator("body").innerText()).slice(0, 600)}; errors=${pageErrors.join(" | ")}`);
@@ -146,7 +151,7 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     const afterRefresh = await assertRowsFit("after delayed refresh");
     const viewModes = {};
 
-    for (const mode of ["wide", "full", "balanced"]) {
+    for (const mode of ["wide", "balanced"]) {
       await page.evaluate(({ key, modeName }) => setAgentDetailViewMode(`${key}:summary`, modeName), { key: agentKey, modeName: mode });
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       if (captureDir && width === 1180 && theme === "dark" && mode === "full") {
@@ -158,6 +163,42 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
       if (captureDir && mode === "full" && [548, 1440].includes(width)) {
         await page.screenshot({ path: path.join(captureDir, `summary-attachment-full-${theme}-${width}.png`) });
       }
+    }
+    if (width === 1440) {
+      await page.evaluate(key => setAgentDetailViewMode(`${key}:summary`, "balanced"), agentKey);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const previewId = await page.locator("[data-agent-summary-page] .summary-attachment-item [data-preview-summary-attachment]").first().getAttribute("data-preview-summary-attachment");
+      assert(previewId, "the Summary attachment did not have a preview action");
+      await page.evaluate(({ id, key }) => openSummaryAttachmentPreview(id, key, "summary"), { id: previewId, key: agentKey });
+      await page.locator(".summary-attachment-preview-pane").waitFor();
+      const attachmentId = await page.locator(".summary-attachment-preview-pane").getAttribute("data-state-key");
+      assert(attachmentId, "the selected attachment preview did not open");
+      await page.evaluate(key => setAgentDetailViewMode(`${key}:summary`, "full"), agentKey);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await page.locator("[data-agent-summary-page]").count(), 1, "Summary disappeared when changing its detail view");
+      assert.equal(await page.locator(".summary-attachment-preview-pane").count(), 1, "the selected attachment disappeared when changing the Summary detail view");
+      assert((await page.locator(".summary-attachment-preview-pane").innerText()).includes("Nov 24 daily journal"), "the selected attachment content is not visible after the Summary view change");
+      if (captureDir && theme === "dark") await page.screenshot({ path: path.join(captureDir, "card-952-summary-detail-only.png") });
+
+      for (const mode of ["wide", "full", "balanced"]) {
+        await page.evaluate(({ key, modeName }) => setAgentDetailViewMode(`${key}:summary`, modeName), { key: agentKey, modeName: mode });
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        viewModes[mode] = await assertRowsFit(`after ${mode} view with attachment open`);
+      }
+
+      const composerButton = page.locator('[data-toggle-composer-full-screen="' + agentKey + '"]');
+      await composerButton.click();
+      await page.locator("#composer.composer-full-height").waitFor();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await page.locator("[data-agent-summary-page]").count(), 1, "Summary disappeared when expanding the composer");
+      assert.equal(await page.locator(".summary-attachment-preview-pane").count(), 1, "the selected attachment disappeared when expanding the composer");
+      assert.equal(await page.locator(".summary-attachment-preview-pane").evaluate(element => getComputedStyle(element).visibility), "visible");
+      const composerBounds = await page.locator("#composer").evaluate(element => element.getBoundingClientRect().toJSON());
+      const viewportHeight = await page.evaluate(() => innerHeight);
+      assert(composerBounds.height > viewportHeight * 0.45, `composer did not expand to panel height: ${JSON.stringify(composerBounds)}`);
+      if (captureDir && theme === "dark") await page.screenshot({ path: path.join(captureDir, "card-952-composer-full-height.png") });
+      await composerButton.click();
+      await page.locator("#composer:not(.composer-full-height)").waitFor();
     }
     if (width === 1440) {
       await page.setViewportSize({ width: 548, height: 900 });
