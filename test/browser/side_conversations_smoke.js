@@ -133,11 +133,22 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
       await toggle("focus").focus();
       await page.setViewportSize({ width: 390, height: 900 });
       await frames();
-      await active(["summary", "focus"]);
+      sideCapacity = 1;
+      await active(["focus"]);
+      assert.equal(await toggle("conversation").getAttribute("aria-pressed"), "false", "mobile Focus selection must leave Conversation unselected");
+      assert.deepEqual(await page.locator("[data-side-kind]:not(.side-conversation-hidden)").evaluateAll(panes => panes.map(pane => pane.dataset.sideKind)), ["focus"], "resize must leave one visible mobile panel");
       await placement();
       assert.equal(await page.evaluate(() => document.activeElement?.dataset.sideConversation), "focus", "switcher focus must survive responsive relocation: " + JSON.stringify(await page.evaluate(() => ({ active: document.activeElement?.outerHTML.slice(0,200), memory: state.sideConversationControlFocus }))));
+      await toggle("summary").click();
+      await active(["summary"]);
+      assert.equal(await toggle("conversation").getAttribute("aria-pressed"), "false", "mobile Summary selection must leave Conversation unselected");
+      assert.deepEqual(await page.locator("[data-side-kind]:not(.side-conversation-hidden)").evaluateAll(panes => panes.map(pane => pane.dataset.sideKind)), ["summary"], "first tap must select Summary and hide Focus");
       await page.setViewportSize({ width, height: 900 });
       await frames();
+      sideCapacity = 2;
+      await active(["summary"]);
+      await toggle("focus").click();
+      await active(["summary", "focus"]);
     }
     if (width >= 900 && width < 1440) {
       await toggle("conversation").click();
