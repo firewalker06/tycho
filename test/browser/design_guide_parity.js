@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const path = require("node:path");
+const fs = require("node:fs");
 const { pathToFileURL } = require("node:url");
 
 async function installAgents(page, key) {
@@ -38,6 +39,7 @@ async function compare(live, guide, selectors, label) {
     assert(observed[i] && observed[i].every((value, index) => Math.abs(value - expected[i][index]) <= 2),
       label + " " + selector + " expected " + expected[i] + ", got " + observed[i]);
   });
+  return Math.max(0, ...expected.flatMap((box, i) => box ? box.map((value, j) => Math.abs(value - observed[i][j])) : []));
 }
 
 async function capturePair(browser, live, guide, filename, label) {
@@ -63,6 +65,8 @@ async function capturePair(browser, live, guide, filename, label) {
 }
 
 module.exports = async function designGuideParity({ browser, baseUrl, agentKey, captureDir }) {
+  const observations = {};
+  const plan = [];
   const guideFile = pathToFileURL(path.resolve(__dirname, "../../docs/design-system/guide.html")).href;
   for (const [device, width, height] of [["mobile", 390, 844], ["tablet", 1180, 820], ["desktop", 1920, 1080]]) {
     for (const theme of ["dark", "light"]) {
@@ -77,6 +81,13 @@ module.exports = async function designGuideParity({ browser, baseUrl, agentKey, 
         await guidePage.getByLabel("Appearance").selectOption(theme === "dark" ? "dracula" : "nord");
         await livePage.evaluate(() => document.fonts.ready);
         await guidePage.evaluate(() => document.fonts.ready);
+        // These are static geometry comparisons. Let startup reads finish and
+        // pause periodic reads before installing synthetic header/tree data.
+        await livePage.evaluate(() => {
+          Object.defineProperty(document, "hasFocus", { configurable: true, value: () => false });
+          syncPollingWindow();
+        });
+        await livePage.waitForFunction(() => state.initialRouteLoaded && !state.refreshInFlight && !state.activityInFlight);
         await installAgents(livePage, agentKey);
         const label = device + " " + theme;
         async function fit(live, guide, host) {
@@ -95,6 +106,49 @@ module.exports = async function designGuideParity({ browser, baseUrl, agentKey, 
           if (captureDir) await capturePair(browser, live, guide,
             path.join(captureDir, [device, theme, kind].join("-") + ".png"), label);
         }
+        await livePage.evaluate(key => {
+          const host = document.createElement('div');
+          host.id = 'guide-composer-comparison';
+          host.style.cssText = 'position:fixed;inset:100px auto auto 0;width:' + Math.min(600, innerWidth - 24) + 'px;z-index:999;background:var(--panel)';
+          const agent = { ...findAgent(key), running: false, attachments: [], delegation: {}, suspended_inquiry: { id: 'mock-inquiry' } };
+          host.innerHTML = renderAgentComposer(agent, []);
+          document.body.append(host);
+        }, agentKey);
+        const productComposer = livePage.locator('#guide-composer-comparison .composer');
+        const guideComposer = guidePage.locator('.guide-composer .composer');
+        await fit(productComposer, guideComposer, guidePage.locator('.guide-composer'));
+        async function compareComposer(selectors, mode) {
+          const check = label + ':composer:' + mode + ':max-geometry-delta-px';
+          observations[check] = [await compare(productComposer, guideComposer, selectors, check)];
+          plan.push({ check, samples: 1, op: 'le', expect: 2 });
+        }
+        const composerSelectors = ['', '.composer-content', '.composer-editor-shell', '#prompt-input',
+          '.composer-full-screen-button', '.composer-speech-control', '.send-row', '.send-tools',
+          '.attachment-upload-button', '.attachment-upload-button svg', '.skill-toggle-button', '.skill-toggle-button svg', '.composer-action-menu', '.send-actions', '[type=submit]'];
+        await compareComposer(composerSelectors, 'empty');
+        await productComposer.locator('textarea').fill('Check the release notes and report the test results.');
+        await guidePage.getByRole('button', { name: 'Use sample draft' }).click();
+        await compareComposer(composerSelectors, 'filled');
+        for (const selector of ['textarea', '.attachment-upload-button', '.skill-toggle-button', '[type=submit]']) {
+          const paint = el => { const style = getComputedStyle(el); return ['color', 'backgroundColor', 'borderTopColor', 'outlineColor', 'outlineWidth'].map(key => style[key]); };
+          assert.deepEqual(await guideComposer.locator(selector).evaluate(paint), await productComposer.locator(selector).evaluate(paint), label + ' composer paint ' + selector);
+        }
+        await capture(productComposer, guideComposer, 'composer-filled');
+        for (const mode of ['running', 'sending']) {
+          await livePage.evaluate(({ key, mode }) => {
+            const agent = { ...findAgent(key), running: mode === 'running', attachments: [], delegation: {}, suspended_inquiry: { id: 'mock-inquiry' } };
+            if (mode === 'sending') state.pendingPullRequestCommentKeys.add(key);
+            document.querySelector('#guide-composer-comparison').innerHTML = renderAgentComposer(agent, []);
+            state.pendingPullRequestCommentKeys.delete(key);
+          }, { key: agentKey, mode });
+          await guidePage.locator('#guide-composer-state').selectOption(mode);
+          await guideComposer.locator('textarea').fill('');
+          await compareComposer([...composerSelectors, '.agent-running-indicator'], mode);
+          assert.equal(await guideComposer.locator('[type=submit]').isDisabled(), mode === 'sending');
+          await capture(productComposer, guideComposer, 'composer-' + mode);
+        }
+        console.log('Composer parity: ' + label + ' empty, filled, running, sending (2px tolerance)');
+        await livePage.locator('#guide-composer-comparison').evaluate(el => el.remove());
         const header = livePage.locator(".app-header");
         const example = guidePage.locator(".guide-header header");
         await fit(header, example, guidePage.locator(".guide-header"));
@@ -160,5 +214,9 @@ module.exports = async function designGuideParity({ browser, baseUrl, agentKey, 
         }
       } finally { await context.close(); }
     }
+  }
+  if (captureDir) {
+    fs.writeFileSync(path.join(captureDir, 'composer-plan.json'), JSON.stringify(plan, null, 2));
+    fs.writeFileSync(path.join(captureDir, 'composer-observations.json'), JSON.stringify(observations, null, 2));
   }
 };

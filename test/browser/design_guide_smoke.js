@@ -11,6 +11,9 @@ module.exports = async function designGuideSmoke({ browser, baseUrl, agentKey, c
   assert(file.length <= 5_000_000);
   assert(!attachment.content_truncated, "The guide must render in the attachment preview");
   assert.equal(attachment.content, file.toString());
+  await require("./design_guide_attachment_badge_parity")({ browser, baseUrl, agentKey, attachmentId: id, captureDir });
+  await require("./design_guide_navigation_smoke")({ browser, baseUrl, attachmentId: id, captureDir });
+  await require("./design_guide_inquiry_menu_parity")({ browser, baseUrl, agentKey, attachmentId: id, captureDir });
   for (const [device, width, height] of [["desktop", 1920, 1080], ["tablet", 1180, 820], ["wide", 1680, 960], ["mobile", 390, 844]]) {
     await page.goto("about:blank");
     await page.setViewportSize({ width, height });
@@ -24,6 +27,52 @@ module.exports = async function designGuideSmoke({ browser, baseUrl, agentKey, c
     }
     const guide = page.frameLocator('iframe[title="Design guide preview"]:visible');
     await guide.getByRole("heading", { name: "Tycho Design System" }).waitFor();
+    const composer = guide.locator('.guide-composer #composer');
+    const draft = composer.getByRole('textbox', { name: 'Prompt', exact: true });
+    const send = composer.getByRole('button', { name: 'Send prompt', exact: true });
+    await guide.getByRole('button', { name: 'Reset', exact: true }).click();
+    assert.equal(await draft.inputValue(), '');
+    assert(await send.isEnabled(), 'Product permits empty draft submission for validation');
+    await send.click();
+    assert.match(await guide.locator('#guide-composer-feedback').innerText(), /Enter a prompt/);
+    await guide.getByRole('button', { name: 'Use sample draft' }).click();
+    assert.match(await draft.inputValue(), /release notes/);
+    await composer.getByRole('button', { name: 'Upload file', exact: true }).click();
+    assert(await composer.getByText('release-notes.txt', { exact: true }).isVisible());
+    await composer.getByRole('button', { name: 'Remove attachment' }).click();
+    assert(!await composer.locator('.pending-attachments').isVisible());
+    await composer.getByRole('button', { name: 'Insert skill' }).click();
+    assert.match(await draft.inputValue(), /\$review$/);
+    await composer.locator('summary[aria-label="Inquiry actions"]').press('ArrowDown');
+    await composer.getByRole('menuitem', { name: 'Restore inquiry' }).click();
+    assert.match(await guide.locator('#guide-composer-feedback').innerText(), /Mock inquiry restored/);
+    await composer.getByRole('button', { name: 'Expand editor', exact: true }).click();
+    assert(await composer.getByRole('button', { name: 'Collapse editor', exact: true }).isVisible());
+    await guide.locator('#guide-composer-state').selectOption('sending');
+    assert(await send.isDisabled());
+    await guide.locator('#guide-composer-state').selectOption('running');
+    await composer.getByRole('button', { name: 'Queue', exact: true }).click();
+    assert.equal(await draft.inputValue(), '');
+    assert.equal(await guide.locator('#guide-composer-feedback').innerText(), 'Prompt queued locally.');
+    await guide.getByRole('button', { name: 'Reset', exact: true }).click();
+    await guide.getByRole('button', { name: 'Use sample draft' }).click();
+    await composer.getByRole('button', { name: 'Upload file', exact: true }).click();
+    await composer.scrollIntoViewIfNeeded();
+    assert(await composer.evaluate(el => el.scrollWidth <= el.clientWidth));
+    if (captureDir) await page.screenshot({ path: path.join(captureDir, device + '-conversation-form-top.png') });
+    await send.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+    const sendBox = await send.boundingBox();
+    const frameBox = await page.locator('iframe[title="Design guide preview"]:visible').boundingBox();
+    assert(sendBox.y >= frameBox.y - 1 && sendBox.y + sendBox.height <= frameBox.y + frameBox.height + 1,
+      'Send fits inside the visible attachment frame');
+    assert(await send.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= innerHeight + 1 &&
+        el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }), 'Send is visible and reachable inside the preview');
+    if (captureDir) await page.screenshot({ path: path.join(captureDir, device + '-conversation-form.png') });
+    await send.click();
+    assert.equal(await guide.locator('#guide-composer-feedback').innerText(), 'Prompt sent locally.');
     const layout = guide.locator("#guide-layout");
     for (const button of await guide.locator(".ui-detail-header :is(#back-button,#header-detail-close,#header-more-button,summary)").all()) {
       assert.equal(await button.evaluate(el => getComputedStyle(el).borderTopWidth), "0px");
@@ -122,6 +171,7 @@ module.exports = async function designGuideSmoke({ browser, baseUrl, agentKey, c
       const group = body.querySelector('[data-ds-form="inquiry"] [role="group"]');
       const choices = group.querySelectorAll('label');
       return {
+        configurationColumns: getComputedStyle(body.querySelector(".configuration-fields")).gridTemplateColumns.split(/\s+/).length,
         menu: [...body.querySelectorAll(".more-menu-item strong")].map(el => [el.clientWidth, el.scrollWidth]),
         controls: controls.map(el => [rect(el).x, rect(el).y, rect(el).height, rect(el.labels[0]).y]),
         choiceGap: rect(choices[1]).top - rect(choices[0]).bottom,
@@ -130,11 +180,21 @@ module.exports = async function designGuideSmoke({ browser, baseUrl, agentKey, c
     });
     console.log(device, JSON.stringify(measurements));
     assert(measurements.menu.every(([available, text]) => available >= text), "Menu action label is clipped");
-    if (device === "tablet") {
-      const columns = measurements.controls;
-      assert.equal(new Set(columns.map(([x]) => x)).size, 3);
-      for (const index of [1, 2, 3]) {
-        const values = columns.map(column => column[index]);
+    // The sidebar changes the available form width independently of the
+    // outer viewport. Verify the responsive grid and each physical row.
+    const columnCount = Math.min(measurements.configurationColumns, measurements.controls.length);
+    assert.equal(new Set(measurements.controls.map(([x]) => x)).size, columnCount);
+    const rows = [];
+    for (const control of measurements.controls) {
+      const row = rows.find(items => Math.abs(items[0][1] - control[1]) <= 1);
+      if (row) row.push(control);
+      else rows.push([control]);
+    }
+    assert.equal(rows.length, Math.ceil(measurements.controls.length / columnCount));
+    for (const [index, row] of rows.entries()) {
+      assert.equal(row.length, Math.min(columnCount, measurements.controls.length - index * columnCount));
+      for (const coordinate of [1, 2, 3]) {
+        const values = row.map(control => control[coordinate]);
         assert(Math.max(...values) - Math.min(...values) <= 1, "Configuration rows are misaligned");
       }
     }
