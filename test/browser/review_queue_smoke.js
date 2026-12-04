@@ -38,7 +38,46 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
       if (pathname.endsWith("/pull-requests")) return send({ pull_requests: [ref], catalog_revision: 1 });
       return send({ diff });
     });
+    const originalInline = inline.slice(), navigation = [];
+    inline.push(
+      { id: 92, path: "first.rb", line: 4, side: "RIGHT", body: "Second navigation root" },
+      { id: 93, path: "first.rb", line: 5, side: "RIGHT", body: "Third navigation root" },
+      { id: 191, path: "first.rb", in_reply_to_id: 91, body: "Navigation reply" },
+      { id: 94, path: "second.js", line: 4, side: "RIGHT", body: "Other file root" },
+    );
     await page.goto(`${baseUrl}/ui#agent/${encodeURIComponent(agentKey)}/pr-diffs/fixture-pr`);
+    const navRoot = page.locator(".rq");
+    const navAction = name => navRoot.locator(`[data-rq="${name}"]`);
+    const changeNavigationFile = async index => {
+      if (await navAction("file").nth(index).isVisible()) await navAction("file").nth(index).click();
+      else await navRoot.locator("[data-rq-select]").selectOption(String(index));
+    };
+    for (const [first, sequence] of [
+      ["previous", [["thread-prev", 93], ["thread-prev", 92], ["thread-next", 93], ["thread-next", 91], ["thread-prev", 93]]],
+      ["next", [["thread-next", 91], ["thread-next", 92], ["thread-prev", 91], ["thread-prev", 93], ["thread-next", 91]]],
+    ]) {
+      if (first === "next") await page.reload();
+      await navRoot.getByText("Third navigation root", { exact: true }).waitFor();
+      for (const phase of ["fresh", "file-reset"]) {
+        if (phase === "file-reset") { await changeNavigationFile(1); await changeNavigationFile(0); }
+        for (const [action, id] of sequence) {
+          await navAction(action).focus();
+          await page.keyboard.press("Enter");
+          const actual = await page.evaluate(() => document.activeElement.id);
+          navigation.push({ first, phase, action, expected: `rq-thread-${id}`, actual });
+          assert.equal(actual, `rq-thread-${id}`, `${device}: ${first} / ${phase} / ${action}`);
+        }
+      }
+    }
+    await navRoot.locator('[data-rq="thread"][data-id="91"]').click();
+    await navAction("thread-next").click();
+    assert.equal(await page.evaluate(() => document.activeElement.id), "rq-thread-92", "marker selection must set the navigation cursor");
+    if (captureDir) {
+      fs.writeFileSync(path.join(captureDir, `${device}-thread-navigation.json`), JSON.stringify(navigation, null, 2));
+      await page.screenshot({ path: path.join(captureDir, `${device}-thread-navigation.png`) });
+    }
+    inline = originalInline;
+    await page.reload();
     await page.locator(".rq").waitFor();
     await page.getByText("Check the value.", { exact: false }).waitFor();
     assert.equal(await page.locator(".rq img").count(), 0, "GitHub body must stay text");
@@ -173,7 +212,7 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     assert((await page.locator("#prompt-input").inputValue()).includes("GitHub thread reference"));
     assert(await page.locator("[data-remove-pr-context]").count() > 0, "code reference must reach Conversation");
     assert.deepEqual(errors, []);
-    evidence.push({ device, viewport, browser: browser.version(), writes: writes.length, geometry, keyboard: "pass", anchors: "pass", safeRendering: "pass", referenceFocusScroll: "pass", stickyGutter: "pass", reducedMotion: "pass" });
+    evidence.push({ device, viewport, browser: browser.version(), writes: writes.length, geometry, threadNavigation: navigation, keyboard: "pass", anchors: "pass", safeRendering: "pass", referenceFocusScroll: "pass", stickyGutter: "pass", reducedMotion: "pass" });
     await context.close();
   }
   if (captureDir) fs.writeFileSync(path.join(captureDir, "review-queue-evidence.json"), JSON.stringify(evidence, null, 2));
