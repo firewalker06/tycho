@@ -51,6 +51,12 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     assert.equal(await page.evaluate(() => document.activeElement.dataset.line), "0:1");
     await page.keyboard.press("Enter");
     await action("inline").click();
+    assert.equal(await page.evaluate(() => document.activeElement.hasAttribute("data-rq-body")), true);
+    const editorVisibility = await rq.locator("[data-rq-body]").evaluate(el => {
+      const box = el.getBoundingClientRect(), pane = el.closest(".side-conversation-pane").getBoundingClientRect();
+      return { top: box.top, bottom: box.bottom, paneTop: pane.top, paneBottom: pane.bottom };
+    });
+    assert(editorVisibility.top >= editorVisibility.paneTop - 1 && editorVisibility.bottom <= editorVisibility.paneBottom + 1, "focused editor must be visible: " + JSON.stringify(editorVisibility));
     await rq.locator("[data-rq-body]").fill("Anchored fixture draft");
     if (await action("file").nth(1).isVisible()) await action("file").nth(1).click();
     else await rq.locator("[data-rq-select]").selectOption("1");
@@ -68,9 +74,16 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     await page.waitForFunction(() => !document.querySelector("[data-rq-body]"));
     assert.equal(writes.length, 2);
     assert.equal(await page.evaluate(() => document.activeElement.dataset.rq), "inline");
+    await page.evaluate(() => {
+      window.rqClicks = [];
+      document.addEventListener("click", event => {
+        const button = event.target.closest("[data-rq]");
+        if (button) window.rqClicks.push({ action: button.dataset.rq, detail: event.detail });
+      }, true);
+    });
     await action("review").dblclick();
     assert((await rq.locator(".rq-progress").textContent()).includes("1/3"), "double activation must advance only once");
-    assert((await rq.locator(".rq-file-heading").textContent()).includes("binary.png"));
+    assert((await rq.locator(".rq-file-heading").textContent()).includes("binary.png"), JSON.stringify(await page.evaluate(() => window.rqClicks)));
     await action("review").click();
     assert((await rq.locator(".rq-file-heading").textContent()).includes("first.rb"));
     assert.equal(await action("line").first().getAttribute("aria-pressed"), "true", "advance must reset to a valid line");
