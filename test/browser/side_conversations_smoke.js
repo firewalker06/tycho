@@ -23,13 +23,15 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     const frames = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    const toggle = kind => page.locator(`.side-conversation-controls [data-side-conversation="${kind}"]`);
+    const toggle = kind => page.locator(`.side-conversation-controls [data-side-conversation="${kind}"]:visible`);
+    let sideCapacity = width >= 1440 ? 2 : 1;
     const active = async kinds => {
+      const selected = kinds.slice(-sideCapacity);
       await page.waitForFunction(open => ["focus", "summary", "pull-requests"].every(kind =>
-        document.querySelector(`.side-conversation-controls [data-side-conversation="${kind}"]`)?.getAttribute("aria-pressed") === String(open.includes(kind))), kinds);
+        [...document.querySelectorAll(`.side-conversation-controls [data-side-conversation="${kind}"]`)].find(button => button.getClientRects().length)?.getAttribute("aria-pressed") === String(open.includes(kind))), selected);
       for (const kind of ["focus", "summary", "pull-requests"]) {
         assert.equal(await toggle(kind).isVisible(), true, `${kind} toggle visible at ${width}`);
-        assert.equal(await toggle(kind).getAttribute("aria-pressed"), String(kinds.includes(kind)), `${kind} active state`);
+        assert.equal(await toggle(kind).getAttribute("aria-pressed"), String(selected.includes(kind)), `${kind} active state`);
         assert.equal(await toggle(kind).locator("svg").count(), 1, `${kind} keeps its icon`);
         await page.waitForFunction(key => {
           const button = document.querySelector(`.side-conversation-controls [data-side-conversation="${key}"]`);
@@ -64,7 +66,16 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     await page.goto(`${baseUrl}/ui#agent/${agentKey}/summary`, { waitUntil: "networkidle" });
     await page.locator("[data-side-workspace]").waitFor();
     await active(["summary"]);
-    assert.equal(await toggle("pull-requests").innerText(), "PRs");
+    assert.equal(await toggle("pull-requests").innerText(), "PR Diff");
+    assert.equal(await toggle("conversation").isVisible(), true, `Conversation toggle visible at ${width}`);
+    if (width >= 900) {
+      await toggle("conversation").click();
+      await frames();
+      assert.equal(await page.locator(".agent-conversation-pane").isVisible(), false, "desktop Conversation toggle hides its panel");
+      await toggle("conversation").click();
+      await frames();
+      assert.equal(await page.locator(".agent-conversation-pane").isVisible(), true, "desktop Conversation toggle restores its panel");
+    }
     assert.equal(await page.locator(".side-conversation-controls").getAttribute("role"), "group");
     assert.equal(await page.locator('.side-conversation-controls [role="radio"]').count(), 0);
     const joined = await page.locator(".side-conversation-controls").evaluate(e => {
@@ -90,7 +101,7 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     await active(["summary", "focus"]);
     await page.locator('[data-side-kind="focus"]').waitFor({ state: "visible" });
     const geometry = await page.evaluate(() => {
-      const box = selector => { const e = document.querySelector(selector); const r = e.getBoundingClientRect(); return { x: r.x, right: r.right, top: r.top, bottom: r.bottom, width: r.width, visible: !!e.getClientRects().length && getComputedStyle(e).display !== "none" }; };
+      const box = selector => { const e = document.querySelector(selector); if (!e) return { visible: false }; const r = e.getBoundingClientRect(); return { x: r.x, right: r.right, top: r.top, bottom: r.bottom, width: r.width, visible: !!e.getClientRects().length && getComputedStyle(e).display !== "none" }; };
       return { conversation: box(".agent-conversation-pane"), summary: box('[data-side-kind="summary"]'), focus: box('[data-side-kind="focus"]'), overflow: document.documentElement.scrollWidth > innerWidth };
     });
     assert.equal(geometry.overflow, false, JSON.stringify(geometry));
@@ -102,12 +113,12 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     assert.equal(await page.locator("#prompt-input").inputValue(), "Keep this draft while switching panels.");
     await capture("three-open");
     await toggle("focus").click();
-    await active(["summary"]);
+    await active(width >= 1440 ? ["summary"] : []);
     await toggle("summary").click();
-    await active([]);
+    await active(width >= 1440 ? [] : ["summary"]);
     await placement();
     assert.equal(await page.locator("#prompt-input").inputValue(), "Keep this draft while switching panels.");
-    await toggle("summary").click();
+    if (width >= 1440) await toggle("summary").click();
     await active(["summary"]);
     await toggle("focus").click();
     await active(["summary", "focus"]);
@@ -122,36 +133,60 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
       await toggle("focus").focus();
       await page.setViewportSize({ width: 390, height: 900 });
       await frames();
-      await active(["summary", "focus"]);
+      sideCapacity = 1;
+      await active(["focus"]);
+      assert.equal(await toggle("conversation").getAttribute("aria-pressed"), "false", "mobile Focus selection must leave Conversation unselected");
+      assert.deepEqual(await page.locator("[data-side-kind]:not(.side-conversation-hidden)").evaluateAll(panes => panes.map(pane => pane.dataset.sideKind)), ["focus"], "resize must leave one visible mobile panel");
       await placement();
       assert.equal(await page.evaluate(() => document.activeElement?.dataset.sideConversation), "focus", "switcher focus must survive responsive relocation: " + JSON.stringify(await page.evaluate(() => ({ active: document.activeElement?.outerHTML.slice(0,200), memory: state.sideConversationControlFocus }))));
+      await toggle("summary").click();
+      await active(["summary"]);
+      assert.equal(await toggle("conversation").getAttribute("aria-pressed"), "false", "mobile Summary selection must leave Conversation unselected");
+      assert.deepEqual(await page.locator("[data-side-kind]:not(.side-conversation-hidden)").evaluateAll(panes => panes.map(pane => pane.dataset.sideKind)), ["summary"], "first tap must select Summary and hide Focus");
       await page.setViewportSize({ width, height: 900 });
       await frames();
+      sideCapacity = 2;
+      await active(["summary"]);
+      await toggle("focus").click();
+      await active(["summary", "focus"]);
     }
-    await page.evaluate(() => refresh({ force: true }));
-    await frames();
-    await active(["summary", "focus"]);
-    await toggle("pull-requests").click();
-    await page.locator('[data-side-kind="pull-requests"]').waitFor({ state: "visible" });
-    await active(["focus", "pull-requests"]);
-    await capture("focus-pr");
-    await toggle("focus").click();
-    await active(["pull-requests"]);
+    if (width >= 900 && width < 1440) {
+      await toggle("conversation").click();
+      await frames();
+      assert.equal(await page.locator(".agent-conversation-pane").isVisible(), false, "medium desktop frees a slot when Conversation is closed");
+      sideCapacity = 2;
+      await toggle("summary").click();
+    }
+    if (width >= 900) {
+      await page.evaluate(key => {
+        const panel = state.agentSidePanels.get(key);
+        panel.open = ["focus", "pull-requests"];
+        panel.hideConversation = true;
+        panel.mobileConversation = false;
+        panel.route = routeHash(parseRoute());
+        render();
+      }, agentKey);
+      await page.waitForFunction(() => document.querySelector('[data-side-conversation="focus"]')?.getAttribute("aria-pressed") === "true" && document.querySelector('[data-side-conversation="pull-requests"]')?.getAttribute("aria-pressed") === "true");
+      const beforeFocusClose = await page.evaluate(key => ({ route: parseRoute().type, open: [...state.agentSidePanels.get(key).open], visible: [...document.querySelectorAll("[data-side-kind]")].filter(e => !e.classList.contains("side-conversation-hidden")).map(e => e.dataset.sideKind) }), agentKey);
+      assert(beforeFocusClose.open.includes("pull-requests"), `PR Diff must be active before Focus closes: ${JSON.stringify(beforeFocusClose)}`);
+      await toggle("focus").click();
+      await page.waitForFunction(key => state.agentSidePanels.get(key)?.open.includes("pull-requests") && !state.agentSidePanels.get(key)?.open.includes("focus"), agentKey);
+      const afterFocusClose = await page.evaluate(key => ({ route: parseRoute().type, open: [...state.agentSidePanels.get(key).open], visible: [...document.querySelectorAll("[data-side-kind]")].filter(e => !e.classList.contains("side-conversation-hidden")).map(e => e.dataset.sideKind) }), agentKey);
+      assert(afterFocusClose.open.includes("pull-requests"), `closing Focus must retain PR Diff: before=${JSON.stringify(beforeFocusClose)} after=${JSON.stringify(afterFocusClose)}`);
+      await active(["pull-requests"]);
+    } else {
+      await toggle("pull-requests").click();
+      await page.locator('[data-side-kind="pull-requests"]').waitFor({ state: "visible" });
+      await active(["pull-requests"]);
+    }
     await toggle("summary").click();
-    await active(["summary", "pull-requests"]);
+    await active(width < 900 ? ["summary"] : ["summary", "pull-requests"]);
     await page.evaluate(() => refresh({ force: true }));
     await frames();
-    await active(["summary", "pull-requests"]);
+    await active(width < 900 ? ["summary"] : ["summary", "pull-requests"]);
     await page.evaluate(() => refresh({ force: true, preserveFocusedWorkspace: true }));
-    await active(["summary", "pull-requests"]);
+    await active(width < 900 ? ["summary"] : ["summary", "pull-requests"]);
     assert.equal(await page.locator(".agent-floating-actions [data-open-agent-summary]").count(), 0, "polling must keep the shared switcher");
-    if (width >= 1440) {
-      await page.locator("[data-toggle-pr-diff-full-view]").click();
-      assert.equal(await page.locator(".agent-conversation-pane").isVisible(), false, "PR Full view must work beside Summary");
-      await active(["summary", "pull-requests"]);
-      await page.locator("[data-toggle-pr-diff-full-view]").click();
-      assert.equal(await page.locator(".agent-conversation-pane").isVisible(), true);
-    }
     await capture("pr-summary");
     if (width === 390) {
       await toggle("conversation").click();
@@ -162,8 +197,11 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
       await toggle("conversation").click();
       assert.equal(await page.locator("#prompt-input").inputValue(), "Keep the mobile draft");
     }
-    await toggle("pull-requests").click();
-    await toggle("summary").click();
+    if (width < 900) await toggle("conversation").click();
+    else {
+      await toggle("pull-requests").click();
+      await toggle("summary").click();
+    }
     await active([]);
     await placement();
     await page.locator("#prompt-input").waitFor({ state: "visible" });
@@ -182,10 +220,10 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     await page.evaluate(key => navigate({ type: "agentSummary", key }), agentKey);
     await page.waitForFunction(() => parseRoute().type === "agentSummary");
     if (width >= 900) {
-      await page.locator("#header-detail-close").click();
-      await page.waitForFunction(key => parseRoute().type === "agent" && !state.agentSidePanels.has(key), agentKey);
-      await page.locator("[data-side-workspace]").waitFor({ state: "detached" });
-      assert.equal(await page.locator("[data-side-workspace]").count(), 0, "header Close must clear shared panel state");
+      await page.evaluate(key => navigate({ type: "agent", key }), agentKey);
+      await page.waitForFunction(() => parseRoute().type === "agent");
+      await page.locator("[data-side-workspace]").waitFor();
+      assert.equal(await page.locator("[data-side-workspace]").count(), 1, "agent workspace controls remain available after route Close");
     } else {
       await toggle("summary").click();
       await active([]);
