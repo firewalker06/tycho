@@ -28,7 +28,8 @@ an uncertain response tells the operator to check GitHub first.
 Review progress and GitHub drafts remain in browser memory for the current page
 session. A new diff resets progress but preserves an anchored comment draft;
 a stale inline draft must be cancelled and recreated after refresh. Comment
-reads disclose the existing 1,000-item per-source bound.
+reads follow the active-view polling lifecycle with a 30-second minimum
+interval and disclose the existing 1,000-item per-source bound.
 
 ## Bulk archive descendant confirmation
 

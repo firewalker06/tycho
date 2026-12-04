@@ -68,7 +68,8 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     await page.waitForFunction(() => !document.querySelector("[data-rq-body]"));
     assert.equal(writes.length, 2);
     assert.equal(await page.evaluate(() => document.activeElement.dataset.rq), "inline");
-    await action("review").click();
+    await action("review").dblclick();
+    assert((await rq.locator(".rq-progress").textContent()).includes("1/3"), "double activation must advance only once");
     assert((await rq.locator(".rq-file-heading").textContent()).includes("binary.png"));
     await action("review").click();
     assert((await rq.locator(".rq-file-heading").textContent()).includes("first.rb"));
@@ -136,7 +137,14 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     }
     await action("inline").click();
     await rq.locator("[data-rq-body]").fill("Preserved across polling");
-    await page.evaluate(async () => { await refresh({ force: true }); });
+    inline.push({ id: 901, user: { login: "fixture-incoming" }, body: "Incoming fixture thread", path: "first.rb", line: 4, side: "RIGHT" });
+    await page.evaluate(async key => {
+      reviewQueues.get(pullRequestDiffKey(key, "fixture-pr")).lastCommentRead = 0;
+      await refresh({ force: true });
+    }, agentKey);
+    await rq.getByText("Incoming fixture thread", { exact: true }).waitFor();
+    assert((await action("code").textContent()).includes("(3)"), "incoming threads must update live counts");
+    assert((await rq.locator(".rq-file-heading").textContent()).includes("3 threads"));
     assert.equal(await rq.locator("[data-rq-body]").inputValue(), "Preserved across polling");
     assert.equal(await page.evaluate(() => document.activeElement.hasAttribute("data-rq-body")), true);
     await rq.locator("[data-rq-body]").press("Escape");
