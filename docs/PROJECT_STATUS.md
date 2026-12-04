@@ -10,7 +10,25 @@ type: project
 
 ## Last Updated
 
-2026-12-01
+2026-12-05
+
+## Review Queue
+
+PR Diff now opens a Review Queue with one active file, local review progress,
+syntax colors, and sticky line controls. Existing PR routes, membership,
+snapshot fetching, and responsive Conversation panels stay in use.
+
+GitHub inline comments and top-level discussion have separate read and explicit
+post paths through the existing GitHub credential. Inline posts validate snapshot
+membership and current base/head commits. Replies validate PR membership.
+Tycho code and thread references only change the Conversation draft. They never
+post to GitHub. Comment errors preserve the draft and require an explicit retry;
+an uncertain response tells the operator to check GitHub first.
+
+Review progress and GitHub drafts remain in browser memory for the current page
+session. A new diff resets progress but preserves an anchored comment draft;
+a stale inline draft must be cancelled and recreated after refresh. Comment
+reads disclose the existing 1,000-item per-source bound.
 
 ## Bulk archive descendant confirmation
 
@@ -564,7 +582,7 @@ Key references:
 | Agent attachments | Structured agent results can include PR/document/image attachments, persisted in `.attachments.json` and mirrored into `memory.jsonl`, surfaced from chat with a `ctrl+a` navigable list | Durable links to artifacts survive later runs and memory rebuilds instead of living only in a single assistant message |
 | Summary attachment workspace | At viewport widths of 1760 px or more, a separate Preview button opens a third independently scrolling pane beside Conversation and Summary; narrower screens use the existing attachment detail route | Minimum pane widths of 380/440/440 px keep content readable. Agent/run changes clear selection, and previews reuse authenticated attachment endpoints and the existing sandboxed renderers. External links use an explicit new-tab fallback. |
 | Remote artifact rendering | Render attached HTML in an origin-isolated iframe with a restrictive content policy and package explicitly referenced, allowlisted workspace web assets; keep sanitized Mermaid fences as code on every Markdown surface and toggle each block between `Preview chart` and `Show code` through a DOM-local action menu, using a pinned Mermaid 12.2.0 conditional CDN loader in strict mode with the dark Redux colour theme, Neo look, and ELK state layout to render only that block | Interactive lessons and shared course assets remain usable without granting generated HTML access to Tycho or browser storage, while Mermaid work happens only for the chart the operator chooses and preview state remains reversible |
-| Pull request diffs | Agent-scoped PR diff inspection remains available through an authenticated `gh` CLI; manual membership and removal tombstones are revision-guarded | Keep GitHub fetching read-only. Detaching a PR must preserve source attachments and shared immutable snapshots. |
+| Pull request diffs | Agent-scoped PR diff inspection remains available through an authenticated `gh` CLI; manual membership and removal tombstones are revision-guarded | GitHub comment posts require an explicit user action. Tycho references stay private. Detaching a PR must preserve source attachments and shared immutable snapshots. |
 | Agent pull request catalog | Persist canonical PR references and origin title/status metadata in an agent-owned `<agent-stem>.pull_request_catalog.json` sidecar; keep ordinary agent PR listing network-free | Opening one agent reads only that agent's catalog; displayed titles and Open/Draft/Closed/Merged state come from cached GitHub metadata, refreshes remain explicit, and archiving moves the catalog with the agent |
 | Agent pull request switching | Paint the route shell before asynchronously attaching its diff, give foreground navigation a reserved request slot, cancel stale background work outside the open PR route, preload at most six saved snapshots, retain at most twelve payloads plus six visited viewers and per-PR scroll positions, and render lines in 100-line containment chunks | Persistent snapshots remain authoritative; navigation never shares a frame with diff layout, while immutable parsed-store reuse and bounded browser caches preserve each PR's form, selection, and desktop/mobile scroll state |
 | Managed-agent completion status | Let a validated structured result define Success, Partial, or Failed after a run; retain the process exit code as transport diagnostics | A usable structured result must not remain labeled Failed solely because its harness process exited nonzero, while missing or explicitly failed results still surface failure |

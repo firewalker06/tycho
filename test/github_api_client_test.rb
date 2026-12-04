@@ -15,10 +15,22 @@ module GitHubAPIClientTest
     assert_disabled_without_token
     assert_legacy_tycho_pat_is_ignored
     assert_direct_headers_and_rate_metadata
+    assert_post_transport
     assert_pagination_is_bounded
     assert_timeouts_are_sanitized
     assert_error_redaction_and_size_bound
     puts "github_api_client_test: ok"
+  end
+
+  def assert_post_transport
+    captured = nil
+    transport = lambda do |uri, headers, method, body|
+      captured = [uri.path, headers["Content-Type"], method, JSON.parse(body)]
+      FakeResponse.new("201", '{"id":12,"body":"fixture"}', {})
+    end
+    response = HQ::GitHubAPIClient.new(token: "fixture", transport:).post_json("/repos/example/fixture/issues/1/comments", body: { body: "fixture" })
+    assert(captured == ["/repos/example/fixture/issues/1/comments", "application/json", :post, { "body" => "fixture" }], "expected explicit POST JSON transport")
+    assert(response.body["id"] == 12, "expected parsed GitHub write response")
   end
 
   def assert_disabled_without_token

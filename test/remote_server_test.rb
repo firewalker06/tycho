@@ -82,6 +82,7 @@ module RemoteServerTest
     assert_json_attachment_download_preserves_raw_bytes
     assert_attachment_download_uses_original_filename
     assert_remote_agent_pull_request_diff_payload
+    assert_remote_review_queue_comments
     assert_agent_pull_request_listing_avoids_eager_metadata_requests
     assert_concurrent_pull_request_diff_refreshes_are_coalesced
     assert_remote_prompt_accepts_pull_request_context
@@ -4229,6 +4230,38 @@ module RemoteServerTest
       rescue HQ::RemoteServer::Error => e
         assert(e.status == 404, "expected deleted attachment lookup to return not found")
       end
+    end
+  end
+
+  def assert_remote_review_queue_comments
+    with_remote_temp_store do |dir|
+      workspace = File.join(dir, "workspace")
+      write_project_workspace(workspace)
+      registry = registry_for_project(dir, workspace)
+      client = FakeGitHubDiffClient.new
+      writes = []
+      client.define_singleton_method(:post_json) do |path, body:|
+        writes << [path, body]
+        HQ::GitHubAPIClient::Response.new(body: { "id" => 1, "body" => body[:body] })
+      end
+      service = HQ::RemoteService.new(registry:, github_client: client)
+      created = service.create_agent("project_key" => "web", "template_key" => "custom", "name" => "Review fixture", "prompt" => "Fixture", "agent" => "codex")
+      service.add_agent_pull_request(created[:key], "url" => "https://github.com/example/web/pull/123", "catalog_revision" => 0)
+      reference = service.agent_pull_requests(created[:key]).first
+      server = HQ::RemoteServer.new
+      path = "/agents/#{created[:key]}/pull-requests/#{reference["id"]}/comments"
+      read = server.send(:route, service, "GET", path, {}, nil)
+      assert(read[:body][:inline] == [] && read[:body][:discussion] == [], "expected separate GitHub sources")
+      result = server.send(:route, service, "POST", path, { "kind" => "discussion", "body" => "Fixture only" }, nil)
+      assert(result[:status] == 201 && result.dig(:body, :comment, "id") == 1, "expected explicit comment receipt")
+      assert(writes.length == 1 && writes.first.first.end_with?("/issues/123/comments"), "expected only the explicit GitHub write")
+      begin
+        service.post_agent_pull_request_comment(created[:key], "unknown", "kind" => "discussion", "body" => "No")
+        raise "unknown PR should fail"
+      rescue HQ::RemoteService::Error => error
+        assert(error.status == 404, "expected membership guard")
+      end
+      assert(writes.length == 1, "unknown membership must not write")
     end
   end
 
@@ -10042,7 +10075,7 @@ module RemoteServerTest
     assert(js[:body].include?('label: "New agent"') &&
            js[:body].include?('attrs: `data-create-agent="${escapeAttr(agent.project_key)}"`'),
            "expected Conversation More menu to create agents in the current project")
-    assert(js[:body].include?('label: "PR Diffs"') &&
+    assert(js[:body].include?('label: "Review Queue"') &&
            js[:body].include?("pullRequestCount > 0") &&
            js[:body].include?('attrs: `data-open-agent-pr-diffs="${escapeAttr(agent.key)}"`'),
            "expected Conversation More menu to expose available pull request diffs")
