@@ -52,6 +52,7 @@ module PromptQueueTest
     assert_resolved_failed_claim_reconciles_and_drains_newer_fifo_work
     assert_failed_claim_can_be_discarded_except_for_delegation_callbacks
     assert_loaded_resolved_claim_reconciles_after_later_successful_runs
+    assert_running_fixture_cleans_up_after_a_child_is_reaped
     assert_entries_accepted_after_claim_form_a_consecutive_batch
     assert_authority_is_captured_per_fifo_entry
     assert_callback_can_start_a_never_run_parent
@@ -1226,6 +1227,30 @@ module PromptQueueTest
              "expected the inquiry answer and pending delegated reply in one parsed, structured run " \
              "(runs=#{persisted.run_count}, prompts=#{execution_prompts.length}, direct=#{direct_index.inspect}, " \
              "queue=#{queue_index.inspect}, entries=#{persisted.queued_prompts.map { |entry| entry['state'] }.inspect})")
+    end
+  end
+
+  def assert_running_fixture_cleans_up_after_a_child_is_reaped
+    with_queue_store do |_registry, workspace|
+      original_error = RuntimeError.new("Controlled failure inside the running fixture")
+      second_pid = nil
+      second_reaped = false
+      error = capture_error do
+        with_stubbed_running_start do |pids|
+          2.times { terminal_agent(workspace).start! }
+          first_pid, second_pid = pids
+          assert(pids.all? { |pid| Process.getpgid(pid) == pid }, "expected separate child process groups")
+          Process.kill("KILL", -first_pid)
+          Process.wait(first_pid)
+          raise original_error
+        end
+      end
+
+      second_reaped = process_gone_and_reaped?(second_pid)
+      assert(error.equal?(original_error) && second_reaped,
+             "expected the original error and a reaped second child (error=#{error.inspect}, second_reaped=#{second_reaped})")
+    ensure
+      stop_process(second_pid) if second_pid && !second_reaped
     end
   end
 
@@ -2901,7 +2926,12 @@ module PromptQueueTest
     # Closing the writer gives every fake running process EOF.
     keepalive&.close
     child_input&.close
-    pids&.each { |pid| Process.wait(pid) }
+    pids&.each do |pid|
+      Process.wait(pid)
+    rescue Errno::ECHILD
+      # The test may have already waited for this child.
+      next
+    end
   end
 
   def stop_process(pid)
