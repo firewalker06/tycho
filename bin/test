@@ -12,6 +12,14 @@ violations = MarkdownPaths.check(ROOT)
 abort "Absolute local paths in tracked Markdown:\n#{violations.join("\n")}" unless violations.empty?
 puts "Tracked Markdown paths: ok"
 
+agent_guidelines = File.join(ROOT, "AGENTS.md")
+agent_guidelines_size = File.size(agent_guidelines)
+max_agent_guidelines_size = 24_576
+if agent_guidelines_size > max_agent_guidelines_size
+  abort "AGENTS.md is #{agent_guidelines_size} bytes; limit is #{max_agent_guidelines_size}. Move Remote UI smoke flag details to docs/REMOTE_UI_SMOKE.md."
+end
+puts "AGENTS.md size: #{agent_guidelines_size} bytes (limit #{max_agent_guidelines_size})"
+
 test_files = Dir.glob(File.join(ROOT, "test", "*_test.rb")).sort.map do |path|
   path.delete_prefix("#{ROOT}/")
 end
