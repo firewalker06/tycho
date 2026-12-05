@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "support/remote_fixture"
 require "fileutils"
 require "json"
 require "open3"
@@ -338,7 +339,6 @@ module CLICommandTest
 
   def assert_remote_server_commands_manage_full_agent_lifecycle
     with_cli_agent_directory("hq-cli-remote-test") do |dir|
-      port = available_port
       token = "remote-cli-test-token"
       target_dir = File.join(dir, "target")
       local_dir = File.join(dir, "local")
@@ -366,18 +366,7 @@ module CLICommandTest
 
       local_config = File.join(local_dir, "hq.yml")
       local_prompts = File.join(local_dir, "system_prompts.yml")
-      File.write(local_config, <<~YAML)
-        projects: []
-        remote_servers:
-          - key: peer
-            name: Test Peer
-            url: http://127.0.0.1:#{port}
-            token_env: TYCHO_TEST_PEER_TOKEN
-          - key: peer-inline
-            name: Inline Test Peer
-            url: http://127.0.0.1:#{port}
-            token: #{token}
-      YAML
+
       File.write(local_prompts, "{}\n")
 
       server_env = {
@@ -395,7 +384,19 @@ module CLICommandTest
         "TYCHO_TEST_PEER_TOKEN" => token
       }
 
-      with_remote_server(server_env, port, File.join(dir, "server.log")) do
+      with_remote_server(server_env, File.join(dir, "server.log")) do |port|
+        File.write(local_config, <<~YAML)
+          projects: []
+          remote_servers:
+            - key: peer
+              name: Test Peer
+              url: http://127.0.0.1:#{port}
+              token_env: TYCHO_TEST_PEER_TOKEN
+            - key: peer-inline
+              name: Inline Test Peer
+              url: http://127.0.0.1:#{port}
+              token: #{token}
+        YAML
         projects = run_tycho(local_env, "project", "list", "--server", "peer", "--json")
         assert(projects.fetch(:status).success?, "expected remote project list: #{projects.fetch(:stderr)}")
         assert(JSON.parse(projects.fetch(:stdout)).fetch(0).fetch("key") == "demo",
@@ -1382,14 +1383,7 @@ module CLICommandTest
     end
   end
 
-  def available_port
-    server = TCPServer.new("127.0.0.1", 0)
-    server.addr.fetch(1)
-  ensure
-    server&.close
-  end
-
-  def with_remote_server(env, port, log_path)
+  def with_remote_server(env, log_path)
     log = File.open(log_path, "w")
     pid = Process.spawn(
       env,
@@ -1399,24 +1393,12 @@ module CLICommandTest
       "--host",
       "127.0.0.1",
       "--port",
-      port.to_s,
+      "0",
       chdir: ROOT,
       out: log,
       err: log
     )
-    deadline = Time.now + 10
-    loop do
-      begin
-        socket = TCPSocket.new("127.0.0.1", port)
-        socket.close
-        break
-      rescue Errno::ECONNREFUSED
-        raise "remote test server did not start:\n#{File.read(log_path)}" if Time.now >= deadline
-
-        sleep 0.05
-      end
-    end
-    yield
+    yield RemoteFixture.listening_port(log_path)
   ensure
     if pid
       begin

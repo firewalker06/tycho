@@ -1,16 +1,14 @@
 # frozen_string_literal: true
 
 require "socket"
-require "tempfile"
+require_relative "test_process_session"
 
 class TestWorkerSupervisor
-  DRAIN_SECONDS = 10
   TERM_SECONDS = 2
   REAP_SECONDS = 2
-  POLL_SECONDS = 0.05
+  POLL_SECONDS = 0.02
 
-  Worker = Struct.new(:lane, :socket, :started, :group, keyword_init: true)
-  Result = Struct.new(:exit_status, :complete, :drained, keyword_init: true)
+  Worker = Struct.new(:lane, :socket, :started, keyword_init: true)
 
   attr_reader :interruption
 
@@ -27,7 +25,7 @@ class TestWorkerSupervisor
     previous&.each { |name, handler| Signal.trap(name, handler) }
   end
 
-  def run(lanes, drain: false)
+  def run(lanes)
     lanes.each do |lane, commands|
       break if interruption
 
@@ -35,37 +33,46 @@ class TestWorkerSupervisor
     end
 
     first_failure = 0
-    complete = true
-    until @workers.empty?
-      return stop(drain:) if interruption
-
+    until @workers.empty? || interruption
       ready = IO.select(@workers.values.map(&:socket), nil, nil, POLL_SECONDS)
       next unless ready
 
       @workers.keys.each do |pid|
+        break if interruption
+
         worker = @workers.fetch(pid)
         next unless ready.first.include?(worker.socket)
 
-        reported = worker.socket.read_nonblock(1, exception: false)
-        next if reported == :wait_readable
+        message = worker.socket.read_nonblock(1, exception: false)
+        case message
+        when "r"
+          authorize(pid, worker)
+          next
+        when :wait_readable
+          next
+        end
 
-        receipt = reported&.getbyte(0)
-        status, drained = finish(pid, trusted: !receipt.nil?)
+        receipt = message == "d" ? worker.socket.read(1)&.getbyte(0) : nil
+        status = finish(pid, cancel: receipt.nil?)
         code = record(pid, worker, status)
-        if !receipt || !drained || code != receipt
-          complete = false
+        if receipt.nil? || code != receipt
           warn "[#{worker.lane}] exited without a valid completion receipt"
-          code = 1 if code.zero?
+          return interruption ? 128 + interruption : (code.zero? ? 1 : code)
         end
         first_failure = code if first_failure.zero?
       end
-      break unless complete
     end
 
-    Result.new(exit_status: interruption ? 128 + interruption : first_failure,
-               complete: complete && !interruption, drained: complete)
+    interruption ? 128 + interruption : first_failure
   ensure
-    stop(drain: false) unless @workers.empty?
+    stop
+  end
+
+  def self.permit?(control)
+    control.write("r")
+    control.read(1) == "." && !IO.select([control], nil, nil, 0)
+  rescue Errno::EPIPE, Errno::ECONNRESET
+    false
   end
 
   private
@@ -81,21 +88,18 @@ class TestWorkerSupervisor
           %w[INT TERM].each { |name| Signal.trap(name, "DEFAULT") }
           exit! 1 unless child.read(1) == "."
 
+          Process.setsid
           status = yield child
-          child.write([status].pack("C"))
+          child.write("d" + [status].pack("C"))
           child.read
           exit! status
         end
-      rescue SignalException => error
-        exit! 128 + error.signo
       rescue StandardError => error
         warn "[#{lane}] #{error.full_message(highlight: false)}"
         exit! 1
       end
-      @workers[pid] = Worker.new(lane: lane, socket: parent, started: monotonic, group: false)
+      @workers[pid] = Worker.new(lane: lane, socket: parent, started: monotonic)
       child.close
-      Process.setpgid(pid, pid)
-      @workers.fetch(pid).group = true
       parent.write(".") unless interruption
     end
   ensure
@@ -103,61 +107,66 @@ class TestWorkerSupervisor
     parent&.close unless pid
   end
 
-  def stop(drain:)
-    @workers.each_value { |worker| stop_scheduling(worker) }
-    until_ready = monotonic + (drain ? DRAIN_SECONDS : 0)
-    drained = drain
-    @workers.keys.each do |pid|
-      worker = @workers.fetch(pid)
-      ready = IO.select([worker.socket], nil, nil, [until_ready - monotonic, 0].max)
-      reported = ready && worker.socket.read_nonblock(1, exception: false)
-      trusted = reported == "\0"
-      status, group_drained = finish(pid, trusted: trusted, graceful: true)
-      drained &&= trusted && group_drained && status.success?
-      record(pid, worker, status)
-    rescue StandardError => error
-      drained = false
-      warn "[#{worker.lane}] shutdown could not be verified: #{error.message}"
+  def authorize(pid, worker)
+    unless TestProcessSession.members(pid).empty?
+      warn "[#{worker.lane}] cleaning up fixture processes after a command"
+      drain_session(pid)
     end
-    Result.new(exit_status: interruption ? 128 + interruption : 1, complete: false, drained: drained)
+    worker.socket.write(".") unless interruption
+  rescue Errno::EPIPE, Errno::ECONNRESET
+    nil
   end
 
-  def finish(pid, trusted:, graceful: false)
+  def stop
+    @workers.each_value { |worker| stop_scheduling(worker) }
+    @workers.keys.each do |pid|
+      worker = @workers.fetch(pid)
+      status = finish(pid, cancel: true)
+      record(pid, worker, status)
+    rescue StandardError => error
+      warn "[#{worker.lane}] shutdown could not be verified: #{error.message}"
+    end
+  end
+
+  def finish(pid, cancel:)
     worker = @workers.fetch(pid)
     stop_scheduling(worker)
-    drained = trusted && !group_members?(pid, worker)
-    unless drained
-      if graceful
-        stop_owned(pid, worker, "TERM")
-        wait_until(TERM_SECONDS) { !group_members?(pid, worker, include_leader: true) }
-      end
-      stop_owned(pid, worker, "KILL")
-      unless wait_until(REAP_SECONDS) { !group_members?(pid, worker) }
-        raise "processes in the owned group are still active"
-      end
+    if cancel
+      signal_child(pid, "TERM")
+      TestProcessSession.signal_members(pid, "TERM")
     end
 
-    wait_until(REAP_SECONDS) do
-      Thread.handle_interrupt(Exception => :never) do
-        status = reap(pid)
-        return [status, drained] if status
+    unless wait_until(TERM_SECONDS) { !TestProcessSession.leader_running?(pid) }
+      signal_child(pid, "KILL")
+      unless wait_until(REAP_SECONDS) { !TestProcessSession.leader_running?(pid) }
+        raise "owned test child #{pid} did not stop"
       end
-      false
     end
-    raise "could not reap owned child within #{REAP_SECONDS} seconds"
+    drain_session(pid)
+    wait_until(REAP_SECONDS) { reap(pid) } || raise("could not reap owned test child #{pid}")
+  end
+
+  def drain_session(pid)
+    TestProcessSession.signal_members(pid, "TERM")
+    return if wait_until(TERM_SECONDS) { TestProcessSession.members(pid).empty? }
+
+    return if wait_until(REAP_SECONDS) do
+      TestProcessSession.signal_members(pid, "KILL")
+      TestProcessSession.members(pid).empty?
+    end
+
+    raise "processes in the owned test session #{pid} are still active"
   end
 
   def reap(pid)
-    status = Process.waitpid2(pid, Process::WNOHANG)&.last
-    retire(pid) if status
-    status
-  rescue Errno::ECHILD
-    retire(pid)
-    raise
-  end
-
-  def retire(pid)
-    @workers.delete(pid).socket.close
+    Thread.handle_interrupt(Exception => :never) do
+      status = Process.waitpid2(pid, Process::WNOHANG)&.last
+      @workers.delete(pid).socket.close if status
+      status
+    rescue Errno::ECHILD
+      @workers.delete(pid).socket.close
+      raise
+    end
   end
 
   def stop_scheduling(worker)
@@ -166,40 +175,18 @@ class TestWorkerSupervisor
     nil
   end
 
-  def stop_owned(pid, worker, signal)
-    Process.kill(signal, worker.group ? -pid : pid)
+  def signal_child(pid, signal)
+    Process.kill(signal, pid)
   rescue Errno::ESRCH
     nil
-  end
-
-  def group_members?(pid, worker, include_leader: false)
-    return false unless worker.group
-
-    Tempfile.create("tycho-test-processes-") do |snapshot|
-      inspector = Process.spawn("/bin/ps", "-axo", "pid=,pgid=,stat=", out: snapshot)
-      status = nil
-      unless wait_until(REAP_SECONDS) { status = Process.waitpid2(inspector, Process::WNOHANG)&.last }
-        Process.kill("KILL", inspector)
-        wait_until(REAP_SECONDS) { Process.waitpid2(inspector, Process::WNOHANG) }
-        return true
-      end
-      return true unless status.success?
-
-      snapshot.rewind
-      snapshot.each_line.any? do |line|
-        member, group, state = line.split
-        group == pid.to_s && state && !state.start_with?("Z") && (include_leader || member != pid.to_s)
-      end
-    end
-  rescue SystemCallError
-    true
   end
 
   def wait_until(seconds)
     deadline = monotonic + seconds
     loop do
-      return true if yield
-      return false if monotonic >= deadline
+      value = yield
+      return value if value
+      return if monotonic >= deadline
 
       sleep POLL_SECONDS
     end
@@ -214,7 +201,7 @@ class TestWorkerSupervisor
     elapsed = monotonic - worker.started
     warn "[#{worker.lane}] #{status}" unless status.success?
     TestTiming.record({
-      type: worker.lane.start_with?("worker-") ? "worker" : "lane",
+      type: worker.lane == "preflight" ? "lane" : "worker",
       lane: worker.lane, pid: pid, wall_time_seconds: elapsed, monotonic_elapsed_seconds: elapsed,
       exit_status: code, signal: status.termsig
     })

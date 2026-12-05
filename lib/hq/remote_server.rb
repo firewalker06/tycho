@@ -108,7 +108,8 @@ module HQ
                    header_timeout: HQ.env("REMOTE_HEADER_TIMEOUT", CLIENT_HEADER_TIMEOUT),
                    connections_per_address: HQ.env("REMOTE_CONNECTIONS_PER_ADDRESS", MAX_CLIENT_CONNECTIONS_PER_ADDRESS))
       @host = host.to_s.empty? ? DEFAULT_HOST : host.to_s
-      @port = port.to_i.positive? ? port.to_i : DEFAULT_PORT
+      ephemeral = port == 0 && @host == "127.0.0.1"
+      @port = port.to_i.positive? || ephemeral ? port.to_i : DEFAULT_PORT
       @public_url = public_url.to_s
       @startup_messages = Array(startup_messages).map(&:to_s).reject(&:empty?)
       @restart_command = Array(restart_command).map(&:to_s).reject(&:empty?)
@@ -151,6 +152,7 @@ module HQ
 
     def start
       server = TCPServer.new(@host, @port)
+      @port = server.addr[1]
       @server = server
       RemoteServerControl.publish(host: @host, port: @port)
       @shutdown = false
@@ -170,6 +172,7 @@ module HQ
         log_server("Warning: TYCHO_REMOTE_TOKEN is unset while binding to #{@host}; set TYCHO_REMOTE_TOKEN before using Tycho Remote from another device")
       end
       log_server("Remote server listening on http://#{@host}:#{@port}")
+      yield @port if block_given?
       unless @public_url.empty?
         log_server("Remote UI available at #{@public_url}")
         log_server("Scan this QR code to open HQ Remote")

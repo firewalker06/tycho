@@ -42,11 +42,11 @@ module CommandRunnerTest
     writer.close
     raise "child did not become ready" unless reader.read(1) == "1"
 
-    HQ::CommandRunner.send(:terminate, pid, timeout: 0.05) || Process.waitpid2(pid).last
+    status = HQ::CommandRunner.send(:terminate, pid, timeout: 0.05) || Process.waitpid2(pid).last
   ensure
     reader&.close
     writer&.close
-    if pid
+    if pid && !status && !Process.waitpid(pid, Process::WNOHANG)
       begin
         Process.kill("KILL", -pid)
       rescue Errno::ESRCH

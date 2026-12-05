@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "support/remote_fixture"
 require "json"
 require "fileutils"
 require "open3"
@@ -244,11 +245,12 @@ module DelegationRunnerTest
   end
 
   def with_contract_remote_server(env, dir)
-    socket = TCPServer.new("127.0.0.1", 0)
-    port = socket.addr.fetch(1)
-    socket.close
     token = "nested-contract-fixture-token"
     config = File.join(dir, "contract-client.yml")
+    log = File.open(File.join(dir, "contract-server.log"), "w")
+    pid = Process.spawn(env.merge("TYCHO_REMOTE_TOKEN" => token), RbConfig.ruby, File.join(ROOT, "bin", "tycho"),
+                        "serve", "--host", "127.0.0.1", "--port", "0", chdir: ROOT, out: log, err: log)
+    port = RemoteFixture.listening_port(log.path)
     File.write(config, <<~YAML)
       projects: []
       remote_servers:
@@ -256,18 +258,6 @@ module DelegationRunnerTest
           url: http://127.0.0.1:#{port}
           token_env: TYCHO_TEST_CONTRACT_TOKEN
     YAML
-    log = File.open(File.join(dir, "contract-server.log"), "w")
-    pid = Process.spawn(env.merge("TYCHO_REMOTE_TOKEN" => token), RbConfig.ruby, File.join(ROOT, "bin", "tycho"),
-                        "serve", "--host", "127.0.0.1", "--port", port.to_s, chdir: ROOT, out: log, err: log)
-    wait_until("isolated contract server") do
-      begin
-        connection = TCPSocket.new("127.0.0.1", port)
-        connection.close
-        true
-      rescue Errno::ECONNREFUSED
-        false
-      end
-    end
     yield env.merge("TYCHO_HOME" => File.join(dir, "contract-client-home"), "TYCHO_CONFIG_PATH" => config,
                     "TYCHO_LOGS_ROOT" => File.join(dir, "contract-client-logs"), "TYCHO_TEST_CONTRACT_TOKEN" => token)
   ensure
@@ -280,7 +270,6 @@ module DelegationRunnerTest
       end
     end
     log&.close
-    socket&.close unless socket&.closed?
   end
 
   def assert_nested_callbacks(env, agents_path, logs, root_key, parent_runs:)

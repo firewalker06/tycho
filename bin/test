@@ -11,11 +11,14 @@ require File.join(ROOT, "test/support/test_timing")
 abort "Usage: bin/test [--two-workers]" unless ARGV.empty? || ARGV == ["--two-workers"]
 TWO_WORKERS = ARGV == ["--two-workers"]
 
+RUN_PID = Process.pid
 RUN_STARTED_AT = Time.now.utc
 RUN_STARTED_MONOTONIC = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 RUN_GIT_METADATA = TestTiming.git_metadata(ROOT)
 
 at_exit do
+  next unless Process.pid == RUN_PID
+
   finished_at = Time.now.utc
   elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - RUN_STARTED_MONOTONIC
   exit_status = if $!.is_a?(SystemExit)
@@ -121,6 +124,7 @@ checks = [
 tests = test_files.map { |path| ["bundle", "exec", "ruby", "-r", File.join(ROOT, "test/support/push_safety.rb"), path] }
 
 if TWO_WORKERS
+  abort "The two-worker pilot requires macOS process identity checks" unless RUBY_PLATFORM.include?("darwin")
   require File.join(ROOT, "test/support/test_workers")
   status = TestWorkers.run(checks, tests) { |command, lane, tmpdir| run_command(command, lane:, tmpdir:) }
   exit status unless status.zero?

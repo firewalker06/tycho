@@ -4,21 +4,23 @@ require "fileutils"
 require_relative "test_worker_supervisor"
 
 module TestWorkers
-  PARALLEL_FILES = %w[
-    activity_replacement_race agent_creation agent_header_metadata agent_search
-    appearance archive_clone attachment_cache_race attachment_filter
-    attachment_preview backdrop_images cold_workspace composer_layout
-    context_pressure conversation_animation conversation_loading delegation_lists
-    focus_sections harness_logo_parity inquiry_cache inquiry_display
-    inquiry_receipts inquiry_recovery interaction_report json_preview
-    linked_agents markdown_frontmatter markdown_images mermaid_scope
-    notification now_mascot optimistic_archive panel_snapshots
-    polling_lifecycle pr_context pr_diff_loading project_metadata_lifecycle
-    prompt_queue prompt_receipts queue_result review_queue_focus
-    review_queue_navigation route_retry schedule_save schedule_status
-    setup_order startup state_reconciliation summary_cost
-    summary_delegated_actions summary_freshness summary_links switcher_keyboard
-  ].map { |name| "test/remote_ui_#{name}_test.rb" }.freeze
+  RECORDED_DURATIONS = {
+    "test/cli_command_test.rb" => 71,
+    "test/delegation_runner_test.rb" => 38,
+    "test/remote_server_test.rb" => 33,
+    "test/prompt_queue_test.rb" => 25,
+    "test/custom_prompt_transport_test.rb" => 21,
+    "test/pi_rpc_transport_test.rb" => 18,
+    "test/managed_agent_test.rb" => 12,
+    "test/agent_focus_test.rb" => 9,
+    "test/workspace_concurrency_test.rb" => 8,
+    "test/agent_prompt_transport_test.rb" => 7,
+    "test/custom_prompt_file_lifecycle_test.rb" => 7,
+    "test/structured_output_validation_test.rb" => 6,
+    "test/scheduler_test.rb" => 6,
+    "test/queue_migration_cleanup_cli_test.rb" => 4,
+    "test/harness_catalog_test.rb" => 4
+  }.freeze
 
   module_function
 
@@ -42,18 +44,19 @@ module TestWorkers
   end
 
   def assign(tests, weights)
-    parallel, exclusive = tests.partition { |command| PARALLEL_FILES.include?(command.last) }
     lanes = { "worker-1" => [], "worker-2" => [] }
     loads = lanes.transform_values { 0.0 }
-    parallel.sort_by { |command| [-weights.fetch(command.last, 1.0), command.last] }.each do |command|
+    durations = RECORDED_DURATIONS.merge(weights)
+    tests.sort_by { |command| [-durations.fetch(command.last, 0.5), command.last] }.each do |command|
       lane = loads.keys.min_by { |name| loads.fetch(name) }
       lanes.fetch(lane) << command
-      loads[lane] += weights.fetch(command.last, 1.0)
+      loads[lane] += durations.fetch(command.last, 0.5)
     end
-    lanes.merge("exclusive" => exclusive)
+    lanes
   end
 
   def run(checks, tests, &run_command)
+    TestProcessSession.verify!
     lanes = assign(tests, durations(ENV["TYCHO_TEST_BALANCE_FILE"]))
     lanes.each do |lane, commands|
       files = commands.map(&:last)
@@ -67,18 +70,11 @@ module TestWorkers
     supervisor.with_signals do
       execute = ->(lane, commands, control) { run_lane(commands, lane, root, control, &run_command) }
       preflight = supervisor.run({ "preflight" => checks }, &execute)
-      return preflight.exit_status unless preflight.complete && preflight.exit_status.zero?
+      return preflight unless preflight.zero?
 
-      exclusive = lanes.delete("exclusive")
-      workers = supervisor.run(lanes, &execute)
-      unless workers.complete && workers.exit_status.zero?
-        warn "Exclusive lane skipped after a worker failed or shutdown could not be verified"
-        return workers.exit_status
-      end
-
-      result = supervisor.run({ "exclusive" => exclusive }, drain: true, &execute)
-      verified = result.drained && (result.exit_status.zero? || supervisor.interruption)
-      result.exit_status
+      status = supervisor.run(lanes, &execute)
+      verified = status.zero?
+      status
     end
   ensure
     if root
@@ -95,11 +91,11 @@ module TestWorkers
     Dir.mkdir(temp)
     first_failure = 0
     commands.each do |command|
-      break if IO.select([control], nil, nil, 0)
+      break unless TestWorkerSupervisor.permit?(control)
 
       status = yield command, lane, temp
       first_failure = status if first_failure.zero?
-      break if !status.zero? && !lane.start_with?("worker-")
+      break if !status.zero? && lane == "preflight"
     end
     first_failure
   end
