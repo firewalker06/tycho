@@ -37,6 +37,9 @@ class TestWorkerSupervisor
       ready = IO.select(@workers.values.map(&:socket), nil, nil, POLL_SECONDS)
       next unless ready
 
+      failure = exited_worker_status
+      return failure if failure
+
       events = @workers.filter_map do |pid, worker|
         next unless ready.first.include?(worker.socket)
 
@@ -64,7 +67,8 @@ class TestWorkerSupervisor
       requests.each do |pid, _|
         break if interruption
 
-        authorize(pid, @workers.fetch(pid))
+        failure = authorize(pid, @workers.fetch(pid))
+        return failure if failure
       end
     end
 
@@ -113,13 +117,32 @@ class TestWorkerSupervisor
   end
 
   def authorize(pid, worker)
+    failure = exited_worker_status
+    return failure if failure
+
     unless TestProcessSession.members(pid).empty?
       warn "[#{worker.lane}] cleaning up fixture processes after a command"
       drain_session(pid)
     end
+    failure = exited_worker_status
+    return failure if failure
+
     worker.socket.write(".") unless interruption
-  rescue Errno::EPIPE, Errno::ECONNRESET
     nil
+  rescue Errno::EPIPE, Errno::ECONNRESET
+    exited_worker_status
+  end
+
+  def exited_worker_status
+    pid = @workers.keys.find { |id| !TestProcessSession.leader_running?(id) }
+    return unless pid
+
+    stop_admissions
+    worker = @workers.fetch(pid)
+    status = finish(pid, cancel: false)
+    code = record(pid, worker, status)
+    warn "[#{worker.lane}] exited without completing the worker protocol"
+    interruption ? 128 + interruption : (code.zero? ? 1 : code)
   end
 
   def stop_admissions
