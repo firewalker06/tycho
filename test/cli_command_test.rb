@@ -526,27 +526,6 @@ module CLICommandTest
         assert(remote_human_send.fetch(:stdout).include?("Pending queue for #{agent_key}: 3 entries"),
                "expected remote human send output to include the remote queue notice")
 
-        read_remote = run_tycho(remote_agent_env, "queue", agent_key, "--server", "peer", "--json")
-        assert(read_remote.fetch(:status).success?,
-               "expected remote queue read to succeed: #{read_remote.fetch(:stderr)}")
-        read_remote_payload = JSON.parse(read_remote.fetch(:stdout))
-        assert(read_remote_payload.fetch("consumed_count") == 3 &&
-               read_remote_payload.fetch("content").include?("TYCHO QUEUE WORK CONTRACT") &&
-               read_remote_payload.dig("batch", "entries").map { |entry| entry["prompt"] } ==
-               ["Queued remote input", "Remote JSON notice", "Remote human notice"],
-               "expected remote CLI queue read to open and return one canonical batch")
-        remote_dispositions = read_remote_payload.dig("batch", "entries").map do |entry|
-          { "entry_id" => entry.fetch("id"), "outcome" => "completed" }
-        end
-        remote_complete = run_tycho(
-          remote_agent_env, "queue-work", "complete", agent_key,
-          read_remote_payload.dig("batch", "batch_id"), "--dispositions-json", JSON.generate(remote_dispositions),
-          "--server", "peer", "--json"
-        )
-        assert(remote_complete.fetch(:status).success? &&
-               JSON.parse(remote_complete.fetch(:stdout)).dig("batch", "state") == "resolved",
-               "expected Remote queue-work completion parity")
-
         remote_config = HQ::RemoteServerConfig.new(
           key: "peer", name: "Test Peer", url: "http://127.0.0.1:#{port}", token:, token_env: ""
         )
@@ -562,9 +541,16 @@ module CLICommandTest
             }]
           }
         )
-        attachment_read = JSON.parse(run_tycho(remote_agent_env, "queue", agent_key,
-                                               "--server", "peer", "--json").fetch(:stdout))
-        remote_attachment = attachment_read.fetch("attachments").fetch(0)
+        read_remote = run_tycho(remote_agent_env, "queue", agent_key, "--server", "peer", "--json")
+        assert(read_remote.fetch(:status).success?,
+               "expected remote queue read to succeed: #{read_remote.fetch(:stderr)}")
+        read_remote_payload = JSON.parse(read_remote.fetch(:stdout))
+        assert(read_remote_payload.fetch("consumed_count") == 4 &&
+               read_remote_payload.fetch("content").include?("TYCHO QUEUE WORK CONTRACT") &&
+               read_remote_payload.dig("batch", "entries").map { |entry| entry["prompt"] } ==
+               ["Queued remote input", "Remote JSON notice", "Remote human notice", "Remote attachment JSON"],
+               "expected remote CLI queue read to open and return one canonical batch")
+        remote_attachment = read_remote_payload.fetch("attachments").fetch(0)
         assert(remote_attachment.fetch("path").end_with?("/original.txt") &&
                remote_attachment.fetch("title") == "remote-json.txt" &&
                remote_attachment.fetch("mime_type") == "text/plain" &&
@@ -573,16 +559,21 @@ module CLICommandTest
         remote_conversation = remote_client.request("GET", "/agents/#{agent_key}/conversation").fetch("conversation")
         remote_read_event = remote_conversation.find do |event|
           event.dig("metadata", "queue_read") == true &&
-            event.dig("metadata", "attachments") == attachment_read.fetch("attachments")
+            event.dig("metadata", "attachments") == read_remote_payload.fetch("attachments")
         end
         assert(remote_read_event,
                "expected the Remote read response attachments to match the single Read queue event")
-        attachment_dispositions = attachment_read.dig("batch", "entries").map do |entry|
+        remote_dispositions = read_remote_payload.dig("batch", "entries").map do |entry|
           { "entry_id" => entry.fetch("id"), "outcome" => "completed" }
         end
-        run_tycho(remote_agent_env, "queue-work", "complete", agent_key,
-                  attachment_read.dig("batch", "batch_id"), "--dispositions-json",
-                  JSON.generate(attachment_dispositions), "--server", "peer", "--json")
+        remote_complete = run_tycho(
+          remote_agent_env, "queue-work", "complete", agent_key,
+          read_remote_payload.dig("batch", "batch_id"), "--dispositions-json", JSON.generate(remote_dispositions),
+          "--server", "peer", "--json"
+        )
+        assert(remote_complete.fetch(:status).success? &&
+               JSON.parse(remote_complete.fetch(:stdout)).dig("batch", "state") == "resolved",
+               "expected Remote queue-work completion parity")
 
         remote_client.request(
           "POST", "/agents/#{agent_key}/messages",
@@ -977,26 +968,6 @@ module CLICommandTest
       assert(completed.fetch(:status).success? && JSON.parse(completed.fetch(:stdout)).dig("batch", "state") == "resolved",
              "expected local queue-work completion to resolve the canonical batch")
 
-      json_send = run_tycho(env, "agent", "send", agent.key, "JSON queued prompt", "--json")
-      assert(JSON.parse(json_send.fetch(:stdout)).dig("queue_notice", "pending_count") == 1,
-             "expected local structured send output to include the queue notice")
-      requeued = run_tycho(env, "agent", "send", agent.key, "Human queue read")
-      assert(requeued.fetch(:status).success? && requeued.fetch(:stdout).include?("Pending queue for #{agent.key}: 2 entries"),
-             "expected local human send output to surface the queue notice")
-      human_read = run_tycho(env, "queue", agent.key)
-      assert(human_read.fetch(:status).success? &&
-             human_read.fetch(:stdout).include?("Read queue for #{agent.key}: 2 entries (0 delegated, 2 user)") &&
-             human_read.fetch(:stdout).include?("REQUIRED") &&
-             human_read.fetch(:stdout).include?("Human queue read"),
-             "expected compatible human queue read output")
-
-      second_payload = JSON.parse(run_tycho(env, "queue", agent.key, "--json").fetch(:stdout))
-      second_dispositions = second_payload.dig("batch", "entries").map do |entry|
-        { "entry_id" => entry.fetch("id"), "outcome" => "completed" }
-      end
-      run_tycho(env, "queue-work", "complete", agent.key, second_payload.dig("batch", "batch_id"),
-                "--dispositions-json", JSON.generate(second_dispositions), "--json")
-
       persisted_path = File.join(logs_root, "managed_agents.json")
       queues = HQ::QueueStore.new(path: File.join(logs_root, "queues.json"))
       persisted = JSON.parse(File.read(persisted_path)).map { |attrs| HQ::ManagedAgent.from_hash(queues.hydrate(attrs)) }
@@ -1007,11 +978,20 @@ module CLICommandTest
                         "url" => "https://example.test/human", "description" => "Human metadata" }]
       )
       File.write(persisted_path, JSON.pretty_generate(persisted.map(&:to_hash)))
-      human_attachment_read = run_tycho(env, "queue", agent.key)
-      assert(human_attachment_read.fetch(:status).success? &&
-             human_attachment_read.fetch(:stdout).include?("Attachments:") &&
-             human_attachment_read.fetch(:stdout).include?("https://example.test/human") &&
-             human_attachment_read.fetch(:stdout).include?("\"description\":\"Human metadata\""),
+      json_send = run_tycho(env, "agent", "send", agent.key, "JSON queued prompt", "--json")
+      assert(JSON.parse(json_send.fetch(:stdout)).dig("queue_notice", "pending_count") == 2,
+             "expected local structured send output to include the queue notice")
+      requeued = run_tycho(env, "agent", "send", agent.key, "Human queue read")
+      assert(requeued.fetch(:status).success? && requeued.fetch(:stdout).include?("Pending queue for #{agent.key}: 3 entries"),
+             "expected local human send output to surface the queue notice")
+      human_read = run_tycho(env, "queue", agent.key)
+      assert(human_read.fetch(:status).success? &&
+             human_read.fetch(:stdout).include?("Read queue for #{agent.key}: 3 entries (0 delegated, 3 user)") &&
+             human_read.fetch(:stdout).include?("REQUIRED") &&
+             human_read.fetch(:stdout).include?("Human queue read") &&
+             human_read.fetch(:stdout).include?("Attachments:") &&
+             human_read.fetch(:stdout).include?("https://example.test/human") &&
+             human_read.fetch(:stdout).include?("\"description\":\"Human metadata\""),
              "expected local human queue reads to return attachment targets and metadata")
 
       repeated = run_tycho(env, "queue", agent.key, "--json")
@@ -1135,26 +1115,26 @@ module CLICommandTest
       }
 
       %w[--help -h].each do |help_flag|
-        root_help = run_tycho(env, "project", help_flag)
+        root_help = run_project_probe(env, "project", help_flag, use_executable: help_flag == "--help")
         assert_successful_help(root_help, "project #{help_flag}", "Create a project")
         assert_registry_unchanged(config_path, initial_registry, "project #{help_flag}")
       end
 
       %w[create list show update archive].each do |command|
         %w[--help -h].each do |help_flag|
-          result = run_tycho(env, "project", command, help_flag)
+          result = run_project_probe(env, "project", command, help_flag)
           assert_successful_help(result, "project #{command} #{help_flag}", "tycho project #{command}")
           assert_registry_unchanged(config_path, initial_registry, "project #{command} #{help_flag}")
         end
       end
 
-      missing_command = run_tycho(env, "project")
+      missing_command = run_project_probe(env, "project", use_executable: true)
       assert_failed_command(missing_command, "project", status: 64, error: "Missing project command")
       assert(missing_command.fetch(:stderr).include?("tycho project create <project-key> [options]"),
              "expected project usage to advertise explicit creation")
       assert_registry_unchanged(config_path, initial_registry, "project")
 
-      help = run_tycho(env, "project", "help")
+      help = run_project_probe(env, "project", "help")
       assert_failed_command(help, "project help", status: 1, error: "Unexpected argument for tycho project: help")
       assert_registry_unchanged(config_path, initial_registry, "project help")
 
@@ -1165,16 +1145,16 @@ module CLICommandTest
       assert_registry_unchanged(config_path, initial_registry, "project list")
 
       %w[show update archive].each do |command|
-        result = run_tycho(env, "project", command)
+        result = run_project_probe(env, "project", command)
         assert_failed_command(result, "project #{command}", status: 1)
         assert_registry_unchanged(config_path, initial_registry, "project #{command}")
       end
 
-      shorthand = run_tycho(env, "project", "demo", "--path", workspace)
+      shorthand = run_project_probe(env, "project", "demo", "--path", workspace)
       assert_failed_command(shorthand, "project demo", status: 1, error: 'ERROR: "tycho project" was called with arguments')
       assert_registry_unchanged(config_path, initial_registry, "project demo")
 
-      missing_key = run_tycho(env, "project", "create")
+      missing_key = run_project_probe(env, "project", "create")
       assert_failed_command(missing_key, "project create", status: 1)
       assert_registry_unchanged(config_path, initial_registry, "project create")
 
@@ -1185,7 +1165,7 @@ module CLICommandTest
         ["project", "--path", workspace]
       ]
       malformed_commands.each do |args|
-        result = run_tycho(env, *args)
+        result = run_project_probe(env, *args)
         command = args.join(" ")
         assert_failed_command(result, command, status: 1)
         assert_registry_unchanged(config_path, initial_registry, command)
@@ -1208,7 +1188,7 @@ module CLICommandTest
         ["project", "archive", "demo", "extra"]
       ]
       malformed_existing_commands.each do |args|
-        result = run_tycho(env, *args)
+        result = run_project_probe(env, *args)
         command = args.join(" ")
         assert_failed_command(result, command, status: 1, error: "Unexpected argument for tycho project")
         assert_registry_unchanged(config_path, created_registry, command)
@@ -1220,8 +1200,27 @@ module CLICommandTest
     end
   end
 
+  # The syntax matrix shares the loaded dispatcher. Representative help and
+  # error cases still run bin/tycho to check its streams and process exit codes.
+  def run_project_probe(env, *args, use_executable: false)
+    if use_executable
+      result = run_tycho(env, *args)
+      return result.merge(exit_status: result.fetch(:status).exitstatus)
+    end
+
+    original_stdout, original_stderr, original_program = $stdout, $stderr, $PROGRAM_NAME
+    out, err = StringIO.new, StringIO.new
+    with_env(env) do
+      $stdout, $stderr, $PROGRAM_NAME = out, err, EXECUTABLE
+      status = HQ::CLICommand.run(args, executable: EXECUTABLE)
+      { stdout: out.string, stderr: err.string, exit_status: status }
+    ensure
+      $stdout, $stderr, $PROGRAM_NAME = original_stdout, original_stderr, original_program
+    end
+  end
+
   def assert_successful_help(result, command, expected_usage)
-    assert(result.fetch(:status).success?, "expected #{command} help to succeed: #{result.fetch(:stderr)}")
+    assert(result.fetch(:exit_status) == 0, "expected #{command} help to succeed: #{result.fetch(:stderr)}")
     assert(result.fetch(:stdout).include?(expected_usage), "expected #{command} help on stdout")
     assert(!result.fetch(:stdout).include?("tycho project PROJECT_KEY"),
            "expected #{command} help not to advertise shorthand creation")
@@ -1229,8 +1228,8 @@ module CLICommandTest
   end
 
   def assert_failed_command(result, command, status:, error: nil)
-    assert(result.fetch(:status).exitstatus == status,
-           "expected #{command} to exit #{status}, got #{result.fetch(:status).exitstatus}")
+    assert(result.fetch(:exit_status) == status,
+           "expected #{command} to exit #{status}, got #{result.fetch(:exit_status)}: #{result.fetch(:stderr)}")
     assert(result.fetch(:stdout).empty?, "expected #{command} stdout to be empty")
     assert(!result.fetch(:stderr).empty?, "expected #{command} to explain the failure on stderr")
     assert(result.fetch(:stderr).include?(error), "expected #{command} stderr to include #{error.inspect}") if error
