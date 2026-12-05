@@ -58,7 +58,7 @@ inspection. They are manual acceptance tools, not prerequisites for
 `bin/test`.
 
 `node test/browser/interaction_report_smoke.js` starts its own local page.
-Set `TYCHO_REMOTE_UI_CAPTURE_DIR` to retain the sample reports and preview outside the repository. Install Playwright separately and set `TYCHO_PLAYWRIGHT_PATH` as shown in
+Install Playwright separately and set `TYCHO_PLAYWRIGHT_PATH` as shown in
 [the profiler reference](REMOTE_UI_INTERACTION_PROBE.md). The schedule
 report example uses a loopback placeholder and the key `smoke`; it needs a
 prepared temporary server with that schedule paused. It does not connect to
@@ -80,30 +80,3 @@ remain available, but a machine's installed Pi no longer changes the normal
 suite. Real provider checks require separately installed, authenticated
 harnesses and explicit integration setup; see [agy verification](AGY.md)
 and [harness inventory](HARNESS_INVENTORY.md).
-
-## Optional repository tools
-
-Use these manual commands only when their related work needs them:
-
-- `bin/remote-ui-profile`: profile all Remote UI routes; see
-  [Remote UI profiling](REMOTE_UI_PROFILING.md).
-- `bin/capture-site-quickstart` and `bin/capture-site-tui-conversation`:
-  regenerate website screenshots. They write images in the checkout; use a
-  disposable copy when checking them.
-- `bin/remote-ui-queue-read-fixture` and
-  `bin/remote-ui-inquiry-dismiss-fixture`: start foreground fixture servers.
-  Stop them when done and remove their printed temporary roots.
-- `bin/remote-ui-theme-smoke`: check theme asset behavior; see
-  [Remote UI appearance](REMOTE_UI_APPEARANCE.md).
-- `bin/remote-ui-project-deletion-smoke`: check project deletion; see
-  [project deletion](PROJECT_DELETION.md).
-- `bin/generate-light-logos`: regenerate Light theme logos; see
-  [Remote UI appearance](REMOTE_UI_APPEARANCE.md).
-- `node test/browser/interaction_report_smoke.js`: check the optional
-  interaction report runner; see [the profiler reference](REMOTE_UI_INTERACTION_PROBE.md).
-
-For focused browser modes, use the [Remote UI smoke catalog](REMOTE_UI_SMOKE.md).
-The regular suite runs these standalone Ruby files through `bin/test`:
-`test/registry_test.rb`, `test/remote_project_creation_test.rb`,
-`test/remote_workspace_image_security_test.rb`, `test/tailscale_test.rb`, and
-`test/terminal_qr_test.rb`.
