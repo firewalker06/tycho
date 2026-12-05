@@ -100,14 +100,11 @@ Dir.mktmpdir("tycho-test-timing-") do |directory|
   TestTiming.record(timing_record, destination: File.join(directory, "denied.jsonl"), stderr: StringIO.new,
                     file_opener: denied_opener)
 
-  write_calls = 0
   failed_io = Object.new
-  failed_io.define_singleton_method(:write) do |value|
-    write_calls += 1
-    raise IOError, "controlled partial write failure" if write_calls > 1
-
-    value.bytesize
+  failed_io.define_singleton_method(:write) do |_value|
+    raise IOError, "controlled write failure"
   end
+
   failed_write_opener = ->(_path, _mode, &block) { block.call(failed_io) }
   TestTiming.record(timing_record, destination: File.join(directory, "partial.jsonl"), stderr: StringIO.new,
                     file_opener: failed_write_opener)

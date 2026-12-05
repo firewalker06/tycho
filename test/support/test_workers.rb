@@ -1,29 +1,48 @@
 # frozen_string_literal: true
 
+require "fileutils"
+require_relative "test_worker_supervisor"
+
 module TestWorkers
-  EXCLUSIVE_FILES = %w[
-    test/cli_command_test.rb
-    test/delegation_runner_test.rb
-    test/remote_server_test.rb
-    test/workspace_concurrency_test.rb
-  ].freeze
+  PARALLEL_FILES = %w[
+    activity_replacement_race agent_creation agent_header_metadata agent_search
+    appearance archive_clone attachment_cache_race attachment_filter
+    attachment_preview backdrop_images cold_workspace composer_layout
+    context_pressure conversation_animation conversation_loading delegation_lists
+    focus_sections harness_logo_parity inquiry_cache inquiry_display
+    inquiry_receipts inquiry_recovery interaction_report json_preview
+    linked_agents markdown_frontmatter markdown_images mermaid_scope
+    notification now_mascot optimistic_archive panel_snapshots
+    polling_lifecycle pr_context pr_diff_loading project_metadata_lifecycle
+    prompt_queue prompt_receipts queue_result review_queue_focus
+    review_queue_navigation route_retry schedule_save schedule_status
+    setup_order startup state_reconciliation summary_cost
+    summary_delegated_actions summary_freshness summary_links switcher_keyboard
+  ].map { |name| "test/remote_ui_#{name}_test.rb" }.freeze
 
   module_function
 
   def durations(path)
     return {} if path.nil? || path.empty?
 
-    File.foreach(path).each_with_object({}) do |line, weights|
+    weights = {}
+    File.foreach(path).with_index(1) do |line, number|
       entry = JSON.parse(line)
+      raise TypeError, "expected an object" unless entry.is_a?(Hash)
       elapsed = entry["monotonic_elapsed_seconds"]
       if entry["type"] == "test_file" && entry["exit_status"] == 0 && elapsed.is_a?(Numeric) && elapsed.positive? && elapsed.finite?
         weights[entry.fetch("file")] = elapsed
       end
+    rescue JSON::ParserError, TypeError, KeyError => error
+      abort "Invalid balance file #{path} at line #{number}: #{error.message}"
     end
+    weights
+  rescue SystemCallError => error
+    abort "Cannot read balance file #{path}: #{error.message}"
   end
 
   def assign(tests, weights)
-    exclusive, parallel = tests.partition { |command| EXCLUSIVE_FILES.include?(command.last) }
+    parallel, exclusive = tests.partition { |command| PARALLEL_FILES.include?(command.last) }
     lanes = { "worker-1" => [], "worker-2" => [] }
     loads = lanes.transform_values { 0.0 }
     parallel.sort_by { |command| [-weights.fetch(command.last, 1.0), command.last] }.each do |command|
@@ -34,7 +53,7 @@ module TestWorkers
     lanes.merge("exclusive" => exclusive)
   end
 
-  def run(tests, &run_command)
+  def run(checks, tests, &run_command)
     lanes = assign(tests, durations(ENV["TYCHO_TEST_BALANCE_FILE"]))
     lanes.each do |lane, commands|
       files = commands.map(&:last)
@@ -42,66 +61,46 @@ module TestWorkers
       TestTiming.record({ type: "plan", lane: lane, files: files }, stderr: nil)
     end
 
-    Dir.mktmpdir("tycho-workers-") do |root|
+    root = Dir.mktmpdir("tycho-workers-")
+    supervisor = TestWorkerSupervisor.new
+    verified = false
+    supervisor.with_signals do
+      execute = ->(lane, commands, control) { run_lane(commands, lane, root, control, &run_command) }
+      preflight = supervisor.run({ "preflight" => checks }, &execute)
+      return preflight.exit_status unless preflight.complete && preflight.exit_status.zero?
+
       exclusive = lanes.delete("exclusive")
-      status = run_workers(lanes, root, &run_command)
-      exclusive_status = run_lane(exclusive, "exclusive", root, &run_command)
-      status.zero? ? exclusive_status : status
-    end
-  end
-
-  def run_workers(lanes, root, &run_command)
-    workers = {}
-    lanes.each do |lane, commands|
-      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-      pid = fork do
-        Process.setpgid(0, 0)
-        exit! run_lane(commands, lane, root, &run_command)
-      rescue StandardError => error
-        warn "[#{lane}] #{error.full_message(highlight: false)}"
-        exit! 1
+      workers = supervisor.run(lanes, &execute)
+      unless workers.complete && workers.exit_status.zero?
+        warn "Exclusive lane skipped after a worker failed or shutdown could not be verified"
+        return workers.exit_status
       end
-      workers[pid] = [lane, started]
-    end
 
-    first_failure = 0
-    until workers.empty?
-      pid, status = Process.wait2
-      lane, started = workers.delete(pid)
-      stop_group(pid)
-      exit_status = status.exitstatus || 128 + status.termsig
-      elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
-      warn "[#{lane}] #{status}" unless status.success?
-      TestTiming.record({
-        type: "worker", lane: lane, pid: pid, wall_time_seconds: elapsed, monotonic_elapsed_seconds: elapsed,
-        exit_status: exit_status, signal: status.termsig
-      })
-      first_failure = exit_status if first_failure.zero?
+      result = supervisor.run({ "exclusive" => exclusive }, drain: true, &execute)
+      verified = result.drained && (result.exit_status.zero? || supervisor.interruption)
+      result.exit_status
     end
-    first_failure
   ensure
-    workers.each_key do |pid|
-      stop_group(pid, pending: true)
-      Process.wait(pid)
+    if root
+      if verified
+        FileUtils.remove_entry(root)
+      else
+        warn "Retained test roots at #{root} because fixture shutdown could not be verified"
+      end
     end
   end
 
-  def stop_group(pid, pending: false)
-    Process.kill("KILL", -pid)
-  rescue Errno::ESRCH
-    begin
-      Process.kill("KILL", pid) if pending
-    rescue Errno::ESRCH
-      nil
-    end
-  end
-
-  def run_lane(commands, lane, root)
+  def run_lane(commands, lane, root, control)
     temp = File.join(root, lane)
     Dir.mkdir(temp)
-    commands.reduce(0) do |first_failure, command|
+    first_failure = 0
+    commands.each do |command|
+      break if IO.select([control], nil, nil, 0)
+
       status = yield command, lane, temp
-      first_failure.zero? ? status : first_failure
+      first_failure = status if first_failure.zero?
+      break if !status.zero? && !lane.start_with?("worker-")
     end
+    first_failure
   end
 end

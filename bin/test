@@ -73,11 +73,16 @@ def run_command(command, lane: "serial", tmpdir: nil)
   puts "#{label}$ #{command.join(" ")}"
   started_at = Time.now.utc
   started_monotonic = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-  status = Dir.mktmpdir("tycho-test-command-", tmpdir) do |home|
-    env = TestEnvironment.command_env(home)
-    env["TMPDIR"] = home if tmpdir
+  status = if tmpdir
+    home = Dir.mktmpdir("tycho-test-command-", tmpdir)
+    env = TestEnvironment.command_env(home).merge("TMPDIR" => home)
     system(env, *command, chdir: ROOT)
     $?
+  else
+    Dir.mktmpdir("tycho-test-command-") do |home|
+      system(TestEnvironment.command_env(home), *command, chdir: ROOT)
+      $?
+    end
   end
   finished_at = Time.now.utc
   exit_status = status&.exitstatus || 1
@@ -115,16 +120,15 @@ checks = [
 ]
 tests = test_files.map { |path| ["bundle", "exec", "ruby", "-r", File.join(ROOT, "test/support/push_safety.rb"), path] }
 
-checks.each do |command|
-  status = run_command(command, lane: TWO_WORKERS ? "preflight" : "serial")
-  exit status unless status.zero?
-end
-
 if TWO_WORKERS
   require File.join(ROOT, "test/support/test_workers")
-  status = TestWorkers.run(tests) { |command, lane, tmpdir| run_command(command, lane:, tmpdir:) }
+  status = TestWorkers.run(checks, tests) { |command, lane, tmpdir| run_command(command, lane:, tmpdir:) }
   exit status unless status.zero?
 else
+  checks.each do |command|
+    status = run_command(command)
+    exit status unless status.zero?
+  end
   tests.each do |command|
     status = run_command(command)
     exit status unless status.zero?
