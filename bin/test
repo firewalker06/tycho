@@ -2,43 +2,16 @@
 # frozen_string_literal: true
 
 require "tmpdir"
-require "json"
 require "time"
 
 ROOT = File.expand_path("..", __dir__)
 require File.join(ROOT, "test/support/test_environment")
+require File.join(ROOT, "test/support/test_timing")
 
 RUN_STARTED_AT = Time.now.utc
 RUN_STARTED_MONOTONIC = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-RUN_REVISION = IO.popen(["git", "rev-parse", "HEAD"], &:read).strip
-RUN_WORKING_TREE_DIRTY = !IO.popen(["git", "status", "--porcelain"], &:read).empty?
+RUN_GIT_METADATA = TestTiming.git_metadata(ROOT)
 RUN_EXIT_STATUS = { value: 0 }
-
-def record_timing(record)
-  label = record[:file] || record[:type]
-  $stderr.puts(
-    "[timing] #{label}: wall=#{format("%.3f", record[:wall_time_seconds])}s " \
-    "monotonic=#{format("%.3f", record[:monotonic_elapsed_seconds])}s exit=#{record[:exit_status]}"
-  )
-
-  timing_file = ENV["TYCHO_TEST_TIMING_FILE"]
-  return unless timing_file && !timing_file.empty?
-
-  File.open(timing_file, "a") { |file| file.puts(JSON.generate(json_safe_value(record))) }
-end
-
-def json_safe_value(value)
-  case value
-  when String
-    value.encode("UTF-8", invalid: :replace, undef: :replace)
-  when Array
-    value.map { |item| json_safe_value(item) }
-  when Hash
-    value.to_h { |key, item| [json_safe_value(key), json_safe_value(item)] }
-  else
-    value
-  end
-end
 
 at_exit do
   finished_at = Time.now.utc
@@ -50,9 +23,9 @@ at_exit do
   else
     RUN_EXIT_STATUS[:value]
   end
-  record_timing(
+  TestTiming.record({
     type: "run",
-    git_revision: RUN_REVISION,
+    git_revision: RUN_GIT_METADATA[:revision],
     started_at: RUN_STARTED_AT.iso8601(6),
     finished_at: finished_at.iso8601(6),
     wall_time_seconds: finished_at - RUN_STARTED_AT,
@@ -62,7 +35,9 @@ at_exit do
     ruby_platform: RUBY_PLATFORM,
     worker_count: 1,
     worker_mode: "serial",
-    working_tree_dirty: RUN_WORKING_TREE_DIRTY,
+    working_tree_dirty: RUN_GIT_METADATA[:working_tree_dirty],
+    working_tree_root: RUN_GIT_METADATA[:working_tree_root],
+    cleared_git_environment: RUN_GIT_METADATA[:cleared_git_environment],
     tui_enabled: ENV["TYCHO_TEST_TUI"] == "1",
     command_environment: {
       "HOME" => "temporary per-command directory",
@@ -72,7 +47,7 @@ at_exit do
       "cleared_variable_names" => TestEnvironment::INHERITED_RUN_VARIABLES + TestEnvironment::CONFIG_OVERRIDES + TestEnvironment::CREDENTIALS
     },
     child_process_setup: "Bundler activation and Ruby startup are included in each command elapsed time; not measured separately."
-  )
+  })
 end
 
 # Check tracked Markdown before starting the slower regression suite.
@@ -117,7 +92,8 @@ commands.each do |command|
   process_status = $?
   exit_status = process_status&.exitstatus || 1
   file = command.last if command.last&.end_with?("_test.rb")
-  record_timing(
+  RUN_EXIT_STATUS[:value] = exit_status unless success
+  TestTiming.record({
     type: file ? "test_file" : "check",
     file: file,
     command: command,
@@ -127,9 +103,8 @@ commands.each do |command|
     monotonic_elapsed_seconds: elapsed,
     exit_status: exit_status,
     subprocess_setup: command.first == "bundle" ? "Bundler activation and Ruby startup included" : "Ruby startup included"
-  )
+  })
   unless success
-    RUN_EXIT_STATUS[:value] = exit_status
     exit(exit_status)
   end
 end
