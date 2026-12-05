@@ -12,10 +12,15 @@ module RemoteUIReviewQueueNavigationTest
       let focused = null, scrolled = null;
       const root = {
         dataset: { rqAgent: "agent", rqPr: "pr" },
-        querySelector: selector => ({
-          focus: () => { focused = selector; },
-          scrollIntoView: () => { scrolled = selector; },
-        }),
+        querySelector: selector => {
+          const node = {
+            focus: () => { focused = selector; context.document.activeElement = node; },
+            scrollIntoView: () => { scrolled = selector; },
+            getClientRects: () => [{}], closest: () => null,
+          };
+          return node;
+        },
+        querySelectorAll: selector => [root.querySelector(selector)],
       };
       const state = {
         pullRequestDiffs: { "agent:pr": { files: [{ path: "first.rb" }, { path: "second.rb" }] } },

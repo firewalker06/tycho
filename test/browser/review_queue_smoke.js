@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
+  await require("./review_queue_focus_smoke")({ browser, baseUrl, agentKey, captureDir });
   const evidence = [];
   for (const [device, viewport] of Object.entries({ desktop: { width: 1440, height: 900 }, mobile: { width: 390, height: 844 } })) {
     const context = await browser.newContext({ viewport, hasTouch: device === "mobile", reducedMotion: "reduce" });
@@ -112,7 +113,7 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     await action("post").click();
     await page.waitForFunction(() => !document.querySelector("[data-rq-body]"));
     assert.equal(writes.length, 2);
-    assert.equal(await page.evaluate(() => document.activeElement.dataset.rq), "inline");
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.rq), "code", "posting an anchored draft in another file must use the visible current tab");
     await page.evaluate(() => {
       window.rqClicks = [];
       document.addEventListener("click", event => {
