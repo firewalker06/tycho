@@ -12,9 +12,9 @@ type: project
 
 2026-12-05
 
-## Review Queue
+## Review
 
-PR Diff now opens a Review Queue with one active file, local review progress,
+Review opens with one active file, local review progress,
 syntax colors, and sticky line controls. Existing PR routes, membership,
 snapshot fetching, and responsive Conversation panels stay in use.
 

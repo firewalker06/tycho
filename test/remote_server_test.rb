@@ -10075,7 +10075,7 @@ module RemoteServerTest
     assert(js[:body].include?('label: "New agent"') &&
            js[:body].include?('attrs: `data-create-agent="${escapeAttr(agent.project_key)}"`'),
            "expected Conversation More menu to create agents in the current project")
-    assert(js[:body].include?('label: "Review Queue"') &&
+    assert(js[:body].include?('label: "Review"') &&
            js[:body].include?("pullRequestCount > 0") &&
            js[:body].include?('attrs: `data-open-agent-pr-diffs="${escapeAttr(agent.key)}"`'),
            "expected Conversation More menu to expose available pull request diffs")

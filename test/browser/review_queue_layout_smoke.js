@@ -16,7 +16,7 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     const context = await browser.newContext({ viewport, deviceScaleFactor: 1, hasTouch: name === "mobile", reducedMotion: "reduce" });
     const page = await context.newPage(), errors = [];
     page.on("pageerror", error => errors.push(error.message));
-    const ref = { id: "fixture-pr", repository: "example/fixture", number: 12, title: "Review Queue layout fixture",
+    const ref = { id: "fixture-pr", repository: "example/fixture", number: 12, title: "Review layout fixture",
       url: "https://github.com/example/fixture/pull/12", snapshot: { snapshot_id: "fixture-snapshot", fresh: true } };
     const files = ["first.rb", "second.js", "third.rb"].map(file => ({ path: file, status: "modified", additions: 1, deletions: 1,
       hunks: [{ header: "@@ -41,3 +41,3 @@", lines: [
@@ -36,6 +36,7 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     const url = `${baseUrl}/ui#agent/${encodeURIComponent(agentKey)}/pr-diffs/fixture-pr`;
     await page.goto(url);
     await page.locator(".rq-thread").first().waitFor();
+    check(`${name}:no-old-accessible-name`, await page.locator('[aria-label*="Review Queue"]').count(), "eq", 0);
     const row = { name, viewport, browser: browser.version(), themes: [] };
     for (const theme of ["dark", "light"]) {
       await page.evaluate(value => TychoAppearance.setPreference(value), theme);
@@ -43,6 +44,9 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
         const rect = selector => document.querySelector(selector).getBoundingClientRect();
         const heading = document.querySelector(".rq-file-heading");
         return {
+          reviewName: document.querySelector(".rq").getAttribute("aria-label"),
+          paneName: document.querySelector(".side-conversation-pull-requests").getAttribute("aria-label"),
+          buttonName: document.querySelector('[data-side-conversation="pull-requests"]').textContent.trim(),
           closed: [...document.querySelectorAll(".pr-diff-management")].every(e => !e.open),
           headingFirst: Boolean(heading.compareDocumentPosition(document.querySelector(".rq-view-actions")) & Node.DOCUMENT_POSITION_FOLLOWING),
           step: document.querySelector(".rq-step").textContent,
@@ -53,6 +57,9 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
         };
       });
       const prefix = `${name}:${theme}`;
+      check(`${prefix}:review-accessible-name`, geometry.reviewName, "eq", "Review");
+      check(`${prefix}:pane-accessible-name`, geometry.paneName, "eq", "Review");
+      check(`${prefix}:review-button-name`, geometry.buttonName, "eq", "Review");
       check(`${prefix}:closed-management`, geometry.closed, "eq", true);
       check(`${prefix}:heading-order`, geometry.headingFirst, "eq", true);
       check(`${prefix}:step`, geometry.step, "eq", "01");
@@ -95,5 +102,5 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
       fs.writeFileSync(path.join(captureDir, file), JSON.stringify(data, null, 2));
     }
   }
-  console.log(`Review Queue layout: ${assertions.length} checks passed`);
+  console.log(`Review layout: ${assertions.length} checks passed`);
 };

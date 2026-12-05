@@ -142,7 +142,7 @@ module RemoteUIReviewQueueFocusTest
         finishPost({ comment: { id: 1002, body: "Delayed fixture post" } });
         await posting;
         assert.equal(document.activeElement, external, "a delayed post must not take focus after route navigation");
-        console.log("review queue draft focus restoration: ok");
+        console.log("review draft focus restoration: ok");
       })().catch(error => { console.error(error); process.exitCode = 1; });
     JS
     out, err, status = Open3.capture3("node", "-e", script, chdir: File.expand_path("..", __dir__))

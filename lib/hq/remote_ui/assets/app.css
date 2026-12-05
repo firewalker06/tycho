@@ -12030,7 +12030,7 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
 }
 .agent-focus-section-toggle .agent-focus-caret svg { width: 16px; height: 16px; stroke-width: 2.5; }
 
-/* Review Queue uses the parent panel's size, including split Conversation views. */
+/* Review uses the parent panel's size, including split Conversation views. */
 .rq { container-type: inline-size; min-width: 0; }
 .rq-progress { padding: 16px; background: var(--accent-soft); font-weight: 650; }
 .rq-layout { display: grid; grid-template-columns: minmax(160px, 23%) minmax(0, 1fr); gap: 12px; padding-top: 12px; }

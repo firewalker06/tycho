@@ -9,7 +9,7 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     const context = await browser.newContext({ viewport, hasTouch: device === "mobile", reducedMotion: "reduce" });
     const page = await context.newPage(), errors = [], writes = [];
     page.on("pageerror", e => errors.push(e.message));
-    const ref = { id: "fixture-pr", repository: "example/fixture", number: 12, title: "Review Queue fixture", url: "https://github.com/example/fixture/pull/12", snapshot: { snapshot_id: "fixture-snapshot", fresh: true } };
+    const ref = { id: "fixture-pr", repository: "example/fixture", number: 12, title: "Review fixture", url: "https://github.com/example/fixture/pull/12", snapshot: { snapshot_id: "fixture-snapshot", fresh: true } };
     const files = ["first.rb", "second.js", "binary.png"].map((name, i) => ({ path: name, status: "modified", binary: i === 2, additions: 1, deletions: 1,
       hunks: i === 2 ? [] : [{ header: "@@ -4,2 +4,2 @@", lines: [
         { kind: "context", old_number: 4, new_number: 4, content: i ? "export function fixture() {" : "class Fixture" },

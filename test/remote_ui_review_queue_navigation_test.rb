@@ -78,7 +78,7 @@ module RemoteUIReviewQueueNavigationTest
         await expect("thread-next", 91);
         await click("file", { index: "1" }); await click("file", { index: "0" });
         await expect("thread-prev", 93);
-        console.log("review queue initial and subsequent thread navigation: ok");
+        console.log("review initial and subsequent thread navigation: ok");
       })().catch(error => { console.error(error); process.exitCode = 1; });
     JS
     out, err, status = Open3.capture3("node", "-e", script, chdir: File.expand_path("..", __dir__))
