@@ -2943,7 +2943,7 @@ module PromptQueueTest
     nil
   end
 
-  def with_queue_store(directory: nil, &block)
+  def with_queue_store(directory: nil, restore_paths: nil, &block)
     unless directory
       return Dir.mktmpdir("tycho-prompt-queue-test") { |dir| with_queue_store(directory: dir, &block) }
     end
@@ -2967,15 +2967,17 @@ module PromptQueueTest
     registry = queue_registry(dir, workspace)
     yield registry, workspace
   ensure
-    replace_constant(HQ, :AGENTS_FILE, old_agents) if old_agents
-    replace_constant(HQ, :DELEGATIONS_FILE, old_delegations) if old_delegations
-    replace_constant(HQ, :AGENT_LOGS_DIR, old_logs) if old_logs
-    replace_constant(HQ, :AGENT_ARCHIVE_DIR, old_archive) if old_archive
-    replace_constant(HQ, :USAGE_METRICS_FILE, old_usage) if old_usage
-    replace_constant(HQ, :SCHEDULES_STATE_FILE, old_schedules) if old_schedules
-    replace_constant(HQ, :PUSH_SUBSCRIPTIONS_FILE, old_push_subscriptions) if old_push_subscriptions
-    replace_constant(HQ, :PUSH_NOTIFICATIONS_FILE, old_push_notifications) if old_push_notifications
-    replace_constant(HQ, :WEB_PUSH_VAPID_FILE, old_vapid) if old_vapid
+    if !restore_paths || restore_paths.call
+      replace_constant(HQ, :AGENTS_FILE, old_agents) if old_agents
+      replace_constant(HQ, :DELEGATIONS_FILE, old_delegations) if old_delegations
+      replace_constant(HQ, :AGENT_LOGS_DIR, old_logs) if old_logs
+      replace_constant(HQ, :AGENT_ARCHIVE_DIR, old_archive) if old_archive
+      replace_constant(HQ, :USAGE_METRICS_FILE, old_usage) if old_usage
+      replace_constant(HQ, :SCHEDULES_STATE_FILE, old_schedules) if old_schedules
+      replace_constant(HQ, :PUSH_SUBSCRIPTIONS_FILE, old_push_subscriptions) if old_push_subscriptions
+      replace_constant(HQ, :PUSH_NOTIFICATIONS_FILE, old_push_notifications) if old_push_notifications
+      replace_constant(HQ, :WEB_PUSH_VAPID_FILE, old_vapid) if old_vapid
+    end
   end
 
   def queue_registry(dir, workspace)

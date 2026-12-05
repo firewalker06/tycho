@@ -49,14 +49,17 @@ module WorkspaceConcurrencyTest
         end
       end
 
-      finished = wait_until(CLIENT_TIMEOUT) do
-        @queue_clients.reject(&:alive?).each do |client|
-          error = client.value
-          raise error if error
-        end
-        @queue_clients.none?(&:alive?)
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + CLIENT_TIMEOUT
+      joined = @queue_clients.map do |client|
+        client.join([deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC), 0].max)
       end
-      raise Timeout::Error, "Queue load clients timed out (#{@queue_clients.count(&:alive?)} active)" unless finished
+      errors = joined.compact.filter_map(&:value)
+      raise errors.first unless errors.empty?
+      raise Timeout::Error, "Queue load clients timed out (#{joined.count(nil)} unfinished)" if joined.include?(nil)
+    end
+
+    def in_process_writers_finished?
+      @queue_clients.none?(&:alive?) && @monitors.none?(&:alive?)
     end
 
     def fork_client(&work)
@@ -99,10 +102,17 @@ module WorkspaceConcurrencyTest
 
     def reap_fork_clients(path: nil)
       failures = []
-      @fork_clients.delete_if do |pid|
-        waited = Process.wait2(pid, Process::WNOHANG)
+      @fork_clients.dup.each do |pid|
+        # Once wait2 releases the PID, teardown must never signal it.
+        waited = Thread.handle_interrupt(Timeout::Error => :never) do
+          Process.wait2(pid, Process::WNOHANG).tap do |result|
+            @fork_clients.delete(pid) if result
+          end
+        rescue Errno::ECHILD
+          @fork_clients.delete(pid)
+          raise
+        end
         failures << waited.last if waited && !waited.last.success?
-        waited
       end
       if path && !failures.empty?
         raise "#{path}: racing start failed: #{failures.inspect}"
@@ -187,7 +197,9 @@ module WorkspaceConcurrencyTest
     original = ENV["TYCHO_CODEX_BIN"]
     directory = Dir.mktmpdir("tycho-workspace-concurrency-")
     processes = nil
-    PromptQueueTest.with_queue_store(directory:) do |registry, workspace|
+    # A timed-out thread can still open a store using these constants.
+    restore_paths = -> { !processes || processes.in_process_writers_finished? }
+    PromptQueueTest.with_queue_store(directory:, restore_paths:) do |registry, workspace|
       self.fixture_processes = processes = FixtureProcesses.new(workspace)
       harness = File.join(workspace, "gated-codex")
       File.write(harness, <<~'CODE')
