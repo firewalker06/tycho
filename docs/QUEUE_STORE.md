@@ -80,8 +80,8 @@ process writers, rollback, cache invalidation, stale saves, and corrupt or stale
 store rejection. `test/prompt_queue_test.rb` retains the existing delayed-entry,
 claim, delegated-report, retry, native-start, and dispatch-gate tests.
 `test/delegation_runner_test.rb` checks real detached fixture runner completion.
-Run the full `bin/test` suite and follow [Local CI](LOCAL_CI.md) for exact-commit
-signoff.
+Run the full serial suite with `bin/test --workers 1` and follow
+[Local CI](LOCAL_CI.md) for exact-commit signoff.
 
 ## Damaged archived queue references
 
@@ -97,9 +97,9 @@ The ordinary `test/remote_server_test.rb` suite covers this behavior in
 `assert_creation_with_damaged_archive_queues`. The test creates its own temporary
 workspace, archive manifests, and queue records. It checks fresh creation, exact
 replay, conflicts, uncertain receipts, and preservation of existing work without
-external fixture files or a browser harness. Run it through `bin/test` for the
-isolated test environment and required signoff. The existing Remote UI smoke
-checks are separate; they do not cover missing archived queue records.
+external fixture files or a browser harness. The full serial suite
+(`bin/test --workers 1`) runs it in isolation for required signoff. The existing
+Remote UI smoke checks are separate and do not cover missing archived queue records.
 
 Recovery is an operator-controlled data repair, not part of receipt lookup. Before
 any repair, stop every writer and preserve a complete immutable copy of the logs
