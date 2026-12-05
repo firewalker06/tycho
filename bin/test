@@ -20,7 +20,7 @@ if agent_guidelines_size > max_agent_guidelines_size
 end
 puts "AGENTS.md size: #{agent_guidelines_size} bytes (limit #{max_agent_guidelines_size})"
 
-tui_test_files = %w[test/rendering_test.rb test/terminal_qr_test.rb]
+tui_test_files = %w[test/rendering_test.rb]
 test_files = Dir.glob(File.join(ROOT, "test", "*_test.rb")).sort.map do |path|
   path.delete_prefix("#{ROOT}/")
 end

@@ -22,6 +22,10 @@ All Remote UI work must follow the design system in [`lib/hq/remote_ui/assets/de
 
 The TUI is in maintenance only. No TUI tests or manual TUI checks are required.
 
+## Documentation
+
+Documentation is not required. Do not add or update documentation unless the operator asks for it. Prefer removing historical documentation over adding it.
+
 ## Work on Tycho
 
 Agents that improve or operate Tycho must use the Tycho CLI or Tycho skills, such as the `tycho` skill. Do not edit `HOME/.tycho` state files or internals directly. If neither the CLI nor a skill fits, finish the task and suggest an improvement to them in the final report.
