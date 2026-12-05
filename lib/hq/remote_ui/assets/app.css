@@ -12039,25 +12039,30 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
 .rq-file { display: flex; flex-direction: column; align-items: stretch; gap: 6px; text-align: left; padding: 12px; overflow-wrap: anywhere; }
 .rq-file small, .rq-comment small { display: block; color: var(--muted); }
 .rq button[aria-current="true"], .rq button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); }
-.rq-file-heading { display: grid; gap: 6px; padding: 16px; overflow-wrap: anywhere; background: var(--panel); }
-.rq-file-heading small { color: var(--muted); }
+.rq-file-heading { display: flex; align-items: center; gap: 12px; padding: 12px; overflow-wrap: anywhere; background: var(--panel); }
+.rq-file-heading > div { min-width: 0; }
+.rq-step { font-size: 21px; font-weight: 700; color: var(--accent); }
+.rq-file-heading small { display: block; color: var(--muted); }
 .rq-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px; }
 .rq button { min-height: 40px; white-space: normal; }
 .rq button:active { transform: none !important; background: var(--accent-soft); }
 .rq button { transition: background-color 120ms ease-out; }
 .rq-code { display: grid; grid-template-columns: max-content; overflow: auto; max-height: 65vh; background: var(--bg); border: 1px solid var(--border); }
 .rq-hunk { padding: 8px; color: var(--muted); }
-.rq-line { display: flex; width: 100%; min-width: max-content; min-height: 44px; align-items: stretch; }
+.rq-line { display: flex; width: 100%; min-width: max-content; min-height: 34px; align-items: stretch; }
 .rq-line.added { background: color-mix(in srgb, var(--ok) 12%, var(--bg)); }
 .rq-line.removed { background: color-mix(in srgb, var(--danger) 12%, var(--bg)); }
-.rq-gutter { position: sticky; left: 0; z-index: 1; display: flex; flex: 0 0 132px; width: 132px; background: var(--panel); border-right: 1px solid var(--border); }
-.rq-gutter button { padding: 4px; border-radius: 0; min-width: 40px; font: 11px/1.5 ui-monospace, monospace; }
-.rq-gutter button:first-child { min-width: 82px; }
-.rq-line > code { white-space: pre; font: 12px/1.7 ui-monospace, monospace; padding: 10px 8px; }
+.rq-gutter { position: sticky; left: 0; z-index: 1; display: flex; flex: 0 0 84px; width: 84px; background: var(--panel); border-right: 1px solid var(--border); }
+.rq-gutter button { padding: 2px; border-radius: 0; min-width: 24px; min-height: 34px; font: 10px/1.5 ui-monospace, monospace; }
+.rq-gutter button:first-child { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; width: 60px; font-variant-numeric: tabular-nums; }
+.rq-line > code { white-space: pre; font: 12px/1.7 ui-monospace, monospace; padding: 6px 8px; }
 .rq-keyword { color: var(--info); font-weight: 600; }
 .rq-string { color: var(--ok); }
 .rq-comment { padding: 10px 0; }
 .rq-comment p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
+.rq-thread, .rq-comment, .rq-compose, .rq-private { min-width: 0; overflow-wrap: anywhere; }
+.rq-thread small, .rq-comment strong { white-space: normal; overflow-wrap: anywhere; }
+.rq-actions > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .rq-thread { padding: 16px; border-top: 1px solid var(--border); background: var(--panel); scroll-margin: 16px; }
 .rq-thread:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
 .rq-thread .rq-comment + .rq-comment { margin-left: 12px; border-left: 2px solid var(--border); padding-left: 12px; }
@@ -12075,6 +12080,7 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
 }
 @media (max-width: 700px) {
   .rq button { min-height: 44px; }
+  .rq-gutter button { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .rq button { transition: none; }
@@ -12084,3 +12090,18 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
 .rq .token.string, .rq .token.attr-value { color: var(--ok); }
 .rq .token.comment { color: var(--muted); }
 .rq .token.number, .rq .token.boolean { color: var(--warning); }
+
+/* Keep review controls first; secondary PR operations remain available on demand. */
+.pr-diff-management { min-width: 0; margin-bottom: 8px; overflow-wrap: anywhere; }
+.pr-diff-management > summary { cursor: pointer; padding: 8px 12px; color: var(--muted); }
+.agent-pr-diff-layout:has(.rq) { grid-template-columns: minmax(0, 1fr); }
+.rq .rq-github { color: var(--info); background: color-mix(in srgb, var(--info) 12%, var(--panel)); border-color: color-mix(in srgb, var(--info) 50%, var(--border)); }
+.rq .rq-tycho { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, var(--panel)); border-color: color-mix(in srgb, var(--ok) 50%, var(--border)); }
+@container (max-width: 480px) {
+  .rq-progress { padding: 8px 12px; }
+  .rq-layout { padding-top: 0; }
+  .rq-mobile-file { padding: 8px 12px; gap: 2px; }
+  .rq-file-heading { padding: 8px 12px; }
+  .rq-view-actions { padding: 8px 12px; gap: 4px; }
+  .rq-view-actions button { padding: 4px 8px; }
+}

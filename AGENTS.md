@@ -269,3 +269,5 @@ Also call out changes to Bubbletea input handling, bracketed paste behavior, or 
 
 
 - Set `TYCHO_REMOTE_UI_REVIEW_QUEUE_ONLY=1` with `bin/remote-ui-smoke` to check Review Queue file progress, anchored GitHub drafts, explicit fixture-only posts, errors, syntax safety, sticky gutters, references, keyboard focus, and desktop/mobile themes. Set `TYCHO_REMOTE_UI_CAPTURE_DIR` outside the repository to retain evidence. All GitHub comment writes in this check use browser fixtures.
+
+- Set `TYCHO_REMOTE_UI_REVIEW_QUEUE_LAYOUT_ONLY=1` with `bin/remote-ui-smoke` to check long review paths/authors, collapsed PR management, numbered headings, compact gutters and rows, destination styles, and mobile/narrow split/desktop/wide layouts. Set `TYCHO_REMOTE_UI_CAPTURE_DIR` outside the repository to retain evidence.
