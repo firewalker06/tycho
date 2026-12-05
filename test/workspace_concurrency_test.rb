@@ -7,7 +7,6 @@ module WorkspaceConcurrencyTest
   class FixtureProcesses
     CLIENT_TIMEOUT = 10
     WRITER_TIMEOUT = 10
-    TERMINATION_TIMEOUT = 5
 
     attr_reader :drained
 
@@ -79,12 +78,10 @@ module WorkspaceConcurrencyTest
       @fork_clients.each { |pid| signal("KILL", pid) }
       return if wait_until(WRITER_TIMEOUT) { writers_finished? }
 
-      groups = runner_groups
-      message = "Fixture writers timed out in #{@workspace}: runner groups #{groups.inspect}, " \
+      # Leave the fixture in place when writer shutdown cannot be confirmed.
+      message = "Fixture writers timed out in #{@workspace}: " \
                 "#{@monitors.count(&:alive?)} monitors, #{@queue_clients.count(&:alive?)} queue clients, " \
                 "race clients #{@fork_clients.inspect}, runner pipe EOF observed: #{@pipe_eof == true}"
-      groups.each { |pid| signal("TERM", -pid) }
-      wait_until(TERMINATION_TIMEOUT) { writers_finished? }
       raise Timeout::Error, message
     end
 
@@ -132,15 +129,6 @@ module WorkspaceConcurrencyTest
       @reader.close
       @monitors.each(&:join)
       true
-    end
-
-    def runner_groups
-      Dir.glob(File.join(@workspace, "*.run-*.pid")).filter_map do |path|
-        pid = Integer(File.read(path), exception: false)
-        pid if pid && pid > 1 && Process.getpgid(pid) == pid
-      rescue Errno::ESRCH, Errno::ENOENT
-        nil
-      end.uniq
     end
 
     def signal(name, target)
