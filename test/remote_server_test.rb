@@ -239,17 +239,24 @@ module RemoteServerTest
       initial_metadata = service.conversation_metadata(agent.key)
 
       batch_id = response.fetch("batch").fetch("batch_id")
+      completion_path = "/agents/#{agent.key}/queue-work/#{batch_id}/complete"
+      report_id = entries.fetch(0).fetch("id")
+      user_id = entries.fetch(1).fetch("id")
+      user_disposition = { "entry_id" => user_id, "outcome" => "completed" }
+      report_disposition = { "entry_id" => report_id, "outcome" => "incorporated" }
       incomplete = post_queue_route.call(
-        "/agents/#{agent.key}/queue-work/#{batch_id}/complete",
-        "dispositions" => [{ "entry_id" => entries.fetch(1).fetch("id"), "outcome" => "completed" }]
+        completion_path, "dispositions" => [user_disposition]
       )
-      assert(incomplete["unresolved_entry_ids"] == [entries.fetch(0).fetch("id")],
+      assert(incomplete["unresolved_entry_ids"] == [report_id],
              "expected the remaining delegated entry ID at the top level of the partial completion response")
       assert(incomplete.dig("batch", "state") == "in_progress",
              "expected incomplete Remote dispositions to leave the batch open")
-      completed = service.complete_queue_work(
-        agent.key, batch_id, "dispositions" => [{ "entry_id" => entries.fetch(0).fetch("id"), "outcome" => "incorporated" }]
+      completed = post_queue_route.call(
+        completion_path, "dispositions" => [report_disposition]
       )
+      expected_dispositions = { user_id => user_disposition, report_id => report_disposition }
+      assert(completed.dig("batch", "dispositions") == expected_dispositions,
+             "expected the successful completion response to include both mixed batch dispositions")
       resolved_block = service.conversation(agent.key).find { |block| block.dig(:metadata, "queue_read") == true }
       resolved_metadata = service.conversation_metadata(agent.key)
       assert(completed.fetch("accepted") && completed.dig("batch", "state") == "resolved" &&
