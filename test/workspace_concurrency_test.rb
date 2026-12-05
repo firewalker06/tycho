@@ -19,9 +19,6 @@ module WorkspaceConcurrencyTest
     end
 
     def runner_options
-      # The native harness and finalizer inherit this descriptor from the
-      # runner. EOF proves that none of them can still write, even if the
-      # launch client dies or raises immediately after spawning.
       { @writer.fileno => @writer }
     end
 
@@ -73,12 +70,9 @@ module WorkspaceConcurrencyTest
     end
 
     def wait
-      # If starting or waiting for the race failed, stop the remaining clients
-      # before they can start another runner. Their runners retain the pipe.
       @fork_clients.each { |pid| signal("KILL", pid) }
       return if wait_until(WRITER_TIMEOUT) { writers_finished? }
 
-      # Leave the fixture in place when writer shutdown cannot be confirmed.
       message = "Fixture writers timed out in #{@workspace}: " \
                 "#{@monitors.count(&:alive?)} monitors, #{@queue_clients.count(&:alive?)} queue clients, " \
                 "race clients #{@fork_clients.inspect}, runner pipe EOF observed: #{@pipe_eof == true}"
@@ -100,7 +94,6 @@ module WorkspaceConcurrencyTest
     def reap_fork_clients(path: nil)
       failures = []
       @fork_clients.dup.each do |pid|
-        # Once wait2 releases the PID, teardown must never signal it.
         waited = Thread.handle_interrupt(Timeout::Error => :never) do
           Process.wait2(pid, Process::WNOHANG).tap do |result|
             @fork_clients.delete(pid) if result
@@ -185,7 +178,6 @@ module WorkspaceConcurrencyTest
     original = ENV["TYCHO_CODEX_BIN"]
     directory = Dir.mktmpdir("tycho-workspace-concurrency-")
     processes = nil
-    # A timed-out thread can still open a store using these constants.
     restore_paths = -> { !processes || processes.in_process_writers_finished? }
     PromptQueueTest.with_queue_store(directory:, restore_paths:) do |registry, workspace|
       self.fixture_processes = processes = FixtureProcesses.new(workspace)
