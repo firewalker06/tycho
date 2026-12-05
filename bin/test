@@ -2,9 +2,53 @@
 # frozen_string_literal: true
 
 require "tmpdir"
+require "time"
 
 ROOT = File.expand_path("..", __dir__)
 require File.join(ROOT, "test/support/test_environment")
+require File.join(ROOT, "test/support/test_timing")
+
+RUN_STARTED_AT = Time.now.utc
+RUN_STARTED_MONOTONIC = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+RUN_GIT_METADATA = TestTiming.git_metadata(ROOT)
+RUN_EXIT_STATUS = { value: 0 }
+
+at_exit do
+  finished_at = Time.now.utc
+  elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - RUN_STARTED_MONOTONIC
+  exit_status = if $!.is_a?(SystemExit)
+    $!.status
+  elsif $!
+    1
+  else
+    RUN_EXIT_STATUS[:value]
+  end
+  TestTiming.record({
+    type: "run",
+    git_revision: RUN_GIT_METADATA[:revision],
+    started_at: RUN_STARTED_AT.iso8601(6),
+    finished_at: finished_at.iso8601(6),
+    wall_time_seconds: finished_at - RUN_STARTED_AT,
+    monotonic_elapsed_seconds: elapsed,
+    exit_status: exit_status,
+    ruby_version: RUBY_VERSION,
+    ruby_platform: RUBY_PLATFORM,
+    worker_count: 1,
+    worker_mode: "serial",
+    working_tree_dirty: RUN_GIT_METADATA[:working_tree_dirty],
+    working_tree_root: RUN_GIT_METADATA[:working_tree_root],
+    cleared_git_environment: RUN_GIT_METADATA[:cleared_git_environment],
+    tui_enabled: ENV["TYCHO_TEST_TUI"] == "1",
+    command_environment: {
+      "HOME" => "temporary per-command directory",
+      "TYCHO_HOME" => "temporary per-command directory",
+      "TYCHO_SKILLS_HOME" => "temporary per-command directory",
+      "TYCHO_LOGS_ROOT" => "temporary per-command directory/logs",
+      "cleared_variable_names" => TestEnvironment::INHERITED_RUN_VARIABLES + TestEnvironment::CONFIG_OVERRIDES + TestEnvironment::CREDENTIALS
+    },
+    child_process_setup: "Bundler activation and Ruby startup are included in each command elapsed time; not measured separately."
+  })
+end
 
 # Check tracked Markdown before starting the slower regression suite.
 require File.join(ROOT, "test/support/markdown_paths")
@@ -38,10 +82,31 @@ commands = [
 
 commands.each do |command|
   puts "$ #{command.join(" ")}"
+  started_at = Time.now.utc
+  started_monotonic = Process.clock_gettime(Process::CLOCK_MONOTONIC)
   success = Dir.mktmpdir("tycho-test-command-") do |logs_root|
     system(TestEnvironment.command_env(logs_root), *command, chdir: ROOT)
   end
-  exit($?.exitstatus || 1) unless success
+  finished_at = Time.now.utc
+  elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_monotonic
+  process_status = $?
+  exit_status = process_status&.exitstatus || 1
+  file = command.last if command.last&.end_with?("_test.rb")
+  RUN_EXIT_STATUS[:value] = exit_status unless success
+  TestTiming.record({
+    type: file ? "test_file" : "check",
+    file: file,
+    command: command,
+    started_at: started_at.iso8601(6),
+    finished_at: finished_at.iso8601(6),
+    wall_time_seconds: finished_at - started_at,
+    monotonic_elapsed_seconds: elapsed,
+    exit_status: exit_status,
+    subprocess_setup: command.first == "bundle" ? "Bundler activation and Ruby startup included" : "Ruby startup included"
+  })
+  unless success
+    exit(exit_status)
+  end
 end
 
 puts "bin/test: ok"

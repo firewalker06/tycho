@@ -1,0 +1,396 @@
+Tracked Markdown paths: ok
+AGENTS.md size: 2872 bytes (limit 8192)
+TUI tests skipped: test/rendering_test.rb (set TYCHO_TEST_TUI=1 to run)
+$ bundle exec ruby -c bin/tycho
+Syntax OK
+$ bundle exec ruby -c bin/schedule
+Syntax OK
+$ ruby bin/tycho doctor
+Tycho doctor: ok
+Lipgloss backend: native
+Native Lipgloss loaded: yes
+Render smoke: ╭────────╮ / ███░░  50%
+GitHub PR diffs: disabled (run `gh auth login`)
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/agent_activity_snapshot_test.rb
+agent_activity_snapshot_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/agent_auto_name_test.rb
+agent_auto_name_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/agent_cost_snapshot_test.rb
+agent_cost_snapshot_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/agent_event_journal_test.rb
+agent_event_journal_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/agent_focus_legacy_batches_test.rb
+legacy batch: crossed group names: pass
+legacy batch: crossed item names: pass
+legacy batch: overlapping group candidates: pass
+legacy batch: overlapping item candidates: pass
+agent_focus_legacy_batches_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/agent_focus_test.rb
+agent_focus_test: ok
+CLI legacy batch: crossed group names: pass
+CLI legacy batch: crossed item names: pass
+agent_focus_cli: ok (file, integer revision, JSON, stdin clear)
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/agent_focus_text_limits_test.rb
+agent_focus_text_limits_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/agent_list_cache_test.rb
+agent_list_cache_test passed
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/agent_mark_read_test.rb
+agent_mark_read_test passed
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/agent_prompt_transport_test.rb
+/Users/didik/.local/share/mise/installs/ruby/4.0.9/lib/ruby/4.0.0/json/common.rb:443: warning: JSON.generate: UTF-8 string passed as BINARY, this will raise an encoding error in json 3.0
+/Users/didik/.local/share/mise/installs/ruby/4.0.9/lib/ruby/4.0.0/json/common.rb:443: warning: JSON.generate: UTF-8 string passed as BINARY, this will raise an encoding error in json 3.0
+/Users/didik/.local/share/mise/installs/ruby/4.0.9/lib/ruby/4.0.0/json/common.rb:443: warning: JSON.generate: UTF-8 string passed as BINARY, this will raise an encoding error in json 3.0
+/Users/didik/.local/share/mise/installs/ruby/4.0.9/lib/ruby/4.0.0/json/common.rb:443: warning: JSON.generate: UTF-8 string passed as BINARY, this will raise an encoding error in json 3.0
+agent_prompt_transport_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/agent_runtime_contract_test.rb
+agent_runtime_contract_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/agent_store_recovery_test.rb
+agent_store_recovery_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/agent_stream_recorder_test.rb
+agent_stream_recorder_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/agy_harness_test.rb
+agy_harness_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/app_agent_persistence_test.rb
+app_agent_persistence_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/archive_delegation_callbacks_test.rb
+archive_delegation_callbacks_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/archive_prompt_race_test.rb
+archive_prompt_race_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/attachment_normalization_test.rb
+attachment_normalization_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/backdrop_image_store_test.rb
+backdrop_image_store_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/bin_test_environment_test.rb
+bin_test_environment_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/claude_cost_test.rb
+claude_cost_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/cli_command_test.rb
+cli_command_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/command_runner_test.rb
+command_runner_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/context_pressure_test.rb
+context_pressure_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/context_replacement_recovery_test.rb
+[AgentStore] project web: requested "custom" not found (available: default); falling back to "default"
+[AgentStore] project web: requested "custom" not found (available: default); falling back to "default"
+[AgentStore] project web: requested "custom" not found (available: default); falling back to "default"
+[AgentStore] project web: requested "custom" not found (available: default); falling back to "default"
+[AgentStore] project web: requested "custom" not found (available: default); falling back to "default"
+[AgentStore] project web: requested "custom" not found (available: default); falling back to "default"
+[AgentStore] project web: requested "custom" not found (available: default); falling back to "default"
+[AgentStore] project web: requested "custom" not found (available: default); falling back to "default"
+[AgentStore] project web: requested "custom" not found (available: default); falling back to "default"
+[AgentStore] project web: requested "custom" not found (available: default); falling back to "default"
+[AgentStore] project web: requested "custom" not found (available: default); falling back to "default"
+context_replacement_recovery_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/custom_prompt_file_lifecycle_test.rb
+custom_prompt_file_lifecycle_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/custom_prompt_transport_test.rb
+/Users/didik/.local/share/mise/installs/ruby/4.0.9/lib/ruby/4.0.0/json/common.rb:443: warning: JSON.generate: UTF-8 string passed as BINARY, this will raise an encoding error in json 3.0
+/Users/didik/.local/share/mise/installs/ruby/4.0.9/lib/ruby/4.0.0/json/common.rb:443: warning: JSON.generate: UTF-8 string passed as BINARY, this will raise an encoding error in json 3.0
+/Users/didik/.local/share/mise/installs/ruby/4.0.9/lib/ruby/4.0.0/json/common.rb:443: warning: JSON.generate: UTF-8 string passed as BINARY, this will raise an encoding error in json 3.0
+/Users/didik/.local/share/mise/installs/ruby/4.0.9/lib/ruby/4.0.0/json/common.rb:443: warning: JSON.generate: UTF-8 string passed as BINARY, this will raise an encoding error in json 3.0
+/Users/didik/.local/share/mise/installs/ruby/4.0.9/lib/ruby/4.0.0/json/common.rb:443: warning: JSON.generate: UTF-8 string passed as BINARY, this will raise an encoding error in json 3.0
+/Users/didik/.local/share/mise/installs/ruby/4.0.9/lib/ruby/4.0.0/json/common.rb:443: warning: JSON.generate: UTF-8 string passed as BINARY, this will raise an encoding error in json 3.0
+/Users/didik/.local/share/mise/installs/ruby/4.0.9/lib/ruby/4.0.0/json/common.rb:443: warning: JSON.generate: UTF-8 string passed as BINARY, this will raise an encoding error in json 3.0
+/Users/didik/.local/share/mise/installs/ruby/4.0.9/lib/ruby/4.0.0/json/common.rb:443: warning: JSON.generate: UTF-8 string passed as BINARY, this will raise an encoding error in json 3.0
+/Users/didik/.local/share/mise/installs/ruby/4.0.9/lib/ruby/4.0.0/json/common.rb:443: warning: JSON.generate: UTF-8 string passed as BINARY, this will raise an encoding error in json 3.0
+/Users/didik/.local/share/mise/installs/ruby/4.0.9/lib/ruby/4.0.0/json/common.rb:443: warning: JSON.generate: UTF-8 string passed as BINARY, this will raise an encoding error in json 3.0
+/Users/didik/.local/share/mise/installs/ruby/4.0.9/lib/ruby/4.0.0/json/common.rb:443: warning: JSON.generate: UTF-8 string passed as BINARY, this will raise an encoding error in json 3.0
+/Users/didik/.local/share/mise/installs/ruby/4.0.9/lib/ruby/4.0.0/json/common.rb:443: warning: JSON.generate: UTF-8 string passed as BINARY, this will raise an encoding error in json 3.0
+custom_prompt_transport_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/delegation_runner_test.rb
+delegation_runner_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/delegation_test.rb
+delegation_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/dotenv_loader_test.rb
+dotenv_loader_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/dsh_harness_test.rb
+dsh_harness_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/file_store_test.rb
+file_store_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/gem_package_test.rb
+gem_package_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/github_api_client_test.rb
+github_api_client_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/github_review_cleanup_test.rb
+github_review_cleanup_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/harness_auth_check_test.rb
+harness_auth_check_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/harness_catalog_test.rb
+harness_catalog_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/hooks_test.rb
+hooks_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/inquiry_lifecycle_test.rb
+inquiry_lifecycle_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/inquiry_receipt_integrity_test.rb
+inquiry_receipt_integrity_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/inquiry_receipt_recovery_test.rb
+inquiry_receipt_recovery_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/inquiry_receipt_test.rb
+inquiry_receipt_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/lipgloss_compat_test.rb
+lipgloss_compat_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/managed_agent_test.rb
+managed_agent_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/manual_schedule_queue_test.rb
+manual_schedule_queue_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/markdown_paths_test.rb
+markdown_paths_test: ok (136 content cases and tracked-file checks)
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/memory_entries_test.rb
+memory_entries_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/memory_handoff_test.rb
+memory_handoff_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/notification_debugger_test.rb
+notification_debugger_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/notification_trace_test.rb
+notification_trace_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/openai_model_pricing_test.rb
+openai_model_pricing_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/parser_test.rb
+parser_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/pi_rpc_transport_test.rb
+pi_rpc_transport_test: installed Pi check skipped (set TYCHO_TEST_INSTALLED_PI=1)
+pi_rpc_transport_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/project_archiver_test.rb
+project_archiver_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/project_creation_receipt_test.rb
+project_creation_receipt_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/project_deletion_test.rb
+project_deletion_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/project_git_metadata_cache_test.rb
+project_git_metadata_cache_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/project_workspace_test.rb
+project_workspace_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/prompt_queue_test.rb
+confirmed-start-recovery: {"mode":"confirmed-before-parent-exit","marker_at":"2026-12-05T12:58:04.502685712+07:00","parent_exit_at":"2026-12-05T12:58:04.525867000+07:00","starts":1}
+confirmed-start-recovery: {"mode":"stale-origin","marker_at":"2026-12-05T12:58:05.373402279+07:00","parent_exit_at":"2026-12-05T12:58:05.250818000+07:00","starts":0}
+confirmed-start-recovery: {"mode":"missing-exit-receipt","marker_at":"2026-12-05T12:58:06.294569707+07:00","parent_exit_at":"2026-12-05T12:58:06.317008000+07:00","starts":0}
+prompt_queue_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/prompt_receipt_recovery_test.rb
+prompt_receipt_recovery_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/prompt_receipt_test.rb
+prompt_receipt_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/pull_request_diff_test.rb
+pull_request_diff_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/pull_request_review_test.rb
+pull_request_review_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/pull_request_selection_test.rb
+pull_request_selection_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/push_notification_contract_test.rb
+push_notification_contract_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/push_notification_store_test.rb
+push_notification_store_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/push_safety_test.rb
+[AgentStore] project web: requested "custom" not found (available: default); falling back to "default"
+[AgentStore] project web: requested "custom" not found (available: default); falling back to "default"
+[AgentStore] project web: requested "custom" not found (available: default); falling back to "default"
+[AgentStore] project web: requested "custom" not found (available: default); falling back to "default"
+[AgentStore] project web: requested "custom" not found (available: default); falling back to "default"
+[AgentStore] project web: requested "custom" not found (available: default); falling back to "default"
+[AgentStore] project web: requested "custom" not found (available: default); falling back to "default"
+[AgentStore] project web: requested "custom" not found (available: default); falling back to "default"
+[AgentStore] project web: requested "custom" not found (available: default); falling back to "default"
+[AgentStore] project web: requested "custom" not found (available: default); falling back to "default"
+[AgentStore] project web: requested "custom" not found (available: default); falling back to "default"
+context_replacement_recovery_test: ok
+push_safety_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/queue_migration_cleanup_cli_test.rb
+queue_migration_cleanup_cli_test passed
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/queue_store_test.rb
+queue_store_test passed
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/queue_work_test.rb
+queue_work_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/registry_test.rb
+[AgentStore] project web: requested "custom" not found (available: default); falling back to "default"
+[AgentStore] project web: requested "custom" not found (available: default); falling back to "default"
+registry_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_credential_store_test.rb
+remote_credential_store_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_project_creation_test.rb
+remote_project_creation_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_server_test.rb
+remote_agent_focus_legacy_batches: ok
+legacy timestamp boundaries: ok
+cold archive receipt observations: [{"backup":false,"invalid":false,"status":503,"run_count":null,"rejected":null,"active":0,"service_uncertain":true,"private_payload":false,"original_recovered":true},{"backup":false,"invalid":true,"status":503,"run_count":null,"rejected":null,"active":0,"service_uncertain":true,"private_payload":false,"original_recovered":true},{"backup":true,"invalid":false,"status":503,"run_count":null,"rejected":null,"active":0,"service_uncertain":true,"private_payload":false,"original_recovered":true},{"backup":true,"invalid":true,"status":503,"run_count":null,"rejected":null,"active":0,"service_uncertain":true,"private_payload":false,"original_recovered":true}]
+accepted retry classifications: [["project-hidden",null],["project-hidden",null],["quick-unavailable",null],["quick-unavailable",null]]
+cached agent reads (schedules+setup/summary+project) ms: [0.6, 0.4, 0.4]
+remote_server_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_activity_replacement_race_test.rb
+remote_ui_activity_replacement_race_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_agent_creation_test.rb
+remote_ui_agent_creation_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_agent_header_metadata_test.rb
+remote_ui_agent_header_metadata_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_agent_search_test.rb
+remote_ui_agent_search_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_appearance_test.rb
+remote_ui_appearance_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_archive_clone_test.rb
+remote_ui_archive_clone_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_asset_snapshot_test.rb
+remote_ui_asset_snapshot_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_attachment_cache_race_test.rb
+remote_ui_attachment_cache_race_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_attachment_filter_test.rb
+remote_ui_attachment_filter_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_attachment_preview_test.rb
+remote_ui_attachment_preview_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_backdrop_images_test.rb
+remote_ui_backdrop_images_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_cold_workspace_test.rb
+remote_ui_cold_workspace_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_composer_layout_test.rb
+composer viewport settling: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_context_pressure_test.rb
+remote_ui_context_pressure_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_conversation_animation_test.rb
+conversation animation state and replay guard: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_conversation_loading_test.rb
+remote_ui_conversation_loading_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_delegation_grouping_test.rb
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_delegation_lists_test.rb
+remote_ui_delegation_lists_test: explicit sorts, search, running counts, sibling actions, expansion and bulk selection passed
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_focus_sections_test.rb
+remote_ui_focus_sections_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_harness_logo_parity_test.rb
+Harness logo parity passed: six built-ins, shared labels and callers, accessible names, text-only headers/selectors, custom fallback.
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_inquiry_cache_test.rb
+PASS activity poll marks an answered cached inquiry stale, so a revisit refetches it
+PASS submit uses the returned detail even when the revision is unchanged
+PASS an in-flight detail response from before the answer cannot restore the inquiry
+PASS submit with no cached detail still loads the agent
+PASS a genuinely new inquiry after an answer stays visible
+PASS a pending inquiry is not invalidated by an activity poll
+remote_ui_inquiry_cache_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_inquiry_display_test.rb
+remote_ui_inquiry_display_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_inquiry_receipts_test.rb
+remote_ui_inquiry_receipts_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_inquiry_recovery_test.rb
+remote_ui_inquiry_recovery_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_interaction_report_test.rb
+interaction report: configuration, navigation boundaries, expectations, and HTML escaping passed
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_json_preview_test.rb
+remote_ui_json_preview_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_linked_agents_test.rb
+linked-agent renderer: lifecycle, ownership, connection, identity, deduplication, missing catalog and empty groups passed
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_markdown_frontmatter_test.rb
+remote_ui_markdown_frontmatter_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_markdown_images_test.rb
+remote_ui_markdown_images_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_mermaid_scope_test.rb
+remote_ui_mermaid_scope_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_notification_test.rb
+remote_ui_notification_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_now_mascot_test.rb
+Now mascot pairing, polling, rotation and lifecycle: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_optimistic_archive_test.rb
+remote_ui_optimistic_archive_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_panel_snapshots_test.rb
+remote_ui_panel_snapshots_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_polling_lifecycle_test.rb
+remote_ui_polling_lifecycle_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_pr_context_test.rb
+remote_ui_pr_context_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_pr_diff_loading_test.rb
+remote_ui_pr_diff_loading_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_project_metadata_lifecycle_test.rb
+remote_ui_project_metadata_lifecycle_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_prompt_queue_test.rb
+remote_ui_prompt_queue_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_prompt_receipts_test.rb
+remote_ui_prompt_receipts_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_queue_result_service_test.rb
+queue service started: started, running=true, selected=c,a
+queue service sibling: started, running=true, selected=c,a
+queue service refusal: accepted, running=false, selected=c,a
+remote_ui_queue_result_test: 100 cases passed
+retry proof equals actual retained claim/delivery: 8 variants passed
+guarded retry domain started/sibling/refusal: ok
+guarded failed queue retry/discard: ok
+uncertain discard and later retry: ok
+legacy disposed claim guarded retry: ok
+remote_ui_queue_result_service_test: ok (isolated real service, local fake processes only)
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_queue_result_test.rb
+remote_ui_queue_result_test: 92 cases passed
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_review_queue_focus_test.rb
+remote_ui_review_queue_focus_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_review_queue_navigation_test.rb
+remote_ui_review_queue_navigation_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_route_retry_test.rb
+remote_ui_route_retry_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_schedule_save_test.rb
+schedule save/message ordering: 81 cases passed
+remote_ui_schedule_save_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_schedule_status_test.rb
+remote_ui_schedule_status_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_setup_order_test.rb
+remote_ui_setup_order_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_startup_test.rb
+remote_ui_startup_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_state_reconciliation_test.rb
+remote_ui_state_reconciliation_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_summary_cost_test.rb
+remote_ui_summary_cost_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_summary_delegated_actions_test.rb
+remote_ui_summary_delegated_actions_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_summary_freshness_test.rb
+remote_ui_summary_freshness_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_summary_links_test.rb
+remote_ui_summary_links_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_ui_switcher_keyboard_test.rb
+remote_ui_switcher_keyboard_test: ok
+remote_ui_switcher_selection_rebuild: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/remote_workspace_image_security_test.rb
+remote_workspace_image_security_test: decoded-once literal percent/hash paths, auth, safe/private/external symlinks and actual traversal passed
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/request_timing_test.rb
+request_timing_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/retired_feature_removal_test.rb
+retired_feature_removal_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/scheduler_test.rb
+scheduler_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/security_dependencies_test.rb
+security_dependencies_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/serve_diagnostics_test.rb
+serve_diagnostics_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/service_worker_test.rb
+service_worker_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/shell_command_classifier_test.rb
+shell_command_classifier_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/skill_installer_test.rb
+skill_installer_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/sleep_circuit_breaker_recovery_test.rb
+sleep_circuit_breaker_recovery_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/sleep_circuit_breaker_test.rb
+sleep_circuit_breaker_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/startup_test.rb
+startup_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/stopped_schedule_queue_test.rb
+stopped_schedule_queue_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/structured_output_validation_test.rb
+structured_output_validation_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/summary_idle_stop_test.rb
+summary_idle_stop_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/tailscale_test.rb
+tailscale_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/terminal_qr_test.rb
+terminal_qr_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/theme_photo_assets_test.rb
+theme_photo_assets_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/tycho_updater_test.rb
+tycho restart is deprecated; use `tycho serve restart`.
+tycho_updater_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/usage_metrics_test.rb
+usage_metrics_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/web_push_notifier_test.rb
+web_push_notifier_test: ok
+$ bundle exec ruby -r /Users/didik/Code/personal/tycho-charlie/test/support/push_safety.rb test/workspace_concurrency_test.rb
+workspace-concurrency: queue: two distinct native harnesses made progress together
+workspace-concurrency: manual: two distinct native harnesses made progress together
+workspace-concurrency: send: two distinct native harnesses made progress together
+workspace-concurrency: schedule: two distinct native harnesses made progress together
+workspace-concurrency: manual: four processes raced; one native harness started
+workspace-concurrency: queue: four processes raced; one native harness started
+workspace_concurrency_test: ok
+bin/test: ok

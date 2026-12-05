@@ -3,8 +3,10 @@
 require "json"
 require "open3"
 require "rbconfig"
+require "stringio"
 require "tmpdir"
 require_relative "support/test_environment"
+require_relative "support/test_timing"
 
 ROOT = File.expand_path("..", __dir__)
 PROBE = 'puts JSON.generate(ENV.to_h.select { |name, _| name.start_with?("TYCHO_") || name == "HOME" || ["GH_TOKEN", "GITHUB_TOKEN", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "WEB_PUSH_VAPID_PUBLIC_KEY", "WEB_PUSH_VAPID_PRIVATE_KEY", "WEB_PUSH_VAPID_SUBJECT"].include?(name) })'
@@ -57,5 +59,63 @@ spawned = File.read(File.join(ROOT, "lib/hq/domain/managed_agent.rb"))
 missing = spawned - TestEnvironment::INHERITED_RUN_VARIABLES
 raise "managed_agent.rb sets unlisted variables: #{missing.join(", ")}" unless missing.empty?
 raise "spawn-variable scan found nothing" if spawned.empty?
+
+# 5. Git metadata stays with the checkout that contains bin/test, even when
+# the caller uses another directory and sets repository-discovery overrides.
+expected_metadata = TestTiming.git_metadata(ROOT)
+git_overrides = {
+  "GIT_DIR" => "/wrong/.git",
+  "GIT_WORK_TREE" => "/wrong",
+  "GIT_COMMON_DIR" => "/wrong/common",
+  "GIT_INDEX_FILE" => "/wrong/index",
+  "GIT_CEILING_DIRECTORIES" => ROOT,
+  "GIT_DISCOVERY_ACROSS_FILESYSTEM" => "false",
+  "GIT_CONFIG_COUNT" => "1",
+  "GIT_CONFIG_KEY_0" => "core.worktree",
+  "GIT_CONFIG_VALUE_0" => "/wrong"
+}
+original_git_environment = git_overrides.keys.to_h { |name| [name, ENV[name]] }
+actual_metadata = begin
+  ENV.update(git_overrides)
+  Dir.chdir(Dir.tmpdir) { TestTiming.git_metadata(ROOT) }
+ensure
+  original_git_environment.each do |name, value|
+    value ? ENV[name] = value : ENV.delete(name)
+  end
+end
+%i[revision working_tree_dirty working_tree_root].each do |field|
+  raise "Git metadata changed under overrides: #{field}" unless actual_metadata[field] == expected_metadata[field]
+end
+missing_git_overrides = git_overrides.keys - actual_metadata.fetch(:cleared_git_environment)
+raise "Git metadata did not clear #{missing_git_overrides.join(", ")}" unless missing_git_overrides.empty?
+
+# 6. Optional timing output must not raise when its destination cannot open or
+# when a write fails after the destination opens.
+timing_record = { type: "test_file", file: "test/example_test.rb", wall_time_seconds: 0.1,
+                  monotonic_elapsed_seconds: 0.1, exit_status: 37 }
+Dir.mktmpdir("tycho-test-timing-") do |directory|
+  TestTiming.record(timing_record, destination: File.join(directory, "missing", "timing.jsonl"), stderr: StringIO.new)
+  TestTiming.record(timing_record, destination: directory, stderr: StringIO.new)
+  denied_opener = ->(_path, _mode, &_block) { raise Errno::EACCES }
+  TestTiming.record(timing_record, destination: File.join(directory, "denied.jsonl"), stderr: StringIO.new,
+                    file_opener: denied_opener)
+
+  write_calls = 0
+  failed_io = Object.new
+  failed_io.define_singleton_method(:write) do |value|
+    write_calls += 1
+    raise IOError, "controlled partial write failure" if write_calls > 1
+
+    value.bytesize
+  end
+  failed_write_opener = ->(_path, _mode, &block) { block.call(failed_io) }
+  TestTiming.record(timing_record, destination: File.join(directory, "partial.jsonl"), stderr: StringIO.new,
+                    file_opener: failed_write_opener)
+  failed_stderr = Object.new
+  failed_stderr.define_singleton_method(:puts) { |_value| raise IOError, "controlled stderr failure" }
+  TestTiming.record(timing_record, destination: File.join(directory, "stderr.jsonl"), stderr: failed_stderr)
+  written = JSON.parse(File.read(File.join(directory, "stderr.jsonl")))
+  raise "timing record changed after stderr failure" unless written["exit_status"] == 37
+end
 
 puts "bin_test_environment_test: ok"
