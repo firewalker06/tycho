@@ -2,9 +2,78 @@
 # frozen_string_literal: true
 
 require "tmpdir"
+require "json"
+require "time"
 
 ROOT = File.expand_path("..", __dir__)
 require File.join(ROOT, "test/support/test_environment")
+
+RUN_STARTED_AT = Time.now.utc
+RUN_STARTED_MONOTONIC = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+RUN_REVISION = IO.popen(["git", "rev-parse", "HEAD"], &:read).strip
+RUN_WORKING_TREE_DIRTY = !IO.popen(["git", "status", "--porcelain"], &:read).empty?
+RUN_EXIT_STATUS = { value: 0 }
+
+def record_timing(record)
+  label = record[:file] || record[:type]
+  $stderr.puts(
+    "[timing] #{label}: wall=#{format("%.3f", record[:wall_time_seconds])}s " \
+    "monotonic=#{format("%.3f", record[:monotonic_elapsed_seconds])}s exit=#{record[:exit_status]}"
+  )
+
+  timing_file = ENV["TYCHO_TEST_TIMING_FILE"]
+  return unless timing_file && !timing_file.empty?
+
+  File.open(timing_file, "a") { |file| file.puts(JSON.generate(json_safe_value(record))) }
+end
+
+def json_safe_value(value)
+  case value
+  when String
+    value.encode("UTF-8", invalid: :replace, undef: :replace)
+  when Array
+    value.map { |item| json_safe_value(item) }
+  when Hash
+    value.to_h { |key, item| [json_safe_value(key), json_safe_value(item)] }
+  else
+    value
+  end
+end
+
+at_exit do
+  finished_at = Time.now.utc
+  elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - RUN_STARTED_MONOTONIC
+  exit_status = if $!.is_a?(SystemExit)
+    $!.status
+  elsif $!
+    1
+  else
+    RUN_EXIT_STATUS[:value]
+  end
+  record_timing(
+    type: "run",
+    git_revision: RUN_REVISION,
+    started_at: RUN_STARTED_AT.iso8601(6),
+    finished_at: finished_at.iso8601(6),
+    wall_time_seconds: finished_at - RUN_STARTED_AT,
+    monotonic_elapsed_seconds: elapsed,
+    exit_status: exit_status,
+    ruby_version: RUBY_VERSION,
+    ruby_platform: RUBY_PLATFORM,
+    worker_count: 1,
+    worker_mode: "serial",
+    working_tree_dirty: RUN_WORKING_TREE_DIRTY,
+    tui_enabled: ENV["TYCHO_TEST_TUI"] == "1",
+    command_environment: {
+      "HOME" => "temporary per-command directory",
+      "TYCHO_HOME" => "temporary per-command directory",
+      "TYCHO_SKILLS_HOME" => "temporary per-command directory",
+      "TYCHO_LOGS_ROOT" => "temporary per-command directory/logs",
+      "cleared_variable_names" => TestEnvironment::INHERITED_RUN_VARIABLES + TestEnvironment::CONFIG_OVERRIDES + TestEnvironment::CREDENTIALS
+    },
+    child_process_setup: "Bundler activation and Ruby startup are included in each command elapsed time; not measured separately."
+  )
+end
 
 # Check tracked Markdown before starting the slower regression suite.
 require File.join(ROOT, "test/support/markdown_paths")
@@ -38,10 +107,31 @@ commands = [
 
 commands.each do |command|
   puts "$ #{command.join(" ")}"
+  started_at = Time.now.utc
+  started_monotonic = Process.clock_gettime(Process::CLOCK_MONOTONIC)
   success = Dir.mktmpdir("tycho-test-command-") do |logs_root|
     system(TestEnvironment.command_env(logs_root), *command, chdir: ROOT)
   end
-  exit($?.exitstatus || 1) unless success
+  finished_at = Time.now.utc
+  elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_monotonic
+  process_status = $?
+  exit_status = process_status&.exitstatus || 1
+  file = command.last if command.last&.end_with?("_test.rb")
+  record_timing(
+    type: file ? "test_file" : "check",
+    file: file,
+    command: command,
+    started_at: started_at.iso8601(6),
+    finished_at: finished_at.iso8601(6),
+    wall_time_seconds: finished_at - started_at,
+    monotonic_elapsed_seconds: elapsed,
+    exit_status: exit_status,
+    subprocess_setup: command.first == "bundle" ? "Bundler activation and Ruby startup included" : "Ruby startup included"
+  )
+  unless success
+    RUN_EXIT_STATUS[:value] = exit_status
+    exit(exit_status)
+  end
 end
 
 puts "bin/test: ok"

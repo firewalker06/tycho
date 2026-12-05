@@ -1,0 +1,13 @@
+{
+  "type": "dependency_setup",
+  "command": [
+    "bundle",
+    "install"
+  ],
+  "started_at": "2026-12-05T05:54:03.838819Z",
+  "finished_at": "2026-12-05T05:54:04.061073Z",
+  "wall_time_seconds": 0.222254,
+  "monotonic_elapsed_seconds": 0.2222619999665767,
+  "exit_status": 0,
+  "note": "Dependencies were already available after the initial bundle install installed one gem. This timed repeat reports warm dependency setup. Later bundle exec activation and Ruby startup are included in each bin/test command timing."
+}
