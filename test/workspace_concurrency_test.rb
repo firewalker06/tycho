@@ -4,6 +4,72 @@ require "timeout"
 require_relative "prompt_queue_test"
 
 module WorkspaceConcurrencyTest
+  class FixtureProcesses
+    def initialize(workspace)
+      @pid_path = File.join(workspace, "runners")
+      @monitors = []
+    end
+
+    def record_runner(pid)
+      # A racing client can launch the runner and exit before the parent cleans up.
+      File.open(@pid_path, "a") { |file| file.write("#{pid}\n") }
+    end
+
+    def record_monitor(thread)
+      @monitors << thread
+    end
+
+    def wait
+      pids = File.file?(@pid_path) ? File.readlines(@pid_path).map(&:to_i).uniq : []
+      Timeout.timeout(10) { wait_for_writers(pids) }
+    rescue Timeout::Error
+      remaining = pids.select { |pid| group_alive?(pid) }
+      pending = @monitors.count(&:alive?)
+      remaining.each do |pid|
+        Process.kill("TERM", -pid)
+      rescue Errno::ESRCH, Errno::EPERM
+        next
+      end
+      message = "Fixture writers timed out: runner groups #{remaining.inspect}, #{pending} monitor threads"
+      Timeout.timeout(5, Timeout::Error, message) { wait_for_writers(pids) }
+      raise message
+    end
+
+    private
+
+    def wait_for_writers(pids)
+      sleep 0.01 while pids.any? { |pid| group_alive?(pid) } || @monitors.any?(&:alive?)
+      @monitors.each(&:join)
+    end
+
+    def group_alive?(pid)
+      Process.kill(0, -pid)
+      true
+    rescue Errno::ESRCH
+      false
+    rescue Errno::EPERM
+      true
+    end
+  end
+
+  module TrackFixtureProcesses
+    private
+
+    def spawn(...)
+      super.tap { |pid| WorkspaceConcurrencyTest.fixture_processes&.record_runner(pid) }
+    end
+
+    def monitor_agent_process(...)
+      super.tap { |thread| WorkspaceConcurrencyTest.fixture_processes&.record_monitor(thread) }
+    end
+  end
+
+  HQ::ManagedAgent.prepend(TrackFixtureProcesses)
+
+  class << self
+    attr_accessor :fixture_processes
+  end
+
   module_function
 
   def assert(condition, message)
@@ -24,6 +90,7 @@ module WorkspaceConcurrencyTest
   def fixture
     PromptQueueTest.with_queue_store do |registry, workspace|
       original = ENV["TYCHO_CODEX_BIN"]
+      self.fixture_processes = FixtureProcesses.new(workspace)
       harness = File.join(workspace, "gated-codex")
       File.write(harness, <<~'CODE')
         #!/usr/bin/env ruby
@@ -44,11 +111,19 @@ module WorkspaceConcurrencyTest
       store.save([agent(workspace, "first"), agent(workspace, "second")])
       yield store, registry, workspace
     ensure
-      File.write(File.join(workspace, "release"), "finish")
-      store&.load_with_poll_events(process_delegations: false, dispatch_prompt_queues: false)&.first&.each do |item|
-        item.stop! if item.running?
+      failure = $!
+      begin
+        File.write(File.join(workspace, "release"), "finish")
+        # A monitor can recreate a removed status file after its runner exits.
+        fixture_processes.wait
+      rescue StandardError => cleanup_error
+        raise unless failure
+
+        warn cleanup_error.full_message
+      ensure
+        self.fixture_processes = nil
+        ENV["TYCHO_CODEX_BIN"] = original
       end
-      ENV["TYCHO_CODEX_BIN"] = original
     end
   end
 
@@ -71,7 +146,15 @@ module WorkspaceConcurrencyTest
           service = HQ::RemoteService.new(registry:)
           payload = service.send(:prompt_queue_payload, records.last)
           assert(payload.dig("processing", "state") == "ready", "running sibling must not block API queue status")
-          2.times.map { Thread.new { HQ::AgentStore.new(registry.projects).load } }.each(&:value)
+          results = 2.times.map do
+            Thread.new do
+              HQ::AgentStore.new(registry.projects).load
+            rescue StandardError => error
+              error
+            end
+          end.map(&:value)
+          error = results.find { |result| result.is_a?(StandardError) }
+          raise error if error
         when "manual"
           store.start_agent!("second")
         when "send"
@@ -99,25 +182,7 @@ module WorkspaceConcurrencyTest
           records.first.enqueue_prompt!(id: "raced-work", prompt: "One queued delivery")
           store.save(records)
         end
-        readers = []
-        children = 4.times.map do
-          reader, writer = IO.pipe
-          readers << writer
-          fork do
-            writer.close
-            reader.read(1)
-            client = HQ::AgentStore.new(registry.projects)
-            path == "queue" ? client.load : client.start_agent!("first")
-            exit! 0
-          rescue StandardError
-            exit! 1
-          end
-        end
-        readers.each { |writer| writer.write("go"); writer.close }
-        children.each do |pid|
-          _, status = Process.wait2(pid)
-          assert(status.success?, "racing start failed")
-        end
+        race_starts(registry, path)
         wait_ready(workspace, "first")
         loaded = store.load_with_poll_events(process_delegations: false, dispatch_prompt_queues: false).first
         assert(loaded.find { |item| item.key == "first" }.run_count == 2, "racing starts added multiple runs")
@@ -132,6 +197,32 @@ module WorkspaceConcurrencyTest
         puts "workspace-concurrency: #{path}: four processes raced; one native harness started"
       end
     end
+  end
+
+  def race_starts(registry, path)
+    reader, writer = IO.pipe
+    children = []
+    begin
+      4.times do
+        children << fork do
+          writer.close
+          exit! 0 unless reader.read(1)
+
+          client = HQ::AgentStore.new(registry.projects)
+          path == "queue" ? client.load : client.start_agent!("first")
+          exit! 0
+        rescue StandardError => error
+          warn error.full_message
+          exit! 1
+        end
+      end
+      writer.write("....")
+    ensure
+      writer.close
+      reader.close
+      statuses = children.map { |pid| Process.wait2(pid).last }
+    end
+    assert(statuses.all?(&:success?), "#{path}: racing start failed: #{statuses.inspect}")
   end
 
   def run!
