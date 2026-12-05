@@ -199,9 +199,22 @@ module RemoteServerTest
       HQ::AgentStore.new(registry.projects).save([agent])
 
       service = HQ::RemoteService.new(registry:)
-      response = service.read_prompt_queue(agent.key)
-      attachments = response.fetch(:attachments)
-      entries = response.fetch(:entries)
+      server = HQ::RemoteServer.new(registry:, token: "", output: StringIO.new)
+      post_queue_route = lambda do |path, body|
+        result = server.send(:route, service, "POST", path, body)
+        wire = StringIO.new
+        server.send(:write_http, wire, result.fetch(:status), result.fetch(:body),
+                    **result.slice(:content_type, :headers, :raw_body))
+        headers, json = wire.string.split("\r\n\r\n", 2)
+        assert(headers.start_with?("HTTP/1.1 200 ") && headers.include?("\r\nContent-Type: application/json\r\n"),
+               "expected #{path} to return HTTP 200 JSON")
+        JSON.parse(json)
+      end
+
+      response = post_queue_route.call("/agents/#{agent.key}/prompt-queue/read", {})
+      attachments = response.fetch("attachments")
+      entries = response["entries"]
+      assert(entries.is_a?(Array), "expected mixed queue entries at the top level of the read response")
       assert(entries.map { |entry| entry.values_at("source", "state") } ==
              [["delegation_callback", "in_progress"], ["user", "in_progress"]],
              "expected Remote queue reads to return structured FIFO entries")
@@ -225,12 +238,14 @@ module RemoteServerTest
              "expected the queue-read block to be visible in the 50-block tail outside the newest 20 blocks")
       initial_metadata = service.conversation_metadata(agent.key)
 
-      batch_id = response.dig(:batch, "batch_id")
-      incomplete = service.complete_queue_work(
-        agent.key, batch_id, "dispositions" => [{ "entry_id" => entries.fetch(1).fetch("id"), "outcome" => "completed" }]
+      batch_id = response.fetch("batch").fetch("batch_id")
+      incomplete = post_queue_route.call(
+        "/agents/#{agent.key}/queue-work/#{batch_id}/complete",
+        "dispositions" => [{ "entry_id" => entries.fetch(1).fetch("id"), "outcome" => "completed" }]
       )
-      assert(incomplete.fetch("unresolved_entry_ids") == [entries.fetch(0).fetch("id")] &&
-             incomplete.dig("batch", "state") == "in_progress",
+      assert(incomplete["unresolved_entry_ids"] == [entries.fetch(0).fetch("id")],
+             "expected the remaining delegated entry ID at the top level of the partial completion response")
+      assert(incomplete.dig("batch", "state") == "in_progress",
              "expected incomplete Remote dispositions to leave the batch open")
       completed = service.complete_queue_work(
         agent.key, batch_id, "dispositions" => [{ "entry_id" => entries.fetch(0).fetch("id"), "outcome" => "incorporated" }]

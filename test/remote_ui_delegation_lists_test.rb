@@ -89,10 +89,12 @@ module RemoteUIDelegationListsTest
       }
       assertGrouping(window.TychoRemoteHelpers);
 
-      const parent = { key: "parent", name: "Zulu parent", status: "idle", running: false, server_key: "local", project_key: "web" };
+      const parent = { key: "parent", name: "Zulu parent", status: "idle", running: false, server_key: "local", project_key: "web",
+        updated_at: "2026-10-02T10:00:00Z" };
       const child = { key: "child", name: "Alpha child", status: "running", running: true, server_key: "local", project_key: "other",
         delegation: { parent: { key: "parent" } } };
-      const other = { key: "other", name: "Beta root", status: "idle", running: false, server_key: "local", project_key: "web" };
+      const other = { key: "other", name: "Beta root", status: "idle", running: false, server_key: "local", project_key: "web",
+        updated_at: "2026-10-01T10:00:00Z" };
       const state = { agents: [child, other, parent], filters: { server: "", agents: "" }, agentSort: "agent_name_asc",
         projects: [{ key: "web", name: "Web" }, { key: "other", name: "Other" }],
         expandedAgentTreeKeys: new Set(), bulkArchiveMode: false, bulkArchiveSelection: new Set() };
@@ -134,6 +136,12 @@ module RemoteUIDelegationListsTest
         "renderGroupedAgentLedger", "renderAgentGroup", "serverFilteredProjects", "groupBy", "statusLabel",
         "agentProjectGroups"].forEach(extract);
 
+      const collapsed = context.collapseDelegatedAgents([parent, child]);
+      assert.deepEqual(Array.from(collapsed, agent => agent.key), ["parent"],
+        "the shared collapse helper must emit exactly one parent for the delegation tree");
+      assert.equal(collapsed[0].running, true,
+        "the shared collapse helper must mark the parent running for Now");
+
       const trees = context.sortedAgentTrees("");
       assert.deepEqual(Array.from(trees, tree => tree.root.key), ["other", "parent"],
         "explicit sort must sort delegation roots, not lift a child above its parent");
@@ -151,8 +159,10 @@ module RemoteUIDelegationListsTest
       assert.equal(otherGroup, undefined, "a delegated child must not create a separate project root");
 
       const html = context.renderFlatAgentList(trees, "");
-      assert.match(html, /<button[^>]*data-open-agent="parent"[^>]*>[\s\S]*?<\/button>\s*<button[^>]*data-toggle-agent-tree="parent"/,
-        "agent action and disclosure must be sibling buttons in one parent row");
+      const parentRow = html.match(/<div class="agent-delegation-parent-row">([\s\S]*?)<\/div>\s*<div id="delegation-tree-parent"/)?.[1];
+      assert.ok(parentRow, "the delegation tree must include the styled parent row");
+      assert.match(parentRow.trim(), /^<button[^>]*data-open-agent="parent"[^>]*>[\s\S]*?<\/button>\s*<button[^>]*data-toggle-agent-tree="parent"[^>]*>[\s\S]*?<\/button>$/,
+        "agent action and disclosure must be direct siblings inside the styled parent row");
       assert.match(html, /data-open-agent="parent"[^>]*aria-label="Open Zulu parent, Running"/,
         "a running child must give the parent a running row");
       assert.match(html, /delegated-running-count" aria-label="1 delegated agents running">1<\/span>/,
