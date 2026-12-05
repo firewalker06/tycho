@@ -85,11 +85,31 @@ the same recipe in a different registered Tycho clone. Start at the root of a
 clean registered clone with the test prerequisites installed and `origin`
 pointing to the PR repository. Keep the checkout idle during the test.
 
+The recipe clears inherited `GIT_` variables in a subshell, as the runner does
+when recording its Git metadata. This covers repository and index overrides,
+config injection, and discovery settings. It also clears GitHub CLI repository
+and host overrides so signoff uses the checkout's repository. The parent shell
+keeps its environment.
+
 ```bash
 (
   tested_sha=REPLACE_WITH_FULL_PR_HEAD_SHA
 
+  for git_env_name in "${!GIT_@}"; do
+    unset "$git_env_name" || exit 1
+  done
+  unset GH_REPO GH_HOST || exit 1
+  cd -P -- . || exit 1
+  checkout_root=$(pwd -P) || exit 1
+
   require_clean_checkout() {
+    git_root=$(git rev-parse --show-toplevel) || return 1
+    git_root=$(cd -P -- "$git_root" && pwd -P) || return 1
+    if [ "$git_root" != "$checkout_root" ]; then
+      printf '%s\n' 'Run signoff from the physical root of the Tycho clone.' >&2
+      return 1
+    fi
+
     state=$(git status --porcelain=v1 --untracked-files=all) || return 1
     if [ -n "$state" ]; then
       printf '%s\n' 'Signoff requires a clean checkout.' >&2
@@ -113,8 +133,14 @@ pointing to the PR repository. Keep the checkout idle during the test.
     git switch --detach "$tested_sha" || exit 1
   fi
   require_exact_checkout || exit 1
-  bin/test --workers 1 || exit $?
+  test_status=0
+  bin/test --workers 1 || test_status=$?
   require_exact_checkout || exit 1
+  if [ "$test_status" -ne 0 ]; then
+    gh signoff fail --commit "$tested_sha" tycho-bin-test \
+      --description "bin/test --workers 1 failed; see local output" || exit $?
+    exit "$test_status"
+  fi
   gh signoff --commit "$tested_sha" tycho-bin-test || exit $?
   gh signoff status --commit "$tested_sha"
 )
@@ -138,18 +164,9 @@ The expected required context is `signoff/tycho-bin-test`.
 
 ## Test failures
 
-If `bin/test --workers 1` fails, publish a red status for the tested commit instead of
-signing it off. Set `tested_sha` to the full SHA from the test run. First confirm
-the same SHA is still at `HEAD` and the checkout is clean:
-
-```bash
-tested_sha=REPLACE_WITH_FULL_TESTED_SHA
-actual_sha=$(git rev-parse --verify HEAD) &&
-  state=$(git status --porcelain=v1 --untracked-files=all) &&
-  [ "$actual_sha" = "$tested_sha" ] && [ -z "$state" ] &&
-  gh signoff fail --commit "$tested_sha" tycho-bin-test \
-    --description "bin/test --workers 1 failed; see local output"
-```
+The recipe posts a red status when the serial test fails and the checkout still
+passes the same root, SHA, and clean-state checks. It returns the test's exit
+status. If a checkout check fails, the recipe publishes no status.
 
 Never use `-f` to bypass the published-commit safeguard for a merge
 attestation.
