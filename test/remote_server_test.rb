@@ -199,21 +199,19 @@ module RemoteServerTest
       HQ::AgentStore.new(registry.projects).save([agent])
 
       service = HQ::RemoteService.new(registry:)
-      response = HQ::RemoteServer.new.send(
-        :route, service, "POST", "/agents/#{agent.key}/prompt-queue/read", {}, nil
-      ).fetch(:body)
+      response = service.read_prompt_queue(agent.key)
       attachments = response.fetch(:attachments)
       entries = response.fetch(:entries)
       assert(entries.map { |entry| entry.values_at("source", "state") } ==
              [["delegation_callback", "in_progress"], ["user", "in_progress"]],
-             "expected Remote HTTP queue reads to return structured FIFO entries")
+             "expected Remote queue reads to return structured FIFO entries")
       assert(attachments.map { |attachment| attachment["description"] } ==
              ["Delegated link", "Delegated file", "User link", "User file"],
-             "expected Remote HTTP queue reads to preserve distinct metadata and dedupe exact records")
+             "expected Remote queue reads to preserve distinct metadata and dedupe exact records")
       read_block = service.conversation(agent.key).find { |block| block.dig(:metadata, "queue_read") == true }
       assert(read_block && read_block.dig(:metadata, "attachments") == attachments &&
              read_block.dig(:metadata, "prompt_queue_entries") == entries,
-             "expected Remote HTTP output and the Read queue Conversation block to share canonical details")
+             "expected Remote output and the Read queue Conversation block to share canonical details")
 
       # Keep the transitioning queue-read block visible in the ordinary 50-block
       # first-paint tail, but outside the former 20-block digest sample. Queue-work state is
@@ -227,17 +225,16 @@ module RemoteServerTest
              "expected the queue-read block to be visible in the 50-block tail outside the newest 20 blocks")
       initial_metadata = service.conversation_metadata(agent.key)
 
-      incomplete = HQ::RemoteServer.new.send(
-        :route, service, "POST", "/agents/#{agent.key}/queue-work/#{response.dig(:batch, "batch_id")}/complete",
-        { "dispositions" => [{ "entry_id" => entries.fetch(1).fetch("id"), "outcome" => "completed" }] }, nil
-      ).fetch(:body)
+      batch_id = response.dig(:batch, "batch_id")
+      incomplete = service.complete_queue_work(
+        agent.key, batch_id, "dispositions" => [{ "entry_id" => entries.fetch(1).fetch("id"), "outcome" => "completed" }]
+      )
       assert(incomplete.fetch("unresolved_entry_ids") == [entries.fetch(0).fetch("id")] &&
              incomplete.dig("batch", "state") == "in_progress",
              "expected incomplete Remote dispositions to leave the batch open")
-      completed = HQ::RemoteServer.new.send(
-        :route, service, "POST", "/agents/#{agent.key}/queue-work/#{response.dig(:batch, "batch_id")}/complete",
-        { "dispositions" => [{ "entry_id" => entries.fetch(0).fetch("id"), "outcome" => "incorporated" }] }, nil
-      ).fetch(:body)
+      completed = service.complete_queue_work(
+        agent.key, batch_id, "dispositions" => [{ "entry_id" => entries.fetch(0).fetch("id"), "outcome" => "incorporated" }]
+      )
       resolved_block = service.conversation(agent.key).find { |block| block.dig(:metadata, "queue_read") == true }
       resolved_metadata = service.conversation_metadata(agent.key)
       assert(completed.fetch("accepted") && completed.dig("batch", "state") == "resolved" &&
