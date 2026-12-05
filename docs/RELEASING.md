@@ -48,7 +48,7 @@ Prepare releases through a small pull request. The release-prep PR should:
 4. Run:
 
    ```sh
-   bin/test
+   bin/test --workers 1
    ```
 
 Use an imperative commit message such as:

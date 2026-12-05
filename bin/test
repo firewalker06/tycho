@@ -8,8 +8,40 @@ ROOT = File.expand_path("..", __dir__)
 require File.join(ROOT, "test/support/test_environment")
 require File.join(ROOT, "test/support/test_timing")
 
-abort "Usage: bin/test [--two-workers]" unless ARGV.empty? || ARGV == ["--two-workers"]
-TWO_WORKERS = ARGV == ["--two-workers"]
+USAGE = "Usage: bin/test [--workers N]"
+if ARGV == ["--help"] || ARGV == ["-h"]
+  puts USAGE
+  puts "Default: 2 workers with macOS supervision, otherwise serial. Use --workers 1 for serial."
+  exit
+end
+
+requested_workers = nil
+unless ARGV.empty?
+  abort USAGE unless ARGV.first == "--workers" && ARGV.size <= 2
+
+  value = ARGV[1]
+  abort "--workers requires a positive integer. #{USAGE}" unless value&.match?(/\A[0-9]+\z/) && value.to_i.positive?
+  requested_workers = value.to_i
+end
+
+tui_test_files = %w[test/rendering_test.rb]
+test_files = Dir.glob(File.join(ROOT, "test", "*_test.rb")).sort.map do |path|
+  path.delete_prefix("#{ROOT}/")
+end
+tui_enabled = ENV["TYCHO_TEST_TUI"] == "1"
+test_files -= tui_test_files unless tui_enabled
+
+worker_count = [requested_workers || 2, test_files.size].min
+if worker_count > 1 || requested_workers.to_i > 1
+  require File.join(ROOT, "test/support/test_workers")
+  if (reason = TestWorkers.support_error)
+    abort "Cannot use --workers #{requested_workers}: #{reason}" if requested_workers
+
+    warn "Using serial mode: #{reason}"
+    worker_count = [1, test_files.size].min
+  end
+end
+worker_mode = worker_count > 1 ? "parallel" : "serial"
 
 RUN_PID = Process.pid
 RUN_STARTED_AT = Time.now.utc
@@ -38,12 +70,13 @@ at_exit do
     exit_status: exit_status,
     ruby_version: RUBY_VERSION,
     ruby_platform: RUBY_PLATFORM,
-    worker_count: TWO_WORKERS ? 2 : 1,
-    worker_mode: TWO_WORKERS ? "two_workers" : "serial",
+    worker_count:,
+    worker_mode:,
+    requested_worker_count: requested_workers,
     working_tree_dirty: RUN_GIT_METADATA[:working_tree_dirty],
     working_tree_root: RUN_GIT_METADATA[:working_tree_root],
     cleared_git_environment: RUN_GIT_METADATA[:cleared_git_environment],
-    tui_enabled: ENV["TYCHO_TEST_TUI"] == "1",
+    tui_enabled:,
     command_environment: {
       "HOME" => "temporary per-command directory",
       "TYCHO_HOME" => "temporary per-command directory",
@@ -107,14 +140,8 @@ def run_command(command, lane: "serial", tmpdir: nil)
   exit_status
 end
 
-tui_test_files = %w[test/rendering_test.rb]
-test_files = Dir.glob(File.join(ROOT, "test", "*_test.rb")).sort.map do |path|
-  path.delete_prefix("#{ROOT}/")
-end
-unless ENV["TYCHO_TEST_TUI"] == "1"
-  test_files -= tui_test_files
-  puts "TUI tests skipped: #{tui_test_files.join(", ")} (set TYCHO_TEST_TUI=1 to run)"
-end
+puts "TUI tests skipped: #{tui_test_files.join(", ")} (set TYCHO_TEST_TUI=1 to run)" unless tui_enabled
+puts "Test mode: #{worker_mode} (#{worker_count} #{worker_count == 1 ? "worker" : "workers"}, #{test_files.size} files)"
 
 checks = [
   ["bundle", "exec", "ruby", "-c", "bin/tycho"],
@@ -123,10 +150,8 @@ checks = [
 ]
 tests = test_files.map { |path| ["bundle", "exec", "ruby", "-r", File.join(ROOT, "test/support/push_safety.rb"), path] }
 
-if TWO_WORKERS
-  abort "The two-worker pilot requires macOS process identity checks" unless RUBY_PLATFORM.include?("darwin")
-  require File.join(ROOT, "test/support/test_workers")
-  status = TestWorkers.run(checks, tests) { |command, lane, tmpdir| run_command(command, lane:, tmpdir:) }
+if worker_count > 1
+  status = TestWorkers.run(checks, tests, worker_count:) { |command, lane, tmpdir| run_command(command, lane:, tmpdir:) }
   exit status unless status.zero?
 else
   checks.each do |command|

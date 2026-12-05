@@ -20,7 +20,7 @@ This change adds a selection step to the existing Remote UI archive page for act
 - Synthetic Chrome fixture: default selection, Cancel, deselection, parent-only archive, selected parent-plus-delegate archive, exclusion persistence across disappearance and return, reset on a new dialog, desktop and mobile layout, peer route and key scope, server conflict, renewed confirmation, and guarded retry passed.
 - Synthetic bulk-mode, two-conflict peer retry, and partial-failure UI checks passed.
 - Server regressions: a new synthetic run between detail read and locked archive returns a conflict and leaves all selected agents active; confirmed archive stops a synthetic process, archives every selected agent, and records queued work as aborted; injected log failure after stop preserves the stopped run and queue disposition while all agents stay active.
-- `bin/test` and exact-head `signoff/tycho-bin-test` are run for the final pushed head.
+- `bin/test --workers 1` and exact-head `signoff/tycho-bin-test` are run for the final pushed head.
 - Latest desktop and mobile synthetic screenshots are attached to the pull request. They are not stored in this repository.
 
 ## Independent review status

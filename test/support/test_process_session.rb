@@ -3,6 +3,8 @@
 require "fiddle/import"
 
 module TestProcessSession
+  class Unavailable < StandardError; end
+
   module Darwin
     extend Fiddle::Importer
 
@@ -52,7 +54,9 @@ module TestProcessSession
   def verify!
     pid = Process.pid
     version = Darwin.identity(pid)
-    raise "cannot validate macOS test process identity" unless version && Darwin.pids.include?(pid)
+    raise Unavailable, "cannot validate macOS test process identity" unless version && Darwin.pids.include?(pid)
+  rescue RuntimeError, SystemCallError => error
+    raise Unavailable, "macOS process identity checks are unavailable (#{error.message})"
   end
 
   def leader_running?(pid)

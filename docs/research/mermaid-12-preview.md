@@ -20,4 +20,4 @@ Keep the conditional script load, `startOnLoad: false`, and `securityLevel: stri
 
 Run `TYCHO_REMOTE_UI_MERMAID_ONLY=1 bin/remote-ui-smoke` from the repository root. Use `TYCHO_REMOTE_UI_CAPTURE_DIR` with an absolute directory outside the checkout to save synthetic screenshots and JSON facts. This uses the existing temporary server, config, logs, and Google Chrome fixture flow. It checks the reference state chart at desktop and mobile sizes, screen-reader title and description, source round trips, lazy loading, per-block rendering, polling, other common diagram types, legacy overrides, unsafe links/directives, and invalid syntax recovery.
 
-The full `bin/test` suite remains required for the exact published PR head, with the push transport guard and `signoff/tycho-bin-test`. The new browser check is optional local acceptance coverage, like the other Remote UI Chrome checks.
+The full `bin/test --workers 1` suite remains required for the exact published PR head, with the push transport guard and `signoff/tycho-bin-test`. The new browser check is optional local acceptance coverage, like the other Remote UI Chrome checks.

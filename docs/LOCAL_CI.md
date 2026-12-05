@@ -79,13 +79,13 @@ release and updating this runbook.
 
 ## Maintainer workflow
 
-Run the complete suite after pushing the final PR head, then post the required
+Run the complete suite in serial after pushing the final PR head. Post the required
 context against that exact pushed commit:
 
 ```bash
 git push
 git rev-parse HEAD
-bin/test
+bin/test --workers 1
 gh signoff --commit HEAD tycho-bin-test
 gh signoff status --commit HEAD
 ```
@@ -108,12 +108,12 @@ The expected required context is `signoff/tycho-bin-test`.
 
 ## Failures and another clone
 
-If `bin/test` fails, publish a red status for the tested commit instead of
+If `bin/test --workers 1` fails, publish a red status for the tested commit instead of
 signing it off:
 
 ```bash
 gh signoff fail --commit HEAD tycho-bin-test \
-  --description "bin/test failed; see local output"
+  --description "bin/test --workers 1 failed; see local output"
 ```
 
 Another trusted maintainer can attest to a specific pushed SHA from a different
@@ -123,7 +123,7 @@ same suite, and sign that SHA:
 ```bash
 git fetch origin <sha>
 git show --quiet <sha>
-bin/test
+bin/test --workers 1
 gh signoff --commit <sha> tycho-bin-test
 gh signoff status --commit <sha>
 ```

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require "fileutils"
-require_relative "test_worker_supervisor"
+require "json"
 
 module TestWorkers
   RECORDED_DURATIONS = {
@@ -24,6 +24,20 @@ module TestWorkers
 
   module_function
 
+  def support_error
+    return "parallel test supervision requires macOS" unless RUBY_PLATFORM.include?("darwin")
+
+    require_relative "test_worker_supervisor"
+    TestProcessSession.verify!
+    nil
+  rescue LoadError => error
+    "macOS process identity checks are unavailable (#{error.message})"
+  rescue Fiddle::DLError => error
+    "macOS process identity checks are unavailable (#{error.message})"
+  rescue TestProcessSession::Unavailable => error
+    error.message
+  end
+
   def durations(path)
     return {} if path.nil? || path.empty?
 
@@ -43,21 +57,20 @@ module TestWorkers
     abort "Cannot read balance file #{path}: #{error.message}"
   end
 
-  def assign(tests, weights)
-    lanes = { "worker-1" => [], "worker-2" => [] }
-    loads = lanes.transform_values { 0.0 }
+  def assign(tests, weights, worker_count:)
+    lanes = Array.new([worker_count, tests.size].min) { [] }
+    loads = Array.new(lanes.size, 0.0)
     durations = RECORDED_DURATIONS.merge(weights)
     tests.sort_by { |command| [-durations.fetch(command.last, 0.5), command.last] }.each do |command|
-      lane = loads.keys.min_by { |name| loads.fetch(name) }
-      lanes.fetch(lane) << command
-      loads[lane] += durations.fetch(command.last, 0.5)
+      index = loads.each_index.min_by { |candidate| loads[candidate] }
+      lanes[index] << command
+      loads[index] += durations.fetch(command.last, 0.5)
     end
-    lanes
+    lanes.each_with_index.to_h { |commands, index| ["worker-#{index + 1}", commands] }
   end
 
-  def run(checks, tests, &run_command)
-    TestProcessSession.verify!
-    lanes = assign(tests, durations(ENV["TYCHO_TEST_BALANCE_FILE"]))
+  def run(checks, tests, worker_count:, &run_command)
+    lanes = assign(tests, durations(ENV["TYCHO_TEST_BALANCE_FILE"]), worker_count:)
     lanes.each do |lane, commands|
       files = commands.map(&:last)
       puts "#{lane}: #{files.size} files selected"

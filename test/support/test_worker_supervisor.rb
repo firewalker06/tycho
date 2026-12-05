@@ -40,8 +40,9 @@ class TestWorkerSupervisor
       failure = exited_worker_status
       return failure if failure
 
+      ready_sockets = ready.first.to_h { |socket| [socket, true] }
       events = @workers.filter_map do |pid, worker|
-        next unless ready.first.include?(worker.socket)
+        next unless ready_sockets.key?(worker.socket)
 
         message = worker.socket.read_nonblock(1, exception: false)
         [pid, message] unless message == :wait_readable
