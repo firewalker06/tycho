@@ -9,7 +9,7 @@ A short runner probe used stub child commands. It did not run or claim to test t
 | First child exits 37; timing file can be written | 37 | 37 |
 | First child exits 37; timing path has a missing parent | 37 | 1 |
 | First child exits 37; timing path is a directory | 37 | 1 |
-| First child exits 37; timing path is `/dev/full` | 37 | 1 |
+| First child exits 37; timing path is a write-error device | 37 | 1 |
 
 The write destination errors raised from the timing recorder. The `at_exit` write then replaced the child status with 1.
 
@@ -24,11 +24,13 @@ The same short runner probe used stub child commands. These results test runner 
 | Stub children pass; timing path has a missing parent | 0 | 0 |
 | Test child exits 37; timing path has a missing parent | 37 | 37 |
 | Test child exits 37; timing path is a directory | 37 | 37 |
-| Stub children pass; timing path is `/dev/full` | 0 | 0 |
+| Stub children pass; timing path is a write-error device | 0 | 0 |
 
 The existing `bin_test_environment_test.rb` now checks that timing output errors do not raise for a missing path, directory destination, denied open, partial write failure, or stderr write failure. It also checks Git metadata from another working directory with these overrides set: `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR`, `GIT_INDEX_FILE`, `GIT_CEILING_DIRECTORIES`, `GIT_DISCOVERY_ACROSS_FILESYSTEM`, and `GIT_CONFIG_COUNT` with its key and value entries. The recorded revision, worktree root, and dirty state must match the actual checkout.
 
 The focused test passed. The full runner still selects sorted top-level `*_test.rb` files, skips the TUI test by default, and runs serially. The test-file list and command order are unchanged.
+
+The first exact-head attempt stopped before suite execution because this note included absolute local device-path examples. The examples are now described without local paths.
 
 ## Timing evidence
 
