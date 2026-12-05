@@ -2943,26 +2943,31 @@ module PromptQueueTest
     nil
   end
 
-  def with_queue_store
-    Dir.mktmpdir("tycho-prompt-queue-test") do |dir|
-      old_agents = replace_constant(HQ, :AGENTS_FILE, File.join(dir, "managed_agents.json"))
-      old_delegations = replace_constant(HQ, :DELEGATIONS_FILE, File.join(dir, "agent_delegations.json"))
-      old_logs = replace_constant(HQ, :AGENT_LOGS_DIR, File.join(dir, "agents"))
-      old_archive = replace_constant(HQ, :AGENT_ARCHIVE_DIR, File.join(dir, "agents", "archive"))
-      old_usage = replace_constant(HQ, :USAGE_METRICS_FILE, File.join(dir, "usage_metrics.json"))
-      old_schedules = replace_constant(HQ, :SCHEDULES_STATE_FILE, File.join(dir, "schedules.json"))
-      old_push_subscriptions = replace_constant(HQ, :PUSH_SUBSCRIPTIONS_FILE,
-                                                File.join(dir, "push_subscriptions.json"))
-      old_push_notifications = replace_constant(HQ, :PUSH_NOTIFICATIONS_FILE,
-                                                File.join(dir, "push_notifications.json"))
-      old_vapid = replace_constant(HQ, :WEB_PUSH_VAPID_FILE, File.join(dir, "web_push_vapid.json"))
-      workspace = File.join(dir, "workspace")
-      FileUtils.mkdir_p(workspace)
-      FileUtils.mkdir_p(HQ::AGENT_LOGS_DIR)
-      FileUtils.mkdir_p(HQ::AGENT_ARCHIVE_DIR)
-      registry = queue_registry(dir, workspace)
-      yield registry, workspace
-    ensure
+  def with_queue_store(directory: nil, restore_paths: nil, &block)
+    unless directory
+      return Dir.mktmpdir("tycho-prompt-queue-test") { |dir| with_queue_store(directory: dir, &block) }
+    end
+
+    dir = directory
+    old_agents = replace_constant(HQ, :AGENTS_FILE, File.join(dir, "managed_agents.json"))
+    old_delegations = replace_constant(HQ, :DELEGATIONS_FILE, File.join(dir, "agent_delegations.json"))
+    old_logs = replace_constant(HQ, :AGENT_LOGS_DIR, File.join(dir, "agents"))
+    old_archive = replace_constant(HQ, :AGENT_ARCHIVE_DIR, File.join(dir, "agents", "archive"))
+    old_usage = replace_constant(HQ, :USAGE_METRICS_FILE, File.join(dir, "usage_metrics.json"))
+    old_schedules = replace_constant(HQ, :SCHEDULES_STATE_FILE, File.join(dir, "schedules.json"))
+    old_push_subscriptions = replace_constant(HQ, :PUSH_SUBSCRIPTIONS_FILE,
+                                              File.join(dir, "push_subscriptions.json"))
+    old_push_notifications = replace_constant(HQ, :PUSH_NOTIFICATIONS_FILE,
+                                              File.join(dir, "push_notifications.json"))
+    old_vapid = replace_constant(HQ, :WEB_PUSH_VAPID_FILE, File.join(dir, "web_push_vapid.json"))
+    workspace = File.join(dir, "workspace")
+    FileUtils.mkdir_p(workspace)
+    FileUtils.mkdir_p(HQ::AGENT_LOGS_DIR)
+    FileUtils.mkdir_p(HQ::AGENT_ARCHIVE_DIR)
+    registry = queue_registry(dir, workspace)
+    yield registry, workspace
+  ensure
+    if !restore_paths || restore_paths.call
       replace_constant(HQ, :AGENTS_FILE, old_agents) if old_agents
       replace_constant(HQ, :DELEGATIONS_FILE, old_delegations) if old_delegations
       replace_constant(HQ, :AGENT_LOGS_DIR, old_logs) if old_logs

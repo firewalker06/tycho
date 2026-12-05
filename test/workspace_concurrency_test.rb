@@ -4,6 +4,159 @@ require "timeout"
 require_relative "prompt_queue_test"
 
 module WorkspaceConcurrencyTest
+  class FixtureProcesses
+    CLIENT_TIMEOUT = 10
+    WRITER_TIMEOUT = 10
+
+    attr_reader :drained
+
+    def initialize(workspace)
+      @workspace = workspace
+      @reader, @writer = IO.pipe
+      @queue_clients = []
+      @fork_clients = []
+      @monitors = []
+    end
+
+    def runner_options
+      { @writer.fileno => @writer }
+    end
+
+    def runner_environment
+      root = File.join(@workspace, "runner-state")
+      { "TYCHO_HOME" => root, "TYCHO_LOGS_ROOT" => File.join(root, "logs") }
+    end
+
+    def monitor
+      Thread.handle_interrupt(Timeout::Error => :never) do
+        yield.tap { |thread| @monitors << thread }
+      end
+    end
+
+    def race_queue_loads(&load)
+      Thread.handle_interrupt(Timeout::Error => :never) do
+        2.times do
+          @queue_clients << Thread.new do
+            load.call
+            nil
+          rescue StandardError => error
+            error
+          end
+        end
+      end
+
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + CLIENT_TIMEOUT
+      joined = @queue_clients.map do |client|
+        client.join([deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC), 0].max)
+      end
+      errors = joined.compact.filter_map(&:value)
+      raise errors.first unless errors.empty?
+      raise Timeout::Error, "Queue load clients timed out (#{joined.count(nil)} unfinished)" if joined.include?(nil)
+    end
+
+    def in_process_writers_finished?
+      @queue_clients.none?(&:alive?) && @monitors.none?(&:alive?)
+    end
+
+    def fork_client(&work)
+      Thread.handle_interrupt(Timeout::Error => :never) do
+        @fork_clients << fork(&work)
+      end
+    end
+
+    def wait_for_fork_clients(path)
+      finished = wait_until(CLIENT_TIMEOUT) { reap_fork_clients(path:) }
+      raise Timeout::Error, "#{path}: race clients timed out (PIDs #{@fork_clients.join(", ")})" unless finished
+    end
+
+    def wait
+      @fork_clients.each { |pid| signal("KILL", pid) }
+      return if wait_until(WRITER_TIMEOUT) { writers_finished? }
+
+      message = "Fixture writers timed out in #{@workspace}: " \
+                "#{@monitors.count(&:alive?)} monitors, #{@queue_clients.count(&:alive?)} queue clients, " \
+                "race clients #{@fork_clients.inspect}, runner pipe EOF observed: #{@pipe_eof == true}"
+      raise Timeout::Error, message
+    end
+
+    private
+
+    def wait_until(timeout)
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
+      loop do
+        return true if yield
+        return false if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+
+        sleep 0.01
+      end
+    end
+
+    def reap_fork_clients(path: nil)
+      failures = []
+      @fork_clients.dup.each do |pid|
+        waited = Thread.handle_interrupt(Timeout::Error => :never) do
+          Process.wait2(pid, Process::WNOHANG).tap do |result|
+            @fork_clients.delete(pid) if result
+          end
+        rescue Errno::ECHILD
+          @fork_clients.delete(pid)
+          raise
+        end
+        failures << waited.last if waited && !waited.last.success?
+      end
+      if path && !failures.empty?
+        raise "#{path}: racing start failed: #{failures.inspect}"
+      end
+
+      @fork_clients.empty?
+    end
+
+    def writers_finished?
+      return false unless reap_fork_clients && @queue_clients.none?(&:alive?)
+
+      @writer.close unless @writer.closed?
+      @pipe_eof ||= @reader.read_nonblock(1, exception: false).nil?
+      return false unless @pipe_eof && @monitors.none?(&:alive?)
+
+      @drained = true
+      @reader.close
+      @monitors.each(&:join)
+      true
+    end
+
+    def signal(name, target)
+      Process.kill(name, target)
+    rescue Errno::ESRCH
+      nil
+    rescue Errno::EPERM => error
+      warn "#{name} to #{target}: #{error.message}"
+    end
+  end
+
+  module TrackFixtureProcesses
+    private
+
+    def spawn(environment, *command, **options)
+      processes = WorkspaceConcurrencyTest.fixture_processes
+      return super unless processes
+
+      super(environment.merge(processes.runner_environment), *command, **options.merge(processes.runner_options))
+    end
+
+    def monitor_agent_process(...)
+      processes = WorkspaceConcurrencyTest.fixture_processes
+      return super unless processes
+
+      processes.monitor { super }
+    end
+  end
+
+  HQ::ManagedAgent.prepend(TrackFixtureProcesses)
+
+  class << self
+    attr_accessor :fixture_processes
+  end
+
   module_function
 
   def assert(condition, message)
@@ -22,17 +175,22 @@ module WorkspaceConcurrencyTest
   end
 
   def fixture
-    PromptQueueTest.with_queue_store do |registry, workspace|
-      original = ENV["TYCHO_CODEX_BIN"]
+    original = ENV["TYCHO_CODEX_BIN"]
+    directory = Dir.mktmpdir("tycho-workspace-concurrency-")
+    processes = nil
+    restore_paths = -> { !processes || processes.in_process_writers_finished? }
+    PromptQueueTest.with_queue_store(directory:, restore_paths:) do |registry, workspace|
+      self.fixture_processes = processes = FixtureProcesses.new(workspace)
       harness = File.join(workspace, "gated-codex")
       File.write(harness, <<~'CODE')
         #!/usr/bin/env ruby
         require "json"
+        require "timeout"
         key = ENV.fetch("TYCHO_AGENT_KEY")
         STDIN.read
         File.open("#{key}.starts", "a") { |file| file.puts(Process.pid) }
         File.write("#{key}.ready", "ready")
-        sleep 0.01 until File.exist?("release")
+        Timeout.timeout(30) { sleep 0.01 until File.exist?("release") }
         result = { "status" => "success", "summary" => "Synthetic work complete" }
         output = ARGV.index("-o")
         File.write(ARGV[output + 1], JSON.generate(result)) if output
@@ -42,14 +200,37 @@ module WorkspaceConcurrencyTest
       ENV["TYCHO_CODEX_BIN"] = harness
       store = HQ::AgentStore.new(registry.projects)
       store.save([agent(workspace, "first"), agent(workspace, "second")])
-      yield store, registry, workspace
-    ensure
-      File.write(File.join(workspace, "release"), "finish")
-      store&.load_with_poll_events(process_delegations: false, dispatch_prompt_queues: false)&.first&.each do |item|
-        item.stop! if item.running?
+      Timeout.timeout(30, Timeout::Error, "Workspace concurrency case timed out") do
+        yield store, registry, workspace
       end
-      ENV["TYCHO_CODEX_BIN"] = original
+    ensure
+      if processes
+        first_failure = $!
+        failure = preserve_failure(first_failure) { File.write(File.join(workspace, "release"), "finish") }
+        failure = preserve_failure(failure) { processes.wait }
+        raise failure if failure && !first_failure
+      end
     end
+  ensure
+    if !processes || processes.drained
+      self.fixture_processes = nil
+      ENV["TYCHO_CODEX_BIN"] = original
+      if directory
+        first_failure = $!
+        failure = preserve_failure(first_failure) { FileUtils.remove_entry(directory) }
+        raise failure if failure && !first_failure
+      end
+    else
+      warn "Retained workspace concurrency fixture at #{directory} because writer shutdown could not be confirmed"
+    end
+  end
+
+  def preserve_failure(first_failure)
+    yield
+    first_failure
+  rescue StandardError => error
+    warn error.full_message(highlight: false) if first_failure
+    first_failure || error
   end
 
   def wait_ready(workspace, *keys)
@@ -71,7 +252,7 @@ module WorkspaceConcurrencyTest
           service = HQ::RemoteService.new(registry:)
           payload = service.send(:prompt_queue_payload, records.last)
           assert(payload.dig("processing", "state") == "ready", "running sibling must not block API queue status")
-          2.times.map { Thread.new { HQ::AgentStore.new(registry.projects).load } }.each(&:value)
+          fixture_processes.race_queue_loads { HQ::AgentStore.new(registry.projects).load }
         when "manual"
           store.start_agent!("second")
         when "send"
@@ -99,25 +280,7 @@ module WorkspaceConcurrencyTest
           records.first.enqueue_prompt!(id: "raced-work", prompt: "One queued delivery")
           store.save(records)
         end
-        readers = []
-        children = 4.times.map do
-          reader, writer = IO.pipe
-          readers << writer
-          fork do
-            writer.close
-            reader.read(1)
-            client = HQ::AgentStore.new(registry.projects)
-            path == "queue" ? client.load : client.start_agent!("first")
-            exit! 0
-          rescue StandardError
-            exit! 1
-          end
-        end
-        readers.each { |writer| writer.write("go"); writer.close }
-        children.each do |pid|
-          _, status = Process.wait2(pid)
-          assert(status.success?, "racing start failed")
-        end
+        race_starts(registry, path)
         wait_ready(workspace, "first")
         loaded = store.load_with_poll_events(process_delegations: false, dispatch_prompt_queues: false).first
         assert(loaded.find { |item| item.key == "first" }.run_count == 2, "racing starts added multiple runs")
@@ -132,6 +295,29 @@ module WorkspaceConcurrencyTest
         puts "workspace-concurrency: #{path}: four processes raced; one native harness started"
       end
     end
+  end
+
+  def race_starts(registry, path)
+    reader, writer = IO.pipe
+    4.times do
+      fixture_processes.fork_client do
+        writer.close
+        exit! 0 unless reader.read(1)
+
+        client = HQ::AgentStore.new(registry.projects)
+        path == "queue" ? client.load : client.start_agent!("first")
+        exit! 0
+      rescue StandardError => error
+        warn error.full_message
+        exit! 1
+      end
+    end
+    writer.write("....")
+    writer.close
+    fixture_processes.wait_for_fork_clients(path)
+  ensure
+    writer&.close unless writer&.closed?
+    reader&.close
   end
 
   def run!
