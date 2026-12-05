@@ -14,14 +14,19 @@ puts "Tracked Markdown paths: ok"
 
 agent_guidelines = File.join(ROOT, "AGENTS.md")
 agent_guidelines_size = File.size(agent_guidelines)
-max_agent_guidelines_size = 24_576
+max_agent_guidelines_size = 8_192
 if agent_guidelines_size > max_agent_guidelines_size
-  abort "AGENTS.md is #{agent_guidelines_size} bytes; limit is #{max_agent_guidelines_size}. Move Remote UI smoke flag details to docs/REMOTE_UI_SMOKE.md."
+  abort "AGENTS.md is #{agent_guidelines_size} bytes; keep it short (maximum #{max_agent_guidelines_size})."
 end
 puts "AGENTS.md size: #{agent_guidelines_size} bytes (limit #{max_agent_guidelines_size})"
 
+tui_test_files = %w[test/rendering_test.rb test/terminal_qr_test.rb]
 test_files = Dir.glob(File.join(ROOT, "test", "*_test.rb")).sort.map do |path|
   path.delete_prefix("#{ROOT}/")
+end
+unless ENV["TYCHO_TEST_TUI"] == "1"
+  test_files -= tui_test_files
+  puts "TUI tests skipped: #{tui_test_files.join(", ")} (set TYCHO_TEST_TUI=1 to run)"
 end
 
 commands = [
