@@ -2871,11 +2871,12 @@ module PromptQueueTest
   def with_stubbed_running_start
     original = HQ::ManagedAgent.instance_method(:start!)
     pids = []
+    child_input, keepalive = IO.pipe
     HQ::ManagedAgent.define_method(:start!) do |delegation_stamp: nil, run_metadata: nil,
                                                    before_spawn: nil, after_spawn: nil,
                                                    before_native_spawn: nil, native_spawn_failed: nil|
       now = Time.now
-      pid = Process.spawn(RbConfig.ruby, "-e", "sleep 60", pgroup: true, out: File::NULL, err: File::NULL)
+      pid = Process.spawn("cat", in: child_input, pgroup: true, out: File::NULL, err: File::NULL)
       pids << pid
       run_id = SecureRandom.uuid
       @started_at = now
@@ -2897,7 +2898,10 @@ module PromptQueueTest
     yield pids
   ensure
     HQ::ManagedAgent.define_method(:start!, original) if original
-    pids&.each { |pid| stop_process(pid) }
+    # Closing the writer gives every fake running process EOF.
+    keepalive&.close
+    child_input&.close
+    pids&.each { |pid| Process.wait(pid) }
   end
 
   def stop_process(pid)
