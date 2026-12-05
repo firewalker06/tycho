@@ -358,9 +358,9 @@ releases must keep the stated CLI and event contracts:
 | --- | --- | --- |
 | Claude Code | 2.1.312 | Print-mode stdin for new and resumed runs; `stream-json` output; resume and JSON Schema output. |
 | agy | 1.5.1 | `--print --input-format text` with stdin for new and resumed runs; `stream-json` output and JSON Schema output. |
-| Pi | `@mariozechner/pi-coding-agent` 0.73.1 | Native JSON event mode. |
+| Pi | `@mariozechner/pi-coding-agent` 0.73.1 | Native stdin RPC and JSON event mode. |
 | Codex | Current installed contract | Stdin with `exec -` or `exec resume ID -`; JSON output. |
-| OpenCode | Current installed contract | Native JSON event mode; prompt remains in argv until explicitly migrated. |
+| OpenCode | Current installed contract | Native stdin prompt and JSON event mode. |
 
 Command builders declare whether the adapter owns argv or stdin transport.
 Preserve exact prompt bytes, raw logs, and the canonical transcript for every

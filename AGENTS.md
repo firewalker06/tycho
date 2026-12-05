@@ -4,7 +4,7 @@
 
 `bin/tycho` is the executable and boots through `HQ::CLI` in `lib/hq/cli.rb`. Keep the main Bubbletea model and screen-level update flow in `lib/hq/app.rb`, config loading in `lib/hq/registry.rb`, terminal input shims in `lib/hq/bubbletea_input.rb`, domain and process-management logic under `lib/hq/domain/`, form/composer components under `lib/hq/ui/components/`, and rendering split between the aggregator in `lib/hq/ui/rendering.rb` and focused modules under `lib/hq/ui/rendering/`.
 
-Project definitions live in `HOME/.tycho/config/hq.yml`, system prompts in `HOME/.tycho/config/system_prompts.yml`, and response style in `HOME/.tycho/config/response_style.md`. Managed agents use `HOME/.tycho/config/schemas/agent_result.json`. Durable priorities, milestones, and decisions live in `docs/PROJECT_STATUS.md`; update it when they change. Research and workflow notes live under `docs/`. Runtime artifacts live in `HOME/.tycho/logs/`, including app state, project logs, and per-agent logs, status, and results. Keep automated checks under `test/`; rendering regressions live in `test/rendering_test.rb`.
+Project definitions live in `HOME/.tycho/config/hq.yml`, system prompts in `HOME/.tycho/config/system_prompts.yml`, and response style in `HOME/.tycho/config/response_style.md`. Managed agents use `HOME/.tycho/config/schemas/agent_result.json`. Durable priorities, milestones, and decisions live in `docs/PROJECT_STATUS.md`; update it when they change. Keep transient implementation notes out of that file. Research and workflow notes live under `docs/`. Runtime artifacts live in `HOME/.tycho/logs/`, including app state, project logs, and per-agent logs, status, and results. Keep automated checks under `test/`; rendering regressions live in `test/rendering_test.rb`.
 
 ## Build, Test, and Development Commands
 
@@ -26,9 +26,10 @@ Project definitions live in `HOME/.tycho/config/hq.yml`, system prompts in `HOME
 - Example standalone test: `bundle exec ruby -r ./test/support/push_safety.rb test/NAME_test.rb`.
 - Optional installed Pi check: `TYCHO_TEST_INSTALLED_PI=1 bundle exec ruby -r ./test/support/push_safety.rb test/pi_rpc_transport_test.rb`.
 - Optional native agy check: `bundle exec ruby -r ./test/support/push_safety.rb test/agy_harness_test.rb`; see [agy verification](docs/AGY.md).
-- Add optional profiler, fixture, browser, website capture, and logo commands to their existing process docs. Add new smoke flags only to the [Remote UI smoke catalog](docs/REMOTE_UI_SMOKE.md), using `TYCHO_REMOTE_UI_<AREA>_ONLY=1 bin/remote-ui-smoke`. Set `TYCHO_REMOTE_UI_CAPTURE_DIR` outside the checkout for evidence; use `*_WEBKIT=1` where supported.
+- For each new tool, document its command in the appropriate process doc and keep it runnable from the repository root. Add new smoke flags only to the [Remote UI smoke catalog](docs/REMOTE_UI_SMOKE.md), using `TYCHO_REMOTE_UI_<AREA>_ONLY=1 bin/remote-ui-smoke`. Set `TYCHO_REMOTE_UI_CAPTURE_DIR` outside the checkout for evidence; use `*_WEBKIT=1` where supported. See [hooks](docs/HOOKS.md) for hook commands and configuration.
 - For `/ui` changes, run `bundle exec ruby test/remote_server_test.rb` and verify behavior in a browser engine. Use a throwaway server with temporary config and log roots. Check polling, form preservation, toggles, sticky panels, and mobile layout. The isolated queue-read and inquiry-dismiss fixtures, site captures, theme smoke, project-deletion smoke, profiler, logo generator, and browser runner are optional; follow [test fixtures and prerequisites](docs/TEST_FIXTURES.md), [Interaction Profiler](docs/REMOTE_UI_INTERACTION_PROFILER.md), and [Remote UI appearance](docs/REMOTE_UI_APPEARANCE.md).
-- When a TUI interaction changes, run `bin/tycho` and validate affected paths: grouped project rows, aligned tables, detail views, sidebar logs, agent create/edit, chat, inquiry submission, refresh, and the `g` project terminal shortcut.
+- For visible UI changes, validate affected paths, including grouped project rows, aligned tables, details, sidebar logs, agent create/edit, chat streaming and skill picker, inquiry review and submission, refresh, and the `g` terminal shortcut. Keep log, detail, chat, and agent forms in-app.
+- When a TUI interaction changes, run `bin/tycho` and check the affected screen.
 
 ## Coding Style & Naming Conventions
 
@@ -53,13 +54,17 @@ HQ enables Bubbletea bracketed paste. `lib/hq/bubbletea_input.rb` queues multi-b
 For `/ui` work, verify behavior in a real browser engine. Prefer the Browser plugin when available. Otherwise use local Playwright and Chrome with a throwaway `bin/tycho serve` instance and temporary `TYCHO_CONFIG_PATH`, `TYCHO_SYSTEM_PROMPTS_PATH`, and `TYCHO_LOGS_ROOT`.
 
 
+## Logging
+
+Use `HQ.logger.info("Component") { "message" }`. Set the component name as `progname`.
+
 ## Working with Charm Ruby
 
 Follow [the Charm Ruby notes](docs/research/charm-ruby.md). Use Bubbletea for TUI structure, Lipgloss for styling, and Bubbles for components such as Spinner. Follow the Elm Architecture: `init` sets initial state and commands, `update(message)` handles events and returns state plus commands, and `view` renders state. Reuse shared styles in `lib/hq/ui/rendering/styles.rb`; keep Agents and Projects table columns aligned, paths compact, and chat and inquiry flows focus-aware. Multi-character paste must enter as text, not trigger global shortcuts.
 
 ## Testing Guidelines
 
-`bin/test` is the public CI-equivalent suite. It must pass before a change is complete. See [local CI](docs/LOCAL_CI.md) for the required signoff.
+`bin/test` is the public CI-equivalent suite. It must pass before a change is complete. See [local CI](docs/LOCAL_CI.md) for the required signoff. Manual verification must include affected external dependencies, especially harness execution and config or schema changes. Direct test pointers: [DeepSeek harness](test/dsh_harness_test.rb), [parser](test/parser_test.rb), and [PR diff performance fixture](test/support/pr_diff_performance.rb).
 
 ### Required local CI signoff
 
