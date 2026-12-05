@@ -1,9 +1,24 @@
 # frozen_string_literal: true
 
 module RemoteFixture
+  module EphemeralListener
+    private
+
+    def bind_listener
+      TCPServer.new("127.0.0.1", 0)
+    end
+  end
+
   module_function
 
+  def executable_env(env)
+    rubyopt = [env.fetch("RUBYOPT", ENV["RUBYOPT"]), "-rremote_fixture_preload"].compact.join(" ")
+    rubylib = [__dir__, env.fetch("RUBYLIB", ENV["RUBYLIB"])].compact.join(File::PATH_SEPARATOR)
+    env.merge("RUBYOPT" => rubyopt, "RUBYLIB" => rubylib)
+  end
+
   def start(server)
+    server.extend(EphemeralListener)
     ready = Queue.new
     thread = Thread.new { server.start { |port| ready << port } }
     port = ready.pop(timeout: 10)

@@ -37,29 +37,34 @@ class TestWorkerSupervisor
       ready = IO.select(@workers.values.map(&:socket), nil, nil, POLL_SECONDS)
       next unless ready
 
-      @workers.keys.each do |pid|
-        break if interruption
-
-        worker = @workers.fetch(pid)
+      events = @workers.filter_map do |pid, worker|
         next unless ready.first.include?(worker.socket)
 
         message = worker.socket.read_nonblock(1, exception: false)
-        case message
-        when "r"
-          authorize(pid, worker)
-          next
-        when :wait_readable
-          next
-        end
+        [pid, message] unless message == :wait_readable
+      end
+      requests, terminal = events.partition { |_, message| message == "r" }
 
+      terminal.sort_by { |_, message| message == "d" ? 1 : 0 }.each do |pid, message|
+        break if interruption
+
+        worker = @workers.fetch(pid)
         receipt = message == "d" ? worker.socket.read(1)&.getbyte(0) : nil
+        stop_admissions if receipt.nil?
         status = finish(pid, cancel: receipt.nil?)
         code = record(pid, worker, status)
         if receipt.nil? || code != receipt
+          stop_admissions
           warn "[#{worker.lane}] exited without a valid completion receipt"
           return interruption ? 128 + interruption : (code.zero? ? 1 : code)
         end
         first_failure = code if first_failure.zero?
+      end
+
+      requests.each do |pid, _|
+        break if interruption
+
+        authorize(pid, @workers.fetch(pid))
       end
     end
 
@@ -117,8 +122,12 @@ class TestWorkerSupervisor
     nil
   end
 
-  def stop
+  def stop_admissions
     @workers.each_value { |worker| stop_scheduling(worker) }
+  end
+
+  def stop
+    stop_admissions
     @workers.keys.each do |pid|
       worker = @workers.fetch(pid)
       status = finish(pid, cancel: true)

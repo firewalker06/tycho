@@ -248,8 +248,9 @@ module DelegationRunnerTest
     token = "nested-contract-fixture-token"
     config = File.join(dir, "contract-client.yml")
     log = File.open(File.join(dir, "contract-server.log"), "w")
-    pid = Process.spawn(env.merge("TYCHO_REMOTE_TOKEN" => token), RbConfig.ruby, File.join(ROOT, "bin", "tycho"),
-                        "serve", "--host", "127.0.0.1", "--port", "0", chdir: ROOT, out: log, err: log)
+    server_env = RemoteFixture.executable_env(env.merge("TYCHO_REMOTE_TOKEN" => token))
+    pid = Process.spawn(server_env, RbConfig.ruby, File.join(ROOT, "bin", "tycho"),
+                        "serve", "--host", "127.0.0.1", chdir: ROOT, out: log, err: log)
     port = RemoteFixture.listening_port(log.path)
     File.write(config, <<~YAML)
       projects: []

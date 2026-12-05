@@ -1386,14 +1386,12 @@ module CLICommandTest
   def with_remote_server(env, log_path)
     log = File.open(log_path, "w")
     pid = Process.spawn(
-      env,
+      RemoteFixture.executable_env(env),
       RbConfig.ruby,
       EXECUTABLE,
       "serve",
       "--host",
       "127.0.0.1",
-      "--port",
-      "0",
       chdir: ROOT,
       out: log,
       err: log

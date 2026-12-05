@@ -108,8 +108,7 @@ module HQ
                    header_timeout: HQ.env("REMOTE_HEADER_TIMEOUT", CLIENT_HEADER_TIMEOUT),
                    connections_per_address: HQ.env("REMOTE_CONNECTIONS_PER_ADDRESS", MAX_CLIENT_CONNECTIONS_PER_ADDRESS))
       @host = host.to_s.empty? ? DEFAULT_HOST : host.to_s
-      ephemeral = port == 0 && @host == "127.0.0.1"
-      @port = port.to_i.positive? || ephemeral ? port.to_i : DEFAULT_PORT
+      @port = port.to_i.positive? ? port.to_i : DEFAULT_PORT
       @public_url = public_url.to_s
       @startup_messages = Array(startup_messages).map(&:to_s).reject(&:empty?)
       @restart_command = Array(restart_command).map(&:to_s).reject(&:empty?)
@@ -151,7 +150,7 @@ module HQ
     end
 
     def start
-      server = TCPServer.new(@host, @port)
+      server = bind_listener
       @port = server.addr[1]
       @server = server
       RemoteServerControl.publish(host: @host, port: @port)
@@ -209,6 +208,10 @@ module HQ
     end
 
     private
+
+    def bind_listener
+      TCPServer.new(@host, @port)
+    end
 
     Request = Struct.new(:method, :path, :query, :headers, :body, keyword_init: true) do
       def [](key)
