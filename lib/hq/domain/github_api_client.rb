@@ -72,6 +72,14 @@ module HQ
       raise Error.new("GitHub returned invalid JSON.", status: 502)
     end
 
+    def post_json(path, body:)
+      response = request(path, accept: "application/vnd.github+json", method: :post, body: JSON.generate(body))
+      response.body = JSON.parse(response.body)
+      response
+    rescue JSON::ParserError
+      raise Error.new("GitHub returned invalid JSON. Check GitHub before posting again.", status: 502)
+    end
+
     def get_text(path, accept:, etag: nil, max_bytes: @max_bytes)
       request(path, accept:, etag:, max_bytes:)
     end
@@ -96,7 +104,7 @@ module HQ
 
     private
 
-    def request(path, params: nil, accept:, etag: nil, max_bytes: @max_bytes)
+    def request(path, params: nil, accept:, etag: nil, max_bytes: @max_bytes, method: :get, body: nil)
       raise DisabledError unless enabled?
 
       uri = build_uri(path, params)
@@ -108,7 +116,12 @@ module HQ
         "User-Agent" => USER_AGENT
       }
       headers["If-None-Match"] = etag unless etag.to_s.empty?
-      raw = @transport ? @transport.call(uri, headers) : http_request(uri, headers)
+      headers["Content-Type"] = "application/json" if body
+      raw = if @transport
+              method == :get ? @transport.call(uri, headers) : @transport.call(uri, headers, method, body)
+            else
+              http_request(uri, headers, method:, body:)
+            end
       normalize_response(raw, max_bytes:)
     rescue DisabledError, Error
       raise
@@ -118,8 +131,9 @@ module HQ
       raise Error.new("GitHub API request failed: #{sanitize(e.message)}", status: 502)
     end
 
-    def http_request(uri, headers)
-      request = Net::HTTP::Get.new(uri)
+    def http_request(uri, headers, method: :get, body: nil)
+      request = (method == :post ? Net::HTTP::Post : Net::HTTP::Get).new(uri)
+      request.body = body if body
       headers.each { |key, value| request[key] = value }
       Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https",
                      open_timeout: @open_timeout, read_timeout: @read_timeout) do |http|

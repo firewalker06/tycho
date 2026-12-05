@@ -6,7 +6,6 @@ module GitHubReviewCleanupTest
   ROOT = File.expand_path("..", __dir__)
   RETIRED_REFERENCES = (
     %w[
-    PullRequestReview
     pull_request_review_store
     /github/auth
     TYCHO_GITHUB_APP_CLIENT_ID
@@ -20,11 +19,10 @@ module GitHubReviewCleanupTest
     pullRequestReview
     settings-github
     data-start-github-login
-    post_json
     DEFAULT_WRITE_TIMEOUT
     X-GitHub-Idempotency-Key
     write_timeout
-    ] + ["request(:post", "method == :post"]
+    ] + ["request(:post"]
   ).freeze
 
   def run!
@@ -40,7 +38,7 @@ module GitHubReviewCleanupTest
         "#{reference}: #{path.delete_prefix("#{ROOT}/")}"
       end
     end
-    raise "Retired GitHub App/review references remain:\n#{matches.join("\n")}" unless matches.empty?
+    raise "Retired GitHub App/auth references remain:\n#{matches.join("\n")}" unless matches.empty?
 
     puts "github_review_cleanup_test: ok"
   end

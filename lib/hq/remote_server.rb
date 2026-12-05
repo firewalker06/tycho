@@ -46,6 +46,7 @@ require_relative "domain/harness_auth_check"
 require_relative "domain/push_notification_store"
 require_relative "domain/push_subscription_store"
 require_relative "domain/pull_request_diff"
+require_relative "domain/pull_request_review"
 require_relative "domain/pull_request_selection"
 require_relative "domain/response_style_policy"
 require_relative "domain/remote_credential_store"
@@ -663,6 +664,10 @@ module HQ
           return ok(service.refresh_agent_pull_request_metadata(key))
         end
         return ok(service.refresh_agent_pull_requests(key)) if method == "POST" && tail == ["pull-requests", "refresh"]
+        if tail.length == 3 && tail.first == "pull-requests" && tail[2] == "comments"
+          return ok(service.agent_pull_request_comments(key, tail[1])) if method == "GET"
+          return created(comment: service.post_agent_pull_request_comment(key, tail[1], body)) if method == "POST"
+        end
         if tail.length == 3 && tail.first == "pull-requests" && tail[2] == "diff"
           return ok(diff: service.agent_pull_request_diff(key, tail[1])) if method == "GET"
         end
@@ -2514,6 +2519,26 @@ module HQ
         refreshed: refreshed.map { |reference, _metadata| reference.id },
         failed:
       }
+    end
+
+    def agent_pull_request_comments(key, id)
+      pull_request_review(key, id).comments
+    rescue GitHubAPIClient::Error, PullRequestDiff::Error => e
+      raise Error.new(e.message, status: e.status)
+    end
+
+    def post_agent_pull_request_comment(key, id, body)
+      pull_request_review(key, id).post(body)
+    rescue GitHubAPIClient::Error, PullRequestDiff::Error => e
+      raise Error.new(e.message, status: e.status)
+    end
+
+    def pull_request_review(key, id)
+      ensure_github_enabled!
+      agent = find_agent!(key)
+      reference = pull_request_reference!(agent, id)
+      PullRequestReview.new(client: @github_client, reference:,
+                            snapshot: @pull_request_diff_store.fetch(reference.id))
     end
 
     def agent_pull_request_diff(key, id)

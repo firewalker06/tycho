@@ -15,6 +15,7 @@ module HQ
     BACKDROP_IMAGES_JS_PATH = File.join(ROOT, "assets", "backdrop_images.js")
     STARTUP_JS_PATH = File.join(ROOT, "assets", "startup.js")
     HELPERS_JS_PATH = File.join(ROOT, "assets", "app_helpers.js")
+    REVIEW_QUEUE_JS_PATH = File.join(ROOT, "assets", "review_queue.js")
     JS_PATH = File.join(ROOT, "assets", "app.js")
     NOW_MASCOT_JS_PATH = File.join(ROOT, "assets", "now_mascot.js")
     NOW_MASCOT_ASSETS = %w[d e f].to_h do |id|
@@ -73,6 +74,7 @@ module HQ
       STARTUP_JS_PATH,
       HELPERS_JS_PATH,
       JS_PATH,
+      REVIEW_QUEUE_JS_PATH,
       NOW_MASCOT_JS_PATH,
       *NOW_MASCOT_ASSETS.values,
       PROMPT_SUBMISSIONS_PATH,
@@ -124,7 +126,7 @@ module HQ
 
     def self.js
       [asset_content(PROMPT_SUBMISSIONS_PATH), asset_content(INQUIRY_SUBMISSIONS_PATH),
-       asset_content(NOW_MASCOT_JS_PATH), asset_content(JS_PATH)].join("\n")
+       asset_content(NOW_MASCOT_JS_PATH), asset_content(REVIEW_QUEUE_JS_PATH), asset_content(JS_PATH)].join("\n")
     end
 
     def self.now_mascot_asset(route)
