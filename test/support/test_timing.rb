@@ -47,7 +47,7 @@ module TestTiming
 
   def write_stderr(record, stderr)
     label = record[:file] || record[:type]
-    stderr.puts(
+    stderr&.puts(
       "[timing] #{label}: wall=#{format("%.3f", record[:wall_time_seconds])}s " \
       "monotonic=#{format("%.3f", record[:monotonic_elapsed_seconds])}s exit=#{record[:exit_status]}"
     )
@@ -59,8 +59,7 @@ module TestTiming
   def write_file(record, destination, file_opener)
     json = JSON.generate(json_safe_value(record))
     file_opener.call(destination, "a") do |file|
-      file.write(json)
-      file.write("\n")
+      file.write("#{json}\n")
     end
   rescue StandardError
     nil

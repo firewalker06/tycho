@@ -8,10 +8,12 @@ ROOT = File.expand_path("..", __dir__)
 require File.join(ROOT, "test/support/test_environment")
 require File.join(ROOT, "test/support/test_timing")
 
+abort "Usage: bin/test [--two-workers]" unless ARGV.empty? || ARGV == ["--two-workers"]
+TWO_WORKERS = ARGV == ["--two-workers"]
+
 RUN_STARTED_AT = Time.now.utc
 RUN_STARTED_MONOTONIC = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 RUN_GIT_METADATA = TestTiming.git_metadata(ROOT)
-RUN_EXIT_STATUS = { value: 0 }
 
 at_exit do
   finished_at = Time.now.utc
@@ -21,7 +23,7 @@ at_exit do
   elsif $!
     1
   else
-    RUN_EXIT_STATUS[:value]
+    0
   end
   TestTiming.record({
     type: "run",
@@ -33,8 +35,8 @@ at_exit do
     exit_status: exit_status,
     ruby_version: RUBY_VERSION,
     ruby_platform: RUBY_PLATFORM,
-    worker_count: 1,
-    worker_mode: "serial",
+    worker_count: TWO_WORKERS ? 2 : 1,
+    worker_mode: TWO_WORKERS ? "two_workers" : "serial",
     working_tree_dirty: RUN_GIT_METADATA[:working_tree_dirty],
     working_tree_root: RUN_GIT_METADATA[:working_tree_root],
     cleared_git_environment: RUN_GIT_METADATA[:cleared_git_environment],
@@ -64,6 +66,39 @@ if agent_guidelines_size > max_agent_guidelines_size
 end
 puts "AGENTS.md size: #{agent_guidelines_size} bytes (limit #{max_agent_guidelines_size})"
 
+$stdout.sync = true
+
+def run_command(command, lane: "serial", tmpdir: nil)
+  label = lane == "serial" ? "" : "[#{lane}] "
+  puts "#{label}$ #{command.join(" ")}"
+  started_at = Time.now.utc
+  started_monotonic = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  status = Dir.mktmpdir("tycho-test-command-", tmpdir) do |home|
+    env = TestEnvironment.command_env(home)
+    env["TMPDIR"] = home if tmpdir
+    system(env, *command, chdir: ROOT)
+    $?
+  end
+  finished_at = Time.now.utc
+  exit_status = status&.exitstatus || 1
+  file = command.last if command.last&.end_with?("_test.rb")
+  TestTiming.record({
+    type: file ? "test_file" : "check",
+    file: file,
+    command: command,
+    lane: lane,
+    started_at: started_at.iso8601(6),
+    finished_at: finished_at.iso8601(6),
+    wall_time_seconds: finished_at - started_at,
+    monotonic_elapsed_seconds: Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_monotonic,
+    exit_status: exit_status,
+    signal: status&.termsig,
+    subprocess_setup: command.first == "bundle" ? "Bundler activation and Ruby startup included" : "Ruby startup included"
+  })
+  warn "#{label}#{file || command.join(" ")} failed (#{status})" unless exit_status.zero?
+  exit_status
+end
+
 tui_test_files = %w[test/rendering_test.rb]
 test_files = Dir.glob(File.join(ROOT, "test", "*_test.rb")).sort.map do |path|
   path.delete_prefix("#{ROOT}/")
@@ -73,39 +108,26 @@ unless ENV["TYCHO_TEST_TUI"] == "1"
   puts "TUI tests skipped: #{tui_test_files.join(", ")} (set TYCHO_TEST_TUI=1 to run)"
 end
 
-commands = [
+checks = [
   ["bundle", "exec", "ruby", "-c", "bin/tycho"],
   ["bundle", "exec", "ruby", "-c", "bin/schedule"],
   ["ruby", "bin/tycho", "doctor"]
-] +
-           test_files.map { |path| ["bundle", "exec", "ruby", "-r", File.join(ROOT, "test/support/push_safety.rb"), path] }
+]
+tests = test_files.map { |path| ["bundle", "exec", "ruby", "-r", File.join(ROOT, "test/support/push_safety.rb"), path] }
 
-commands.each do |command|
-  puts "$ #{command.join(" ")}"
-  started_at = Time.now.utc
-  started_monotonic = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-  success = Dir.mktmpdir("tycho-test-command-") do |logs_root|
-    system(TestEnvironment.command_env(logs_root), *command, chdir: ROOT)
-  end
-  finished_at = Time.now.utc
-  elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_monotonic
-  process_status = $?
-  exit_status = process_status&.exitstatus || 1
-  file = command.last if command.last&.end_with?("_test.rb")
-  RUN_EXIT_STATUS[:value] = exit_status unless success
-  TestTiming.record({
-    type: file ? "test_file" : "check",
-    file: file,
-    command: command,
-    started_at: started_at.iso8601(6),
-    finished_at: finished_at.iso8601(6),
-    wall_time_seconds: finished_at - started_at,
-    monotonic_elapsed_seconds: elapsed,
-    exit_status: exit_status,
-    subprocess_setup: command.first == "bundle" ? "Bundler activation and Ruby startup included" : "Ruby startup included"
-  })
-  unless success
-    exit(exit_status)
+checks.each do |command|
+  status = run_command(command, lane: TWO_WORKERS ? "preflight" : "serial")
+  exit status unless status.zero?
+end
+
+if TWO_WORKERS
+  require File.join(ROOT, "test/support/test_workers")
+  status = TestWorkers.run(tests) { |command, lane, tmpdir| run_command(command, lane:, tmpdir:) }
+  exit status unless status.zero?
+else
+  tests.each do |command|
+    status = run_command(command)
+    exit status unless status.zero?
   end
 end
 
