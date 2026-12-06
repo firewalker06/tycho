@@ -12250,7 +12250,8 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
     line-height: var(--ds-line-tight);
   }
   .rq-thread-actions small { color: var(--muted); }
-  .rq-thread-count {
+  .rq-thread-indicator::before {
+    content: attr(data-count);
     display: grid;
     place-items: center;
     min-width: 20px;
