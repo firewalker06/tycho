@@ -2016,13 +2016,17 @@ button:not(:disabled) { cursor: pointer; }
 /* Shared production composer tool geometry for both guide examples. */
 .guide-attachment-example {display:grid;justify-items:start;gap:8px}
 .guide-review-diff {max-width:38rem;overflow:hidden;border:1px solid var(--ds-border-subtle);border-radius:var(--ds-radius-md);background:var(--ds-background-surface-sunken)}
-.guide-review-diff-code {overflow:auto;padding:var(--ds-space-2);background:var(--ds-background-surface-sunken)}
-.guide-review-diff-line {display:flex;align-items:stretch;min-width:max-content;min-height:24px;font:12px/24px var(--ds-font-mono);white-space:pre}
-.guide-review-diff-gutter {position:sticky;left:0;z-index:1;display:flex;flex:none;align-items:center;gap:var(--ds-space-2);width:78px;padding-inline:var(--ds-space-3) var(--ds-space-2);background:var(--ds-background-surface);color:var(--ds-text-muted);font-size:10px}
-.guide-review-diff-marker {width:1ch;color:var(--ds-feedback-success)}
-.guide-review-diff-line[data-kind="removed"] {background:color-mix(in srgb,var(--ds-feedback-danger) 8%,var(--ds-background-surface-sunken))}
-.guide-review-diff-line[data-kind="added"] {background:color-mix(in srgb,var(--ds-feedback-success) 8%,var(--ds-background-surface-sunken))}
-.guide-review-diff-thread-indicator {position:sticky;right:var(--ds-space-3);display:grid;place-items:center;flex:none;width:24px;margin-inline-start:var(--ds-space-2);background:inherit;color:var(--ds-action-brand);font:600 10px/20px var(--ds-font-sans)}
+.guide-review-diff-code {--guide-edge-inset:12px;--guide-gutter-width:58px;--guide-count-width:24px;--guide-count-gap:8px;container-type:inline-size;overflow:auto;background:var(--ds-background-surface-sunken)}
+.guide-review-diff-track {display:grid;grid-template-columns:minmax(max-content,1fr)}
+.guide-review-diff-hunk {position:sticky;left:0;z-index:3;width:100cqw;padding:var(--ds-space-2) var(--guide-edge-inset);overflow:hidden;background:var(--ds-background-surface-sunken);color:var(--ds-text-muted);white-space:nowrap;text-overflow:ellipsis}
+.guide-review-diff-line {--guide-line-background:var(--ds-background-surface-sunken);display:grid;grid-template-columns:var(--guide-gutter-width) minmax(max-content,1fr) var(--guide-count-gap) var(--guide-count-width) var(--guide-edge-inset);align-items:stretch;width:100%;min-width:max-content;height:24px;font:12px/24px var(--ds-font-mono);white-space:pre}
+.guide-review-diff-line[data-kind="removed"] {--guide-line-background:color-mix(in srgb,var(--ds-feedback-danger) 8%,var(--ds-background-surface-sunken));background:var(--guide-line-background)}
+.guide-review-diff-line[data-kind="added"] {--guide-line-background:color-mix(in srgb,var(--ds-feedback-success) 8%,var(--ds-background-surface-sunken));background:var(--guide-line-background)}
+.guide-review-diff-gutter {position:sticky;left:0;z-index:2;display:flex;grid-column:1;align-items:center;justify-content:flex-end;padding-inline:var(--guide-edge-inset) 8px;background:var(--guide-line-background);color:var(--ds-text-muted);font-size:10px;font-variant-numeric:tabular-nums}
+.guide-review-diff-source {--guide-scroll-left:var(--guide-scroll-position,0px);--guide-code-end-inset:calc(var(--guide-edge-inset) + var(--guide-count-width) + var(--guide-count-gap));--guide-code-clip-end:max(0px,calc(100% + var(--guide-gutter-width) - 100cqw + var(--guide-code-end-inset) - var(--guide-scroll-left)));grid-column:2;min-width:0;align-self:center;clip-path:inset(0 var(--guide-code-clip-end) 0 max(0px,var(--guide-scroll-left)))}
+.guide-review-diff-marker {display:inline-block;width:2ch;color:var(--ds-feedback-success)}
+.guide-review-diff-thread-indicator {position:sticky;right:var(--guide-edge-inset);z-index:1;display:grid;grid-column:4;place-items:center;width:var(--guide-count-width);background:var(--guide-line-background);color:var(--ds-action-brand);font:600 10px/20px var(--ds-font-sans);font-variant-numeric:tabular-nums;pointer-events:none}
+@media (min-width:701px) {.guide-review-diff-code {--guide-gutter-width:78px}}
 .guide-review-diff-thread-actions {display:flex;flex-wrap:wrap;gap:var(--ds-space-2);padding:var(--ds-space-2)}
 .guide-review-diff-thread-actions button {min-width:44px;min-height:44px;border:1px solid var(--ds-border-subtle);border-radius:var(--ds-radius-sm);background:var(--ds-background-surface);color:var(--ds-text-primary);font:inherit}
 .guide-review-diff :is(button,a):focus-visible {outline:var(--ds-focus-width) solid var(--ds-focus-ring);outline-offset:var(--ds-focus-offset)}
@@ -2777,10 +2781,12 @@ textarea {line-height:1.4}
           <strong class="ui-text">Narrow Review code</strong>
           <div class="guide-review-diff" aria-label="Example mobile review diff">
             <div class="guide-review-diff-code" role="group" aria-label="Changed code, horizontally scrollable">
-              <div class="guide-review-diff-line" data-kind="context"><span class="guide-review-diff-gutter">41</span><span class="guide-review-diff-marker"> </span><code>function saveDraft(record) {</code></div>
-              <div class="guide-review-diff-line" data-kind="removed"><span class="guide-review-diff-gutter">42</span><span class="guide-review-diff-marker">−</span><code>  return store(record);</code><span class="guide-review-diff-thread-indicator" aria-label="2 threads">2</span></div>
-              <div class="guide-review-diff-line" data-kind="added"><span class="guide-review-diff-gutter">42</span><span class="guide-review-diff-marker">+</span><code>  return store(record, { quiet: true });</code><span class="guide-review-diff-thread-indicator" aria-label="1 thread">1</span></div>
-              <div class="guide-review-diff-line" data-kind="context"><span class="guide-review-diff-gutter">43</span><span class="guide-review-diff-marker"> </span><code>}</code></div>
+              <div class="guide-review-diff-track">
+                <div class="guide-review-diff-line" data-kind="context"><span class="guide-review-diff-gutter" aria-hidden="true">41</span><code class="guide-review-diff-source"><span class="guide-review-diff-marker" aria-hidden="true">  </span>function saveDraft(record) {</code></div>
+                <div class="guide-review-diff-line has-thread" data-kind="removed"><span class="guide-review-diff-gutter" aria-hidden="true">42</span><code class="guide-review-diff-source"><span class="guide-review-diff-marker" aria-hidden="true">− </span>  return store(record);</code><span class="guide-review-diff-thread-indicator" aria-hidden="true">2</span></div>
+                <div class="guide-review-diff-line has-thread" data-kind="added"><span class="guide-review-diff-gutter" aria-hidden="true">42</span><code class="guide-review-diff-source"><span class="guide-review-diff-marker" aria-hidden="true">+ </span>  return store(record, { quiet: true, traceId: request.traceId, persistMetadata: true });</code><span class="guide-review-diff-thread-indicator" aria-hidden="true">1</span></div>
+                <div class="guide-review-diff-line" data-kind="context"><span class="guide-review-diff-gutter" aria-hidden="true">43</span><code class="guide-review-diff-source"><span class="guide-review-diff-marker" aria-hidden="true">  </span>}</code></div>
+              </div>
             </div>
             <div class="guide-review-diff-thread-actions" role="group" aria-label="Threads by line">
               <button type="button" aria-label="Open 2 threads on old line 42">Old 42 · 2 threads</button>
@@ -3167,6 +3173,9 @@ Check the error rate before you resume traffic.</textarea>
         environments.setAttribute("aria-invalid", String(missing));
         document.getElementById("preview-environments-error").hidden = !missing;
         inquiry.querySelector("button").disabled = missing;
+      });
+      document.querySelectorAll(".guide-review-diff-code").forEach(code => {
+        code.addEventListener("scroll", () => code.style.setProperty("--guide-scroll-position", `${code.scrollLeft}px`), { passive: true });
       });
       document.getElementById("appearance").addEventListener("change", event => {
         const option = event.target.selectedOptions[0];
