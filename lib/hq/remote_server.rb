@@ -150,7 +150,8 @@ module HQ
     end
 
     def start
-      server = TCPServer.new(@host, @port)
+      server = bind_listener
+      @port = server.addr[1]
       @server = server
       RemoteServerControl.publish(host: @host, port: @port)
       @shutdown = false
@@ -170,6 +171,7 @@ module HQ
         log_server("Warning: TYCHO_REMOTE_TOKEN is unset while binding to #{@host}; set TYCHO_REMOTE_TOKEN before using Tycho Remote from another device")
       end
       log_server("Remote server listening on http://#{@host}:#{@port}")
+      yield @port if block_given?
       unless @public_url.empty?
         log_server("Remote UI available at #{@public_url}")
         log_server("Scan this QR code to open HQ Remote")
@@ -206,6 +208,10 @@ module HQ
     end
 
     private
+
+    def bind_listener
+      TCPServer.new(@host, @port)
+    end
 
     Request = Struct.new(:method, :path, :query, :headers, :body, keyword_init: true) do
       def [](key)

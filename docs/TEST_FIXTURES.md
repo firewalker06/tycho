@@ -10,7 +10,22 @@ and Node.js as well. `bin/test` uses Git to list tracked Markdown and Node.js
 for JavaScript contract checks. Some process tests also use POSIX process
 and shell tools. These are runtime prerequisites, not private fixtures.
 
-Run `bin/test`. Each command gets a temporary HOME, Tycho home, skills home,
+Run `bin/test` for the full suite. It defaults to 2 workers on macOS when
+process identity checks are available and runs in serial elsewhere.
+Use `bin/test --workers N` to request a positive integer count. Use
+`bin/test --workers 1` for serial signoff or to leave more CPU headroom.
+An explicit request for parallel execution fails if supervision is unavailable.
+The runner caps the count at the number of selected files. Initial checks run
+once. The worker count limits concurrent test files. Individual tests can
+start subprocesses that also use CPU.
+
+The parallel runner sorts files by elapsed-time weights, longest first, and
+assigns each file to the worker with the smallest estimated total.
+`TYCHO_TEST_BALANCE_FILE` can point to an earlier timing file with successful
+per-file results. Other files use recorded estimates where available and
+0.5 seconds otherwise. File path and worker number break ties.
+
+Each command gets a temporary HOME, Tycho home, skills home,
 and logs root. The runner clears managed-agent launch variables, config
 path overrides, and the credentials listed in
 `test/support/test_environment.rb`. Ruby tests preload the Web Push guard.

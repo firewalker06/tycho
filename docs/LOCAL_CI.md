@@ -79,15 +79,71 @@ release and updating this runbook.
 
 ## Maintainer workflow
 
-Run the complete suite after pushing the final PR head, then post the required
-context against that exact pushed commit:
+Push the final PR head before testing. Copy the full pushed SHA and use the
+recipe below to test and sign that commit. Another trusted maintainer can use
+the same recipe in a different registered Tycho clone. Start at the root of a
+clean registered clone with the test prerequisites installed and `origin`
+pointing to the PR repository. Keep the checkout idle during the test.
+
+The recipe clears inherited `GIT_` variables in a subshell, as the runner does
+when recording its Git metadata. This covers repository and index overrides,
+config injection, and discovery settings. It also clears GitHub CLI repository
+and host overrides so signoff uses the checkout's repository. The parent shell
+keeps its environment.
 
 ```bash
-git push
-git rev-parse HEAD
-bin/test
-gh signoff --commit HEAD tycho-bin-test
-gh signoff status --commit HEAD
+(
+  tested_sha=REPLACE_WITH_FULL_PR_HEAD_SHA
+
+  for git_env_name in "${!GIT_@}"; do
+    unset "$git_env_name" || exit 1
+  done
+  unset GH_REPO GH_HOST || exit 1
+  cd -P -- . || exit 1
+  checkout_root=$(pwd -P) || exit 1
+
+  require_clean_checkout() {
+    git_root=$(git rev-parse --show-toplevel) || return 1
+    git_root=$(cd -P -- "$git_root" && pwd -P) || return 1
+    if [ "$git_root" != "$checkout_root" ]; then
+      printf '%s\n' 'Run signoff from the physical root of the Tycho clone.' >&2
+      return 1
+    fi
+
+    state=$(git status --porcelain=v1 --untracked-files=all) || return 1
+    if [ -n "$state" ]; then
+      printf '%s\n' 'Signoff requires a clean checkout.' >&2
+      return 1
+    fi
+  }
+
+  require_exact_checkout() {
+    actual_sha=$(git rev-parse --verify HEAD) || return 1
+    if [ "$actual_sha" != "$tested_sha" ]; then
+      printf 'Expected HEAD %s, found %s.\n' "$tested_sha" "$actual_sha" >&2
+      return 1
+    fi
+    require_clean_checkout
+  }
+
+  require_clean_checkout || exit 1
+  git fetch origin "$tested_sha" || exit 1
+  actual_sha=$(git rev-parse --verify HEAD) || exit 1
+  if [ "$actual_sha" != "$tested_sha" ]; then
+    git switch --detach "$tested_sha" || exit 1
+  fi
+  require_exact_checkout || exit 1
+  test_status=0
+  bin/test --workers 1 || test_status=$?
+  require_exact_checkout || exit 1
+  if [ "$test_status" -ne 0 ]; then
+    gh signoff fail --commit "$tested_sha" tycho-bin-test \
+      --description "bin/test --workers 1 failed; see local output" || exit $?
+    exit "$test_status"
+  fi
+  gh signoff --commit "$tested_sha" tycho-bin-test || exit $?
+  gh signoff status --commit "$tested_sha"
+)
 ```
 
 `gh signoff` refuses an unpublished commit unless forced, so do not sign off
@@ -106,27 +162,11 @@ gh pr view --json headRefOid,mergeStateStatus,statusCheckRollup
 
 The expected required context is `signoff/tycho-bin-test`.
 
-## Failures and another clone
+## Test failures
 
-If `bin/test` fails, publish a red status for the tested commit instead of
-signing it off:
-
-```bash
-gh signoff fail --commit HEAD tycho-bin-test \
-  --description "bin/test failed; see local output"
-```
-
-Another trusted maintainer can attest to a specific pushed SHA from a different
-clone. They must fetch the commit, check it out or name it explicitly, run the
-same suite, and sign that SHA:
-
-```bash
-git fetch origin <sha>
-git show --quiet <sha>
-bin/test
-gh signoff --commit <sha> tycho-bin-test
-gh signoff status --commit <sha>
-```
+The recipe posts a red status when the serial test fails and the checkout still
+passes the same root, SHA, and clean-state checks. It returns the test's exit
+status. If a checkout check fails, the recipe publishes no status.
 
 Never use `-f` to bypass the published-commit safeguard for a merge
 attestation.

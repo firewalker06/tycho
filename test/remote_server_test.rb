@@ -2,6 +2,7 @@
 
 require_relative "support/push_safety"
 
+require_relative "support/remote_fixture"
 require "tmpdir"
 require "fileutils"
 require "stringio"
@@ -659,10 +660,9 @@ module RemoteServerTest
       workspace = File.join(dir, "workspace")
       write_project_workspace(workspace)
       registry = registry_for_project(dir, workspace)
-      port = TCPServer.open("127.0.0.1", 0) { |probe| probe.addr[1] }
       release = Queue.new
       slow_started = Queue.new
-      server = HQ::RemoteServer.new(host: "127.0.0.1", port: port, registry: registry, token: "", output: StringIO.new)
+      server = HQ::RemoteServer.new(host: "127.0.0.1", port: 0, registry: registry, token: "", output: StringIO.new)
       server.define_singleton_method(:route) do |service, method, path, body, request = nil|
         if path == "/slow-test"
           slow_started << true
@@ -671,17 +671,8 @@ module RemoteServerTest
         end
         super(service, method, path, body, request)
       end
-      thread = Thread.new { server.start }
+      thread, port = RemoteFixture.start(server)
       begin
-        deadline = Time.now + 5
-        begin
-          TCPSocket.new("127.0.0.1", port).close
-        rescue SystemCallError
-          raise "server did not start" if Time.now > deadline
-
-          sleep 0.05
-          retry
-        end
         slow = Thread.new { Net::HTTP.get_response(URI("http://127.0.0.1:#{port}/slow-test")) }
         reached = slow_started.pop(timeout: 5)
         assert(reached, "expected the slow request to reach the server: #{slow.join(1) ? slow.value.code : "pending"}")
@@ -805,20 +796,10 @@ module RemoteServerTest
   end
 
   def with_timed_remote_server(registry, log:, slow_request_ms:, output: StringIO.new)
-    port = TCPServer.open("127.0.0.1", 0) { |probe| probe.addr[1] }
     logger = Logger.new(log, formatter: proc { |severity, _time, progname, message| "#{severity} #{progname}: #{message}\n" })
-    server = HQ::RemoteServer.new(host: "127.0.0.1", port: port, registry: registry, token: "", logger: logger,
+    server = HQ::RemoteServer.new(host: "127.0.0.1", port: 0, registry: registry, token: "", logger: logger,
                                   output: output, slow_request_ms: slow_request_ms)
-    thread = Thread.new { server.start }
-    deadline = Time.now + 5
-    begin
-      TCPSocket.new("127.0.0.1", port).close
-    rescue SystemCallError
-      raise "server did not start" if Time.now > deadline
-
-      sleep 0.05
-      retry
-    end
+    thread, port = RemoteFixture.start(server)
     begin
       yield port, server
     ensure
@@ -840,8 +821,7 @@ module RemoteServerTest
       workspace = File.join(dir, "workspace")
       write_project_workspace(workspace)
       registry = registry_for_project(dir, workspace)
-      port = TCPServer.open("127.0.0.1", 0) { |probe| probe.addr[1] }
-      server = HQ::RemoteServer.new(host: "127.0.0.1", port: port, registry: registry, token: "", output: StringIO.new, **options)
+      server = HQ::RemoteServer.new(host: "127.0.0.1", port: 0, registry: registry, token: "", output: StringIO.new, **options)
       server.instance_variable_set(:@client_header_timeout, read_timeout) if read_timeout
       server.instance_variable_set(:@client_read_timeout, read_timeout) if read_timeout
       server.instance_variable_set(:@max_client_workers, max_workers) if max_workers
@@ -850,17 +830,9 @@ module RemoteServerTest
         readiness_workers << Thread.current
         super(client, **client_options)
       end
-      thread = Thread.new { server.start }
-      deadline = Time.now + 5
+      thread, port = RemoteFixture.start(server)
       begin
         TCPSocket.new("127.0.0.1", port).close
-      rescue SystemCallError
-        raise "server did not start" if Time.now > deadline
-
-        sleep 0.05
-        retry
-      end
-      begin
         # TCP close does not wait for the server worker to release its address slot.
         # Observe admission first, then join that worker before opening test sockets.
         readiness_worker = readiness_workers.pop(timeout: 5)
@@ -1380,11 +1352,9 @@ module RemoteServerTest
         assert(e.status == 404, "expected unreadable receipt target to be unavailable")
         assert(!JSON.generate([e.message, e.details]).include?("Private"), "expected no private payload in error")
       end
-      port = remote_test_port
-      server = HQ::RemoteServer.new(host: "127.0.0.1", port: port, registry: registry, token: "", output: StringIO.new)
-      thread = Thread.new { server.start }
+      server = HQ::RemoteServer.new(host: "127.0.0.1", port: 0, registry: registry, token: "", output: StringIO.new)
+      thread, port = RemoteFixture.start(server)
       begin
-        wait_for_remote_port(port)
         response = Net::HTTP.post(URI("http://127.0.0.1:#{port}/agents"), JSON.generate(attrs), "Content-Type" => "application/json")
         assert(response.code == "404", "expected HTTP receipt retry to remain unavailable")
         assert(!response.body.include?("Private") && !response.body.include?(created[:key]), "expected no private HTTP payload")
@@ -1648,11 +1618,9 @@ module RemoteServerTest
             end
             paths.each { |path| File.chmod(0, path) }
             retry_attrs = invalid ? attrs.merge("prompt" => "   ") : attrs
-            port = remote_test_port
-            server = HQ::RemoteServer.new(host: "127.0.0.1", port: port, registry: registry, token: "", output: StringIO.new)
-            thread = Thread.new { server.start }
+            server = HQ::RemoteServer.new(host: "127.0.0.1", port: 0, registry: registry, token: "", output: StringIO.new)
+            thread, port = RemoteFixture.start(server)
             begin
-              wait_for_remote_port(port)
               HQ::AgentArchiveStore.cache_mutex.synchronize { HQ::AgentArchiveStore.snapshot_cache.clear }
               response = Net::HTTP.post(URI("http://127.0.0.1:#{port}/agents"), JSON.generate(retry_attrs), "Content-Type" => "application/json")
               body = JSON.parse(response.body)
@@ -1722,11 +1690,9 @@ module RemoteServerTest
         with_stubbed_agent_start do
           # The client loses this successful response. Only the durable store knows acceptance.
           accepted = service.create_agent(attrs)
-          port = remote_test_port
-          server = HQ::RemoteServer.new(host: "127.0.0.1", port: port, registry: registry, token: "", output: StringIO.new)
-          thread = Thread.new { server.start }
+          server = HQ::RemoteServer.new(host: "127.0.0.1", port: 0, registry: registry, token: "", output: StringIO.new)
+          thread, port = RemoteFixture.start(server)
           begin
-            wait_for_remote_port(port)
             if quick
               FileUtils.mv(workspace, "#{workspace}-unavailable")
             else
@@ -6141,11 +6107,9 @@ module RemoteServerTest
       FileUtils.mkdir_p(File.join(workspace, ".git"))
       registry = registry_for_project(dir, workspace)
       with_controlled_hung_git(dir) do |git|
-        port = remote_test_port
-        server = HQ::RemoteServer.new(host: "127.0.0.1", port: port, registry: registry, token: "", output: StringIO.new)
-        thread = Thread.new { server.start }
+        server = HQ::RemoteServer.new(host: "127.0.0.1", port: 0, registry: registry, token: "", output: StringIO.new)
+        thread, port = RemoteFixture.start(server)
         begin
-          wait_for_remote_port(port)
           assert(get_while_git_hangs(port, "/projects").code == "200", "expected list-only startup to answer")
           assert(!File.exist?(git.pid_file), "startup and project lists must not launch metadata Git")
           response = get_while_git_hangs(port, "/projects/web")
@@ -6363,25 +6327,6 @@ module RemoteServerTest
         false
       end
       assert(!alive, "expected fake git #{pid} to be gone after its timeout")
-    end
-  end
-
-  def remote_test_port
-    server = TCPServer.new("127.0.0.1", 0)
-    server.addr[1]
-  ensure
-    server&.close
-  end
-
-  def wait_for_remote_port(port)
-    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 5
-    begin
-      TCPSocket.new("127.0.0.1", port).close
-    rescue SystemCallError
-      raise "remote server did not start" if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
-
-      sleep(0.05)
-      retry
     end
   end
 

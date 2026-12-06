@@ -75,4 +75,5 @@ responses exclude prompts, raw process commands, and exception path details.
   Set `TYCHO_PLAYWRIGHT_PATH` to an installed Playwright package to skip the
   temporary npm install. Set `CHROME_PATH` to select Chrome. Set
   `TYCHO_REMOTE_UI_CAPTURE_DIR` to a directory outside the checkout for evidence.
-- `bin/test` remains the required local CI suite. Browser smoke is separate.
+- Run `bin/test --workers 1` for required [local CI signoff](LOCAL_CI.md).
+  Browser smoke is separate.

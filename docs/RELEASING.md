@@ -1,7 +1,7 @@
 # Releasing Tycho
 
 This is the maintainer runbook for cutting Tycho releases. Keep releases small,
-tagged from `main`, and backed by a passing `bin/test` run. Website delivery is
+tagged from `main`, and backed by a passing `bin/test --workers 1` run. Website delivery is
 required for each release. Track GitHub release, Homebrew, website, and social
 results separately; success on one surface does not complete another.
 
@@ -45,11 +45,7 @@ Prepare releases through a small pull request. The release-prep PR should:
    section.
 3. Update durable project status or roadmap notes when a release milestone
    changes.
-4. Run:
-
-   ```sh
-   bin/test
-   ```
+4. Follow the [local CI signoff workflow](LOCAL_CI.md) for the final pushed head.
 
 Use an imperative commit message such as:
 

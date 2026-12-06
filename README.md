@@ -143,8 +143,8 @@ Source-checkout users can replace `tycho` with `bin/tycho` in these examples.
   Tailscale, and multiserver operation.
 - [Scheduled Runs](docs/SCHEDULED_RUNS.md) — recurring agent configuration and
   policies.
-- [Local CI signoff](docs/LOCAL_CI.md) — required maintainer-run `bin/test`
-  attestations for pull requests.
+- [Local CI signoff](docs/LOCAL_CI.md) — required maintainer-run
+  `bin/test --workers 1` attestations for pull requests.
 - [Agent memory](docs/AGENT_MEMORY.md) and
   [delegation](docs/AGENT_DELEGATION.md) — session persistence and managed-agent
   ownership.
@@ -161,7 +161,8 @@ Source-checkout users can replace `tycho` with `bin/tycho` in these examples.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Run `bin/test` and follow the
-[local CI signoff](docs/LOCAL_CI.md) workflow before merging a pull request.
+See [CONTRIBUTING.md](CONTRIBUTING.md). Run `bin/test` for local feedback. For
+required signoff on a pushed PR head, run `bin/test --workers 1` through the
+[local CI signoff workflow](docs/LOCAL_CI.md).
 
 Tycho is released under the [MIT License](LICENSE).

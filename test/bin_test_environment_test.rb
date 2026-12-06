@@ -100,14 +100,11 @@ Dir.mktmpdir("tycho-test-timing-") do |directory|
   TestTiming.record(timing_record, destination: File.join(directory, "denied.jsonl"), stderr: StringIO.new,
                     file_opener: denied_opener)
 
-  write_calls = 0
   failed_io = Object.new
-  failed_io.define_singleton_method(:write) do |value|
-    write_calls += 1
-    raise IOError, "controlled partial write failure" if write_calls > 1
-
-    value.bytesize
+  failed_io.define_singleton_method(:write) do |_value|
+    raise IOError, "controlled write failure"
   end
+
   failed_write_opener = ->(_path, _mode, &block) { block.call(failed_io) }
   TestTiming.record(timing_record, destination: File.join(directory, "partial.jsonl"), stderr: StringIO.new,
                     file_opener: failed_write_opener)
@@ -117,5 +114,21 @@ Dir.mktmpdir("tycho-test-timing-") do |directory|
   written = JSON.parse(File.read(File.join(directory, "stderr.jsonl")))
   raise "timing record changed after stderr failure" unless written["exit_status"] == 37
 end
+
+require_relative "support/test_workers"
+
+commands = %w[a b c d e f g h].map { |name| ["test/#{name}_test.rb"] }
+weights = commands.first(6).map(&:last).zip([8, 7, 6, 5, 4, 3]).to_h
+lanes = TestWorkers.assign(commands.reverse, weights, worker_count: 3)
+expected = {
+  "worker-1" => %w[test/a_test.rb test/f_test.rb test/g_test.rb],
+  "worker-2" => %w[test/b_test.rb test/e_test.rb test/h_test.rb],
+  "worker-3" => %w[test/c_test.rb test/d_test.rb]
+}
+raise "incorrect duration-balanced assignment: #{lanes.inspect}" unless lanes.transform_values { |files| files.map(&:last) } == expected
+
+capped = TestWorkers.assign(commands, weights, worker_count: 20)
+raise "worker cap created empty or duplicate lanes" unless capped.values == commands.map { |command| [command] }
+raise "empty test set created workers" unless TestWorkers.assign([], weights, worker_count: 3).empty?
 
 puts "bin_test_environment_test: ok"
