@@ -16,7 +16,9 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     const errors = [], requests = [];
     page.on("pageerror", e => errors.push(e.message));
     page.on("request", r => { if (["fetch", "xhr"].includes(r.resourceType())) requests.push({ method: r.method(), path: new URL(r.url()).pathname }); });
-    const fields = () => ({ running: change === "agent-stop" && !eligible, status: change === "agent-stop" && !eligible ? "running" : "idle",
+    // One selected fixture revision across detail/catalog/activity responses.
+    // Live cache revision changes would be relevant data in the unrelated window.
+    const fields = () => ({ revision: "loop-fixture-selected", running: change === "agent-stop" && !eligible, status: change === "agent-stop" && !eligible ? "running" : "idle",
       name: renamed ? "Loop fixture B" : "Loop fixture A", schedule_key: change === "schedule-removed" ? "loop-fixture" : null,
       scheduled: change === "schedule-removed", unread: false, awaiting_input: false, blocked: false });
     if (process.env.TYCHO_REMOTE_UI_LOOP_ASSET) await page.route("**/ui.js?*", async route => {
@@ -75,6 +77,8 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
       add(`${phase}:scroll-px`, "le", 1, "CSS px");
       add(`${phase}:input-scroll-px`, "le", 1, "CSS px");
     }
+    add("catalog-settled", "eq", true, "boolean");
+    add("unrelated:selected-stable", "eq", true, "boolean");
     add("unrelated:renders", "eq", 0, "route renders");
     const save = () => {
       if (!captureDir) return;
@@ -120,10 +124,36 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     save();
     if (!baseline) assert(transition.form && !transition.text.includes(message), `${id}: old blocking message remains after eligibility changed`);
     if (transition.form) {
-      // Resume the catalog after the activity-only transition and let its own
-      // metadata settle before measuring an unrelated data change.
-      const settledTick = await page.evaluate(() => { state.lastShellUpdatedAt = null; schedule(300); return loopTicks; });
-      await page.waitForFunction(tick => loopTicks >= tick + 3 && !state.refreshInFlight && !state.activityInFlight, settledTick);
+      // Activity ticks can precede the catalog fields merged into cached detail.
+      // Require the selected value to settle across completed catalog reads,
+      // before typing activates the normal form polling quiet period.
+      await page.evaluate(() => {
+        window.loopReadiness = { start: performance.now(), sequence: state.resourceAppliedSequence, samples: [], stableReads: 0 };
+        state.lastShellUpdatedAt = null;
+        schedule(300);
+      });
+      try {
+        await page.waitForFunction(key => {
+          const readiness = window.loopReadiness;
+          if (state.refreshInFlight || state.activityInFlight || state.resourceAppliedSequence <= readiness.sequence) return false;
+          readiness.sequence = state.resourceAppliedSequence;
+          const agent = findAgent(key), catalog = state.agents.find(a => a.key === key);
+          const catalogFields = ["resource_kind", "prompt_queue_count", "prompt_queue_delegation_callback_count", "prompt_queue_dispatch_error"];
+          const complete = agent && catalog && catalog.resource_kind === "agent" && !catalog.running && catalog.status === "idle" && agent.revision === catalog.revision &&
+            catalogFields.every(field => Object.hasOwn(agent, field) && Object.hasOwn(catalog, field) && agent[field] === catalog[field]);
+          const selected = JSON.stringify(REMOTE_HELPERS.stableConversationValue([agent, scheduleForAgent(agent)]));
+          readiness.stableReads = complete ? (selected === readiness.selected ? readiness.stableReads + 1 : 1) : 0;
+          readiness.selected = selected;
+          readiness.samples.push({ sequence: readiness.sequence, complete: Boolean(complete), selected,
+            catalog: Object.fromEntries(["revision", "running", "status", ...catalogFields].map(field => [field, catalog?.[field]])), stableReads: readiness.stableReads,
+            elapsedMs: performance.now() - readiness.start });
+          return readiness.stableReads >= 3;
+        }, agentKey, { polling: 50, timeout: 15_000 });
+      } finally {
+        row.readiness = await page.evaluate(() => window.loopReadiness);
+        observations[`${id}:catalog-settled`] = [row.readiness.stableReads >= 3];
+        save();
+      }
       const draft = "Keep this Loop draft.\n".repeat(50);
       const input = page.locator("#agent-loop-message");
       await input.fill(draft); await input.focus();
@@ -133,17 +163,18 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
         loopInput.setSelectionRange(7, 19); loopInput.scrollTop = 80;
         window.scrollTo(0, 150);
         window.loopRouteRenders = 0;
-        return { scroll: scrollY, inputScroll: loopInput.scrollTop, tick: loopTicks, hash: location.hash };
+        return { scroll: scrollY, inputScroll: loopInput.scrollTop, catalogSequence: state.resourceAppliedSequence, hash: location.hash,
+          selected: JSON.stringify(REMOTE_HELPERS.stableConversationValue([findAgent(parseRoute().key), scheduleForAgent(findAgent(parseRoute().key))])) };
       });
       await page.evaluate(() => { state.lastShellUpdatedAt = null; schedule(300); });
       const stableSnap = () => page.evaluate(({ stable, draft }) => ({ sameForm: document.querySelector("#agent-loop-form") === loopForm,
         sameInput: document.querySelector("#agent-loop-message") === loopInput, focus: document.activeElement === loopInput,
         draft: loopInput.value === draft, selection: loopInput.selectionStart === 7 && loopInput.selectionEnd === 19,
         route: location.hash === stable.hash, scroll: Math.abs(scrollY - stable.scroll), inputScroll: Math.abs(loopInput.scrollTop - stable.inputScroll),
-        renders: loopRouteRenders }), { stable, draft });
+        renders: loopRouteRenders, selectedStable: JSON.stringify(REMOTE_HELPERS.stableConversationValue([findAgent(parseRoute().key), scheduleForAgent(findAgent(parseRoute().key))])) === stable.selected }), { stable, draft });
       unrelated++;
       await page.waitForFunction(n => state.schedules.some(s => s.name === `Other schedule ${n}`) && state.agents.some(a => a.name === `Other agent ${n}`), unrelated);
-      await page.waitForFunction(tick => loopTicks >= tick + 3 && !state.refreshInFlight && !state.activityInFlight, stable.tick);
+      await page.waitForFunction(sequence => state.resourceAppliedSequence >= sequence + 3 && !state.refreshInFlight && !state.activityInFlight, stable.catalogSequence, { timeout: 15_000, polling: 50 });
       row.unrelated = await stableSnap();
       renamed = true;
       await page.waitForFunction(key => findAgent(key).name === "Loop fixture B", agentKey);
@@ -157,7 +188,12 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
         if (!baseline) assert(observed.sameForm && observed.sameInput && observed.focus && observed.draft && observed.selection && observed.route && observed.scroll <= 1 && observed.inputScroll <= 1, `${id}/${phase}: lost form state`);
       }
       observations[`${id}:unrelated:renders`] = [row.unrelated.renders];
-      if (!baseline) assert.equal(row.unrelated.renders, 0, "unrelated resources rendered Loop");
+      observations[`${id}:unrelated:selected-stable`] = [row.unrelated.selectedStable];
+      save();
+      if (!baseline) {
+        assert(row.unrelated.selectedStable, "selected agent changed during the unrelated update window");
+        assert.equal(row.unrelated.renders, 0, "unrelated resources rendered Loop");
+      }
     }
     save();
     assert.deepEqual(errors, []);
