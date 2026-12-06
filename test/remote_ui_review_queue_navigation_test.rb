@@ -14,6 +14,7 @@ module RemoteUIReviewQueueNavigationTest
         dataset: { rqAgent: "agent", rqPr: "pr" },
         querySelector: selector => {
           const node = {
+            dataset: {},
             focus: () => { focused = selector; context.document.activeElement = node; },
             scrollIntoView: () => { scrolled = selector; },
             getClientRects: () => [{}], closest: () => null,

@@ -11570,7 +11570,8 @@ body:has(#confirmation-dialog[open]) [data-project-deletion-status] {
   outline-offset: -3px;
 }
 .side-conversation-controls svg { width: 16px; height: 16px; flex-shrink: 0; }
-.side-conversation-controls .side-conversation-back { display: none; }
+.side-conversation-controls .side-conversation-back,
+.side-conversation-more { display: none; }
 @media (min-width: 900px) {
   .side-conversation-controls .side-conversation-back { display: inline-flex; }
   .side-conversation-workspace.side-conversation-hide-chat .agent-conversation-pane { display: none; }
@@ -11614,10 +11615,34 @@ body:has(#confirmation-dialog[open]) [data-project-deletion-status] {
 @media (max-width: 899px) {
   #header-side-conversations { display: none; }
   [data-agent-dock] .side-conversation-controls { display: flex; }
-  .side-conversation-controls .ui-button { min-height: 40px; padding-inline: 6px; font-size: 14px; }
+  .side-conversation-controls { position: relative; overflow: visible; }
+  .side-conversation-controls .ui-button {
+    min-height: var(--ds-control-height-md);
+    min-width: var(--ds-control-height-md);
+    padding-inline: 8px;
+    font-size: var(--ds-font-size-3);
+    touch-action: manipulation;
+  }
+  .side-conversation-controls > button { flex: 1 1 auto; }
   .side-conversation-controls [data-side-conversation="conversation"] { border-radius: 7px 0 0 7px; }
-  .side-conversation-controls [data-side-conversation="focus"] { border-inline-start: 1px solid var(--border); border-radius: 0; }
+  .side-conversation-controls [data-side-conversation="pull-requests"] { border-radius: 0; }
+  .side-conversation-more { display: block; border-inline-start: 1px solid var(--border); }
+  .side-conversation-more > summary { border-radius: 0 7px 7px 0; list-style: none; }
+  .side-conversation-more > summary::-webkit-details-marker { display: none; }
+  .side-conversation-more-options {
+    position: absolute;
+    inset: auto 0 calc(100% + 6px) auto;
+    z-index: 5;
+    display: grid;
+    min-width: 144px;
+  }
+  .side-conversation-more-options .ui-button { justify-content: flex-start; border: 0; border-radius: 6px; }
   .side-conversation-workspace .agent-dock { max-height: 60dvh; overflow-y: auto; }
+  .agent-workspace.side-conversation-workspace .agent-dock:has(.side-conversation-more[open]) { overflow: visible; }
+  .side-conversation-review-active .agent-dock > :not(.agent-panel-controls-row) { display: none; }
+}
+@media (max-width: 360px) {
+  .side-conversation-controls > button > svg { display: none; }
 }
 
 @media (max-width: 899px) {
@@ -12069,6 +12094,18 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
 .rq-compose, .rq-private { padding: 16px; border: 1px solid var(--border); border-radius: 10px; margin: 12px 0; }
 .rq-compose textarea { width: 100%; margin-top: 8px; font-size: 16px; min-height: 100px; }
 .rq-compose label { display: block; }
+.rq-notice { flex-basis: 100%; font-size: var(--ds-font-size-3); }
+.rq-notice:empty { position: absolute; }
+.rq-actions:has(.rq-notice:not(:empty)) { align-items: flex-start; }
+.rq-post-actions .error-message,
+.rq-view-actions .error-message { flex-basis: 100%; margin: 0; }
+.rq-file-path summary, .rq-metadata summary, .rq-draft-anchor summary { cursor: pointer; }
+.rq-file-path > :not(summary), .rq-metadata > :not(summary), .rq-draft-anchor > :not(summary) { overflow-wrap: anywhere; }
+.rq-metadata summary, .rq-draft-anchor summary { display: list-item; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rq-metadata summary strong { white-space: inherit; }
+.rq-file-path summary strong { overflow-wrap: anywhere; }
+.review-load-error { display: grid; justify-items: start; gap: 8px; }
+.review-load-error .ui-button { margin-inline: 12px; }
 .rq-private p { color: var(--muted); }
 .rq-empty { padding: 16px; color: var(--muted); }
 .rq-mobile-file { display: none; }
@@ -12080,7 +12117,45 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
 }
 @media (max-width: 700px) {
   .rq button { min-height: 44px; }
-  .rq-gutter button { min-height: 44px; }
+  .rq-line { min-height: 24px; }
+  .rq-gutter button { min-height: 24px; }
+  .rq-gutter { flex-basis: 84px; }
+  .rq-gutter button[data-rq="line"] { width: 39px; }
+  .rq-gutter button[data-rq="thread"] { min-width: 44px; min-height: 44px; }
+  .rq-line > code { align-self: center; padding-block: 0; }
+  .rq button, .rq summary, .review-load-error button { touch-action: manipulation; }
+  .review-load-error button { min-height: var(--ds-control-height-md); }
+  .side-conversation-review-active .side-conversation-body { scroll-padding-top: 60px; }
+  .side-conversation-review-active .agent-pr-diff-shell,
+  .side-conversation-review-active .pr-diff-detail { gap: 4px; }
+  .side-conversation-review-active .pr-diff-management { margin-bottom: 0; }
+  .side-conversation-review-active .pr-diff-management > summary { box-sizing: border-box; min-height: var(--ds-control-height-md); }
+  .rq-mobile-file {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--panel);
+  }
+  .rq-mobile-file select { min-height: var(--ds-control-height-md); }
+  .rq-mobile-file > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .rq-view-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+  .rq-view-actions button { font-size: var(--ds-font-size-3); line-height: var(--ds-line-tight); }
+  .rq-view-actions .error-message { grid-column: 1 / -1; }
+  .rq-view-actions [data-rq="reload"] { min-width: 44px; position: relative; }
+  .rq-view-actions [data-rq="reload"] svg { width: 16px; height: 16px; }
+  .rq-view-actions [data-rq="reload"]:not(:has(~ .error-message)) span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .rq-view-actions [data-rq="reload"][aria-disabled="true"] { opacity: 0.62; }
+  .rq-compose .rq-draft-anchor { margin-bottom: 8px; }
+  .rq-post-actions { padding: 8px 0 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .rq button { transition: none; }
