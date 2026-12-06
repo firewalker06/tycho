@@ -12099,7 +12099,7 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
   flex: 0 0 24px;
   margin-inline: -25px 1px;
 }
-.rq-thread-count, .rq-selection-coordinates { display: none; }
+.rq-thread-indicator, .rq-thread-actions, .rq-selection-coordinates { display: none; }
 @media (min-width: 701px) {
   .rq-line.has-thread .rq-gutter button { width: 59px; }
 }
@@ -12143,7 +12143,7 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
   .rq button { min-height: 44px; }
   .rq-code {
     --rq-edge-inset: 12px;
-    --rq-thread-target: 44px;
+    --rq-thread-indicator-width: 24px;
     --rq-thread-gap: 8px;
     --rq-number-width: 38px;
     --rq-gutter-width: calc(var(--rq-edge-inset) + var(--rq-number-width) + 8px);
@@ -12161,7 +12161,7 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
   .rq-hunk code { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .rq-line { --rq-code-end-inset: var(--rq-edge-inset); min-height: 24px; }
   .rq-line.has-thread {
-    --rq-code-end-inset: calc(var(--rq-edge-inset) + var(--rq-thread-target) + var(--rq-thread-gap));
+    --rq-code-end-inset: calc(var(--rq-edge-inset) + var(--rq-thread-indicator-width) + var(--rq-thread-gap));
   }
   .rq-line::after {
     content: "";
@@ -12218,19 +12218,38 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
   .rq-change-sign { display: inline-block; width: 2ch; }
   .rq-line-actions { padding-block-start: 8px; }
   .rq-selection { scroll-margin-block-end: 8px; }
-  .rq-line > [data-rq="thread"] {
-    left: auto;
+  .rq-line > [data-rq="thread"] { display: none; }
+  .rq-thread-indicator {
+    position: sticky;
     right: var(--rq-edge-inset);
+    display: grid;
+    place-items: center;
     order: 1;
-    flex: 0 0 var(--rq-thread-target);
-    margin: 0;
-    padding: 0;
-    min-width: var(--rq-thread-target);
-    min-height: var(--rq-thread-target);
-    border: 0;
+    flex: none;
+    width: var(--rq-thread-indicator-width);
     background: var(--rq-line-background);
     box-shadow: calc(-1 * var(--rq-thread-gap)) 0 var(--rq-line-background);
+    pointer-events: none;
   }
+  .rq-thread-actions {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .rq-thread-actions button {
+    display: flex;
+    flex: 1 1 7rem;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 4px 8px;
+    font-size: var(--ds-font-size-3);
+    line-height: var(--ds-line-tight);
+  }
+  .rq-thread-actions small { color: var(--muted); }
   .rq-thread-count {
     display: grid;
     place-items: center;
@@ -12242,7 +12261,7 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
     color: var(--text);
     font-variant-numeric: tabular-nums;
   }
-  :root .rq .rq-line :is([data-rq="line"], [data-rq="thread"]):focus-visible {
+  :root .rq :is(.rq-line [data-rq="line"], .rq-thread-actions button):focus-visible {
     outline: 2px solid var(--ds-focus-ring);
     outline-offset: -2px;
   }

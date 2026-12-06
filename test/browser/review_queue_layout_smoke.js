@@ -52,7 +52,7 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
           step: document.querySelector(".rq-step").textContent,
           distinct: getComputedStyle(document.querySelector('[data-rq="inline"]')).color !== getComputedStyle(document.querySelector('[data-rq="code-ref"]')).color,
           rowHeight: rect(".rq-line").height, gutter: rect(".rq-gutter").width,
-          codeTop: rect(".rq-code").top, dockTop: rect("[data-agent-dock]").top,
+          codeTop: rect(".rq-code").top, codeBottom: rect(".rq-code").bottom, dockTop: rect("[data-agent-dock]").top,
           queueWidth: rect(".rq").width,
         };
       });
@@ -65,7 +65,7 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
       check(`${prefix}:step`, geometry.step, "eq", "01");
       check(`${prefix}:destination-distinct`, geometry.distinct, "eq", true);
       check(`${prefix}:gutter-px`, geometry.gutter, "le", 84);
-      check(`${prefix}:row-px`, geometry.rowHeight, "le", name === "mobile" ? 44 : 34);
+      check(`${prefix}:row-px`, geometry.rowHeight, "le", name === "mobile" ? 24 : 34);
       check(`${prefix}:visible-source`, geometry.codeTop + geometry.rowHeight <= geometry.dockTop, "eq", true);
       await page.locator(".rq-code").evaluate(e => { e.scrollLeft = 500; });
       const pinned = await page.evaluate(() => Math.abs(document.querySelector(".rq-gutter").getBoundingClientRect().left - document.querySelector(".rq-code").getBoundingClientRect().left));
@@ -74,7 +74,7 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
       if (name === "mobile") {
         const gutter = await page.locator(".rq-line").evaluateAll(rows => rows.map(row => {
           const number = row.querySelector('[data-rq="line"]');
-          const marker = row.querySelector('[data-rq="thread"]');
+          const marker = row.querySelector(".rq-thread-indicator");
           return {
             numbers: [...number.children].filter(child => child.getClientRects().length).map(child => child.textContent),
             coordinates: number.getAttribute("aria-description"),
@@ -84,13 +84,16 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
           };
         }));
         check(`${prefix}:context-new-number`, gutter[0].numbers.join(","), "eq", "51");
-        check(`${prefix}:context-both-coordinates`, gutter[0].coordinates, "eq", "Old line 41 · New line 51");
+        check(`${prefix}:context-coordinates-and-thread-route`, gutter[0].coordinates, "eq", "Old line 41 · New line 51 · 1 thread · Right Arrow moves to the thread action");
         check(`${prefix}:deletion-old-number`, gutter[1].numbers.join(","), "eq", "42");
         check(`${prefix}:addition-new-number`, gutter[2].numbers.join(","), "eq", "52");
         check(`${prefix}:ordinary-row-px`, gutter[1].height, "eq", 24);
         check(`${prefix}:plain-gutter`, gutter[1].border, "eq", "0px");
-        check(`${prefix}:thread-target-px`, gutter[0].marker, "eq", 44);
-        check(`${prefix}:ordinary-row-no-thread-target`, gutter[1].marker, "eq", 0);
+        check(`${prefix}:thread-indicator-px`, gutter[0].marker, "eq", 24);
+        check(`${prefix}:ordinary-row-no-thread-indicator`, gutter[1].marker, "eq", 0);
+        const threadAction = await page.locator('[data-rq="thread-line"]').first().boundingBox();
+        check(`${prefix}:separate-thread-touch-target`, threadAction.height >= 44 && threadAction.width >= 44, "eq", true);
+        check(`${prefix}:target-below-code`, threadAction.y >= geometry.codeBottom, "eq", true);
         const edges = await page.locator(".rq-code").evaluate(async scroller => {
           const source = scroller.querySelector(".rq-line.added code");
           source.scrollIntoView({ block: "nearest", inline: "nearest" });
