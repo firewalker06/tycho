@@ -19,13 +19,13 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     const ref = { id: "fixture-pr", repository: "example/fixture", number: 12, title: "Review layout fixture",
       url: "https://github.com/example/fixture/pull/12", snapshot: { snapshot_id: "fixture-snapshot", fresh: true } };
     const files = ["first.rb", "second.js", "third.rb"].map(file => ({ path: file, status: "modified", additions: 1, deletions: 1,
-      hunks: [{ header: "@@ -41,3 +41,3 @@", lines: [
-        { kind: "context", old_number: 41, new_number: 41, content: "class Fixture" },
+      hunks: [{ header: "@@ -41,2 +51,2 @@", lines: [
+        { kind: "context", old_number: 41, new_number: 51, content: "class Fixture" },
         { kind: "removed", old_number: 42, content: "  old_value" },
-        { kind: "added", new_number: 42, content: "  new_value" + " ".repeat(140) + "long source" },
+        { kind: "added", new_number: 52, content: "  new_value" + " ".repeat(140) + "long source" },
       ] }] }));
     const diff = { ...ref, snapshot_id: "fixture-snapshot", head_sha: "fixture-head", base_sha: "fixture-base", files };
-    let inline = [{ id: 91, path: files[0].path, line: 41, side: "RIGHT", user: { login: "Reviewer" }, body: "Review this source" }];
+    let inline = [{ id: 91, path: files[0].path, line: 51, side: "RIGHT", user: { login: "Reviewer" }, body: "Review this source" }];
     await page.route("**/agents/*/pull-requests**", async route => {
       assert.equal(route.request().method(), "GET", "layout fixture must not post to GitHub");
       const pathname = new URL(route.request().url()).pathname;
@@ -71,6 +71,27 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
       const pinned = await page.evaluate(() => Math.abs(document.querySelector(".rq-gutter").getBoundingClientRect().left - document.querySelector(".rq-code").getBoundingClientRect().left));
       check(`${prefix}:pinned-gutter-px`, pinned, "le", 2);
       await page.locator(".rq-code").evaluate(e => { e.scrollLeft = 0; });
+      if (name === "mobile") {
+        const gutter = await page.locator(".rq-line").evaluateAll(rows => rows.map(row => {
+          const number = row.querySelector('[data-rq="line"]');
+          const marker = row.querySelector('[data-rq="thread"]');
+          return {
+            numbers: [...number.children].filter(child => child.getClientRects().length).map(child => child.textContent),
+            coordinates: number.getAttribute("aria-description"),
+            height: row.getBoundingClientRect().height,
+            border: getComputedStyle(number).borderLeftWidth,
+            marker: marker ? marker.getBoundingClientRect().width : 0,
+          };
+        }));
+        check(`${prefix}:context-new-number`, gutter[0].numbers.join(","), "eq", "51");
+        check(`${prefix}:context-both-coordinates`, gutter[0].coordinates, "eq", "Old line 41 · New line 51");
+        check(`${prefix}:deletion-old-number`, gutter[1].numbers.join(","), "eq", "42");
+        check(`${prefix}:addition-new-number`, gutter[2].numbers.join(","), "eq", "52");
+        check(`${prefix}:ordinary-row-px`, gutter[1].height, "eq", 24);
+        check(`${prefix}:plain-gutter`, gutter[1].border, "eq", "0px");
+        check(`${prefix}:thread-target-px`, gutter[0].marker, "eq", 44);
+        check(`${prefix}:ordinary-row-no-thread-target`, gutter[1].marker, "eq", 0);
+      }
       if (captureDir) await page.screenshot({ path: path.join(captureDir, `${name}-${theme}-initial.png`) });
       row.themes.push({ theme, ...geometry, pinned });
     }
@@ -81,7 +102,7 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     check(`${name}:management-stays-open`, await page.locator(".pr-diff-management").first().evaluate(e => e.open), "eq", true);
     check(`${name}:management-draft`, await page.locator('[data-add-pr-diff-form] input').inputValue(), "eq", "https://github.com/example/fixture/pull/13");
     files[0].path = "lib/" + "x".repeat(220) + ".rb";
-    inline = Array.from({ length: 8 }, (_, i) => ({ id: 91 + i, path: files[0].path, line: 41, side: "RIGHT",
+    inline = Array.from({ length: 8 }, (_, i) => ({ id: 91 + i, path: files[0].path, line: 51, side: "RIGHT",
       user: { login: "author".repeat(50) }, created_at: "metadata".repeat(50), body: "Long body ".repeat(60) }));
     await page.reload();
     await page.locator(".rq-thread").first().waitFor();
