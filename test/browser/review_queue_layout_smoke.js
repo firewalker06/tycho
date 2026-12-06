@@ -2,7 +2,53 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
+async function checkCatalogManagement(browser, baseUrl, agentKey) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    const getCatalog = async () => {
+      const response = await page.request.get(`${baseUrl}/agents/${encodeURIComponent(agentKey)}/pull-requests`);
+      assert.ok(response.ok(), `Catalog response: ${response.status()}`);
+      return response.json();
+    };
+    await page.goto(`${baseUrl}/ui#agent/${encodeURIComponent(agentKey)}`);
+    const initial = await getCatalog();
+    assert.deepEqual(initial.pull_requests, [], "The fixture must start with an empty server catalog");
+
+    await page.locator("#header-more-button").click();
+    const review = page.locator(`[data-open-agent-pr-diffs="${agentKey}"]`);
+    await review.waitFor();
+    assert.match(await review.innerText(), /Review\s+No pull requests · Attach one/);
+    await review.click();
+
+    const shell = page.locator(".agent-pr-diff-shell");
+    const empty = shell.locator(".empty-state").filter({ hasText: "No pull requests" });
+    const url = "https://github.com/example/web/pull/123";
+    await empty.waitFor();
+    const attach = shell.locator("[data-add-pr-diff-form]");
+    await attach.locator('input[name="url"]').fill(url);
+    await attach.getByRole("button", { name: "Attach" }).click();
+    const remove = shell.locator("[data-remove-pr-diff]");
+    await remove.waitFor({ state: "attached" });
+    if (!await remove.isVisible()) {
+      await shell.locator("summary").filter({ hasText: "PR details" }).click();
+    }
+    assert.equal(await shell.getByRole("link", { name: "Open pull request" }).getAttribute("href"), url);
+    assert.deepEqual((await getCatalog()).pull_requests.map(item => item.url), [url]);
+
+    await remove.click();
+    await page.locator("[data-confirmation-accept]").click();
+    await empty.waitFor();
+    const final = await getCatalog();
+    assert.deepEqual(final.pull_requests, [], "Removal must persist in the server catalog");
+    assert.ok(final.catalog_revision >= initial.catalog_revision + 2, "Attach and remove must advance the catalog");
+  } finally {
+    await page.close();
+  }
+}
+
 module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
+  await checkCatalogManagement(browser, baseUrl, agentKey);
+  console.log("Review catalog: empty, attach, and remove passed");
   const evidence = [], assertions = [], observations = {};
   const check = (name, value, op, expect) => {
     observations[name] = [value];
