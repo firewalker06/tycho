@@ -101,7 +101,7 @@ module HQ
 
       def to_hash
         result = {
-          "started_at" => started_at&.iso8601,
+          "started_at" => started_at&.iso8601(started_at.nsec.zero? ? 0 : 9),
           "finished_at" => finished_at&.iso8601,
           "exit_code" => exit_code,
           "status" => status,
@@ -504,12 +504,7 @@ module HQ
     end
 
     def context_pressure
-      stat = File.stat(raw_log_path) if File.file?(raw_log_path)
-      cache_key = [stat&.size, stat&.mtime&.to_f, @context_pressure_acknowledged_signal]
-      return @context_pressure_cache if @context_pressure_cache_key == cache_key && @context_pressure_cache
-
-      @context_pressure_cache_key = cache_key
-      @context_pressure_cache = ContextPressure.new(self).snapshot
+      (@context_pressure ||= ContextPressure.new(self)).snapshot
     end
 
     def acknowledge_context_pressure!(signal_id)
@@ -518,13 +513,11 @@ module HQ
       raise ArgumentError, "Context pressure signal has changed; refresh and try again" if expected.empty? || signal_id.to_s != expected
 
       @context_pressure_acknowledged_signal = expected
-      @context_pressure_cache_key = nil
       context_pressure
     end
 
     def dismiss_context_pressure!
       @context_pressure_dismissed = true
-      @context_pressure_cache_key = nil
       context_pressure
     end
 

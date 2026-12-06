@@ -2,6 +2,7 @@
 
 require "json"
 require "tmpdir"
+require "time"
 
 require_relative "../lib/hq/domain/managed_agent"
 
@@ -9,6 +10,8 @@ module ContextPressureTest
   module_function
 
   def run!
+    assert_string_error_preserves_measurement
+    assert_codex_rollout_measurement
     assert_codex_measured_warning_and_acknowledgement
     assert_dismissal_is_permanent_for_one_agent
     assert_later_low_measurement_clears_warning
@@ -17,6 +20,80 @@ module ContextPressureTest
     assert_pi_compaction_is_reported
     assert_unsupported_harness_is_unknown
     puts "context_pressure_test: ok"
+  end
+
+  def assert_string_error_preserves_measurement
+    with_agent("codex") do |agent, log|
+      append(log, "type" => "token_count", "context_tokens" => 90_000, "context_window" => 100_000)
+      append(log, "type" => "error", "message" => "Reconnecting... 2/5 (Selected model is at capacity)")
+      append(log, "type" => "event_msg", "payload" => [])
+      append(log, "type" => "token_count", "info" => { "last_token_usage" => "unexpected" })
+      append(log, "type" => "error", "error" => ["unexpected"])
+      assert(agent.context_pressure["warning"], "unexpected event shapes must preserve valid context evidence")
+    end
+  end
+
+  def assert_codex_rollout_measurement
+    session_id = "01934567-1234-7890-abcd-1234567890ab"
+    with_agent("codex") do |agent, log|
+      agent = HQ::ManagedAgent.from_hash(agent.to_hash.merge("session_id" => session_id))
+      append(log, "type" => "thread.started", "thread_id" => session_id)
+      append(log, "type" => "turn.completed", "usage" => { "input_tokens" => 999_999 })
+      sessions = File.join(File.dirname(log), "sessions", "2026", "10", "03")
+      FileUtils.mkdir_p(sessions)
+      previous_codex_home = ENV["CODEX_HOME"]
+      begin
+        ENV["CODEX_HOME"] = File.dirname(log)
+        rollout = File.join(sessions, "rollout-2026-10-03T04-00-00-#{session_id}.jsonl")
+        other = File.join(sessions, "rollout-2026-10-03T04-00-01-01934567-1234-7890-abcd-1234567890ac.jsonl")
+        append(other, rollout_count(99_000, "2026-10-03 05:00:02"))
+        assert(agent.context_pressure["state"] == "unknown",
+               "cumulative usage and another session must leave pressure unknown")
+        append(rollout, rollout_count(90_000, "2026-10-03 04:00:02"))
+        append(rollout, "type" => "event_msg", "payload" => { "type" => "token_count", "info" => nil })
+        pressure = agent.context_pressure
+        assert(pressure["warning"] && pressure["used_tokens"] == 90_000 && pressure["limit_tokens"] == 100_000,
+               "expected the active token count from the matching rollout")
+        File.open(log, "a") { |file| file.puts("=== [2026-10-03 05:00:00] start ===") }
+        stale = agent.context_pressure
+        assert(stale["state"] == "stale" && stale["stale"] && !stale["warning"],
+               "a resumed session must make the previous rollout sample stale as soon as the new run starts")
+        append(log, "type" => "thread.started", "thread_id" => session_id)
+        append(log, "type" => "turn.completed", "usage" => { "input_tokens" => 999_999 })
+        append(rollout, rollout_count(98_000, "2026-10-03 05:00:00"))
+        append(rollout, rollout_count(98_000, "2026-10-03 05:00:03").merge("timestamp" => "invalid"))
+        assert(agent.context_pressure["state"] == "stale",
+               "a sample from the same second as an imprecise start, or with an invalid timestamp, cannot clear staleness")
+        append(rollout, rollout_count(10_000, "2026-10-03 05:00:02"))
+        assert(agent.context_pressure["state"] == "normal",
+               "new rollout telemetry must update pressure even when the raw log has not changed")
+        File.open(log, "a") { |file| file.puts("=== [2026-10-03 06:00:00] start ===") }
+        start = Time.strptime("2026-10-03 06:00:00", "%Y-%m-%d %H:%M:%S")
+        run = HQ::ManagedAgent::AgentRun.new(started_at: start + 0.5, log_path: log)
+        reloaded = HQ::ManagedAgent.from_hash(agent.to_hash.merge("runs" => [run.to_hash]))
+        append(rollout, rollout_count(10_000, "2026-10-03 06:00:00").merge("timestamp" => (start + 0.25).utc.iso8601(3)))
+        assert(reloaded.context_pressure["state"] == "stale", "a sample before the precise start must stay stale")
+        append(rollout, rollout_count(95_000, "2026-10-03 06:00:00").merge("timestamp" => (start + 0.75).utc.iso8601(3)))
+        assert(reloaded.context_pressure["state"] == "critical", "a current sample within the start second must be usable")
+      ensure
+        ENV["CODEX_HOME"] = previous_codex_home
+      end
+    end
+  end
+
+  def rollout_count(active_tokens, local_time)
+    {
+      "type" => "event_msg",
+      "timestamp" => Time.strptime(local_time, "%Y-%m-%d %H:%M:%S").utc.iso8601,
+      "payload" => {
+        "type" => "token_count",
+        "info" => {
+          "last_token_usage" => { "total_tokens" => active_tokens },
+          "total_token_usage" => { "total_tokens" => 999_999 },
+          "model_context_window" => 100_000
+        }
+      }
+    }
   end
 
   def assert_later_low_measurement_clears_warning
