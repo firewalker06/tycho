@@ -27,6 +27,10 @@ ensure
   server&.close
 end
 
+def review_layout_smoke?
+  ENV["TYCHO_REMOTE_UI_REVIEW_QUEUE_LAYOUT_ONLY"] == "1" || ENV["TYCHO_REMOTE_UI_PR_DIFF_MANAGEMENT_ONLY"] == "1"
+end
+
 def write_fixture(dir)
   config_dir = File.join(dir, "config")
   home_dir = File.join(dir, "home")
@@ -53,7 +57,7 @@ def write_fixture(dir)
         path: #{workspace.inspect}
         agent: codex
   YAML
-  config << "    pr_url: https://github.com/example/web/pull/123\n" unless ENV["TYCHO_REMOTE_UI_PR_DIFF_MANAGEMENT_ONLY"] == "1"
+  config << "    pr_url: https://github.com/example/web/pull/123\n" unless review_layout_smoke?
   if ENV["TYCHO_REMOTE_UI_AUTO_NAME_ONLY"] == "1" || ENV["TYCHO_REMOTE_UI_QUICK_OPTIONS_ONLY"] == "1"
     %w[zulu alpha-b alpha-a].zip(%w[Zulu alpha Alpha]).each do |key, name|
       config << "  - key: #{key}\n    name: #{name}\n    path: #{workspace.inspect}\n    agent: codex\n"
@@ -1089,7 +1093,6 @@ def write_smoke_script(path)
       const attachmentDownloadOnly = process.env.TYCHO_REMOTE_UI_ATTACHMENT_DOWNLOAD_ONLY === "1";
       const quickAgentsPriorityOnly = process.env.TYCHO_REMOTE_UI_QUICK_AGENTS_PRIORITY_ONLY === "1";
       const optimisticDetailFormsOnly = process.env.TYCHO_REMOTE_UI_OPTIMISTIC_DETAIL_FORMS_ONLY === "1";
-      const prDiffManagementOnly = process.env.TYCHO_REMOTE_UI_PR_DIFF_MANAGEMENT_ONLY === "1";
       const queueControlsOnly = process.env.TYCHO_REMOTE_UI_QUEUE_CONTROLS_ONLY === "1";
       const notificationOnly = process.env.TYCHO_REMOTE_UI_NOTIFICATION_ONLY === "1";
       const markdownFrontmatterOnly = process.env.TYCHO_REMOTE_UI_MARKDOWN_FRONTMATTER_ONLY === "1";
@@ -3643,98 +3646,6 @@ title: !123 value
         if (captureDir) await page.screenshot({ path: path.join(captureDir, "optimistic-detail-failure-mobile.png"), fullPage: false });
       }
 
-      async function assertPrDiffManagement() {
-        const candidate = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-        const key = unscheduledAgentKey;
-        try {
-          await candidate.goto(`${baseUrl}/ui#agent/${encodeURIComponent(key)}`, { waitUntil: "networkidle" });
-          await candidate.waitForSelector("#prompt-input", { state: "visible", timeout: 10_000 });
-          const initialCatalog = await candidate.evaluate(async (agentKey) => {
-            const response = await fetch(`/agents/${encodeURIComponent(agentKey)}/pull-requests`);
-            if (!response.ok) throw new Error(`Could not load initial PR catalog: ${response.status}`);
-            return response.json();
-          }, key);
-          if (initialCatalog.pull_requests?.length !== 0) {
-            throw new Error(`PR management fixture did not start server-backed and empty: ${JSON.stringify(initialCatalog)}`);
-          }
-
-          await candidate.click("#header-more-button");
-          await candidate.waitForSelector(`[data-open-agent-pr-diffs='${key}']`, { state: "visible", timeout: 10_000 });
-          const navigationLabel = await candidate.locator(`[data-open-agent-pr-diffs='${key}']`).innerText();
-          if (!navigationLabel.includes("PR Diffs") || !navigationLabel.includes("No pull requests") ||
-              !navigationLabel.includes("Attach one")) {
-            throw new Error(`Zero-PR navigation was not discoverable: ${JSON.stringify(navigationLabel)}`);
-          }
-          if (captureDir) await candidate.screenshot({ path: path.join(captureDir, "pr-diffs-zero-pr-navigation.png"), fullPage: false });
-
-          await candidate.click(`[data-open-agent-pr-diffs='${key}']`);
-          await candidate.waitForSelector(".agent-pr-diff-shell .empty-state", { state: "visible", timeout: 10_000 });
-          await candidate.waitForSelector("[data-add-pr-diff-form]", { state: "visible", timeout: 10_000 });
-          const attachControlGeometry = await candidate.evaluate(() => {
-            const input = document.querySelector("[data-add-pr-diff-form] input[name='url']");
-            const button = document.querySelector("[data-add-pr-diff-form] button[type='submit']");
-            const inputRect = input?.getBoundingClientRect();
-            const buttonRect = button?.getBoundingClientRect();
-            return {
-              inputHeight: inputRect?.height,
-              buttonHeight: buttonRect?.height,
-              inputBottom: inputRect?.bottom,
-              buttonBottom: buttonRect?.bottom,
-            };
-          });
-          if (Math.abs(attachControlGeometry.inputHeight - attachControlGeometry.buttonHeight) > 1 ||
-              Math.abs(attachControlGeometry.inputBottom - attachControlGeometry.buttonBottom) > 1) {
-            throw new Error(`Attach controls are not aligned: ${JSON.stringify(attachControlGeometry)}`);
-          }
-          if (captureDir) await candidate.screenshot({ path: path.join(captureDir, "pr-diffs-zero-pr-empty-state.png"), fullPage: false });
-
-          const form = "[data-add-pr-diff-form]";
-          await candidate.fill(`${form} input[name='url']`, "https://github.com/example/web/pull/123");
-          await candidate.click(`${form} button[type='submit']`);
-          await candidate.waitForSelector("[data-remove-pr-diff]", { state: "visible", timeout: 10_000 });
-          await candidate.waitForSelector("a[aria-label='Open pull request']", { state: "visible", timeout: 10_000 });
-          const prActionGeometry = await candidate.evaluate(() => {
-            const actions = document.querySelector(".pr-diff-title-actions");
-            const open = actions?.querySelector("a[aria-label='Open pull request']");
-            const remove = actions?.querySelector("[data-remove-pr-diff]");
-            const openRect = open?.getBoundingClientRect();
-            const removeRect = remove?.getBoundingClientRect();
-            return {
-              direction: actions ? getComputedStyle(actions).flexDirection : null,
-              openText: open?.textContent?.trim(),
-              openWidth: openRect?.width,
-              openHeight: openRect?.height,
-              openTop: openRect?.top,
-              removeWidth: removeRect?.width,
-              removeHeight: removeRect?.height,
-              removeTop: removeRect?.top,
-            };
-          });
-          if (prActionGeometry.direction !== "row" || prActionGeometry.openText ||
-              Math.abs(prActionGeometry.openWidth - prActionGeometry.removeWidth) > 1 ||
-              Math.abs(prActionGeometry.openHeight - prActionGeometry.removeHeight) > 1 ||
-              Math.abs(prActionGeometry.openTop - prActionGeometry.removeTop) > 1) {
-            throw new Error(`PR actions are not compact and aligned: ${JSON.stringify(prActionGeometry)}`);
-          }
-          if (captureDir) await candidate.screenshot({ path: path.join(captureDir, "pr-diffs-zero-pr-attached-state.png"), fullPage: false });
-
-          await candidate.click("[data-remove-pr-diff]");
-          await candidate.click("[data-confirmation-accept]");
-          await candidate.waitForSelector(".agent-pr-diff-shell .empty-state", { state: "visible", timeout: 10_000 });
-          const finalCatalog = await candidate.evaluate(async (agentKey) => {
-            const response = await fetch(`/agents/${encodeURIComponent(agentKey)}/pull-requests`);
-            if (!response.ok) throw new Error(`Could not load final PR catalog: ${response.status}`);
-            return response.json();
-          }, key);
-          if (finalCatalog.pull_requests?.length !== 0 || Number(finalCatalog.catalog_revision) < 2) {
-            throw new Error(`PR removal did not persist safely: ${JSON.stringify(finalCatalog)}`);
-          }
-          if (captureDir) await candidate.screenshot({ path: path.join(captureDir, "pr-diffs-zero-pr-removed-state.png"), fullPage: false });
-        } finally {
-          await candidate.close();
-        }
-      }
-
       try {
         if (notificationOnly) {
           await page.goto(`${baseUrl}/ui#notification/notification-missing`, { waitUntil: "networkidle" });
@@ -3871,12 +3782,6 @@ title: !123 value
           await assertBlockedQueueControls();
           if (errors.length) throw new Error(`Browser console errors: ${errors.join(" | ")}`);
           console.log("remote-ui-queue-controls-smoke: ok");
-          return;
-        }
-        if (prDiffManagementOnly) {
-          await assertPrDiffManagement();
-          if (errors.length) throw new Error(`Browser console errors: ${errors.join(" | ")}`);
-          console.log("remote-ui-pr-diff-management-smoke: ok");
           return;
         }
         if (optimisticDetailFormsOnly) {
@@ -11406,7 +11311,7 @@ Dir.mktmpdir("tycho-remote-ui-smoke") do |dir|
       run_conversation_browser_smoke!(dir:, base_url:, agent_key:, browser:, test_name: ENV["TYCHO_REMOTE_UI_PROMPT_CONCURRENCY_ONLY"] == "1" ? "prompt_outbox_concurrency_smoke" : ENV["TYCHO_REMOTE_UI_PROMPT_RETRY_ONLY"] == "1" ? "prompt_retry_smoke" : "prompt_receipt_smoke")
       next
     end
-    if ENV["TYCHO_REMOTE_UI_REVIEW_QUEUE_LAYOUT_ONLY"] == "1"
+    if review_layout_smoke?
       run_conversation_browser_smoke!(dir:, base_url:, agent_key:, browser:, test_name: "review_queue_layout_smoke")
       next
     end
@@ -11707,7 +11612,7 @@ if ENV["TYCHO_REMOTE_UI_CONVERSATION_ANIMATION_ONLY"] == "1"
     if ENV["TYCHO_REMOTE_UI_ATTACHMENT_DOWNLOAD_ONLY"] == "1"
       associate_agent_download_fixture(fixture.fetch(:logs_dir), agent_key, fixture.fetch(:workspace))
     end
-    associate_agent_pull_request(fixture.fetch(:logs_dir), unscheduled_agent_key) unless ENV["TYCHO_REMOTE_UI_PR_DIFF_MANAGEMENT_ONLY"] == "1"
+    associate_agent_pull_request(fixture.fetch(:logs_dir), unscheduled_agent_key)
     begin
       wait_for_resource_agents(
         base_url,

@@ -24,7 +24,7 @@ module CLICommandTest
   def run!
     assert_fixture_waits_for_finalizer_process_exit
     assert_harness_list_catalogs
-    assert_version_output
+    assert_short_version_output
     assert_project_commands_manage_full_lifecycle
     assert_project_command_and_help_paths_do_not_create_projects
     assert_agent_queue_notice_and_read_outputs
@@ -35,7 +35,7 @@ module CLICommandTest
     assert_remote_client_reports_timeout_and_unsupported_operation
     assert_debug_claude_is_listed_in_usage
     assert_metrics_commands_are_listed_in_usage
-    assert_debug_claude_run_agent_uses_claude_defaults
+    assert_doctor_claude_run_agent_uses_claude_defaults
     puts "cli_command_test: ok"
   end
 
@@ -137,8 +137,8 @@ module CLICommandTest
       missing = JSON.parse(result[:stdout]).fetch("harnesses").first
       assert(missing["models"].empty? && missing["catalog_source"] == "codex defaults", "expected explicit fallback catalog")
       [["--harness", "absent"], ["--model", "absent"], ["extra"]].each do |args|
-        result = run_tycho(env, "harness", "list", *args, "--json")
-        assert(!result[:status].success?, "expected invalid selection to fail: #{args}")
+        result = run_cli_probe(env, "harness", "list", *args, "--json", use_executable: args == ["extra"])
+        assert(result.fetch(:exit_status) == 1, "expected invalid selection to fail: #{args}")
         assert(JSON.parse(result[:stdout])["error"], "expected JSON failure")
       end
     end
@@ -329,12 +329,10 @@ module CLICommandTest
     end
   end
 
-  def assert_version_output
-    %w[--version -v].each do |flag|
-      result = run_tycho({}, flag)
-      assert(result.fetch(:status).success? && result.fetch(:stdout) == "Tycho #{HQ::VERSION}\n" &&
-             result.fetch(:stderr).empty?, "expected #{flag} to print the Tycho version")
-    end
+  def assert_short_version_output
+    result = run_tycho({}, "-v")
+    assert(result.fetch(:status).success? && result.fetch(:stdout) == "Tycho #{HQ::VERSION}\n" &&
+           result.fetch(:stderr).empty?, "expected -v to print the Tycho version")
   end
 
   def assert_remote_server_commands_manage_full_agent_lifecycle
@@ -1116,26 +1114,26 @@ module CLICommandTest
       }
 
       %w[--help -h].each do |help_flag|
-        root_help = run_project_probe(env, "project", help_flag, use_executable: help_flag == "--help")
+        root_help = run_cli_probe(env, "project", help_flag, use_executable: help_flag == "--help")
         assert_successful_help(root_help, "project #{help_flag}", "Create a project")
         assert_registry_unchanged(config_path, initial_registry, "project #{help_flag}")
       end
 
       %w[create list show update archive].each do |command|
         %w[--help -h].each do |help_flag|
-          result = run_project_probe(env, "project", command, help_flag)
+          result = run_cli_probe(env, "project", command, help_flag)
           assert_successful_help(result, "project #{command} #{help_flag}", "tycho project #{command}")
           assert_registry_unchanged(config_path, initial_registry, "project #{command} #{help_flag}")
         end
       end
 
-      missing_command = run_project_probe(env, "project", use_executable: true)
+      missing_command = run_cli_probe(env, "project", use_executable: true)
       assert_failed_command(missing_command, "project", status: 64, error: "Missing project command")
       assert(missing_command.fetch(:stderr).include?("tycho project create <project-key> [options]"),
              "expected project usage to advertise explicit creation")
       assert_registry_unchanged(config_path, initial_registry, "project")
 
-      help = run_project_probe(env, "project", "help")
+      help = run_cli_probe(env, "project", "help")
       assert_failed_command(help, "project help", status: 1, error: "Unexpected argument for tycho project: help")
       assert_registry_unchanged(config_path, initial_registry, "project help")
 
@@ -1146,16 +1144,16 @@ module CLICommandTest
       assert_registry_unchanged(config_path, initial_registry, "project list")
 
       %w[show update archive].each do |command|
-        result = run_project_probe(env, "project", command)
+        result = run_cli_probe(env, "project", command)
         assert_failed_command(result, "project #{command}", status: 1)
         assert_registry_unchanged(config_path, initial_registry, "project #{command}")
       end
 
-      shorthand = run_project_probe(env, "project", "demo", "--path", workspace)
+      shorthand = run_cli_probe(env, "project", "demo", "--path", workspace)
       assert_failed_command(shorthand, "project demo", status: 1, error: 'ERROR: "tycho project" was called with arguments')
       assert_registry_unchanged(config_path, initial_registry, "project demo")
 
-      missing_key = run_project_probe(env, "project", "create")
+      missing_key = run_cli_probe(env, "project", "create")
       assert_failed_command(missing_key, "project create", status: 1)
       assert_registry_unchanged(config_path, initial_registry, "project create")
 
@@ -1166,7 +1164,7 @@ module CLICommandTest
         ["project", "--path", workspace]
       ]
       malformed_commands.each do |args|
-        result = run_project_probe(env, *args)
+        result = run_cli_probe(env, *args)
         command = args.join(" ")
         assert_failed_command(result, command, status: 1)
         assert_registry_unchanged(config_path, initial_registry, command)
@@ -1189,7 +1187,7 @@ module CLICommandTest
         ["project", "archive", "demo", "extra"]
       ]
       malformed_existing_commands.each do |args|
-        result = run_project_probe(env, *args)
+        result = run_cli_probe(env, *args)
         command = args.join(" ")
         assert_failed_command(result, command, status: 1, error: "Unexpected argument for tycho project")
         assert_registry_unchanged(config_path, created_registry, command)
@@ -1201,15 +1199,14 @@ module CLICommandTest
     end
   end
 
-  # The syntax matrix shares the loaded dispatcher. Representative help and
-  # error cases still run bin/tycho to check its streams and process exit codes.
-  def run_project_probe(env, *args, use_executable: false)
+  def run_cli_probe(env, *args, use_executable: false)
     if use_executable
       result = run_tycho(env, *args)
       return result.merge(exit_status: result.fetch(:status).exitstatus)
     end
 
     original_stdout, original_stderr, original_program = $stdout, $stderr, $PROGRAM_NAME
+    original_harnesses = HQ.custom_harnesses.values
     out, err = StringIO.new, StringIO.new
     with_env(env) do
       $stdout, $stderr, $PROGRAM_NAME = out, err, EXECUTABLE
@@ -1217,6 +1214,7 @@ module CLICommandTest
       { stdout: out.string, stderr: err.string, exit_status: status }
     ensure
       $stdout, $stderr, $PROGRAM_NAME = original_stdout, original_stderr, original_program
+      HQ.custom_harnesses = original_harnesses
     end
   end
 
@@ -1248,7 +1246,7 @@ module CLICommandTest
            "expected usage to list the Claude debug command")
   end
 
-  def assert_debug_claude_run_agent_uses_claude_defaults
+  def assert_doctor_claude_run_agent_uses_claude_defaults
     Dir.mktmpdir("hq-cli-debug-claude-test") do |dir|
       config_path = File.join(dir, "hq.yml")
       prompts_path = File.join(dir, "system_prompts.yml")
@@ -1275,7 +1273,7 @@ module CLICommandTest
             with_stubbed_agent_start do |started_agents|
               out = StringIO.new
               err = StringIO.new
-              code = HQ::CLICommand.debug_claude({ run_agent: true }, out: out, err: err)
+              code = HQ::CLICommand.doctor(%w[--claude --run-agent], out:, err:)
               saved = JSON.parse(File.read(agents_file)).fetch(0)
               started = started_agents.fetch(0)
 

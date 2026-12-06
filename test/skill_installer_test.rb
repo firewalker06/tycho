@@ -31,21 +31,6 @@ module SkillInstallerTest
     end
   end
 
-  def assert_agy_skill_installation_is_explicitly_unsupported
-    Dir.mktmpdir("tycho-agy-skills") do |home|
-      installer = HQ::SkillInstaller.new(home: home)
-      item = installer.status("agy")
-      assert(item[:status] == "unsupported" && item[:adapter] == "agy", "expected unsupported capability, not runtime error")
-      assert(item[:detail].include?("not supported") && !item[:actions][:install] && item[:actions][:blocked], "expected clear explanation without install action")
-      begin
-        installer.apply(harness: "agy", action: "install")
-        raise "unverified agy skill installation was allowed"
-      rescue HQ::SkillInstaller::InstallError
-        assert(Dir.children(home).empty?, "unsupported installation must not write files")
-      end
-    end
-  end
-
   def assert_bundled_skill_documents_project_creation_and_delegation_capabilities
     skill = File.read(File.join(HQ::SkillInstaller::DEFAULT_SOURCE_ROOT, "tycho", "SKILL.md"))
     required = [

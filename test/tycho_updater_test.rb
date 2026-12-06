@@ -2,6 +2,7 @@
 
 require "tmpdir"
 require "fileutils"
+require "json"
 require "stringio"
 
 require_relative "../lib/hq/cli_command"
@@ -168,10 +169,14 @@ module TychoUpdaterTest
   end
 
   def assert_cli_restart_and_update_commands
-    restarted = nil
-    assert(HQ::CLICommand.restart([], executable: "tycho", restarter: ->(argv, executable) { restarted = [argv, executable] }) == 0,
-           "expected restart command success")
-    assert(restarted == [[], "tycho"], "expected restart command to reopen Tycho without arguments")
+    restart_output = StringIO.new
+    restarter = Object.new
+    def restarter.restart!
+      { restarted: true, detail: "Remote server restart requested" }
+    end
+    assert(HQ::CLICommand.serve_restart(["--json"], out: restart_output, restarter:) == 0,
+           "expected serve restart command success")
+    assert(JSON.parse(restart_output.string).fetch("restarted"), "expected machine-readable restart acknowledgement")
 
     out = StringIO.new
     updater = Struct.new(:result) do
