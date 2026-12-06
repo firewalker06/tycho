@@ -12202,7 +12202,7 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
     color: var(--text);
     font-variant-numeric: tabular-nums;
   }
-  .rq-line :is([data-rq="line"], [data-rq="thread"]):focus-visible {
+  :root .rq .rq-line :is([data-rq="line"], [data-rq="thread"]):focus-visible {
     outline: 2px solid var(--ds-focus-ring);
     outline-offset: -2px;
   }
