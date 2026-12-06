@@ -18,6 +18,7 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     await page.route("**/agents/*/pull-requests**", async route => {
       const request = route.request(), pathname = new URL(request.url()).pathname;
       const send = body => route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
+      if (pathname.endsWith("/comments")) return send({ inline: [], discussion: [] });
       if (pathname.endsWith("/pull-requests")) return send({ pull_requests: refs.map(r => ({ ...r, snapshot: saved.has(r.id) ? { snapshot_id: `snapshot-${r.id}`, file_count: 1 } : null })), catalog_revision: 1 });
       if (pathname.endsWith("/pull-requests/refresh")) {
         calls.push("bulk");
@@ -35,42 +36,55 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
       if (id === "pr-15" && !failureMode) selectedResponseAt = Date.now();
       return send({ diff: diff(id) });
     });
+    const selectedDiff = page.locator(baseline
+      ? '[data-pr-diff-viewer][data-pull-request-id="pr-15"]'
+      : '.rq[data-rq-pr="pr-15"] .rq-code').filter({ hasText: "Synthetic visible change" });
+    const fetchAll = page.locator("[data-refresh-all-pr-diffs]");
+    const openManagement = async () => {
+      if (!baseline && !(await fetchAll.isVisible())) {
+        await page.locator(".pr-diff-management > summary").filter({ hasText: "Manage pull requests" }).click();
+      }
+      await fetchAll.waitFor();
+    };
     const started = Date.now();
     await page.goto(`${baseUrl}/ui#agent/${encodeURIComponent(agentKey)}/pr-diffs/pr-15`);
-    await page.locator(".pr-diff-nav-item").first().waitFor();
+    await page.locator(".pr-diff-nav-item").first().waitFor({ state: baseline ? "visible" : "attached" });
     const listMs = Date.now() - started;
     await page.waitForFunction(() => !state.refreshInFlight);
+    await openManagement();
     const fetching = Date.now();
-    await page.locator("[data-refresh-all-pr-diffs]").click();
-    await page.locator('[data-pr-diff-viewer][data-pull-request-id="pr-15"]').waitFor({ timeout: 120000 });
+    await fetchAll.click();
+    await selectedDiff.waitFor({ timeout: 120000 });
     const selectedMs = Date.now() - fetching;
     const renderAfterResponseMs = Date.now() - selectedResponseAt;
     const pendingAtSelected = await page.evaluate(() => Object.values(state.pullRequestDiffFetches).filter(r => r.pullRequestId).length);
     if (baseline) { assert(baselineServed, "baseline asset must be served"); assert.equal(calls[0], "bulk"); }
     if (!baseline) { assert.equal(calls[0], "pr-15"); assert(peak <= 3); assert(pendingAtSelected > 0, "selected diff must display before the batch ends"); }
-    if (captureDir) {
-      await page.locator("[data-toggle-pr-diff-full-view]").click();
-      await page.evaluate(() => document.fonts.ready);
-      await page.waitForFunction(() => Boolean(state.pullRequestDiffRenderReadyKey));
-      await page.waitForTimeout(250);
-      if (device === "mobile") await page.locator("[data-pr-diff-viewer]").scrollIntoViewIfNeeded();
-      await page.screenshot({ path: path.join(captureDir, `${device}-${baseline ? "before" : "after"}-selected.png`) });
-    }
     await page.waitForFunction(() => !Object.keys(state.pullRequestDiffFetches).length, null, { timeout: 120000 });
     const allMs = Date.now() - fetching;
     assert.equal(saved.size, 15);
+    if (captureDir) {
+      if (baseline) await page.locator("[data-toggle-pr-diff-full-view]").click();
+      await page.evaluate(() => document.fonts.ready);
+      await selectedDiff.evaluate(element => element.scrollIntoView({ block: "nearest" }));
+      await page.screenshot({ path: path.join(captureDir, `${device}-${baseline ? "before" : "after"}-selected.png`) });
+    }
     const geometry = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, width: innerWidth }));
     assert(geometry.page <= geometry.width + 1, JSON.stringify(geometry));
     assert.deepEqual(errors, []);
     if (!baseline) {
       failureMode = true;
-      await page.locator("[data-refresh-all-pr-diffs]").click();
+      await openManagement();
+      await Promise.all([
+        page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/pull-requests/pr-15/refresh") && response.status() === 403),
+        fetchAll.click(),
+      ]);
       await page.waitForFunction(() => !Object.keys(state.pullRequestDiffFetches).length);
       assert.equal(await page.evaluate(key => state.pullRequestDiffs[pullRequestDiffKey(key, "pr-15")]?.snapshot_id, agentKey), "snapshot-pr-15", "failed selected refresh preserves the saved diff");
       for (const preference of ["light", "system"]) {
         await page.evaluate(value => TychoAppearance.setPreference(value), preference);
-        await page.waitForTimeout(100);
-        assert(await page.locator('[data-pr-diff-viewer][data-pull-request-id="pr-15"]').isVisible());
+        await selectedDiff.waitFor();
+        await page.evaluate(() => document.fonts.ready);
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
         if (captureDir) await page.screenshot({ path: path.join(captureDir, `${device}-${preference}-saved-after-failure.png`) });
       }
