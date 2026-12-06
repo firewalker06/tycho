@@ -12066,7 +12066,7 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
 .rq button[aria-current="true"], .rq button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); }
 .rq-file-heading { display: flex; align-items: center; gap: 12px; padding: 12px; overflow-wrap: anywhere; background: var(--panel); }
 .rq-file-heading > div { min-width: 0; }
-.rq-step { font-size: 21px; font-weight: 700; color: var(--accent); }
+.rq-step { flex: none; font-size: 21px; font-weight: 700; color: var(--accent); }
 .rq-file-heading small { display: block; color: var(--muted); }
 .rq-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px; }
 .rq button { min-height: 40px; white-space: normal; }
@@ -12120,7 +12120,7 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
   .rq-line { min-height: 24px; }
   .rq-gutter button { min-height: 24px; }
   .rq-gutter { flex-basis: 84px; }
-  .rq-gutter button[data-rq="line"] { width: 39px; }
+  .rq-gutter button[data-rq="line"] { width: 39px; padding-inline: 0; column-gap: 2px; font-size: 9px; }
   .rq-gutter button[data-rq="thread"] { min-width: 44px; min-height: 44px; }
   .rq-line > code { align-self: center; padding-block: 0; }
   .rq button, .rq summary, .review-load-error button { touch-action: manipulation; }
@@ -12136,14 +12136,16 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
     z-index: 2;
     background: var(--panel);
   }
-  .rq-mobile-file select { min-height: var(--ds-control-height-md); }
+  .rq-mobile-file select { min-height: var(--ds-control-height-md); text-overflow: ellipsis; }
   .rq-mobile-file > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .rq-view-actions {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
   }
   .rq-view-actions button { font-size: var(--ds-font-size-3); line-height: var(--ds-line-tight); }
-  .rq-view-actions .error-message { grid-column: 1 / -1; }
+  .rq-view-actions:has(.error-message) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rq-view-actions .error-message { grid-area: 2 / 1; }
+  .rq-view-actions [data-rq="reload"]:has(~ .error-message) { grid-area: 2 / 2; }
   .rq-view-actions [data-rq="reload"] { min-width: 44px; position: relative; }
   .rq-view-actions [data-rq="reload"] svg { width: 16px; height: 16px; }
   .rq-view-actions [data-rq="reload"]:not(:has(~ .error-message)) span {
