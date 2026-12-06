@@ -12141,17 +12141,46 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
 }
 @media (max-width: 700px) {
   .rq button { min-height: 44px; }
-  .rq-code { grid-template-columns: minmax(max-content, 1fr); }
-  .rq-hunk { padding-inline: 12px; }
-  .rq-line { min-height: 24px; }
+  .rq-code {
+    --rq-edge-inset: 12px;
+    --rq-thread-target: 44px;
+    --rq-thread-gap: 8px;
+    --rq-number-width: 38px;
+    --rq-gutter-width: calc(var(--rq-edge-inset) + var(--rq-number-width) + 8px);
+    container-type: inline-size;
+    grid-template-columns: minmax(max-content, 1fr);
+    overscroll-behavior-inline: none;
+    max-height: min(65dvh, max(12rem, calc(65dvh - 4rem)));
+  }
+  .rq-hunk {
+    position: sticky;
+    left: 0;
+    width: 100cqw;
+    padding-inline: var(--rq-edge-inset);
+  }
+  .rq-hunk code { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .rq-line { --rq-code-end-inset: var(--rq-edge-inset); min-height: 24px; }
+  .rq-line.has-thread {
+    --rq-code-end-inset: calc(var(--rq-edge-inset) + var(--rq-thread-target) + var(--rq-thread-gap));
+  }
+  .rq-line::after {
+    content: "";
+    position: sticky;
+    right: 0;
+    order: 2;
+    flex: 0 0 var(--rq-edge-inset);
+    margin-inline-start: calc(-1 * var(--rq-edge-inset));
+    background: var(--rq-line-background);
+    pointer-events: none;
+  }
   .rq-line.added { --rq-line-background: color-mix(in srgb, var(--ok) 8%, var(--bg)); }
   .rq-line.removed { --rq-line-background: color-mix(in srgb, var(--danger) 8%, var(--bg)); }
   .rq-gutter {
     flex: none;
     align-items: center;
     width: auto;
-    min-width: calc(20px + max(32px, 6ch));
-    padding-inline: 12px 8px;
+    min-width: var(--rq-gutter-width);
+    padding-inline: var(--rq-edge-inset) 8px;
     border: 0;
     background: var(--rq-line-background);
     font: 10px/1.5 ui-monospace, monospace;
@@ -12161,7 +12190,7 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
     grid-template-columns: auto;
     justify-items: end;
     padding: 0;
-    width: max(32px, 6ch);
+    width: var(--rq-number-width);
     min-height: 24px;
     border: 0;
     border-radius: 4px;
@@ -12177,19 +12206,29 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
   .rq-line.removed .rq-number-new,
   .rq-thread-dot, .rq-selection-number { display: none; }
   .rq-selection-coordinates { display: inline; }
-  .rq-line > code { flex: 1 0 auto; align-self: center; padding: 0 12px 0 0; }
+  .rq-line > code {
+    --rq-scroll-offset: var(--rq-scroll-left, 0px);
+    --rq-code-clip-end: max(0px, calc(100% + var(--rq-gutter-width) - 100cqw + var(--rq-code-end-inset) - var(--rq-scroll-offset)));
+    flex: 1 0 auto;
+    align-self: center;
+    padding: 0 var(--rq-edge-inset) 0 0;
+    clip-path: inset(0 var(--rq-code-clip-end) 0 max(0px, var(--rq-scroll-offset)));
+  }
+  .rq-change-sign { display: inline-block; width: 2ch; }
+  .rq-line-actions { padding-block-start: 8px; }
+  .rq-selection { scroll-margin-block-end: 8px; }
   .rq-line > [data-rq="thread"] {
     left: auto;
-    right: 12px;
+    right: var(--rq-edge-inset);
     order: 1;
-    flex: 0 0 44px;
-    margin: 0 12px 0 0;
+    flex: 0 0 var(--rq-thread-target);
+    margin: 0 var(--rq-edge-inset) 0 0;
     padding: 0;
-    min-width: 44px;
-    min-height: 44px;
+    min-width: var(--rq-thread-target);
+    min-height: var(--rq-thread-target);
     border: 0;
     background: var(--rq-line-background);
-    box-shadow: 12px 0 var(--rq-line-background);
+    box-shadow: calc(-1 * var(--rq-thread-gap)) 0 var(--rq-line-background);
   }
   .rq-thread-count {
     display: grid;
@@ -12217,6 +12256,7 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
     position: sticky;
     top: 0;
     z-index: 2;
+    padding-inline: 0;
     background: var(--panel);
   }
   .rq-mobile-file select { min-height: var(--ds-control-height-md); text-overflow: ellipsis; }
@@ -12260,7 +12300,7 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
 @container (max-width: 480px) {
   .rq-progress { padding: 8px 12px; }
   .rq-layout { padding-top: 0; }
-  .rq-mobile-file { padding: 8px 12px; gap: 2px; }
+  .rq-mobile-file { padding-block: 8px; gap: 2px; }
   .rq-file-heading { padding: 8px 12px; }
   .rq-view-actions { padding: 8px 12px; gap: 4px; }
   .rq-view-actions button { padding: 4px 8px; }

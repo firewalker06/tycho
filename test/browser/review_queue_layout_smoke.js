@@ -91,6 +91,28 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
         check(`${prefix}:plain-gutter`, gutter[1].border, "eq", "0px");
         check(`${prefix}:thread-target-px`, gutter[0].marker, "eq", 44);
         check(`${prefix}:ordinary-row-no-thread-target`, gutter[1].marker, "eq", 0);
+        const edges = await page.locator(".rq-code").evaluate(async scroller => {
+          const source = scroller.querySelector(".rq-line.added code");
+          source.scrollIntoView({ block: "nearest", inline: "nearest" });
+          const hit = (x, y) => source.contains(document.elementFromPoint(x, y));
+          const right = scroller.getBoundingClientRect().left + scroller.clientLeft + scroller.clientWidth;
+          const samples = [];
+          for (const fraction of [0, 0.5, 1]) {
+            scroller.scrollLeft = (scroller.scrollWidth - scroller.clientWidth) * fraction;
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            const box = source.getBoundingClientRect();
+            const y = (box.top + box.bottom) / 2;
+            samples.push({ inset: !hit(right - 6, y), code: hit(right - 14, y) });
+          }
+          scroller.scrollLeft = 0;
+          const picker = document.querySelector("[data-rq-select]");
+          const textLeft = picker.getBoundingClientRect().left + picker.clientLeft + parseFloat(getComputedStyle(picker).paddingLeft);
+          const hunkLeft = scroller.querySelector(".rq-hunk code").getBoundingClientRect().left;
+          return { samples, insetMismatch: Math.abs(textLeft - hunkLeft) };
+        });
+        check(`${prefix}:picker-hunk-alignment-px`, edges.insetMismatch, "le", 1);
+        check(`${prefix}:visible-right-inset`, edges.samples.every(sample => sample.inset), "eq", true);
+        check(`${prefix}:code-hit-area-before-inset`, edges.samples.slice(0, 2).every(sample => sample.code), "eq", true);
       }
       if (captureDir) await page.screenshot({ path: path.join(captureDir, `${name}-${theme}-initial.png`) });
       row.themes.push({ theme, ...geometry, pinned });
