@@ -14,6 +14,7 @@ module RemoteUIReviewQueueNavigationTest
         dataset: { rqAgent: "agent", rqPr: "pr" },
         querySelector: selector => {
           const node = {
+            dataset: {},
             focus: () => { focused = selector; context.document.activeElement = node; },
             scrollIntoView: () => { scrolled = selector; },
             getClientRects: () => [{}], closest: () => null,
@@ -34,9 +35,9 @@ module RemoteUIReviewQueueNavigationTest
         arrayValue: value => Array.isArray(value) ? value : [], render: () => {} };
       vm.createContext(context);
       vm.runInContext(fs.readFileSync("lib/hq/remote_ui/assets/review_queue.js", "utf8"), context);
-      async function click(action, extra = {}) {
+      async function click(action, extra = {}, detail = 1) {
         const control = { dataset: { rq: action, ...extra }, closest: () => root };
-        await listeners.click({ target: { closest: () => control }, detail: 1, preventDefault() {} });
+        await listeners.click({ target: { closest: () => control }, detail, preventDefault() {} });
       }
       function reset(count, initial) {
         focused = scrolled = null;
@@ -64,7 +65,8 @@ module RemoteUIReviewQueueNavigationTest
           await expect("thread-prev", 91);
           await expect("thread-prev", 93);
           await expect("thread-next", 91);
-          await click("thread", { id: "92" });
+          await click("thread", { id: "92" }, 2);
+          assert.equal(focused, "#rq-thread-92", "a second tap on the adjacent marker must select its own thread");
           await expect("thread-next", 93);
           await expect("thread-prev", 92);
         }

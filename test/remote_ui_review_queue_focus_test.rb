@@ -22,6 +22,7 @@ module RemoteUIReviewQueueFocusTest
           closest: selector => selector === ".rq" ? root : selector.includes("inert") && inertActions.has(action) ? {} : null,
           matches: selector => selector === "[data-rq-body]" ? action === "body" : selector === ":disabled" ? node.disabled : false,
           focus: () => { document.activeElement = node; },
+          scrollIntoView: () => {},
           click: () => click(action, extra),
         };
         if (action !== "body") node.dataset.rq = action;
@@ -128,6 +129,17 @@ module RemoteUIReviewQueueFocusTest
         await click("post");
         assert.equal(queue.draft, null);
         expectAction("code", "successful cross-file reply post");
+
+        reset(); await click("inline"); queue.draft.body = "Fixture retry";
+        const post = context.apiPost;
+        context.apiPost = async () => { throw new Error("Fixture refused post"); };
+        await click("post");
+        expectAction("post", "failed post must focus Retry");
+        assert.equal(queue.draft.body, "Fixture retry");
+        assert.equal(queue.postError, "Fixture refused post");
+        context.apiPost = post;
+        await click("post");
+        expectAction("inline", "successful retry must return to the original action");
 
         reset(); await click("inline"); routePresent = false;
         const external = { tagName: "INPUT", dataset: {}, closest: () => null, matches: () => false }; document.activeElement = external;

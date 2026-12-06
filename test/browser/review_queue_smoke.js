@@ -70,7 +70,7 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
         }
       }
     }
-    await navRoot.locator('[data-rq="thread"][data-id="91"]').click();
+    await navRoot.locator(':is([data-rq="thread"], [data-rq="thread-line"])[data-id="91"]:visible').click();
     await navAction("thread-next").click();
     assert.equal(await page.evaluate(() => document.activeElement.id), "rq-thread-92", "marker selection must set the navigation cursor");
     if (captureDir) {
