@@ -16,7 +16,8 @@ Dir.mktmpdir("tycho-startup-test-") do |dir|
   executable = File.expand_path("../bin/tycho", __dir__)
   stdout, stderr, status = Open3.capture3(env, RbConfig.ruby, executable, "--version")
   raise "Fresh runtime startup failed: #{stderr}" unless status.success?
-  raise "Unexpected version output: #{stdout.inspect}" unless stdout.strip == "Tycho #{HQ::VERSION}"
+  raise "Unexpected version output: #{stdout.inspect}" unless stdout == "Tycho #{HQ::VERSION}\n"
+  raise "Unexpected version stderr: #{stderr.inspect}" unless stderr.empty?
 
   if RUBY_PLATFORM.include?("darwin")
     runtime = File.join(dir, "logs", "runtime", "tycho")

@@ -24,7 +24,7 @@ module CLICommandTest
   def run!
     assert_fixture_waits_for_finalizer_process_exit
     assert_harness_list_catalogs
-    assert_version_output
+    assert_short_version_output
     assert_project_commands_manage_full_lifecycle
     assert_project_command_and_help_paths_do_not_create_projects
     assert_agent_queue_notice_and_read_outputs
@@ -329,12 +329,10 @@ module CLICommandTest
     end
   end
 
-  def assert_version_output
-    %w[--version -v].each do |flag|
-      result = run_tycho({}, flag)
-      assert(result.fetch(:status).success? && result.fetch(:stdout) == "Tycho #{HQ::VERSION}\n" &&
-             result.fetch(:stderr).empty?, "expected #{flag} to print the Tycho version")
-    end
+  def assert_short_version_output
+    result = run_tycho({}, "-v")
+    assert(result.fetch(:status).success? && result.fetch(:stdout) == "Tycho #{HQ::VERSION}\n" &&
+           result.fetch(:stderr).empty?, "expected -v to print the Tycho version")
   end
 
   def assert_remote_server_commands_manage_full_agent_lifecycle
