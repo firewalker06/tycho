@@ -1025,7 +1025,7 @@ module HQ
       return usage if argv.empty? || %w[--help -h].include?(argv.first)
       return serve_restart(argv.drop(2)) if argv[0] == "serve" && argv[1] == "restart"
       return serve(argv.drop(1), executable:) if argv.first == "serve"
-      return restart(argv.drop(1), executable:) if argv.first == "restart"
+      return restart(argv.drop(1)) if argv.first == "restart"
       return update(argv.drop(1), executable:) if argv.first == "update"
       return doctor(argv.drop(1)) if argv.first == "doctor"
       return schedule_daemon(argv.drop(2)) if argv[0] == "schedule" && argv[1] == "daemon"
@@ -1098,15 +1098,11 @@ module HQ
       ServeCommand.run(argv, executable: executable || File.expand_path("../../bin/tycho", __dir__), command_prefix: ["serve"])
     end
 
-    def restart(argv, executable: nil, restarter: nil)
+    def restart(argv)
       return usage("Unexpected restart arguments: #{argv.join(" ")}") unless Array(argv).empty?
 
       $stderr.puts "tycho restart is deprecated; use `tycho serve restart`."
-      if restarter
-        restarter.call([], executable || File.expand_path("../../bin/tycho", __dir__))
-        return 0
-      end
-      serve_restart([], restarter:)
+      serve_restart([])
     end
 
     def serve_restart(argv, out: $stdout, err: $stderr, restarter: nil)
@@ -1205,19 +1201,6 @@ module HQ
       print_metrics(result, json: opts[:json], out:)
       0
     rescue ArgumentError => e
-      failure(e.message, err:)
-    end
-
-    def backfill_metrics(opts = {}, out: $stdout, err: $stderr)
-      return remote_backfill_metrics(opts, out:, err:) if remote_requested?(opts)
-
-      result = UsageMetrics.backfill({
-        "timezone" => opts[:timezone],
-        "include_raw" => opts[:durable_only] != true
-      })
-      print_backfill(result, json: opts[:json], out:)
-      0
-    rescue ArgumentError, ConfigError => e
       failure(e.message, err:)
     end
 
@@ -2383,19 +2366,6 @@ module HQ
       out.puts "Costs are estimates, not invoices. Sessions with any unpriced run are excluded from median/max."
     end
 
-    def print_backfill(result, json:, out:)
-      if json
-        out.puts JSON.pretty_generate(result)
-        return
-      end
-
-      rows = %w[created updated unchanged manifest_run_count raw_fallback_run_count skipped_run_count].map do |key|
-        [key.tr("_", " ").capitalize, result.fetch(key, 0).to_s]
-      end
-      out.puts agent_table(%w[Backfill Count], rows)
-      Array(result["warnings"]).each { |warning| out.puts "Warning: #{warning}" }
-    end
-
     def format_metric_number(value)
       value.nil? ? "unknown" : format("%.2f", value)
     end
@@ -2413,18 +2383,6 @@ module HQ
       path = query.empty? ? "/metrics" : "/metrics?#{query}"
       result = remote_client(opts[:server]).request("GET", path)
       print_metrics(result, json: opts[:json], out:)
-      0
-    rescue RemoteCLIClient::Error, ArgumentError => e
-      failure(e.message, err:)
-    end
-
-    def remote_backfill_metrics(opts, out:, err:)
-      result = remote_client(opts[:server]).request(
-        "POST",
-        "/metrics/backfill",
-        body: { "timezone" => opts[:timezone], "durable_only" => opts[:durable_only] == true }
-      )
-      print_backfill(result, json: opts[:json], out:)
       0
     rescue RemoteCLIClient::Error, ArgumentError => e
       failure(e.message, err:)
@@ -3322,10 +3280,6 @@ module HQ
       0
     rescue ScheduleDaemonSupervisor::Error, ScheduleRegistry::Error => e
       command_failure(e.message, opts, out:, err:)
-    end
-
-    def reload_schedules(out: $stdout, err: $stderr)
-      schedule_restart({ deprecated_alias: true }, out:, err:)
     end
 
     def create_schedule(key, opts, out: $stdout, err: $stderr)
