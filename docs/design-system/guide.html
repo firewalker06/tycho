@@ -2775,10 +2775,8 @@ textarea {line-height:1.4}
     </svg><strong>New project</strong></button></div></details><output id="guide-create-choice"></output></section>
       <section class="ui-stack" aria-labelledby="guide-review-diff">
         <h2 class="ui-heading" data-level="2" id="guide-review-diff" tabindex="-1">Review diff</h2>
-        <p class="ui-text" data-tone="muted">Use this pattern for Review queue diff lines. At compact widths, keep the code in a narrow pane and use the responsive layout shown here. Keep every code and highlight row at 24 CSS px. Use a quiet, aligned number gutter and change-marker slot. Keep the code inset at both horizontal edges while the code scrolls, and place a per-line thread indicator with its count at the right edge. Show adjacent threaded lines as adjacent code rows.</p>
-        <p class="ui-text" data-tone="muted">Put thread actions in a separate group below the code. Each control has a 44 px minimum touch target. Keep those targets outside the 24 px code rows: larger targets inside the rows would expand them, overlap source text, or break the alignment between adjacent lines. A keyboard user can select a line, use Right Arrow to move to its thread action, then open the thread. Keep focus on the selected control when the Review view redraws, and move focus into the opened thread. Keep a visible focus ring.</p>
+        <p class="ui-text" data-tone="muted">Review diff shows code changes and the threads attached to each line.</p>
         <div class="product-example ui-stack" style="--ds-stack-gap:var(--ds-space-2)">
-          <strong class="ui-text">Responsive Review code</strong>
           <div class="guide-diff" aria-label="Example Review diff">
             <div class="guide-diff-code" role="group" aria-label="Changed code, horizontally scrollable">
               <div class="guide-diff-track">
@@ -2793,7 +2791,6 @@ textarea {line-height:1.4}
               <button type="button" aria-label="Open 1 thread on new line 42">New 42 · 1 thread</button>
             </div>
           </div>
-          <p class="ui-text" data-tone="muted">Scope: Review queue diff lines at compact widths. The per-line indicator is not a control; use the separate thread action.</p>
         </div>
       </section>
 
