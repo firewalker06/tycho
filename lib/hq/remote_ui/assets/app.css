@@ -12168,8 +12168,8 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
     position: sticky;
     right: 0;
     order: 2;
-    flex: 0 0 var(--rq-edge-inset);
-    margin-inline-start: calc(-1 * var(--rq-edge-inset));
+    flex: none;
+    width: var(--rq-edge-inset);
     background: var(--rq-line-background);
     pointer-events: none;
   }
@@ -12211,9 +12211,10 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
     --rq-code-clip-end: max(0px, calc(100% + var(--rq-gutter-width) - 100cqw + var(--rq-code-end-inset) - var(--rq-scroll-offset)));
     flex: 1 0 auto;
     align-self: center;
-    padding: 0 var(--rq-edge-inset) 0 0;
+    padding: 0;
     clip-path: inset(0 var(--rq-code-clip-end) 0 max(0px, var(--rq-scroll-offset)));
   }
+  .rq-line.has-thread > code { padding-inline-end: var(--rq-thread-gap); }
   .rq-change-sign { display: inline-block; width: 2ch; }
   .rq-line-actions { padding-block-start: 8px; }
   .rq-selection { scroll-margin-block-end: 8px; }
@@ -12222,7 +12223,7 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
     right: var(--rq-edge-inset);
     order: 1;
     flex: 0 0 var(--rq-thread-target);
-    margin: 0 var(--rq-edge-inset) 0 0;
+    margin: 0;
     padding: 0;
     min-width: var(--rq-thread-target);
     min-height: var(--rq-thread-target);
