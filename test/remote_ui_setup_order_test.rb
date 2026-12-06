@@ -31,6 +31,7 @@ script = <<~'JS'
       ensureRouteData: async () => {}, render: () => { renders++; }, syncFocusedWorkspaceCatalog() {},
       syncPendingPromptQueueActions() {}, dismissBootShell() {}, failBootShell() {},
       requestAllServerResourceRefreshes: async () => {},
+      observeSurfaceChanges() {}, refreshObservedReviewComments() {},
       apiGet: path => {
         if (path === "/setup/summary") return summary.promise;
         if (path === "/schedules") return schedules.promise;

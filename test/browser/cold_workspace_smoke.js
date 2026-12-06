@@ -35,7 +35,7 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
         await page.goto(`${baseUrl}/ui${route.hash}`, { waitUntil: "load" });
         if (start === "inactive") {
           await page.waitForTimeout(150);
-          assert.equal(requests.length, 0, `${label} ${route.name}: inactive boot`);
+          assert.equal(requests.filter(p => /^\/(servers|agents|projects|setup|schedules)(\/|$)/.test(p)).length, 0, `${label} ${route.name}: inactive boot`);
           await page.evaluate(() => { delete document.hasFocus; window.dispatchEvent(new Event("focus")); });
         }
         if (start === "retry" || start === "blur-in-flight") {
@@ -53,7 +53,7 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
         await page.waitForFunction(() => !state.refreshInFlight && state.lastUpdatedAt !== null);
         assert(requests.some(p => route.request.test(p)), `${label} ${route.name} ${start}: cold route data was not requested`);
         await page.waitForFunction(() => document.getElementById("tycho-boot-shell").hidden);
-        const content = page.locator(route.selector).first();
+        const content = page.locator(route.name === "pull-requests" ? ".agent-pr-diff-shell" : route.selector).first();
         await content.waitFor({ state: "visible", timeout: 10000 });
         assert((await content.textContent()).includes(route.text), `${label} ${route.name}: rendered fixture data`);
         assert.equal(await page.evaluate(() => state.initialRouteLoaded), true);

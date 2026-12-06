@@ -20,6 +20,7 @@ module RemoteUIPRDiffLoadingTest
         selectedPullRequestId: (_, id) => id,
         setConnection: label => labels.push(label),
         render: () => renders.push(state.pullRequestDiffs["agent:pr-14"]?.snapshot_id),
+        observePullRequestChanges: () => renders.push(state.pullRequestDiffs["agent:pr-14"]?.snapshot_id),
         ensureAgentPullRequests: async () => {},
         rememberPullRequestDiffData: () => {}, rememberPullRequestDiffPreloadFailure: () => {},
         apiGet: () => { throw new Error("refresh must use POST"); },

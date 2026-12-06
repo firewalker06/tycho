@@ -1,4 +1,6 @@
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 
 // Budgets are the measured request rate plus a margin. Override with env vars
 // only when measuring a new baseline.
@@ -50,18 +52,26 @@ async function measure(page, windowMs, label, maxPerMinute) {
   assert.equal(poll.state.overlaps, 0, `${label}: same endpoint polled while a request was in flight`);
   assert.equal(poll.state.snapshots, 0, `${label}: full conversation snapshot refetched while revision unchanged`);
   assert(perMinute <= maxPerMinute, `${label}: ${perMinute} requests/min exceeds budget ${maxPerMinute}`);
+  return { label, windowMs, total: poll.total(), perMinute, overlaps: poll.state.overlaps, snapshots: poll.state.snapshots, counts: { ...poll.counts } };
 }
 
-module.exports = async ({ browser, baseUrl, agentKey }) => {
+module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
+  if (process.env.TYCHO_REMOTE_UI_POLL_BASELINE_ASSET) await page.route("**/ui.js?*", async route => {
+    const response = await route.fetch(), bundle = await response.text();
+    const start = bundle.indexOf('void globalThis.TychoNotificationTrace?.record("app.started"');
+    assert(start > 0);
+    await route.fulfill({ response, body: bundle.slice(0, start) + fs.readFileSync(process.env.TYCHO_REMOTE_UI_POLL_BASELINE_ASSET, "utf8") });
+  });
+  const results = [];
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(`${baseUrl}/ui#agent/${encodeURIComponent(agentKey)}`, { waitUntil: "networkidle" });
   await page.waitForSelector("#prompt-input", { timeout: 15000 });
 
   // Idle conversation: no run, nothing changes.
-  await measure(page, IDLE_WINDOW_MS, "idle conversation", IDLE_MAX_PER_MINUTE);
+  results.push(await measure(page, IDLE_WINDOW_MS, "idle conversation", IDLE_MAX_PER_MINUTE));
 
   // A run started by another client must show its reply promptly, even though the idle page reuses the catalog.
   // The page stages new blocks behind a "Load N new messages" control, so that control is the prompt signal.
@@ -77,8 +87,9 @@ module.exports = async ({ browser, baseUrl, agentKey }) => {
   await page.waitForTimeout(6000);
   const hiddenPoll = counter(page);
   await page.waitForTimeout(HIDDEN_WINDOW_MS);
-  console.log(JSON.stringify({ label: "hidden tab", windowMs: HIDDEN_WINDOW_MS, total: hiddenPoll.total(), counts: hiddenPoll.counts }));
-  assert(hiddenPoll.total() <= 1, `hidden tab made ${hiddenPoll.total()} requests in ${HIDDEN_WINDOW_MS} ms`);
+  const hiddenRequests = hiddenPoll.total();
+  console.log(JSON.stringify({ label: "hidden tab", windowMs: HIDDEN_WINDOW_MS, total: hiddenRequests, counts: { ...hiddenPoll.counts } }));
+  assert(hiddenRequests <= 1, `hidden tab made ${hiddenRequests} requests in ${HIDDEN_WINDOW_MS} ms`);
   await page.evaluate(() => {
     delete document.hidden;
     document.dispatchEvent(new Event("visibilitychange"));
@@ -88,7 +99,9 @@ module.exports = async ({ browser, baseUrl, agentKey }) => {
   const running = post(baseUrl, `/agents/${encodeURIComponent(agentKey)}/messages`, { prompt: "QUEUE_SMOKE_HOLD polling budget", start: true });
   await running;
   await page.waitForTimeout(1500);
-  await measure(page, RUNNING_WINDOW_MS, "running agent", RUNNING_MAX_PER_MINUTE);
+  results.push(await measure(page, RUNNING_WINDOW_MS, "running agent", RUNNING_MAX_PER_MINUTE));
   assert.deepEqual(errors, []);
+  if (captureDir) fs.writeFileSync(path.join(captureDir, "polling-budget.json"), JSON.stringify({ browser: browser.version(), results, hiddenRequests }, null, 2));
+  await page.unrouteAll({ behavior: "wait" });
   await context.close();
 };

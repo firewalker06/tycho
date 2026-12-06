@@ -24,6 +24,7 @@ module RemoteUIActivityReplacementRaceTest
         AGENT_ACTIVITY_FIELDS: ["archived", "running", "status"],
         normalizeAgentResource: (agent, server) => ({ ...agent, server_key: server.key }),
         syncUnreadAlert: () => {},
+        observeSurfaceChanges: () => {},
         state: {
           agents: [replacementDetail, unrelatedDetail],
           agentDetails: {

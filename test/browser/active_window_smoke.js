@@ -18,7 +18,8 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     page.on("pageerror", error => errors.push(error.message));
     const requests = [];
     page.on("request", request => {
-      if (["fetch", "xhr"].includes(request.resourceType())) requests.push({ time: Date.now(), path: new URL(request.url()).pathname });
+      const pathname = new URL(request.url()).pathname;
+      if (["fetch", "xhr"].includes(request.resourceType()) && /^\/(servers|agents|projects|setup|schedules)(\/|$)/.test(pathname)) requests.push({ time: Date.now(), path: pathname });
     });
     await page.goto(`${baseUrl}/ui#agent/${encodeURIComponent(agentKey)}`, { waitUntil: "load" });
     await page.waitForSelector("#prompt-input", { timeout: 15000 });

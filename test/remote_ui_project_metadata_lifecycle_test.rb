@@ -24,7 +24,7 @@ script = <<~'JS'
       pollingWindowIsActive: () => active,
       parseRoute: () => route,
       focusedWorkspaceAgent: () => null, findAgent: () => null,
-      render: () => { c.renders++; }, renders: 0,
+      render: () => { c.renders++; }, observeSurfaceChanges: () => { c.renders++; }, renders: 0,
       window: { addEventListener: (name, handler) => events.set(name, handler), scrollY: 0 },
       document: { hidden: false, body: { dataset: {} }, addEventListener: (name, handler) => events.set(name, handler) },
       flushComposerDraftSaves() {}, saveAgentShellFormDrafts() {}, schedule() {},
@@ -103,6 +103,20 @@ script = <<~'JS'
     assert.equal(switched.requests[2].path, "/projects/p2", "only the current project may poll");
     await switched.response(2, false); await running;
     assert.equal(switched.c.renders, renders + 1, "active metadata completion must still render");
+
+    const navigation = fixture(), completions = [];
+    navigation.c.ensureRouteData = () => new Promise(resolve => completions.push(resolve));
+    navigation.route({ type: "project", key: "p2" });
+    navigation.route({ type: "project", key: "p3" });
+    const navigationRenders = navigation.c.renders;
+    completions[0]();
+    await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+    assert.equal(navigation.c.renders, navigationRenders, "a retired route load must not render the active route");
+    assert.equal(navigation.c.document.body.dataset.routeLoading, "true", "a retired load must not clear current readiness");
+    completions[1]();
+    await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+    assert.equal(navigation.c.renders, navigationRenders + 1, "the current route load still delivers");
+    assert.equal(navigation.c.document.body.dataset.routeLoading, undefined);
 
     const failure = fixture();
     const pending = failure.c.ensureProject("p1", true);
