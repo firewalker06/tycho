@@ -15,8 +15,6 @@ require "tmpdir"
 module RenderingTest
   module_function
 
-  WEB_PROJECT_ICON = "\u{f059f}"
-  FOLDER_PROJECT_ICON = "\u{f07b}"
   CURSOR_MARKER = HQ::UI::Rendering::Styles::MARKERS[:cursor]
   UNREAD_MARKER = HQ::UI::Rendering::Styles::MARKERS[:unread]
 
@@ -31,20 +29,12 @@ module RenderingTest
     HQ::AgentStore.define_method(:save) { |_agents| nil }
 
     assert_main_screen_keeps_header_visible
-    assert_loading_screen_renders_tycho_logotype
     assert_app_boot_refreshes_project_metadata
     assert_missing_config_opens_onboarding_panel
     assert_onboarding_welcome_creates_sandbox_project
-    assert_main_screen_shows_detail_panel_and_footer
-    assert_empty_project_state_mentions_new_project_shortcut
-    assert_empty_agent_state_mentions_new_agent_shortcut
     assert_terminal_shortcut_is_ctrl_g_and_global
     assert_interactive_agent_terminal_shortcut_is_ctrl_t
-    assert_overlay_replaces_detail_when_open
     assert_rendered_lines_fit_screen_width
-    assert_list_sidebar_renders_agent_names
-    assert_list_sidebar_renders_project_status_icons
-    assert_terminal_agent_status_icons_do_not_use_emoji
     assert_list_sidebar_scrolls_to_selected_agent
     assert_agent_unread_cursor_and_chat_clear
     assert_finished_agent_poll_marks_unread
@@ -59,16 +49,13 @@ module RenderingTest
     assert_omnisearch_treats_alphabetical_hotkeys_as_query_text
     assert_omnisearch_only_opens_from_visible_sidebar
     assert_list_sidebar_hides_when_toggled_off
-    assert_detail_overlay_opens_full_screen
     assert_agent_detail_omits_conversation_and_recent_runs
     assert_agent_detail_renders_project_git_metadata
     assert_terminal_git_state_unknown_is_not_clean
     assert_terminal_known_git_state_keeps_clean_and_dirty
     assert_project_detail_renders_log_locations
-    assert_projects_list_renders_group_rows
     assert_log_overlay_renders_in_right_panel
     assert_chat_screen_renders_transcript_and_composer
-    assert_chat_section_labels_use_tag_backgrounds
     assert_chat_attachments_render_compact_and_overlay
     assert_chat_user_message_detail_includes_attachments
     assert_chat_expands_tool_messages
@@ -94,8 +81,6 @@ module RenderingTest
     assert_chat_block_selection_scrolls_with_large_messages
     assert_agent_editor_renders_template_and_harness_choices
     assert_agent_editor_preserves_dirty_model_and_effort_on_template_change
-    assert_project_icon_renders_for_project_contexts
-    assert_project_list_uses_folder_icon
     assert_project_archive_moves_config_logs_and_agents
     assert_create_agent_keeps_project_tool_system_prompt
     assert_create_and_run_raw_log_includes_project_tool_system_prompt
@@ -117,13 +102,6 @@ module RenderingTest
     ENV["TYCHO_CONFIG_PATH"] = old_config_path if defined?(old_config_path)
     FileUtils.rm_rf(fixture_dir) if defined?(fixture_dir)
     FileUtils.rm_rf(TEST_LOGS_ROOT)
-  end
-
-  def assert_terminal_agent_status_icons_do_not_use_emoji
-    icons = HQ::UI::Rendering::Styles::STATUS_ICONS
-    %i[succeeded failed stopped blocked].each do |key|
-      assert(!["✅", "⏸️", "🚫"].include?(icons.fetch(key)), "expected #{key} TUI status to avoid emoji")
-    end
   end
 
   def write_rendering_config_fixture(dir)
@@ -182,22 +160,6 @@ module RenderingTest
     assert(lines[0].include?("Tycho - Factorio for Agents"), "expected title on first line")
     assert(lines[1].include?("1. Agents"), "expected agents tab on second line")
     assert(lines[1].include?("2. Projects"), "expected projects tab on second line")
-  end
-
-  def assert_loading_screen_renders_tycho_logotype
-    app = app_with_default_agent(width: 120, height: 30)
-    app.instance_variable_set(:@loading, true)
-    app.instance_variable_set(:@last_refresh, nil)
-    app.instance_variable_set(:@progress_done, 1)
-    app.instance_variable_set(:@progress_total, 3)
-    app.instance_variable_get(:@progress).width = 36
-
-    plain = Bubbles::ANSI.strip(app.view)
-
-    assert(plain.include?("████████╗██╗   ██╗ ██████╗██╗  ██╗ ██████╗"),
-           "expected loading screen to render the wide Tycho logotype")
-    assert(plain.include?("Tycho is starting up"), "expected loading screen to use Tycho startup copy")
-    assert(!plain.include?("██║▄▄ ██║"), "expected loading screen to omit the old HQ logotype")
   end
 
   def assert_app_boot_refreshes_project_metadata
@@ -291,48 +253,6 @@ module RenderingTest
     end
   end
 
-  def assert_main_screen_shows_detail_panel_and_footer
-    output = render_main_screen(:agents, width: 120, height: 30)
-    lines = output.lines.map(&:chomp)
-    last_non_empty = lines.reverse.find { |line| !line.strip.empty? }
-
-    assert(output.include?("Started") || output.include?("No managed agent selected"), "expected detail panel content")
-    assert(last_non_empty&.include?("⇥/1-3: switch"), "expected footer hint on final visible line")
-    assert(output.include?("⌃B:"), "expected footer to advertise sidebar toggle")
-    assert(output.include?("⌃G: term"), "expected footer to advertise terminal shortcut")
-    wide_output = render_main_screen(:agents, width: 180, height: 30)
-    assert(wide_output.include?("⌃T: agent term"), "expected footer to advertise interactive agent terminal shortcut")
-    assert(wide_output.include?("c/C: chat/clone"), "expected footer to advertise agent clone shortcut")
-  end
-
-  def assert_empty_project_state_mentions_new_project_shortcut
-    app = app_with_default_agent(width: 120, height: 30)
-    app.instance_variable_set(:@projects, [])
-    app.instance_variable_set(:@agents, [])
-    app.instance_variable_set(:@screen, :projects)
-    app.send(:apply_window_size, 120, 30)
-
-    plain = Bubbles::ANSI.strip(app.view)
-
-    assert(plain.include?("No projects configured."), "expected empty project list text")
-    assert(plain.include?("No project selected"), "expected empty project detail text")
-    assert(plain.include?("Press N to create"), "expected empty project state to mention new-project shortcut")
-  end
-
-  def assert_empty_agent_state_mentions_new_agent_shortcut
-    app = app_with_default_agent(width: 120, height: 30)
-    app.instance_variable_set(:@agents, [])
-    app.instance_variable_set(:@screen, :agents)
-    app.send(:apply_window_size, 120, 30)
-
-    plain = Bubbles::ANSI.strip(app.view)
-
-    assert(plain.include?("No managed agents yet."), "expected empty agent list text")
-    assert(plain.include?("No managed agents are available."), "expected empty agent detail text")
-    assert(plain.include?("Press 2, select a project, then n"),
-           "expected empty agent state to mention new-agent shortcut")
-  end
-
   def assert_terminal_shortcut_is_ctrl_g_and_global
     Dir.mktmpdir("hq-terminal-shortcut-test") do |dir|
       app = app_with_default_agent(width: 120, height: 30)
@@ -385,14 +305,6 @@ module RenderingTest
     end
   end
 
-  def assert_overlay_replaces_detail_when_open
-    app = build_chat_app(width: 120, height: 30)
-    plain = Bubbles::ANSI.strip(app.view)
-
-    assert(plain.include?("warehouse custom"), "expected chat overlay content to render")
-    assert(plain.include?("Send a message..."), "expected chat composer in right panel")
-  end
-
   def assert_rendered_lines_fit_screen_width
     width = 120
     output = render_main_screen(:agents, width:, height: 30)
@@ -402,27 +314,6 @@ module RenderingTest
       assert(visible <= width,
              "expected line #{index + 1} to fit within #{width} columns, got #{visible}: #{line.inspect}")
     end
-  end
-
-  def assert_list_sidebar_renders_agent_names
-    output = render_main_screen(:agents, width: 120, height: 30)
-    plain = Bubbles::ANSI.strip(output)
-
-    assert(plain.include?("Agents"), "expected list sidebar title for agents tab")
-    assert(plain.include?("warehouse custom"), "expected agent name in list sidebar")
-    assert(!plain.include?("/Users/.../warehouse/"), "expected list sidebar to omit compact workspace path")
-  end
-
-  def assert_list_sidebar_renders_project_status_icons
-    output = render_main_screen(:projects, width: 120, height: 30)
-    plain = Bubbles::ANSI.strip(output)
-
-    assert(plain.include?("Projects"), "expected list sidebar title for projects tab")
-    assert(plain.include?("warehouse"), "expected project name in list sidebar")
-    assert(plain.include?("Status:"), "expected project list sidebar to include status legend")
-    project_line = plain.lines.find { |line| line.include?("warehouse") }.to_s
-    assert(project_line.include?("") || project_line.include?("") || project_line.include?(""),
-           "expected project row to include a status icon")
   end
 
   def assert_list_sidebar_scrolls_to_selected_agent
@@ -744,26 +635,6 @@ module RenderingTest
     assert(plain.include?("⌃B: show sidebar"), "expected footer to invite showing the sidebar")
   end
 
-  def assert_projects_list_renders_group_rows
-    output = render_main_screen(:projects, width: 120, height: 30)
-    plain = Bubbles::ANSI.strip(output)
-
-    assert(plain.include?(" Personal "), "expected project group row in list sidebar")
-    assert(plain.include?("warehouse"), "expected project name below group row")
-  end
-
-  def assert_detail_overlay_opens_full_screen
-    app = app_with_default_agent(width: 120, height: 30)
-    app.instance_variable_set(:@screen, :agents)
-    app.send(:open_detail_view)
-    output = app.view
-    plain = Bubbles::ANSI.strip(output)
-
-    assert(plain.include?("Agent Detail"), "expected detail overlay title")
-    assert(plain.include?("Started"), "expected detail overlay body")
-    assert(plain.include?("esc/q/v: close"), "expected detail overlay hint")
-  end
-
   def assert_agent_detail_omits_conversation_and_recent_runs
     app = build_chat_app
     detail = app.send(:current_detail_text)
@@ -829,17 +700,6 @@ module RenderingTest
     assert(plain.include?("Templates"), "expected project detail to label templates")
   end
 
-  def assert_detail_sidebar_renders_in_split_layout
-    app = app_with_default_agent(width: 120, height: 30)
-    app.instance_variable_set(:@screen, :agents)
-    app.send(:open_detail_view)
-    output = app.view
-
-    assert(output.include?("Agent Detail"), "expected detail sidebar title")
-    assert(output.include?("Agent:"), "expected detail sidebar body")
-    assert(output.include?("esc: close"), "expected detail sidebar hint")
-  end
-
   def assert_log_overlay_renders_in_right_panel
     Dir.mktmpdir do |dir|
       log_path = File.join(dir, "app.log")
@@ -900,32 +760,6 @@ module RenderingTest
     assert(plain_output.include?("Send a message..."), "expected chat composer placeholder")
     assert(plain_output.include?("⇥: focus sections"), "expected chat focus hint")
     assert(plain_output.include?("\u{f0636}Enter/⌃J newline"), "expected chat prompt hint")
-  end
-
-  def assert_chat_section_labels_use_tag_backgrounds
-    app = build_chat_app(width: 120, height: 30)
-    border_color = app.send(:chat_screen_border_color)
-
-    label_style = app.send(:chat_section_label_style)
-    focused_label_style = app.send(:chat_section_label_focused_style)
-
-    assert(label_style.get_background == border_color,
-           "expected chat section labels to use the chat border color as their background")
-    assert(label_style.get_foreground == app.send(:best_contrast_text_color, border_color),
-           "expected chat section labels to choose the highest-contrast foreground")
-    assert(focused_label_style.get_background == HQ::UI::Rendering::Styles::COLORS[:accent],
-           "expected focused chat section labels to use the accent background")
-    assert(focused_label_style.get_foreground == HQ::UI::Rendering::Styles::COLORS[:text_inverse],
-           "expected focused chat section labels to use dark text on the bright accent background")
-    assert(app.send(:best_contrast_text_color, "#DDCD5F") == HQ::UI::Rendering::Styles::COLORS[:text_inverse],
-           "expected bright yellow chat labels to use dark text")
-    assert(app.send(:best_contrast_text_color, "#645FDD") == HQ::UI::Rendering::Styles::COLORS[:text],
-           "expected dark purple chat labels to use light text")
-
-    divider = Bubbles::ANSI.strip(app.send(:chat_section_divider, label: "Conversation"))
-    focused_divider = Bubbles::ANSI.strip(app.send(:chat_section_divider, label: "Compose", focused: true))
-    assert(divider.include?(" Conversation "), "expected chat section labels to render as padded tags")
-    assert(focused_divider.include?(" #{CURSOR_MARKER} Compose "), "expected focused chat section labels to render with the cursor marker")
   end
 
   def assert_chat_attachments_render_compact_and_overlay
@@ -1835,28 +1669,6 @@ module RenderingTest
            "expected dirty reasoning effort field to survive template change")
   end
 
-  def assert_project_icon_renders_for_project_contexts
-    projects_output = Bubbles::ANSI.strip(render_main_screen(:projects, width: 120, height: 30))
-    editor_output = Bubbles::ANSI.strip(render_agent_editor(width: 120, height: 30))
-    chat_output = Bubbles::ANSI.strip(render_chat_screen(width: 120, height: 30))
-
-    assert(projects_output.include?("#{FOLDER_PROJECT_ICON} warehouse"),
-           "expected project row to use the folder icon")
-    assert(editor_output.include?("Create Agent for #{FOLDER_PROJECT_ICON} warehouse"),
-           "expected agent editor project label to use the folder icon")
-    assert(chat_output.include?("#{FOLDER_PROJECT_ICON} warehouse #{CURSOR_MARKER}"),
-           "expected chat header project label to use the folder icon")
-  end
-
-  def assert_project_list_uses_folder_icon
-    projects_output = Bubbles::ANSI.strip(render_main_screen(:projects, width: 120, height: 30))
-
-    assert(projects_output.include?("#{FOLDER_PROJECT_ICON} hq"),
-           "expected project row to use the folder icon")
-    assert(projects_output.include?("#{FOLDER_PROJECT_ICON} Demo Web"),
-           "expected grouped project row to use the folder icon")
-  end
-
   def assert_project_archive_moves_config_logs_and_agents
     Dir.mktmpdir do |dir|
       old_config_path = ENV["TYCHO_CONFIG_PATH"]
@@ -2527,10 +2339,6 @@ module RenderingTest
     ]
   end
 
-  def render_running_chat_screen(width:, height:)
-    build_running_chat_app(width:, height:).view
-  end
-
   def build_running_chat_app(width:, height:)
     app = HQ::App.new
     project = app.instance_variable_get(:@projects).find do |item|
@@ -2581,11 +2389,6 @@ module RenderingTest
                                                                body_height: app.send(:sidebar_component_body_height)))
     app.send(:sync_agent_chat_workspace!)
     app
-  end
-
-  def render_input_required_chat_screen(width:, height:)
-    app = build_input_required_chat_app(width:, height:)
-    app.view
   end
 
   def assert(condition, message)

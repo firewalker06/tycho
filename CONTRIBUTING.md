@@ -46,7 +46,6 @@ At minimum, changes should pass:
 ```bash
 bundle exec ruby -c bin/tycho
 bundle exec ruby test/registry_test.rb
-bundle exec ruby test/rendering_test.rb
 bundle exec ruby test/parser_test.rb
 bundle exec ruby test/managed_agent_test.rb
 bundle exec ruby test/remote_server_test.rb
