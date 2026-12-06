@@ -11560,7 +11560,7 @@ body:has(#confirmation-dialog[open]) [data-project-deletion-status] {
 }
 .side-conversation-controls [data-side-conversation="focus"] { border-radius: 7px 0 0 7px; }
 .side-conversation-controls [data-side-conversation="pull-requests"] { border-radius: 0 7px 7px 0; }
-.side-conversation-controls .ui-button[aria-pressed="true"] {
+.side-conversation-controls .ui-button:is([aria-pressed="true"], [aria-current="true"]) {
   color: var(--accent);
   background: var(--accent-soft);
   box-shadow: none;
@@ -11638,7 +11638,7 @@ body:has(#confirmation-dialog[open]) [data-project-deletion-status] {
   }
   .side-conversation-more-options .ui-button { justify-content: flex-start; border: 0; border-radius: 6px; }
   .side-conversation-workspace .agent-dock { max-height: 60dvh; overflow-y: auto; }
-  .agent-workspace.side-conversation-workspace .agent-dock:has(.side-conversation-more[open]) { overflow: visible; }
+  .agent-workspace:is(.has-detail, .conversation-only) .agent-dock:has(.side-conversation-more[open]) { overflow: visible; }
   .side-conversation-review-active .agent-dock > :not(.agent-panel-controls-row) { display: none; }
 }
 @media (max-width: 360px) {
