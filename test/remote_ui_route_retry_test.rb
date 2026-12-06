@@ -48,7 +48,7 @@ script = <<~'JS'
     return { c, state, calls: () => calls, healthy: () => { failing = false; }, focus: value => { active = value; } };
   }
   (async () => {
-    for (const type of ["projectDiff", "agentPullRequests", "attachment", "agentAttachment"]) {
+    for (const type of ["projectDiff", "attachment", "agentAttachment"]) {
       for (const status of [503, undefined, 0, 408, 429, 404]) {
         const f = fixture(type, status);
         await f.c.refresh();
@@ -76,12 +76,27 @@ script = <<~'JS'
       assert.equal(f.calls(), 3, "retry blob without refetching healthy metadata");
       await f.c.refresh(); assert.equal(f.calls(), 3);
     }
-    for (const type of ["projectDiff", "agentPullRequests"]) {
-      const f = fixture(type, 503);
-      await f.c.refresh(); await f.c.refresh();
-      assert.equal(f.state.failureCount, 2, "route failures retain normal backoff progression");
-      assert.equal(f.calls(), 2); f.healthy(); await f.c.refresh();
-      assert.equal(f.state.failureCount, 0); assert.equal(f.state.initialRouteLoaded, true);
+    const projectDiff = fixture("projectDiff", 503);
+    await projectDiff.c.refresh(); await projectDiff.c.refresh();
+    assert.equal(projectDiff.state.failureCount, 2, "route failures retain normal backoff progression");
+    assert.equal(projectDiff.calls(), 2); projectDiff.healthy(); await projectDiff.c.refresh();
+    assert.equal(projectDiff.state.failureCount, 0); assert.equal(projectDiff.state.initialRouteLoaded, true);
+
+    for (const status of [503, undefined, 0, 408, 429, 404]) {
+      const f = fixture("agentPullRequests", status);
+      await f.c.refresh();
+      assert.equal(f.state.initialRouteLoaded, true, "Conversation and Review shell must initialize when the catalog fails");
+      assert.equal(f.state.failureCount, 0, "Review owns the catalog error");
+      assert.equal(f.state.pullRequests.web.error, "endpoint failed");
+      await f.c.refresh();
+      assert.equal(f.calls(), 1, "a failed catalog stays ready for explicit Retry");
+      await f.c.ensureAgentPullRequests("web", true);
+      assert.equal(f.calls(), 2, "Retry requests the catalog again");
+      assert.equal(f.state.pullRequests.web.error, "endpoint failed", "a repeated failure stays local");
+      f.healthy();
+      await f.c.ensureAgentPullRequests("web", true);
+      assert.equal(f.calls(), 3);
+      assert.equal(f.state.pullRequests.web.error, undefined, "successful Retry clears the catalog error");
     }
     const permanentImage = fixture("agentAttachment", 404, true);
     await permanentImage.c.refresh(); await permanentImage.c.refresh();
