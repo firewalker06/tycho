@@ -2015,21 +2015,21 @@ button:not(:disabled) { cursor: pointer; }
 
 /* Shared production composer tool geometry for both guide examples. */
 .guide-attachment-example {display:grid;justify-items:start;gap:8px}
-.guide-review-diff {max-width:38rem;overflow:hidden;border:1px solid var(--ds-border-subtle);border-radius:var(--ds-radius-md);background:var(--ds-background-surface-sunken)}
-.guide-review-diff-code {--guide-edge-inset:12px;--guide-gutter-width:58px;--guide-count-width:24px;--guide-count-gap:8px;container-type:inline-size;overflow:auto;background:var(--ds-background-surface-sunken)}
-.guide-review-diff-track {display:grid;grid-template-columns:minmax(max-content,1fr)}
-.guide-review-diff-hunk {position:sticky;left:0;z-index:3;width:100cqw;padding:var(--ds-space-2) var(--guide-edge-inset);overflow:hidden;background:var(--ds-background-surface-sunken);color:var(--ds-text-muted);white-space:nowrap;text-overflow:ellipsis}
-.guide-review-diff-line {--guide-line-background:var(--ds-background-surface-sunken);display:grid;grid-template-columns:var(--guide-gutter-width) minmax(max-content,1fr) var(--guide-count-gap) var(--guide-count-width) var(--guide-edge-inset);align-items:stretch;width:100%;min-width:max-content;height:24px;font:12px/24px var(--ds-font-mono);white-space:pre}
-.guide-review-diff-line[data-kind="removed"] {--guide-line-background:color-mix(in srgb,var(--ds-feedback-danger) 8%,var(--ds-background-surface-sunken));background:var(--guide-line-background)}
-.guide-review-diff-line[data-kind="added"] {--guide-line-background:color-mix(in srgb,var(--ds-feedback-success) 8%,var(--ds-background-surface-sunken));background:var(--guide-line-background)}
-.guide-review-diff-gutter {position:sticky;left:0;z-index:2;display:flex;grid-column:1;align-items:center;justify-content:flex-end;padding-inline:var(--guide-edge-inset) 8px;background:var(--guide-line-background);color:var(--ds-text-muted);font-size:10px;font-variant-numeric:tabular-nums}
-.guide-review-diff-source {--guide-scroll-left:var(--guide-scroll-position,0px);--guide-code-end-inset:calc(var(--guide-edge-inset) + var(--guide-count-width) + var(--guide-count-gap));--guide-code-clip-end:max(0px,calc(100% + var(--guide-gutter-width) - 100cqw + var(--guide-code-end-inset) - var(--guide-scroll-left)));grid-column:2;min-width:0;align-self:center;clip-path:inset(0 var(--guide-code-clip-end) 0 max(0px,var(--guide-scroll-left)))}
-.guide-review-diff-marker {display:inline-block;width:2ch;color:var(--ds-feedback-success)}
-.guide-review-diff-thread-indicator {position:sticky;right:var(--guide-edge-inset);z-index:1;display:grid;grid-column:4;place-items:center;width:var(--guide-count-width);background:var(--guide-line-background);color:var(--ds-action-brand);font:600 10px/20px var(--ds-font-sans);font-variant-numeric:tabular-nums;pointer-events:none}
-@media (min-width:701px) {.guide-review-diff-code {--guide-gutter-width:78px}}
-.guide-review-diff-thread-actions {display:flex;flex-wrap:wrap;gap:var(--ds-space-2);padding:var(--ds-space-2)}
-.guide-review-diff-thread-actions button {min-width:44px;min-height:44px;border:1px solid var(--ds-border-subtle);border-radius:var(--ds-radius-sm);background:var(--ds-background-surface);color:var(--ds-text-primary);font:inherit}
-.guide-review-diff :is(button,a):focus-visible {outline:var(--ds-focus-width) solid var(--ds-focus-ring);outline-offset:var(--ds-focus-offset)}
+.guide-diff {max-width:38rem;overflow:hidden;border:1px solid var(--ds-border-subtle);border-radius:var(--ds-radius-md);background:var(--ds-background-surface-sunken)}
+.guide-diff-code {--guide-edge-inset:12px;--guide-gutter-width:58px;--guide-count-width:24px;--guide-count-gap:8px;container-type:inline-size;overflow:auto;background:var(--ds-background-surface-sunken)}
+.guide-diff-track {display:grid;grid-template-columns:minmax(max-content,1fr)}
+.guide-diff-hunk {position:sticky;left:0;z-index:3;width:100cqw;padding:var(--ds-space-2) var(--guide-edge-inset);overflow:hidden;background:var(--ds-background-surface-sunken);color:var(--ds-text-muted);white-space:nowrap;text-overflow:ellipsis}
+.guide-diff-line {--guide-line-background:var(--ds-background-surface-sunken);display:grid;grid-template-columns:var(--guide-gutter-width) minmax(max-content,1fr) var(--guide-count-gap) var(--guide-count-width) var(--guide-edge-inset);align-items:stretch;width:100%;min-width:max-content;height:24px;font:12px/24px var(--ds-font-mono);white-space:pre}
+.guide-diff-line[data-kind="removed"] {--guide-line-background:color-mix(in srgb,var(--ds-feedback-danger) 8%,var(--ds-background-surface-sunken));background:var(--guide-line-background)}
+.guide-diff-line[data-kind="added"] {--guide-line-background:color-mix(in srgb,var(--ds-feedback-success) 8%,var(--ds-background-surface-sunken));background:var(--guide-line-background)}
+.guide-diff-gutter {position:sticky;left:0;z-index:2;display:flex;grid-column:1;align-items:center;justify-content:flex-end;padding-inline:var(--guide-edge-inset) 8px;background:var(--guide-line-background);color:var(--ds-text-muted);font-size:10px;font-variant-numeric:tabular-nums}
+.guide-diff-source {--guide-scroll-left:var(--guide-scroll-position,0px);--guide-code-end-inset:calc(var(--guide-edge-inset) + var(--guide-count-width) + var(--guide-count-gap));--guide-code-clip-end:max(0px,calc(100% + var(--guide-gutter-width) - 100cqw + var(--guide-code-end-inset) - var(--guide-scroll-left)));grid-column:2;min-width:0;align-self:center;clip-path:inset(0 var(--guide-code-clip-end) 0 max(0px,var(--guide-scroll-left)))}
+.guide-diff-marker {display:inline-block;width:2ch;color:var(--ds-feedback-success)}
+.guide-diff-thread-indicator {position:sticky;right:var(--guide-edge-inset);z-index:1;display:grid;grid-column:4;place-items:center;width:var(--guide-count-width);background:var(--guide-line-background);color:var(--ds-action-brand);font:600 10px/20px var(--ds-font-sans);font-variant-numeric:tabular-nums;pointer-events:none}
+@media (min-width:701px) {.guide-diff-code {--guide-gutter-width:78px}}
+.guide-diff-thread-actions {display:flex;flex-wrap:wrap;gap:var(--ds-space-2);padding:var(--ds-space-2)}
+.guide-diff-thread-actions button {min-width:44px;min-height:44px;border:1px solid var(--ds-border-subtle);border-radius:var(--ds-radius-sm);background:var(--ds-background-surface);color:var(--ds-text-primary);font:inherit}
+.guide-diff :is(button,a):focus-visible {outline:var(--ds-focus-width) solid var(--ds-focus-ring);outline-offset:var(--ds-focus-offset)}
 @scope (.guide-composer, .guide-attachment-example) {
 .skill-toggle-button,
 .attachment-toggle-button,
@@ -2333,7 +2333,7 @@ textarea {line-height:1.4}
           <li><a class="ui-link" href="#guide-attachment-count">Attachment count</a></li>
           <li><a class="ui-link" href="#guide-tree">Delegated agents</a></li>
           <li><a class="ui-link" href="#guide-create">Create menu</a></li>
-          <li><a class="ui-link" href="#guide-mobile-review-diff">Mobile Review diff</a></li>
+          <li><a class="ui-link" href="#guide-review-diff">Review diff</a></li>
           <li><a class="ui-link" href="#preview-section-navigation">Section navigation</a></li>
           <li><a class="ui-link" href="#preview-searchable-collection">Searchable collection</a></li>
           <li><a class="ui-link" href="#preview-fields">Fields</a></li>
@@ -2773,27 +2773,27 @@ textarea {line-height:1.4}
     </svg><strong>New agent</strong></button><button type="button" class="more-menu-item single-line " role="menuitem"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
       <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9l-.81-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path>
     </svg><strong>New project</strong></button></div></details><output id="guide-create-choice"></output></section>
-      <section class="ui-stack" aria-labelledby="guide-mobile-review-diff">
-        <h2 class="ui-heading" data-level="2" id="guide-mobile-review-diff" tabindex="-1">Mobile Review diff</h2>
-        <p class="ui-text" data-tone="muted">Use this pattern for the Review queue’s narrow code pane. Keep every code and highlight row at 24 CSS px. Use a quiet, aligned number gutter and change-marker slot. Keep the code inset at both horizontal edges while the code scrolls, and place a per-line thread indicator with its count at the right edge. Show adjacent threaded lines as adjacent code rows.</p>
+      <section class="ui-stack" aria-labelledby="guide-review-diff">
+        <h2 class="ui-heading" data-level="2" id="guide-review-diff" tabindex="-1">Review diff</h2>
+        <p class="ui-text" data-tone="muted">Use this pattern for Review queue diff lines. At compact widths, keep the code in a narrow pane and use the responsive layout shown here. Keep every code and highlight row at 24 CSS px. Use a quiet, aligned number gutter and change-marker slot. Keep the code inset at both horizontal edges while the code scrolls, and place a per-line thread indicator with its count at the right edge. Show adjacent threaded lines as adjacent code rows.</p>
         <p class="ui-text" data-tone="muted">Put thread actions in a separate group below the code. Each control has a 44 px minimum touch target. Keep those targets outside the 24 px code rows: larger targets inside the rows would expand them, overlap source text, or break the alignment between adjacent lines. A keyboard user can select a line, use Right Arrow to move to its thread action, then open the thread. Keep focus on the selected control when the Review view redraws, and move focus into the opened thread. Keep a visible focus ring.</p>
         <div class="product-example ui-stack" style="--ds-stack-gap:var(--ds-space-2)">
-          <strong class="ui-text">Narrow Review code</strong>
-          <div class="guide-review-diff" aria-label="Example mobile review diff">
-            <div class="guide-review-diff-code" role="group" aria-label="Changed code, horizontally scrollable">
-              <div class="guide-review-diff-track">
-                <div class="guide-review-diff-line" data-kind="context"><span class="guide-review-diff-gutter" aria-hidden="true">41</span><code class="guide-review-diff-source"><span class="guide-review-diff-marker" aria-hidden="true">  </span>function saveDraft(record) {</code></div>
-                <div class="guide-review-diff-line has-thread" data-kind="removed"><span class="guide-review-diff-gutter" aria-hidden="true">42</span><code class="guide-review-diff-source"><span class="guide-review-diff-marker" aria-hidden="true">− </span>  return store(record);</code><span class="guide-review-diff-thread-indicator" aria-hidden="true">2</span></div>
-                <div class="guide-review-diff-line has-thread" data-kind="added"><span class="guide-review-diff-gutter" aria-hidden="true">42</span><code class="guide-review-diff-source"><span class="guide-review-diff-marker" aria-hidden="true">+ </span>  return store(record, { quiet: true, traceId: request.traceId, persistMetadata: true });</code><span class="guide-review-diff-thread-indicator" aria-hidden="true">1</span></div>
-                <div class="guide-review-diff-line" data-kind="context"><span class="guide-review-diff-gutter" aria-hidden="true">43</span><code class="guide-review-diff-source"><span class="guide-review-diff-marker" aria-hidden="true">  </span>}</code></div>
+          <strong class="ui-text">Responsive Review code</strong>
+          <div class="guide-diff" aria-label="Example Review diff">
+            <div class="guide-diff-code" role="group" aria-label="Changed code, horizontally scrollable">
+              <div class="guide-diff-track">
+                <div class="guide-diff-line" data-kind="context"><span class="guide-diff-gutter" aria-hidden="true">41</span><code class="guide-diff-source"><span class="guide-diff-marker" aria-hidden="true">  </span>function saveDraft(record) {</code></div>
+                <div class="guide-diff-line has-thread" data-kind="removed"><span class="guide-diff-gutter" aria-hidden="true">42</span><code class="guide-diff-source"><span class="guide-diff-marker" aria-hidden="true">− </span>  return store(record);</code><span class="guide-diff-thread-indicator" aria-hidden="true">2</span></div>
+                <div class="guide-diff-line has-thread" data-kind="added"><span class="guide-diff-gutter" aria-hidden="true">42</span><code class="guide-diff-source"><span class="guide-diff-marker" aria-hidden="true">+ </span>  return store(record, { quiet: true, traceId: request.traceId, persistMetadata: true });</code><span class="guide-diff-thread-indicator" aria-hidden="true">1</span></div>
+                <div class="guide-diff-line" data-kind="context"><span class="guide-diff-gutter" aria-hidden="true">43</span><code class="guide-diff-source"><span class="guide-diff-marker" aria-hidden="true">  </span>}</code></div>
               </div>
             </div>
-            <div class="guide-review-diff-thread-actions" role="group" aria-label="Threads by line">
+            <div class="guide-diff-thread-actions" role="group" aria-label="Review diff threads by line">
               <button type="button" aria-label="Open 2 threads on old line 42">Old 42 · 2 threads</button>
               <button type="button" aria-label="Open 1 thread on new line 42">New 42 · 1 thread</button>
             </div>
           </div>
-          <p class="ui-text" data-tone="muted">Scope: Review queue diff lines on narrow screens. The per-line indicator is not a control; use the separate thread action.</p>
+          <p class="ui-text" data-tone="muted">Scope: Review queue diff lines at compact widths. The per-line indicator is not a control; use the separate thread action.</p>
         </div>
       </section>
 
@@ -3174,7 +3174,7 @@ Check the error rate before you resume traffic.</textarea>
         document.getElementById("preview-environments-error").hidden = !missing;
         inquiry.querySelector("button").disabled = missing;
       });
-      document.querySelectorAll(".guide-review-diff-code").forEach(code => {
+      document.querySelectorAll(".guide-diff-code").forEach(code => {
         code.addEventListener("scroll", () => code.style.setProperty("--guide-scroll-position", `${code.scrollLeft}px`), { passive: true });
       });
       document.getElementById("appearance").addEventListener("change", event => {
