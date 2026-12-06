@@ -2501,7 +2501,9 @@ module PromptQueueTest
         FileUtils.mkdir_p([File.join(workspace, "root"), File.join(workspace, "leaf")])
         root = terminal_agent(File.join(workspace, "root"))
         root.instance_variable_set(:@key, "boundary-root")
-        middle, pid = running_agent(workspace)
+        child_input, keepalive = IO.pipe
+        middle, pid = running_agent(workspace, input: child_input)
+        child_input.close
         original_id = "boundary-original-run"
         middle.last_run.run_id = original_id
         leaf = terminal_agent(File.join(workspace, "leaf"))
@@ -2548,7 +2550,9 @@ module PromptQueueTest
             unless injected
               injected = true
               target = loaded.find { |agent| agent.key == middle.key }
-              PromptQueueTest.stop_process(pid)
+              keepalive.close
+              Process.wait(pid)
+              pid = nil
               File.write(target.send(:status_file_path), "0")
               File.write(target.send(:last_message_file_path), JSON.generate("status" => "success", "summary" => "Completed before callback dispatch"))
             end
@@ -2561,7 +2565,9 @@ module PromptQueueTest
         end
         yield store, coordinator, middle.key, original_id, loaded
       ensure
-        stop_process(pid)
+        keepalive&.close unless keepalive&.closed?
+        child_input&.close unless child_input&.closed?
+        Process.wait(pid) if pid
       end
     end
   end
@@ -2838,8 +2844,9 @@ module PromptQueueTest
     agent.poll!
   end
 
-  def running_agent(workspace)
-    pid = Process.spawn(RbConfig.ruby, "-e", "sleep 60", pgroup: true, out: File::NULL, err: File::NULL)
+  def running_agent(workspace, input: nil)
+    command = input ? ["cat"] : [RbConfig.ruby, "-e", "sleep 60"]
+    pid = Process.spawn(*command, in: input || File::NULL, pgroup: true, out: File::NULL, err: File::NULL)
     now = Time.now
     agent = HQ::ManagedAgent.new(
       key: "queue-agent", name: "Queue agent", project_key: "web", template_key: "custom",
