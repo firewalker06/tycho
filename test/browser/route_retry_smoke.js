@@ -17,7 +17,7 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
   const evidence = [];
   for (const [viewportName, viewport] of [["desktop", { width: 1440, height: 900 }], ["mobile", { width: 390, height: 844 }]]) {
     for (const route of routes) {
-      const scenarios = ["active-503", "permanent-retry", ...(routes.indexOf(route) < 2 ? ["inactive-503", "active-rejected", "inactive-rejected", "blur-failure", "blur-recovery", "backoff"] : [])];
+      const scenarios = route.name === "pull-requests" ? ["active-503", "permanent-retry", "inactive-503", "active-rejected"] : ["active-503", "permanent-retry", ...(routes.indexOf(route) < 2 ? ["inactive-503", "active-rejected", "inactive-rejected", "blur-failure", "blur-recovery", "backoff"] : [])];
       for (const scenario of scenarios) {
         const context = await browser.newContext({ viewport, isMobile: viewportName === "mobile", hasTouch: viewportName === "mobile" });
         const page = await context.newPage();
@@ -52,12 +52,35 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
           await page.waitForTimeout(150); assert.equal(attempts, 0);
           await page.evaluate(() => { delete document.hasFocus; window.dispatchEvent(new Event("focus")); });
         }
+        if (route.name === "pull-requests") {
+          // Review owns fetch errors and recovery; the workspace remains usable.
+          await page.waitForFunction(() => state.initialRouteLoaded && !state.refreshInFlight);
+          const retry = page.locator("[data-retry-review-catalog]");
+          await retry.waitFor({ state: "visible" });
+          assert.equal(await page.evaluate(() => state.failureCount), 0);
+          const failedAttempts = attempts;
+          healthy = true;
+          await retry.click();
+          await page.locator(route.selector).waitFor({ state: "attached" });
+          assert((await page.locator(route.selector).textContent()).includes("123"));
+          assert.equal(attempts, failedAttempts + 1, "one scoped Review retry");
+          assert.deepEqual(errors, []);
+          evidence.push({ viewport: viewportName, route: route.name, scenario, failedAttempts,
+            recoveredAttempts: attempts, scopedRetry: true, workspaceUsable: true });
+          await context.close();
+          continue;
+        }
         if (scenario === "blur-failure") {
           await Promise.race([failureHeld, page.waitForTimeout(10000).then(() => { throw Error("failure request not held"); })]);
           await page.evaluate(() => { document.hasFocus = () => false; window.dispatchEvent(new Event("blur")); });
           releaseFailure();
         }
-        await page.waitForFunction(() => state.failureCount > 0 && !state.refreshInFlight);
+        await page.waitForFunction(() => state.failureCount > 0 && !state.refreshInFlight).catch(async error => {
+          console.error(JSON.stringify({ viewportName, route: route.name, scenario, attempts, errors,
+            state: await page.evaluate(() => ({ failure: state.failureCount, loaded: state.initialRouteLoaded,
+              connection: state.connection, refreshing: state.refreshInFlight, route: parseRoute() })) }));
+          throw error;
+        });
         assert.equal(await page.evaluate(() => state.initialRouteLoaded), false, `${route.name}: failed endpoint must not initialize`);
         if (scenario === "backoff") {
           await page.waitForFunction(() => state.failureCount >= 2 && !state.refreshInFlight);

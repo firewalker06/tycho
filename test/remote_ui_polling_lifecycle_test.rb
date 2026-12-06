@@ -19,7 +19,7 @@ script = <<~'JS'
     clearTimeout: (key) => timers.delete(key),
     pollDelay: () => 100, agentActivityDelay: () => 50,
     fullScreenEditorOpen: () => false, formPollQuietRemaining: () => 0,
-    updateQueueEligibilityLabels() {}, showNav() {}, applyAgentActivity() {},
+    updateQueueEligibilityLabels() {}, showNav() {}, applyAgentActivity() {}, refreshObservedReviewComments() {},
     brokerGet: () => { activityCalls++; return new Promise(resolve => { finishActivity = resolve; }); },
     preserveWorkspaceDuringPoll: () => false, canSkipCatalogLoad: () => false,
     loadResourceCatalog: () => { catalogCalls++; return new Promise((resolve, reject) => { finishCatalog = resolve; rejectCatalog = reject; }); },

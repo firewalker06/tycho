@@ -191,15 +191,22 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     await action("inline").click();
     await rq.locator("[data-rq-body]").fill("Preserved across polling");
     inline.push({ id: 901, user: { login: "fixture-incoming" }, body: "Incoming fixture thread", path: "first.rb", line: 4, side: "RIGHT" });
-    await page.evaluate(async key => {
+    await page.evaluate(key => {
+      window.reviewReaderNode = document.querySelector(".rq");
+      window.reviewPeerNodes = [...document.querySelectorAll(".message-list, [data-agent-focus], [data-agent-summary-page]")];
+      window.reviewRouteRenders = 0;
+      const original = render;
+      render = (...args) => { window.reviewRouteRenders++; return original(...args); };
       reviewQueues.get(pullRequestDiffKey(key, "fixture-pr")).lastCommentRead = 0;
-      await refresh({ force: true });
+      schedule(0);
     }, agentKey);
     await rq.getByText("Incoming fixture thread", { exact: true }).waitFor();
     assert((await action("code").textContent()).includes("(3)"), "incoming threads must update live counts");
     assert((await rq.locator(".rq-file-heading").textContent()).includes("3 threads"));
     assert.equal(await rq.locator("[data-rq-body]").inputValue(), "Preserved across polling");
     assert.equal(await page.evaluate(() => document.activeElement.hasAttribute("data-rq-body")), true);
+    assert(await page.evaluate(() => document.querySelector(".rq") === window.reviewReaderNode && window.reviewPeerNodes.every(node => node.isConnected)), "comment delivery must retain Review and peer nodes");
+    assert.equal(await page.evaluate(() => window.reviewRouteRenders), 0, "comment delivery must not render the route");
     await rq.locator("[data-rq-body]").press("Escape");
     assert.equal(await page.evaluate(() => document.activeElement.dataset.rq), "inline");
     await rq.locator(".rq-file-heading").scrollIntoViewIfNeeded();

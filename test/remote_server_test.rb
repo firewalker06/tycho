@@ -10869,7 +10869,9 @@ module RemoteServerTest
            js[:body].include?("if (preservedInquiryAgent) state.agentDetails[inquiryAgentKey] = preservedInquiryAgent") &&
            js[:body].include?("const preserveCurrentWorkspace = routeChangedDuringRefresh || preserveWorkspaceDuringPoll(options)") &&
            js[:body].include?("if (!preserveCurrentWorkspace) await ensureRouteData({ ...options, initializing: !state.initialRouteLoaded })") &&
-           js[:body].include?("syncFocusedWorkspaceCatalog(currentRoute)"),
+           js[:body].include?('surfaceObservers.subscribe("agent-chrome"') &&
+           js[:body].include?("() => syncFocusedWorkspaceCatalog()") &&
+           js[:body].include?("observeSurfaceChanges()"),
            "expected focused workspace polling to reconcile catalog state without fetching or rendering route data")
     assert(js[:body].include?("state.preservePollContentDuringRender") &&
            js[:body].include?("replaceViewContent(html)"),

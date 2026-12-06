@@ -31,7 +31,7 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir, metadataFixtur
   const memory = stored.log_path.replace(/\.raw\.log$/, ".memory.jsonl");
   for (const n of [1, 2]) fs.appendFileSync(memory, JSON.stringify({ type: "run_summary", content: `Original Summary ${n}\n\n` + "Keep this reading position.\n\n".repeat(60), status: "success", created_at: `2026-11-30T00:00:0${n}Z`, metadata: { summary_id: `audit-${n}`, run_number: n, attachments: [file] } }) + "\n");
   const results = [];
-  for (const layout of ["split", "detail-only", "mobile"]) {
+  for (const layout of ["split", "mobile"]) {
     if (process.env.TYCHO_REMOTE_UI_PANEL_POLL_LAYOUT && process.env.TYCHO_REMOTE_UI_PANEL_POLL_LAYOUT !== layout) continue;
     const context = await browser.newContext({ viewport: { width: layout === "mobile" ? 390 : 1440, height: 900 }, deviceScaleFactor: 1, isMobile: layout === "mobile", hasTouch: layout === "mobile" });
     const page = await context.newPage();
@@ -82,21 +82,52 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir, metadataFixtur
     if (process.env.TYCHO_REMOTE_UI_PANEL_POLL_BASELINE_ASSET) assert(baselineServed);
     await page.evaluate(() => window.TychoAppearance.setPreference("dark"));
     const toggle = kind => page.locator(`.side-conversation-controls [data-side-conversation="${kind}"]`);
+    const selected = async kind => (await toggle(kind).getAttribute("aria-pressed") ?? await toggle(kind).getAttribute("aria-current")) === "true";
+    const choose = async kind => {
+      if (!await toggle(kind).isVisible()) await page.locator(".side-conversation-more > summary").click();
+      await toggle(kind).click();
+    };
     // Entry must use Summary in the button group, not a Summary deep link.
-    await toggle("summary").click();
+    await choose("summary");
     await page.locator("[data-agent-summary-page]").waitFor();
-    if (layout === "detail-only") {
-      await page.locator("[data-focused-view-menu] > summary").click();
-      await page.locator('[data-view-mode="full"]').click();
-    }
     for (const kind of ["summary", "focus", "pull-requests", "attachment", "conversation"].filter(kind => !process.env.TYCHO_REMOTE_UI_PANEL_POLL_CASE || kind === process.env.TYCHO_REMOTE_UI_PANEL_POLL_CASE)) {
-      if ((kind === "focus" || kind === "pull-requests") && await toggle(kind).getAttribute("aria-pressed") !== "true") await toggle(kind).click();
+      if ((kind === "focus" || kind === "pull-requests") &&
+          (!await selected(kind) || !await page.locator(`[data-side-kind="${kind}"]`).isVisible())) await choose(kind);
+      await page.waitForFunction(() => document.body.dataset.routeLoading !== "true" &&
+        !state.refreshInFlight && state.renderedRouteKey === routeStateKey(parseRoute()));
+      let prFetch = null;
       if (kind === "pull-requests") {
         await page.waitForFunction(key => state.pullRequests[key] && !state.pullRequests[key].loading, agentKey);
         await page.locator(".agent-pr-diff-shell .pr-diff-list").waitFor({state:"attached"});
-        await page.locator("[data-refresh-pr-diff]").first().click();
-        await page.locator("[data-pr-diff-viewer]").waitFor({state:"attached",timeout:10000}).catch(async error => { console.error(await page.locator(".agent-pr-diff-shell").textContent()); if (!baseline) throw error; });
         await page.waitForFunction(() => Object.values(state.pullRequestDiffFetches).every(r => !r.inFlight));
+        await page.waitForFunction(() => !state.pullRequestDiffRenderFrame && !state.pullRequestDiffRenderPendingKey);
+        for (const details of await page.locator(".agent-pr-diff-shell details.pr-diff-management").all()) {
+          if (await details.locator("[data-refresh-pr-diff]").count() && !await details.evaluate(e => e.open)) await details.locator(":scope > summary").click();
+        }
+        await page.evaluate(() => {
+          window.prFetchPeers = [...document.querySelectorAll(".message-list, [data-agent-focus], [data-agent-summary-page], .summary-attachment-preview-pane")];
+          window.prFetchShell = document.querySelector(".agent-pr-diff-shell");
+          window.prFetchHash = location.hash;
+        });
+        await page.locator("[data-refresh-pr-diff]").first().click().catch(async error => {
+          console.error(JSON.stringify({ layout, route: await page.evaluate(() => parseRoute()),
+            controls: await page.locator("[data-refresh-pr-diff]").evaluateAll(elements => elements.map(element => ({
+              visible: !!element.getClientRects().length,
+              ancestors: [...(function* () { for (let node = element.parentElement; node; node = node.parentElement) yield node; })()]
+                .filter(node => node.tagName === "DETAILS" || node.dataset.sideKind)
+                .map(node => ({ tag: node.tagName, class: node.className, open: node.open, kind: node.dataset.sideKind })),
+            }))) }));
+          if (captureDir) await page.screenshot({ path: path.join(captureDir, `${layout}-pr-control-failure.png`) });
+          throw error;
+        });
+        await page.locator("[data-pr-diff-viewer]").waitFor({state:"attached",timeout:10000}).catch(async error => { console.error(await page.locator(".agent-pr-diff-shell").textContent()); if (!baseline) throw error; });
+        await page.waitForFunction(() => !state.pullRequests[parseRoute().key]?.loading &&
+          Object.values(state.pullRequestDiffFetches).every(r => !r.inFlight));
+        prFetch = await page.evaluate(() => ({ sameShell: document.querySelector(".agent-pr-diff-shell") === window.prFetchShell,
+          peersConnected: window.prFetchPeers.every(node => node.isConnected), routeStable: location.hash === window.prFetchHash,
+          visible: !!document.querySelector(".agent-pr-diff-shell")?.getClientRects().length }));
+        console.log(JSON.stringify({ layout, phase: "explicit diff delivery", ...prFetch }));
+        if (!baseline) assert(prFetch.sameShell && prFetch.peersConnected && prFetch.routeStable && prFetch.visible, "diff delivery changed peer panels or active navigation");
       }
       const previewHost = layout === "detail-only" ? ".agent-attachment-viewer" : ".summary-attachment-preview-pane";
       if (kind === "attachment" && layout === "detail-only") {
@@ -111,13 +142,9 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir, metadataFixtur
         await page.frameLocator(`${previewHost} iframe`).locator("input").fill("Keep iframe state");
       }
       if (kind === "conversation") {
-        if (layout === "detail-only") {
-          await page.goto(`${baseUrl}/ui#agent/${agentKey}`);
-          await page.locator(".side-conversation-controls").waitFor();
-        }
-        if (layout === "mobile") await toggle("conversation").click();
+        if (layout === "mobile") await choose("conversation");
         else {
-          for (const peer of ["focus", "summary", "pull-requests"]) if (await toggle(peer).getAttribute("aria-pressed") === "true") await toggle(peer).click();
+          for (const peer of ["focus", "summary", "pull-requests"]) if (await selected(peer)) await choose(peer);
         }
       }
       await page.waitForFunction(() => !state.refreshInFlight && !state.loadingConversation && document.body.dataset.routeLoading !== "true" && state.renderedRouteKey === routeStateKey(parseRoute()));
@@ -126,7 +153,6 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir, metadataFixtur
       const editorVisible = await page.locator("#prompt-input").isVisible();
       if (editorVisible) await page.locator("#prompt-input").fill(`Keep ${layout} ${kind} draft`);
       else await page.locator("#prompt-input").evaluate((e, text) => { e.value = text; e.dispatchEvent(new Event("input", { bubbles: true })); }, `Keep ${layout} ${kind} draft`);
-      // Detail only keeps a hidden composer draft; focus stays on its visible group control.
       await page.locator("#prompt-input").evaluate(e => e.setSelectionRange(2, 6));
       const selectors = { summary: "[data-agent-summary-page]", focus: "[data-agent-focus]", "pull-requests": "[data-agent-pr-diffs]", attachment: previewHost, conversation: ".message-list" };
       // PR shell has no data attribute in older builds.
@@ -161,7 +187,7 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir, metadataFixtur
           draft: draft?.value, focus: document.activeElement === window.auditActive || !!window.auditActiveKey && (document.activeElement?.dataset.stateKey || document.activeElement?.id) === window.auditActiveKey, selection: [draft?.selectionStart, draft?.selectionEnd], collapsed: document.querySelectorAll('[data-focus-section][aria-expanded="false"]').length, selected: state.agentSidePanels.get(parseRoute().key)?.summaryId || "", preview: state.summaryAttachmentPreview?.id || "", polls: window.auditTimerCalls,
           panels: [...window.auditPanels].map(([e, old]) => { const clone = e.cloneNode(true); clone.querySelectorAll("[data-summary-freshness-region]").forEach(n => n.remove()); return { ...old, connected: e.isConnected, stableText: clone.textContent === old.text, text: undefined }; }), version: node?.dataset.pollContentVersion, contentVersion: state.panelContentVersions?.get(`agent-messages:${parseRoute().key}`), pending: !!pendingConversationUpdate(parseRoute().key), runCount: findAgent(parseRoute().key)?.run_count, globalUnread: state.lastAppBadgeCount };
       }, {selector});
-      const row = {layout, kind, viewport:page.viewportSize(), before, after, requests: requests.slice(start), stableText: before.text === after.text};
+      const row = {layout, kind, prFetch, viewport:page.viewportSize(), before, after, requests: requests.slice(start), stableText: before.text === after.text};
       if (kind === "attachment") row.frameState = await page.locator(`${previewHost} iframe`).count()
         ? await page.frameLocator(`${previewHost} iframe`).locator("input").inputValue() : "preview cleared";
       results.push(row);
@@ -180,7 +206,8 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir, metadataFixtur
         assert.equal(after.selected,before.selected);
         assert.equal(after.preview,before.preview);
         if (row.frameState) assert.equal(row.frameState,"Keep iframe state");
-        assert(!row.requests.some(r => /\/focus$|\/pull-requests|\/attachments\/|\/conversation$/.test(r.path)), "poll fetched a full panel snapshot");
+        assert(!row.requests.some(r => /\/focus$|\/pull-requests|\/attachments\/|\/conversation$/.test(r.path) &&
+          !/\/pull-requests\/[^/]+\/comments$/.test(r.path)), "poll fetched a full panel snapshot");
       }
     }
     if (!baseline && !process.env.TYCHO_REMOTE_UI_PANEL_POLL_CASE) {
@@ -198,8 +225,8 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir, metadataFixtur
       const show = async kind => {
         const pane = page.locator(`[data-side-kind="${kind}"]`);
         if (await pane.count() && await pane.isVisible()) return;
-        if (await toggle(kind).getAttribute("aria-pressed") === "true") await toggle(kind).click();
-        await toggle(kind).click(); await pane.waitFor();
+        if (layout !== "mobile" && await selected(kind)) await choose(kind);
+        await choose(kind); await pane.waitFor();
         await page.waitForFunction(() => document.body.dataset.routeLoading !== "true" && state.renderedRouteKey === routeStateKey(parseRoute()));
       };
       await show("focus");
@@ -233,12 +260,17 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir, metadataFixtur
       await page.waitForFunction(() => !state.refreshInFlight);
       await frame.waitFor(); assert.equal(await frame.inputValue(),"Original preview");
       actions.push("explicit attachment refresh reloads iframe");
+      const returnState = await page.evaluate(key => ({ hash: location.hash,
+        summaryId: state.agentSidePanels.get(key)?.summaryId || parseRoute().summaryId }), agentKey);
       await page.goto(`${baseUrl}/ui#settings`);
       await page.locator("[data-appearance-preference]").waitFor();
       await page.goBack();
-      await page.locator("[data-agent-summary-page]").waitFor();
-      await page.waitForFunction(() => document.body.dataset.routeLoading !== "true");
-      assert.equal(await page.evaluate(() => parseRoute().summaryId),"audit-1");
+      // The mobile attachment action can open its own deep link. Return to the
+      // actual prior route and retain the selected Summary in its panel state.
+      await page.waitForFunction(hash => location.hash === hash && document.body.dataset.routeLoading !== "true" &&
+        state.renderedRouteKey === routeStateKey(parseRoute()), returnState.hash);
+      await page.locator("[data-agent-workspace]").waitFor({ state: "attached" });
+      assert.equal(await page.evaluate(key => state.agentSidePanels.get(key)?.summaryId || parseRoute().summaryId, agentKey), returnState.summaryId);
       assert.equal(await page.locator("#prompt-input").inputValue(),draftText);
       actions.push("Settings navigation and return");
       if (captureDir) fs.writeFileSync(path.join(captureDir,`${layout}-deliberate-actions.json`),JSON.stringify(actions,null,2));

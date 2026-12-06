@@ -35,17 +35,17 @@ module RemoteUIPanelSnapshotsTest
       assert.equal(c.panelContentAttributes("messages:a", "snapshot-1"), first);
       assert.notEqual(c.panelContentAttributes("messages:a", "snapshot-2"), first, "incremental delivery must change the content version");
       assert.equal(state.panelContentVersions.size, 1, "retain only the current content version per panel");
-      const frames = []; let renders = 0;
+      const frames = []; let deliveries = 0;
       Object.assign(state, { agentSidePanels: new Map([["a", { open: ["summary", "pull-requests"], pullRequestId: "pr" }]]),
         pullRequestDiffs: { "a:pr": { snapshot_id: "saved" } }, prDiffExpandAll: {}, pullRequestDiffRenderReadyKey: "" });
       Object.assign(c, { window: { requestAnimationFrame: callback => (frames.push(callback), frames.length), cancelAnimationFrame: () => {} },
         parseRoute: () => ({ type: "agentSummary", key: "a" }), selectedPullRequestId: (_key, id) => id,
-        pullRequestDiffKey: (key, id) => `${key}:${id}`, render: () => renders++ });
+        pullRequestDiffKey: (key, id) => `${key}:${id}`, observePullRequestChanges: () => deliveries++ });
       const start = source.indexOf("function deferPullRequestDiffRender(");
       vm.runInContext(source.slice(start, source.indexOf("\nfunction resetPullRequestDiffRender", start)), c);
       assert(c.deferPullRequestDiffRender("a", "pr", "saved:expanded"));
       while (frames.length) frames.shift()();
-      assert.equal(renders, 1, "a PR selected beside Summary must finish deferred rendering");
+      assert.equal(deliveries, 1, "a PR selected beside Summary must deliver deferred readiness to its observer");
       assert.equal(c.deferPullRequestDiffRender("a", "pr", "saved:expanded"), false);
 
     JS

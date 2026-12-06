@@ -32,7 +32,7 @@ module RemoteUIReviewQueueNavigationTest
         addEventListener: (name, listener) => { listeners[name] = listener; },
         querySelector: () => root,
       }, pullRequestDiffKey: (agent, id) => agent + ":" + id,
-        arrayValue: value => Array.isArray(value) ? value : [], render: () => {} };
+        arrayValue: value => Array.isArray(value) ? value : [], observeReviewQueueChanges: () => {} };
       vm.createContext(context);
       vm.runInContext(fs.readFileSync("lib/hq/remote_ui/assets/review_queue.js", "utf8"), context);
       async function click(action, extra = {}, detail = 1) {

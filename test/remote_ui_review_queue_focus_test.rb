@@ -56,7 +56,7 @@ module RemoteUIReviewQueueFocusTest
       const context = { state, document, CSS: { escape: value => value },
         arrayValue: value => Array.isArray(value) ? value : [],
         pullRequestDiffKey: (agent, id) => agent + ":" + id,
-        render: () => {
+        observeReviewQueueChanges: () => {
           if (document.activeElement !== document.body && document.activeElement.closest?.(".rq") === root) {
             document.activeElement = document.body;
           }
