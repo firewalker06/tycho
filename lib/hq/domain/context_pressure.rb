@@ -2,11 +2,13 @@
 
 require "digest"
 require "json"
+require "time"
 
 module HQ
   class ContextPressure
     WARNING_RATIO = 0.80
     CRITICAL_RATIO = 0.95
+    RUN_START = /\A=== \[([0-9-]{10} [0-9:]{8})\] start(?: failed)? ===\s*\z/
     CODEX_SESSION_ID = /\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i
     OVERFLOW_PATTERN = /(?:context (?:window )?(?:is )?(?:full|exceeded|overflow)|maximum context length|too many tokens)/i
 
@@ -18,8 +20,7 @@ module HQ
       raw = raw_context
       signal = raw.fetch(:signal)
       if HQ.harness_adapter(@agent.agent) == "codex" && (signal.nil? || signal["stale"])
-        measurement = rollout_measurement(raw[:session_id] || @agent.session_id)
-        signal = classify_measurement(measurement).merge("stale" => false) if measurement
+        signal = rollout_signal(raw) || signal
       end
       return unknown_snapshot(raw.fetch(:has_events)) unless signal
 
@@ -44,19 +45,46 @@ module HQ
       cached = @raw_cache
       return cached.last if cached && cached.first == stamp
 
-      evidence = scan_events
-      latest_run = evidence.last&.fetch("run_index")
+      evidence, run_start, latest_run = scan_events
+      codex = HQ.harness_adapter(@agent.agent) == "codex"
       session = evidence.reverse_each.find do |entry|
         entry["run_index"] == latest_run && entry["event"]["type"] == "thread.started" &&
           valid_codex_session_id?(entry["event"]["thread_id"])
       end
       result = {
-        signal: best_signal(evidence),
+        signal: best_signal(evidence, codex ? latest_run : evidence.last&.fetch("run_index")),
+        run_start: run_start,
         session_id: session&.dig("event", "thread_id"),
         has_events: !evidence.empty?
       }
       @raw_cache = [stamp, result]
       result
+    end
+
+    def rollout_signal(raw)
+      cutoff = rollout_cutoff(raw[:run_start])
+      return unless cutoff
+
+      measurement, timestamp = rollout_measurement(raw[:session_id] || @agent.session_id)
+      return unless measurement
+
+      return stale_measurement(measurement) if timestamp < cutoff
+
+      classify_measurement(measurement).merge("stale" => false)
+    end
+
+    def rollout_cutoff(marker)
+      started_at = @agent.last_run&.started_at || @agent.started_at
+      if marker && started_at&.getlocal&.strftime("%Y-%m-%d %H:%M:%S") != marker
+        started_at = Time.strptime(marker, "%Y-%m-%d %H:%M:%S")
+      end
+      return unless started_at
+
+      # A legacy start time has only second precision. Samples from within
+      # that second cannot be assigned to either run with confidence.
+      started_at.nsec.zero? ? started_at + 1 : started_at
+    rescue ArgumentError
+      nil
     end
 
     def rollout_measurement(session_id)
@@ -85,13 +113,23 @@ module HQ
         next unless hash_dig(event, "type") == "event_msg"
         next unless hash_dig(event, "payload", "type") == "token_count"
 
-        measurement = measured_context_signal(event) || measurement
+        timestamp = rollout_timestamp(event["timestamp"])
+        next unless timestamp
+
+        signal = measured_context_signal(event)
+        measurement = [signal, timestamp] if signal
       rescue JSON::ParserError
         next
       end
       @rollout_cache = [stamp, measurement]
       measurement
     rescue SystemCallError, IOError
+      nil
+    end
+
+    def rollout_timestamp(value)
+      Time.iso8601(value) if value.is_a?(String)
+    rescue ArgumentError
       nil
     end
 
@@ -113,13 +151,17 @@ module HQ
     end
 
     def scan_events
-      return [] unless File.file?(@agent.raw_log_path)
+      return [[], nil, -1] unless File.file?(@agent.raw_log_path)
 
       run_index = -1
-      File.foreach(@agent.raw_log_path).each_with_index.filter_map do |line, event_index|
-        run_index += 1 if line.start_with?("=== [") && line.include?(" start")
+      run_start = nil
+      evidence = File.foreach(@agent.raw_log_path).each_with_index.filter_map do |line, event_index|
         next unless line.valid_encoding?
 
+        if line.start_with?("=== [") && line.include?(" start")
+          run_index += 1
+          run_start = line[RUN_START, 1]
+        end
         text = line.strip
         next unless text.start_with?("{")
 
@@ -128,9 +170,10 @@ module HQ
       rescue JSON::ParserError
         nil
       end
+      [evidence, run_start, run_index]
     end
 
-    def best_signal(evidence)
+    def best_signal(evidence, latest_run_index)
       signals = evidence.filter_map do |entry|
         event = entry.fetch("event")
         signal = measured_context_signal(event) || compaction_signal(event) || overflow_signal(event)
@@ -142,21 +185,26 @@ module HQ
       signal = signals.max_by { |candidate| candidate.fetch("event_index", -1) }
       return unless signal
 
-      signal = classify_measurement(signal) if signal["source"] == "harness_context_window"
+      run_index = signal.fetch("run_index", -1)
+      signal = signal.except("run_index", "event_index")
+      if signal["source"] == "harness_context_window"
+        return stale_measurement(signal) if latest_run_index && run_index < latest_run_index
 
-      latest_run_index = evidence.map { |entry| entry.fetch("run_index", -1) }.max || -1
-      if signal["source"] == "harness_context_window" && signal.fetch("run_index", -1) < latest_run_index
-        return signal.merge(
-          "state" => "stale",
-          "level" => "none",
-          "summary" => "Context telemetry is stale",
-          "detail" => "A later run did not report active-context telemetry. Tycho will not reuse the older percentage as a warning.",
-          "stale" => true,
-          "warning" => false
-        ).except("run_index", "event_index")
+        signal = classify_measurement(signal)
       end
 
-      signal.merge("stale" => false).except("run_index", "event_index")
+      signal.merge("stale" => false)
+    end
+
+    def stale_measurement(signal)
+      signal.merge(
+        "state" => "stale",
+        "level" => "none",
+        "summary" => "Context telemetry is stale",
+        "detail" => "A later run did not report active-context telemetry. Tycho will not reuse the older percentage as a warning.",
+        "stale" => true,
+        "warning" => false
+      )
     end
 
     def measured_context_signal(event)

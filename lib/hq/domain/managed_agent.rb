@@ -101,7 +101,7 @@ module HQ
 
       def to_hash
         result = {
-          "started_at" => started_at&.iso8601,
+          "started_at" => started_at&.iso8601(started_at.nsec.zero? ? 0 : 9),
           "finished_at" => finished_at&.iso8601,
           "exit_code" => exit_code,
           "status" => status,
