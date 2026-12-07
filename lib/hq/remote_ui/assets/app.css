@@ -12072,18 +12072,18 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
 .rq button { min-height: 40px; white-space: normal; }
 .rq button:active { transform: none !important; background: var(--accent-soft); }
 .rq button { transition: background-color 120ms ease-out; }
-.rq-code { display: grid; grid-template-columns: max-content; overflow: auto; max-height: 65vh; background: var(--bg); border: 1px solid var(--border); }
+.rq-code { display: grid; grid-template-columns: max-content; overflow: auto; max-height: 65vh; background: var(--ds-background-surface-sunken); border: 1px solid var(--ds-border-subtle); border-radius: var(--ds-radius-md); }
 .rq-hunk { padding: 8px; color: var(--muted); }
 .rq-line {
-  --rq-line-background: var(--bg);
+  --rq-line-background: var(--ds-background-surface-sunken);
   display: flex;
   width: 100%;
   min-width: max-content;
   min-height: 34px;
   align-items: stretch;
 }
-.rq-line.added { --rq-line-background: color-mix(in srgb, var(--ok) 12%, var(--bg)); background: var(--rq-line-background); }
-.rq-line.removed { --rq-line-background: color-mix(in srgb, var(--danger) 12%, var(--bg)); background: var(--rq-line-background); }
+.rq-line.added { --rq-line-background: color-mix(in srgb, var(--ok) 12%, var(--ds-background-surface-sunken)); background: var(--rq-line-background); }
+.rq-line.removed { --rq-line-background: color-mix(in srgb, var(--danger) 12%, var(--ds-background-surface-sunken)); background: var(--rq-line-background); }
 .rq-gutter { position: sticky; left: 0; z-index: 1; display: flex; flex: 0 0 84px; width: 84px; background: var(--panel); border-right: 1px solid var(--border); }
 .rq-gutter button, .rq-line > [data-rq="thread"] {
   padding: 2px;
@@ -12100,9 +12100,6 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
   margin-inline: -25px 1px;
 }
 .rq-thread-indicator, .rq-thread-actions, .rq-selection-coordinates { display: none; }
-@media (min-width: 701px) {
-  .rq-line.has-thread .rq-gutter button { width: 59px; }
-}
 .rq-gutter button:first-child { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; width: 60px; font-variant-numeric: tabular-nums; }
 .rq-line > code { white-space: pre; font: 12px/1.7 ui-monospace, monospace; padding: 6px 8px; }
 .rq-keyword { color: var(--info); font-weight: 600; }
@@ -12139,8 +12136,7 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
   .rq-mobile-file { display: grid; gap: 6px; padding: 12px; }
   .rq-mobile-file select { max-width: 100%; width: 100%; font-size: 16px; }
 }
-@media (max-width: 700px) {
-  .rq button { min-height: 44px; }
+/* The guide uses the same quiet diff surface in every panel width. */
   .rq-code {
     --rq-edge-inset: 12px;
     --rq-thread-indicator-width: 24px;
@@ -12173,8 +12169,8 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
     background: var(--rq-line-background);
     pointer-events: none;
   }
-  .rq-line.added { --rq-line-background: color-mix(in srgb, var(--ok) 8%, var(--bg)); }
-  .rq-line.removed { --rq-line-background: color-mix(in srgb, var(--danger) 8%, var(--bg)); }
+  .rq-line.added { --rq-line-background: color-mix(in srgb, var(--ok) 8%, var(--ds-background-surface-sunken)); }
+  .rq-line.removed { --rq-line-background: color-mix(in srgb, var(--danger) 8%, var(--ds-background-surface-sunken)); }
   .rq-gutter {
     flex: none;
     align-items: center;
@@ -12266,6 +12262,13 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
     outline: 2px solid var(--ds-focus-ring);
     outline-offset: -2px;
   }
+@media (min-width: 701px) {
+  .rq-code { --rq-number-width: 58px; }
+}
+.rq-full-page { min-width: 0; padding: var(--ds-space-4); }
+.rq-revision, .rq-deferred { padding: 12px; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .rq button { min-height: 44px; }
   .rq button, .rq summary, .review-load-error button { touch-action: manipulation; }
   .review-load-error button { min-height: var(--ds-control-height-md); }
   .side-conversation-review-active .side-conversation-body { scroll-padding-top: 60px; }
