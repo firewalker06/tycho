@@ -80,7 +80,7 @@ module HQ
     ACTIVITY_AGENT_FIELDS = %i[
       key name project_key template_key scheduled schedule_key agent model reasoning_effort status running unread
       awaiting_input blocked run_count created_at started_at finished_at updated_at last_exit_code last_result summary
-      context_pressure archived archived_at delegation
+      context_pressure archived archived_at delegation state_revision
     ].freeze
     REMOTE_DAEMON_LOG_FILE = File.join(LOGS_DIR, "remote_server_daemon.log")
     RESTART_CACHE_RESET_HEADERS = {
@@ -5933,7 +5933,7 @@ module HQ
         response_style: agent.response_style,
         response_style_source: agent.last_run&.response_style_source || agent.effective_response_style_source,
         status: status,
-        running: agent.running?,
+        running: status == "running",
         unread: agent.unread?,
         awaiting_input: status == "awaiting-input" && !inquiry.nil?,
         blocked: status == "blocked",
@@ -5963,6 +5963,7 @@ module HQ
         log_path: agent.raw_log_path,
         memory_path: agent.memory_path,
         revision: agent_revision(agent),
+        state_revision: agent.store_state_revision,
         archived: agent.archived?,
         archive_path: agent.archive_path,
         archived_at: agent.archived_at&.iso8601,
@@ -5971,6 +5972,7 @@ module HQ
     end
 
     def agent_list_payload(agent, reference_context: nil, relationship_context: nil)
+      status = agent.status
       visible_queue_entries = agent.visible_prompt_queue_entries
       {
         key: agent.key,
@@ -5984,11 +5986,11 @@ module HQ
         agent: agent.agent,
         model: agent.model,
         reasoning_effort: agent.reasoning_effort,
-        status: agent.status,
-        running: agent.running?,
+        status: status,
+        running: status == "running",
         unread: agent.unread?,
-        awaiting_input: agent.status == "awaiting-input",
-        blocked: agent.status == "blocked",
+        awaiting_input: status == "awaiting-input",
+        blocked: status == "blocked",
         run_count: agent.run_count,
         created_at: agent.created_at&.iso8601,
         started_at: agent.started_at&.iso8601,
@@ -6005,6 +6007,7 @@ module HQ
         end,
         prompt_queue_dispatch_error: agent.prompt_queue_dispatch_error,
         revision: agent_revision(agent),
+        state_revision: agent.store_state_revision,
         archived: agent.archived?,
         archived_at: agent.archived_at&.iso8601,
         delegation: delegation_payload(agent, reference_context:, relationship_context:)

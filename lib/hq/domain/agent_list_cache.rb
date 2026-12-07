@@ -29,7 +29,11 @@ module HQ
     end
 
     def replace!(agents, signature:)
-      records = agents.to_h { |agent| [agent.key, agent.to_hash.freeze] }.freeze
+      revision = state_revision(signature)
+      records = agents.to_h do |agent|
+        agent.store_state_revision = revision
+        [agent.key, agent.to_hash.freeze]
+      end.freeze
       @mutex.synchronize do
         @records = records
         @signature = signature
@@ -60,9 +64,7 @@ module HQ
         return nil if stale?(current)
 
         @readonly_agents ||= @records.values.map do |record|
-          agent = ManagedAgent.from_hash(Marshal.load(Marshal.dump(record)))
-          agent.usage_metrics_store = usage_metrics_store if usage_metrics_store
-          agent
+          restore_agent(record, @signature, usage_metrics_store)
         end
       end
     end
@@ -74,16 +76,31 @@ module HQ
       record = @mutex.synchronize do
         return nil if stale?(current)
 
-        @records[key.to_s] || :unknown
+        @records[key.to_s]
       end
-      return :unknown if record == :unknown
+      return :unknown unless record
 
-      agent = ManagedAgent.from_hash(Marshal.load(Marshal.dump(record)))
-      agent.usage_metrics_store = usage_metrics_store if usage_metrics_store
-      agent
+      restore_agent(record, current, usage_metrics_store)
     end
 
     private
+
+    def restore_agent(record, signature, usage_metrics_store)
+      agent = ManagedAgent.from_hash(Marshal.load(Marshal.dump(record)))
+      agent.usage_metrics_store = usage_metrics_store if usage_metrics_store
+      agent.store_state_revision = state_revision(signature)
+      agent
+    end
+
+    # Use the generation of the file that supplied the record. A queue journal
+    # can supply an overlay before the new primary file is installed.
+    def state_revision(signature)
+      store = signature&.first
+      return unless store && !signature.dig(2, 1)
+
+      seconds, nanoseconds = store.values_at(2, 3)
+      (seconds * 1_000_000_000 + nanoseconds).to_s
+    end
 
     def stale?(current)
       @records.nil? || current.nil? || current != @signature || now - @replaced_at >= @max_age
