@@ -28,7 +28,7 @@ script = <<~'JS'
       context.window = {};
       vm.createContext(context); vm.runInContext(helpers + "\nconst REMOTE_HELPERS = window.TychoRemoteHelpers;",context);
       vm.runInContext("let inquiryAnswers; const inquiryAnswerDisplaySnapshots = new WeakMap();",context);
-      for (const name of ["upsertAgent","ensureAgentDetail","agentDetailGeneration","inquiryAnswerDisplayState","inquiryAnswerDisplayUnchanged","refreshAnsweredInquiry","inquirySubmissionKey","inquiryAnswerStore"]) vm.runInContext(source(name),context);
+      for (const name of ["preferNewerAgentActivity","mergeAgentActivityFields","upsertAgent","ensureAgentDetail","agentDetailGeneration","inquiryAnswerDisplayState","inquiryAnswerDisplayUnchanged","refreshAnsweredInquiry","inquirySubmissionKey","inquiryAnswerStore"]) vm.runInContext(source(name),context);
       const stale = context.ensureAgentDetail(key,true);
       const receipt = {start_result:"not_started"};
       const data = {agent:{key:"agent",latest_inquiry:null,awaiting_input:false,status:"idle"},answer_receipt:receipt};
@@ -57,7 +57,7 @@ script = <<~'JS'
       ctx.window = {};
       vm.createContext(ctx);
       vm.runInContext(helpers + "\nconst REMOTE_HELPERS = window.TychoRemoteHelpers;",ctx);
-      for(const name of ["findAgent","removeAgent","upsertAgent","retireArchivedAgent","agentDetailGeneration","ensureAgentDetail","inquiryAnswerDisplayState","inquiryAnswerDisplayUnchanged","refreshAnsweredInquiry"]) vm.runInContext(source(name),ctx);
+      for(const name of ["findAgent","removeAgent","preferNewerAgentActivity","mergeAgentActivityFields","upsertAgent","retireArchivedAgent","agentDetailGeneration","ensureAgentDetail","inquiryAnswerDisplayState","inquiryAnswerDisplayUnchanged","refreshAnsweredInquiry"]) vm.runInContext(source(name),ctx);
       const dispatched=ctx.inquiryAnswerDisplayState("agent");
       if(update==="detail") await ctx.ensureAgentDetail("agent",true);
       if(update==="activity") Object.assign(state.agentDetails.agent,{name:"New",running:false,latest_inquiry:null,awaiting_input:false});

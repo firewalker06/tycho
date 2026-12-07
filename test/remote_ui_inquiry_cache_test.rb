@@ -55,6 +55,7 @@ module RemoteUIInquiryCacheTest
         vm.runInContext(
           [
             slice("async function ensureAgentDetail", "\nasync function ensureNotification"),
+            slice("function preferNewerAgentActivity", "\nfunction mergeAgentActivity"),
             slice("function mergeAgentActivityFields", "\nfunction mergeAgentDelegation"),
             slice("function activityFields", "\nfunction applyAgentActivity"),
             "this.ensureAgentDetail = ensureAgentDetail;",

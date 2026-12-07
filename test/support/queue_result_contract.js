@@ -1,9 +1,12 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
+const path = require("node:path");
 const source = fs.readFileSync(process.argv[2], "utf8");
+const helpers = fs.readFileSync(path.join(path.dirname(process.argv[2]), "app_helpers.js"), "utf8");
+const activityFields = source.match(/const AGENT_ACTIVITY_FIELDS = \[[^]*?\];/)[0];
 const fn = name => source.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, "m"))[0];
-const functions = ["promptQueueWaitMessage", "promptQueueDiagnostic", "promptQueueReadAgent", "promptQueueReadFailedBatch", "runFailedPromptQueueAction", "promptQueueSelection", "promptQueueActionResult", "promptQueueActionMessage", "runPromptQueueAction", "reconcilePromptQueueAction", "inquiryAnswerDisplayState", "inquiryAnswerDisplayUnchanged", "agentDetailGeneration", "ensureAgentDetail"].map(fn).join("\n");
+const functions = ["promptQueueWaitMessage", "promptQueueDiagnostic", "promptQueueReadAgent", "promptQueueReadFailedBatch", "runFailedPromptQueueAction", "promptQueueSelection", "promptQueueActionResult", "promptQueueActionMessage", "runPromptQueueAction", "reconcilePromptQueueAction", "inquiryAnswerDisplayState", "inquiryAnswerDisplayUnchanged", "agentDetailGeneration", "preferNewerAgentActivity", "activityFields", "mergeAgentActivityFields", "mergeAgentDelegation", "ensureAgentDetail"].map(fn).join("\n");
 let cases = 0;
 function fixture(kind = "process") {
   let resolve, reject, reads = 0, writes = 0, refreshes = 0;
@@ -12,7 +15,7 @@ function fixture(kind = "process") {
   const state = { agents: [agent], agentDetails: { fixture: agent }, activityAgents: new Map(), agentDetailGenerations: new Map(), agentDetailRequestSequences: new Map(), archivedAgentKeys: new Set(),
     resourceMutationGeneration: 0, promptQueueSelections: new Map([["fixture", selection]]), pendingPromptQueueActions: new Map() };
   const messages = [], applied = [], diagnostics = [];
-  const c = { state, console: {warn: (...args) => diagnostics.push(args), debug: (...args) => diagnostics.push(args)}, location: { hash: "#agent/fixture" }, clearTimeout, arrayValue: x => x || [],
+  const c = { state, window: {}, console: {warn: (...args) => diagnostics.push(args), debug: (...args) => diagnostics.push(args)}, location: { hash: "#agent/fixture" }, clearTimeout, arrayValue: x => x || [],
     findAgent: () => state.agentDetails.fixture, render() {}, schedule() {}, syncPendingPromptQueueActions() {},
     reconcileOptimisticPromptQueue() {}, confirmAction: async () => true, showGrowl: (message, level) => messages.push({ message, level }),
     upsertAgent: value => { applied.push(value); state.agentDetails.fixture = value; },
@@ -21,7 +24,7 @@ function fixture(kind = "process") {
     refresh: async () => { refreshes++; },
   };
   vm.createContext(c);
-  vm.runInContext(`let promptQueueNavigationGeneration = 0;\n${functions}`, c);
+  vm.runInContext(`${helpers}\nconst REMOTE_HELPERS = window.TychoRemoteHelpers;\n${activityFields}\nlet promptQueueNavigationGeneration = 0;\n${functions}`, c);
   const run = code => vm.runInContext(code, c);
   const response = (status = "accepted", ids = ["a", "b"]) => {
     const resultAgent = structuredClone(agent);

@@ -58,7 +58,8 @@ module RemoteUIOptimisticArchiveTest
         };
         vm.createContext(context);
         vm.runInContext([
-          extract("removeAgent"), extract("retireArchivedAgent"), extract("upsertAgent"),
+          "const REMOTE_HELPERS = { compareAgentStateRevision: () => 0 };",
+          extract("preferNewerAgentActivity"), extract("mergeAgentActivityFields"), extract("removeAgent"), extract("retireArchivedAgent"), extract("upsertAgent"),
           extract("retireAgentsOptimistically"), extract("restoreRetiredAgents"),
         ].join("\n"), context);
         return context;
