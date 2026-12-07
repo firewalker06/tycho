@@ -18,6 +18,7 @@ script = <<~'JS'
       return { diff: { files: [] }, pull_requests: [], attachment: { kind: "file", format: "markdown", content: "Loaded" } }; };
     const c = { state, location: { hash: `#${type}`, href: "http://fixture/ui", origin: "http://fixture" }, globalThis: {},
       els: { view: { querySelector: () => null }, authPanel: { classList: { add() {}, remove() {} } } },
+      liveReady: false, pendingLiveState: null, connectLiveStream() {},
       clearTimeout() {}, fullScreenEditorOpen: () => false, formPollQuietRemaining: () => 0,
       pollingWindowIsActive: () => active, schedule() {}, parseRoute: () => route,
       focusedWorkspacePreservedDuringPoll: () => true, syncFocusedWorkspacePollingSubtitle() {},
