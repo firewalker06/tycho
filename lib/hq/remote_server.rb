@@ -981,8 +981,6 @@ module HQ
         ui_asset("text/css; charset=utf-8", RemoteUI.css)
       when "/ui-helpers.js"
         ui_asset("application/javascript; charset=utf-8", RemoteUI.helpers_js)
-      when "/turbo-streams.js"
-        ui_asset("application/javascript; charset=utf-8", RemoteUI.turbo_streams_js)
       when "/ui.js"
         ui_asset("application/javascript; charset=utf-8", RemoteUI.js)
       when "/service-worker.js"
@@ -1044,7 +1042,6 @@ module HQ
         "/ui.css",
         "/ui-helpers.js",
         "/ui.js",
-        "/turbo-streams.js",
         "/service-worker.js",
         "/manifest.webmanifest",
         "/remote-logo.png",
