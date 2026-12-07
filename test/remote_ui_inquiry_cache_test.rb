@@ -43,7 +43,7 @@ module RemoteUIInquiryCacheTest
             "started_at", "finished_at", "updated_at", "last_exit_code", "last_result", "summary", "archived",
             "archived_at", "delegation",
           ],
-          state: { agentDetails: {}, agentDetailGenerations: new Map(), agentDetailRequestSequences: new Map(), archivedAgentKeys: new Set() },
+          state: { agents: [], agentDetails: {}, agentDetailGenerations: new Map(), agentDetailRequestSequences: new Map(), archivedAgentKeys: new Set() },
           reconcileOptimisticPromptQueue: () => {},
           reconcilePromptSubmissions: () => {},
           resourceRequest: () => ({server:{key:"local"}}),
