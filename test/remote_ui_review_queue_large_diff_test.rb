@@ -63,6 +63,39 @@ module RemoteUIReviewQueueLargeDiffTest
       assert.ok(html.includes("data-rq-full-diff"));
       assert.equal((html.match(/class="rq-line /g) || []).length, 302);
       assert.equal(context.syntaxCalls, 302, "Only the dedicated page renders the complete file");
+      // Missing data is terminal only after the catalog or fetch has settled.
+      Object.assign(context, {
+        findAgent: () => ({ key: "agent" }), setHeader() {}, setAgentSettings() {}, setHeaderMore() {},
+        replaceView: html => { context.pageHtml = html; },
+        emptyState: (title, body) => title + " " + body,
+        tychoLoadingState: title => title,
+        isPullRequestDiffFetching: () => context.fetching,
+        state: { pullRequests: {}, pullRequestDiffs: {} }, fetching: false,
+      });
+      vm.runInContext('renderReviewQueue = () => "READY"', context);
+      const pageRoute = { type: "agentPullRequests", key: "agent", pullRequestId: "pr", diffFile: "fixture.ts", diffSnapshot: "revision" };
+      function page(catalog, diff, fetching = false) {
+        context.state.pullRequests.agent = catalog;
+        context.state.pullRequestDiffs["agent:pr"] = diff;
+        context.fetching = fetching;
+        context.pageRoute = pageRoute;
+        vm.runInContext("renderReviewDiffPage(pageRoute)", context);
+        assert.ok(context.pageHtml.includes("Back to Review"));
+        return context.pageHtml;
+      }
+      const item = { id: "pr", snapshot: { snapshot_id: "revision" } };
+      assert.match(page(undefined), /Loading diff/);
+      assert.match(page({ loading: true, items: [] }), /Loading diff/);
+      assert.match(page({ loading: false, items: [] }), /Pull request unavailable/);
+      assert.match(page({ loading: false, items: [] }, context.diff, true), /Pull request unavailable/);
+      assert.match(page({ loading: false, items: [{ id: "pr" }] }), /Diff snapshot unavailable/);
+      assert.match(page({ loading: false, items: [{ id: "pr" }] }, undefined, true), /Loading diff/);
+      assert.match(page({ loading: false, items: [item] }), /Loading diff/);
+      assert.match(page({ loading: false, items: [item] }, { loading: true }), /Loading diff/);
+      assert.match(page({ loading: false, items: [item] }, { loading: false, files: [] }), /Diff snapshot unavailable/);
+      assert.match(page({ loading: false, items: [item] }, context.diff), /READY/);
+      assert.match(page({ loading: false, items: [item] }, undefined), /READY/, "A valid pinned snapshot survives cache eviction");
+
     JS
     out, err, status = Open3.capture3("node", "-e", script)
     raise "Review large diff checks failed:\n#{out}\n#{err}" unless status.success?

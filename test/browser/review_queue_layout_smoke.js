@@ -47,6 +47,7 @@ async function checkCatalogManagement(browser, baseUrl, agentKey) {
 }
 
 module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
+  await require("./review_diff_unavailable_smoke")({ browser, baseUrl, agentKey, captureDir });
   await checkCatalogManagement(browser, baseUrl, agentKey);
   console.log("Review catalog: empty, attach, and remove passed");
   const evidence = [], assertions = [], observations = {};
