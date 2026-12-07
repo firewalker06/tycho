@@ -8,7 +8,7 @@ module AgentActivitySnapshotTest
   FakeAgent = Struct.new(
     :key, :name, :project_key, :template_key, :schedule_key, :agent, :model, :reasoning_effort, :status,
     :unread, :run_count, :created_at, :started_at, :finished_at, :last_activity_at, :last_exit_code,
-    :last_result_label, :last_summary, :delegation_parent,
+    :last_result_label, :last_summary, :delegation_parent, :store_state_revision,
     keyword_init: true
   ) do
     def display_name = name
@@ -23,10 +23,12 @@ module AgentActivitySnapshotTest
     assert(snapshot.snapshot[:ready] == false, "expected a new activity snapshot to be unready")
 
     agent = fake_agent(status: "running", unread: false)
+    agent.store_state_revision = "1234567890"
     assert(snapshot.replace!([agent]), "expected the first replacement to publish activity")
     running = snapshot.snapshot
     assert(running[:revision] == 1, "expected the first activity revision")
     assert(running.dig(:agents, 0, :running), "expected running activity")
+    assert(running.dig(:agents, 0, :state_revision) == "1234567890", "expected the captured store revision")
     assert(!snapshot.replace!([agent]), "expected identical activity not to advance the revision")
 
     finished = fake_agent(status: "awaiting-input", unread: true)
