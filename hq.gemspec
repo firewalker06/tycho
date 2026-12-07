@@ -54,5 +54,6 @@ Gem::Specification.new do |spec|
   spec.add_dependency "rqrcode"
   spec.add_dependency "uri"
   spec.add_dependency "web-push", "~> 3.1"
+  spec.add_dependency "websocket-driver", "~> 0.8", ">= 0.8.2"
   spec.add_dependency "yaml"
 end

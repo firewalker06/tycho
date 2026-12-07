@@ -16,6 +16,7 @@ module HQ
     STARTUP_JS_PATH = File.join(ROOT, "assets", "startup.js")
     HELPERS_JS_PATH = File.join(ROOT, "assets", "app_helpers.js")
     REVIEW_QUEUE_JS_PATH = File.join(ROOT, "assets", "review_queue.js")
+    TURBO_STREAMS_PATH = File.join(ROOT, "assets", "vendor", "turbo-8.0.23.js")
     JS_PATH = File.join(ROOT, "assets", "app.js")
     NOW_MASCOT_JS_PATH = File.join(ROOT, "assets", "now_mascot.js")
     NOW_MASCOT_ASSETS = %w[d e f].to_h do |id|
@@ -74,6 +75,7 @@ module HQ
       STARTUP_JS_PATH,
       HELPERS_JS_PATH,
       JS_PATH,
+      TURBO_STREAMS_PATH,
       REVIEW_QUEUE_JS_PATH,
       NOW_MASCOT_JS_PATH,
       *NOW_MASCOT_ASSETS.values,
@@ -122,6 +124,10 @@ module HQ
 
     def self.startup_js
       asset_content(STARTUP_JS_PATH)
+    end
+
+    def self.turbo_streams_js
+      ASSET_CONTENTS.fetch(TURBO_STREAMS_PATH)
     end
 
     def self.js
