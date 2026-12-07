@@ -10868,7 +10868,8 @@ module RemoteServerTest
            js[:body].include?("serverDisplayName(resourceServer(agent.server_key))") &&
            js[:body].include?("function syncFocusedWorkspaceCatalog") &&
            js[:body].include?('els.view.querySelector("#inquiry-form")') &&
-           js[:body].include?("if (preservedInquiryAgent) state.agentDetails[inquiryAgentKey] = preservedInquiryAgent") &&
+           js[:body].include?("currentInquiryAgent.latest_inquiry === preservedInquiryAgent.latest_inquiry") &&
+           js[:body].include?("mergeAgentActivityFields(preservedInquiryAgent, activityFields(currentInquiryAgent))") &&
            js[:body].include?("const preserveCurrentWorkspace = routeChangedDuringRefresh || preserveWorkspaceDuringPoll(options)") &&
            js[:body].include?("if (!preserveCurrentWorkspace) await ensureRouteData({ ...options, initializing: !state.initialRouteLoaded })") &&
            js[:body].include?("syncFocusedWorkspaceCatalog(currentRoute)"),
