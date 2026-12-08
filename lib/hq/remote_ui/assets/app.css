@@ -1496,7 +1496,8 @@ select {
   padding: 0;
 }
 
-.content {
+/* Page layout must not match Prism Ruby interpolation tokens named content. */
+main.content {
   display: grid;
   align-content: start;
   gap: 12px;
@@ -8851,7 +8852,7 @@ body:has(.inquiry-form-full-screen) {
     padding-inline: 8px;
   }
 
-  .content {
+  main.content {
     padding-inline: 8px;
   }
 
@@ -10088,7 +10089,7 @@ body:has(.inquiry-form-full-screen) {
     transform: translateY(var(--header-offset-y));
   }
 
-  .app-shell:has(> .bottom-nav:not(.hidden)) .content {
+  .app-shell:has(> .bottom-nav:not(.hidden)) main.content {
     grid-column: 2;
     grid-row: 2;
     padding-right: 0;
@@ -10281,7 +10282,7 @@ body:has(.inquiry-form-full-screen) {
     white-space: nowrap;
   }
 
-  .content {
+  main.content {
     padding-bottom: calc(var(--mobile-nav-height) + 24px + env(safe-area-inset-bottom, 0px));
   }
 

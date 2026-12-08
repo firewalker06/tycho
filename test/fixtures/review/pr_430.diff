@@ -1,0 +1,195 @@
+diff --git a/lib/hq/domain/context_pressure.rb b/lib/hq/domain/context_pressure.rb
+index 1dcc6573..f6a1799f 100644
+--- a/lib/hq/domain/context_pressure.rb
++++ b/lib/hq/domain/context_pressure.rb
+@@ -7,6 +7,7 @@ module HQ
+   class ContextPressure
+     WARNING_RATIO = 0.80
+     CRITICAL_RATIO = 0.95
++    CODEX_SESSION_ID = /\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i
+     OVERFLOW_PATTERN = /(?:context (?:window )?(?:is )?(?:full|exceeded|overflow)|maximum context length|too many tokens)/i
+ 
+     def initialize(agent)
+@@ -14,9 +15,13 @@ def initialize(agent)
+     end
+ 
+     def snapshot
+-      evidence = scan_events
+-      signal = best_signal(evidence)
+-      return unknown_snapshot(evidence) unless signal
++      raw = raw_context
++      signal = raw.fetch(:signal)
++      if HQ.harness_adapter(@agent.agent) == "codex" && (signal.nil? || signal["stale"])
++        measurement = rollout_measurement(raw[:session_id] || @agent.session_id)
++        signal = classify_measurement(measurement).merge("stale" => false) if measurement
++      end
++      return unknown_snapshot(raw.fetch(:has_events)) unless signal
+ 
+       signal_id = Digest::SHA256.hexdigest(JSON.generate(signal))
+       acknowledged = @agent.context_pressure_acknowledged_signal.to_s == signal_id
+@@ -29,18 +34,93 @@ def snapshot
+         "actions" => available_actions
+       )
+     rescue StandardError => error
+-      unknown_snapshot([], "Context telemetry could not be read: #{error.class}")
++      unknown_snapshot(false, "Context telemetry could not be read: #{error.class}")
+     end
+ 
+     private
+ 
++    def raw_context
++      stamp = file_stamp(@agent.raw_log_path)
++      cached = @raw_cache
++      return cached.last if cached && cached.first == stamp
++
++      evidence = scan_events
++      latest_run = evidence.last&.fetch("run_index")
++      session = evidence.reverse_each.find do |entry|
++        entry["run_index"] == latest_run && entry["event"]["type"] == "thread.started" &&
++          valid_codex_session_id?(entry["event"]["thread_id"])
++      end
++      result = {
++        signal: best_signal(evidence),
++        session_id: session&.dig("event", "thread_id"),
++        has_events: !evidence.empty?
++      }
++      @raw_cache = [stamp, result]
++      result
++    end
++
++    def rollout_measurement(session_id)
++      return unless valid_codex_session_id?(session_id)
++
++      home = ENV["CODEX_HOME"]
++      root = File.realpath(File.join(home.to_s.empty? ? File.expand_path("~/.codex") : home, "sessions"))
++      scope = [root, session_id]
++      cached_scope, path = @rollout_location
++      if cached_scope != scope || !file_stamp(path)
++        paths = Dir.glob("????/??/??/rollout-*-#{session_id}.jsonl", base: root)
++        path = paths.one? ? File.join(root, paths.first) : nil
++        @rollout_location = [scope, path]
++      end
++      return unless path && File.realpath(path) == path
++
++      stamp = [path, file_stamp(path)]
++      cached = @rollout_cache
++      return cached.last if cached && cached.first == stamp
++
++      measurement = nil
++      File.foreach(path) do |line|
++        next unless line.valid_encoding?
++
++        event = JSON.parse(line)
++        next unless hash_dig(event, "type") == "event_msg"
++        next unless hash_dig(event, "payload", "type") == "token_count"
++
++        measurement = measured_context_signal(event) || measurement
++      rescue JSON::ParserError
++        next
++      end
++      @rollout_cache = [stamp, measurement]
++      measurement
++    rescue SystemCallError, IOError
++      nil
++    end
++
++    def valid_codex_session_id?(value)
++      value.is_a?(String) && CODEX_SESSION_ID.match?(value)
++    end
++
++    def file_stamp(path)
++      return unless path
++
++      stat = File.stat(path)
++      [stat.ino, stat.size, stat.mtime] if stat.file?
++    rescue SystemCallError
++      nil
++    end
++
++    def hash_dig(value, *keys)
++      keys.reduce(value) { |parent, key| parent[key] if parent.is_a?(Hash) }
++    end
++
+     def scan_events
+       return [] unless File.file?(@agent.raw_log_path)
+ 
+       run_index = -1
+       File.foreach(@agent.raw_log_path).each_with_index.filter_map do |line, event_index|
+         run_index += 1 if line.start_with?("=== [") && line.include?(" start")
+-        text = line.to_s.strip
++        next unless line.valid_encoding?
++
++        text = line.strip
+         next unless text.start_with?("{")
+ 
+         event = JSON.parse(text)
+@@ -80,18 +160,19 @@ def best_signal(evidence)
+     end
+ 
+     def measured_context_signal(event)
+-      info = if event["type"] == "event_msg" && event.dig("payload", "type") == "token_count"
+-               event.dig("payload", "info")
++      info = if event["type"] == "event_msg" && hash_dig(event, "payload", "type") == "token_count"
++               hash_dig(event, "payload", "info")
+              elsif event["type"] == "token_count"
+                event["info"] || event
+              end
+       return unless info.is_a?(Hash)
+ 
+-      used = number(info.dig("last_token_usage", "total_tokens") || info["context_tokens"])
++      used = number(hash_dig(info, "last_token_usage", "total_tokens") || info["context_tokens"])
+       limit = number(info["model_context_window"] || info["context_window"])
+       return unless used && limit&.positive?
+ 
+       utilization = used / limit
++      return unless (utilization * 100).finite?
+ 
+       {
+         "basis" => "measured",
+@@ -133,6 +214,8 @@ def compaction_signal(event)
+       return unless subtype == "compact_boundary" || type == "compaction_end" || type == "session_compact"
+ 
+       metadata = event["compact_metadata"] || event["compactMetadata"] || event["compaction"] || {}
++      return unless metadata.is_a?(Hash)
++
+       reason = metadata["trigger"] || event["reason"] || "automatic"
+       pre_tokens = number(metadata["pre_tokens"] || metadata["preTokens"])
+       post_tokens = number(metadata["post_tokens"] || metadata["postTokens"] || metadata["estimatedTokensAfter"])
+@@ -154,8 +237,8 @@ def compaction_signal(event)
+     end
+ 
+     def overflow_signal(event)
+-      text = [event["message"], event["error"], event.dig("error", "message"),
+-              event.dig("message", "errorMessage")].compact.join(" ")
++      text = [event["message"], event["error"], hash_dig(event, "error", "message"),
++              hash_dig(event, "message", "errorMessage")].compact.join(" ")
+       return unless text.match?(OVERFLOW_PATTERN)
+ 
+       {
+@@ -171,13 +254,13 @@ def overflow_signal(event)
+       }
+     end
+ 
+-    def unknown_snapshot(evidence, detail = nil)
++    def unknown_snapshot(has_events, detail = nil)
+       {
+         "state" => "unknown",
+         "level" => "none",
+         "basis" => "unknown",
+         "summary" => "Context pressure is unknown",
+-        "detail" => detail || unknown_detail(evidence),
++        "detail" => detail || unknown_detail(has_events),
+         "warning" => false,
+         "acknowledged" => false,
+         "signal_id" => nil,
+@@ -190,8 +273,8 @@ def unknown_snapshot(evidence, detail = nil)
+       }
+     end
+ 
+-    def unknown_detail(evidence)
+-      return "No harness context telemetry is available yet." if evidence.empty?
++    def unknown_detail(has_events)
++      return "No harness context telemetry is available yet." unless has_events
+ 
+       "This harness did not report a reliable active-context limit. Token totals are not used as context-window evidence."
+     end

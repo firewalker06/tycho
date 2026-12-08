@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
+  await require("./review_queue_alignment_smoke")({ browser, baseUrl, agentKey, captureDir });
   await require("./review_queue_focus_smoke")({ browser, baseUrl, agentKey, captureDir });
   const evidence = [];
   for (const [device, viewport] of Object.entries({ desktop: { width: 1440, height: 900 }, mobile: { width: 390, height: 844 } })) {

@@ -40,6 +40,7 @@ module PullRequestDiffTest
   end
 
   def run!
+    assert_reported_ruby_patch_coordinates
     assert_github_provider_uses_direct_pr_endpoints
     assert_structural_truncation_drops_partial_file
     assert_freshness_separates_code_and_activity
@@ -49,6 +50,22 @@ module PullRequestDiffTest
     assert_manual_catalog_membership_is_safe_and_concurrent
     assert_manual_target_validation_is_exact
     puts "pull_request_diff_test: ok"
+  end
+
+  def assert_reported_ruby_patch_coordinates
+    patch = File.read(File.join(__dir__, "fixtures/review/pr_430.diff"))
+    files = HQ::GitDiff.parse_patch_text(patch)
+    assert(files.length == 1, "PR 430 fixture must contain the reported file")
+    file = files.first
+    assert(file[:path] == "lib/hq/domain/context_pressure.rb", "Reported Ruby path changed")
+    lines = file[:hunks].flat_map { |hunk| hunk[:lines] }
+    assert(lines.length == 183, "PR 430 source row count changed")
+    line = lines.find { |entry| entry[:new_number] == 70 }
+    expected = "        paths = Dir.glob(\"????/??/??/rollout-*-\#{session_id}.jsonl\", base: root)"
+    assert(line[:content] == expected && line[:kind] == "added" && line[:old_number].nil?,
+      "Reported line 70 must retain source whitespace and its new-side coordinate")
+    blank = lines.find { |entry| entry[:new_number] == 64 }
+    assert(blank[:content] == "", "Intentional blank source line must retain its coordinate")
   end
 
   def assert_manual_catalog_membership_is_safe_and_concurrent
