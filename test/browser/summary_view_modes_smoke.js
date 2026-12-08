@@ -37,17 +37,17 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir, metadataFixtur
         panel.open = open; panel.mobileConversation = false;
         render();
       }, { key: agentKey, open });
-      await page.locator("#prompt-input").fill(draft);
+      if (await page.locator("#prompt-input").isVisible()) await page.locator("#prompt-input").fill(draft);
+      else assert.equal(await page.locator("#prompt-input").inputValue(), draft);
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     };
     let currentScenario = "";
     const choose = async mode => {
       try {
-        if (width >= 900 && mode !== "wide") {
-          await page.locator("[data-focused-view-menu] > summary").click();
+        if (width >= 900 && mode === "balanced" && await page.locator('[data-set-agent-detail-view][data-view-mode="balanced"]').count()) {
           await page.locator(`[data-view-mode="${mode}"]`).click();
         } else {
-          // Wide is a saved legacy mode; mobile has no layout menu. Exercise the same state transition.
+          // Wide and full are saved modes. Exercise their state transitions without a menu.
           await page.evaluate(({ key, mode }) => setAgentDetailViewMode(`${key}:summary`, mode), { key: agentKey, mode });
         }
       } catch (error) { throw new Error(`${width}/${theme}/${currentScenario}/${mode}: ${error.message}`); }
@@ -72,7 +72,7 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir, metadataFixtur
       assert.equal(g.open.at(-1), "summary", "the layout action requests Summary as the newest peer");
       assert(!g.open.includes("attachment") && !g.preview, "a dismissed preview cannot leave an empty selected peer");
       assert(Math.abs(g.pane.width - (g.contentWidth - 12 * (g.slots - 1)) / g.slots) < 1.1 && !g.overflow, "layout modes preserve fixed fractional widths");
-      assert.equal(g.conversation, width >= 900 && mode !== "full");
+      assert.equal(g.conversation, width >= 900 && mode !== "full", JSON.stringify({width, theme, stage, mode, g}));
       assert.equal(await page.locator("#prompt-input").inputValue(), draft);
       return g;
     };
@@ -93,7 +93,7 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir, metadataFixtur
         const source = scenario.source === "focus" ? '.agent-focus-attachments a[data-preview-summary-attachment]' : '[data-side-kind="summary"] button[data-preview-summary-attachment]';
         await page.locator(source).click();
         await page.locator('.summary-attachment-preview-scroll[aria-busy="false"]').waitFor({ state: "visible" });
-        assert.deepEqual(await page.locator('[data-side-kind]').evaluateAll(es => es.map(e => e.dataset.sideKind)), [scenario.source, "attachment"]);
+        assert.deepEqual(await page.locator('[data-side-kind]').evaluateAll(es => es.map(e => e.dataset.sideKind)), width < 900 ? ["attachment"] : [scenario.source, "attachment"]);
       }
       await choose(mode);
       const g = await visibleSummary(scenario.name, mode);

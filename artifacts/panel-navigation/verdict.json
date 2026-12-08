@@ -1,0 +1,2082 @@
+[
+  {
+    "check": "dark-320:page-width-px",
+    "op": "le",
+    "expect": 321,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      320
+    ],
+    "evaluated": [
+      320
+    ]
+  },
+  {
+    "check": "dark-320:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-320:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-320:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-320:strip-overflow-px",
+    "op": "ge",
+    "expect": 1,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      164
+    ],
+    "evaluated": [
+      164
+    ]
+  },
+  {
+    "check": "dark-359:page-width-px",
+    "op": "le",
+    "expect": 360,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      359
+    ],
+    "evaluated": [
+      359
+    ]
+  },
+  {
+    "check": "dark-359:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-359:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-359:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-360:page-width-px",
+    "op": "le",
+    "expect": 361,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      360
+    ],
+    "evaluated": [
+      360
+    ]
+  },
+  {
+    "check": "dark-360:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-360:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-360:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-361:page-width-px",
+    "op": "le",
+    "expect": 362,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      361
+    ],
+    "evaluated": [
+      361
+    ]
+  },
+  {
+    "check": "dark-361:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-361:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-361:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-390:page-width-px",
+    "op": "le",
+    "expect": 391,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      390
+    ],
+    "evaluated": [
+      390
+    ]
+  },
+  {
+    "check": "dark-390:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-390:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-390:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-639:page-width-px",
+    "op": "le",
+    "expect": 640,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      639
+    ],
+    "evaluated": [
+      639
+    ]
+  },
+  {
+    "check": "dark-639:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-639:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-639:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-640:page-width-px",
+    "op": "le",
+    "expect": 641,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      640
+    ],
+    "evaluated": [
+      640
+    ]
+  },
+  {
+    "check": "dark-640:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-640:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-640:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-640:strip-overflow-px",
+    "op": "le",
+    "expect": 1,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-641:page-width-px",
+    "op": "le",
+    "expect": 642,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      641
+    ],
+    "evaluated": [
+      641
+    ]
+  },
+  {
+    "check": "dark-641:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-641:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-641:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-641:strip-overflow-px",
+    "op": "le",
+    "expect": 1,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-768:page-width-px",
+    "op": "le",
+    "expect": 769,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      768
+    ],
+    "evaluated": [
+      768
+    ]
+  },
+  {
+    "check": "dark-768:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-768:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-768:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-768:strip-overflow-px",
+    "op": "le",
+    "expect": 1,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-898:page-width-px",
+    "op": "le",
+    "expect": 899,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      898
+    ],
+    "evaluated": [
+      898
+    ]
+  },
+  {
+    "check": "dark-898:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-898:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-898:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-898:strip-overflow-px",
+    "op": "le",
+    "expect": 1,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-899:page-width-px",
+    "op": "le",
+    "expect": 900,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      899
+    ],
+    "evaluated": [
+      899
+    ]
+  },
+  {
+    "check": "dark-899:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-899:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-899:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-899:strip-overflow-px",
+    "op": "le",
+    "expect": 1,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-900:page-width-px",
+    "op": "le",
+    "expect": 901,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      900
+    ],
+    "evaluated": [
+      900
+    ]
+  },
+  {
+    "check": "dark-900:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-900:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-900:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-900:strip-overflow-px",
+    "op": "le",
+    "expect": 1,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-901:page-width-px",
+    "op": "le",
+    "expect": 902,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      901
+    ],
+    "evaluated": [
+      901
+    ]
+  },
+  {
+    "check": "dark-901:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-901:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-901:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-901:strip-overflow-px",
+    "op": "le",
+    "expect": 1,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-1439:page-width-px",
+    "op": "le",
+    "expect": 1440,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      1439
+    ],
+    "evaluated": [
+      1439
+    ]
+  },
+  {
+    "check": "dark-1439:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-1439:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-1439:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-1439:strip-overflow-px",
+    "op": "le",
+    "expect": 1,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-1440:page-width-px",
+    "op": "le",
+    "expect": 1441,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      1440
+    ],
+    "evaluated": [
+      1440
+    ]
+  },
+  {
+    "check": "dark-1440:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-1440:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-1440:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-1440:strip-overflow-px",
+    "op": "le",
+    "expect": 1,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-1441:page-width-px",
+    "op": "le",
+    "expect": 1442,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      1441
+    ],
+    "evaluated": [
+      1441
+    ]
+  },
+  {
+    "check": "dark-1441:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-1441:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-1441:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-1441:strip-overflow-px",
+    "op": "le",
+    "expect": 1,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-1874:page-width-px",
+    "op": "le",
+    "expect": 1875,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      1874
+    ],
+    "evaluated": [
+      1874
+    ]
+  },
+  {
+    "check": "dark-1874:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-1874:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "dark-1874:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "dark-1874:strip-overflow-px",
+    "op": "le",
+    "expect": 1,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-320:page-width-px",
+    "op": "le",
+    "expect": 321,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      320
+    ],
+    "evaluated": [
+      320
+    ]
+  },
+  {
+    "check": "light-320:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-320:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-320:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-320:strip-overflow-px",
+    "op": "ge",
+    "expect": 1,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      164
+    ],
+    "evaluated": [
+      164
+    ]
+  },
+  {
+    "check": "light-359:page-width-px",
+    "op": "le",
+    "expect": 360,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      359
+    ],
+    "evaluated": [
+      359
+    ]
+  },
+  {
+    "check": "light-359:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-359:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-359:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-360:page-width-px",
+    "op": "le",
+    "expect": 361,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      360
+    ],
+    "evaluated": [
+      360
+    ]
+  },
+  {
+    "check": "light-360:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-360:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-360:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-361:page-width-px",
+    "op": "le",
+    "expect": 362,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      361
+    ],
+    "evaluated": [
+      361
+    ]
+  },
+  {
+    "check": "light-361:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-361:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-361:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-390:page-width-px",
+    "op": "le",
+    "expect": 391,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      390
+    ],
+    "evaluated": [
+      390
+    ]
+  },
+  {
+    "check": "light-390:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-390:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-390:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-639:page-width-px",
+    "op": "le",
+    "expect": 640,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      639
+    ],
+    "evaluated": [
+      639
+    ]
+  },
+  {
+    "check": "light-639:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-639:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-639:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-640:page-width-px",
+    "op": "le",
+    "expect": 641,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      640
+    ],
+    "evaluated": [
+      640
+    ]
+  },
+  {
+    "check": "light-640:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-640:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-640:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-640:strip-overflow-px",
+    "op": "le",
+    "expect": 1,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-641:page-width-px",
+    "op": "le",
+    "expect": 642,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      641
+    ],
+    "evaluated": [
+      641
+    ]
+  },
+  {
+    "check": "light-641:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-641:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-641:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-641:strip-overflow-px",
+    "op": "le",
+    "expect": 1,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-768:page-width-px",
+    "op": "le",
+    "expect": 769,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      768
+    ],
+    "evaluated": [
+      768
+    ]
+  },
+  {
+    "check": "light-768:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-768:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-768:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-768:strip-overflow-px",
+    "op": "le",
+    "expect": 1,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-898:page-width-px",
+    "op": "le",
+    "expect": 899,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      898
+    ],
+    "evaluated": [
+      898
+    ]
+  },
+  {
+    "check": "light-898:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-898:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-898:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-898:strip-overflow-px",
+    "op": "le",
+    "expect": 1,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-899:page-width-px",
+    "op": "le",
+    "expect": 900,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      899
+    ],
+    "evaluated": [
+      899
+    ]
+  },
+  {
+    "check": "light-899:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-899:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-899:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-899:strip-overflow-px",
+    "op": "le",
+    "expect": 1,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-900:page-width-px",
+    "op": "le",
+    "expect": 901,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      900
+    ],
+    "evaluated": [
+      900
+    ]
+  },
+  {
+    "check": "light-900:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-900:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-900:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-900:strip-overflow-px",
+    "op": "le",
+    "expect": 1,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-901:page-width-px",
+    "op": "le",
+    "expect": 902,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      901
+    ],
+    "evaluated": [
+      901
+    ]
+  },
+  {
+    "check": "light-901:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-901:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-901:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-901:strip-overflow-px",
+    "op": "le",
+    "expect": 1,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-1439:page-width-px",
+    "op": "le",
+    "expect": 1440,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      1439
+    ],
+    "evaluated": [
+      1439
+    ]
+  },
+  {
+    "check": "light-1439:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-1439:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-1439:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-1439:strip-overflow-px",
+    "op": "le",
+    "expect": 1,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-1440:page-width-px",
+    "op": "le",
+    "expect": 1441,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      1440
+    ],
+    "evaluated": [
+      1440
+    ]
+  },
+  {
+    "check": "light-1440:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-1440:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-1440:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-1440:strip-overflow-px",
+    "op": "le",
+    "expect": 1,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-1441:page-width-px",
+    "op": "le",
+    "expect": 1442,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      1441
+    ],
+    "evaluated": [
+      1441
+    ]
+  },
+  {
+    "check": "light-1441:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-1441:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-1441:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-1441:strip-overflow-px",
+    "op": "le",
+    "expect": 1,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-1874:page-width-px",
+    "op": "le",
+    "expect": 1875,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      1874
+    ],
+    "evaluated": [
+      1874
+    ]
+  },
+  {
+    "check": "light-1874:direct-tabs-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-1874:visible-icons-count",
+    "op": "eq",
+    "expect": 4,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      4
+    ],
+    "evaluated": [
+      4
+    ]
+  },
+  {
+    "check": "light-1874:menus-count",
+    "op": "eq",
+    "expect": 0,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  },
+  {
+    "check": "light-1874:strip-overflow-px",
+    "op": "le",
+    "expect": 1,
+    "stat": "each",
+    "status": "pass",
+    "observed": [
+      0
+    ],
+    "evaluated": [
+      0
+    ]
+  }
+]

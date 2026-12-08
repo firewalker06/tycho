@@ -66,7 +66,7 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     await page.goto(`${baseUrl}/ui#agent/${agentKey}/summary`, { waitUntil: "networkidle" });
     await page.locator("[data-side-workspace]").waitFor();
     await active(["summary"]);
-    assert.equal(await toggle("pull-requests").innerText(), "PR Diff");
+    assert.equal(await toggle("pull-requests").innerText(), "Review");
     assert.equal(await toggle("conversation").isVisible(), true, `Conversation toggle visible at ${width}`);
     if (width >= 900) {
       await toggle("conversation").click();
