@@ -101,6 +101,7 @@ module RemoteServerTest
     assert_conversation_blocks_cache_survives_requests_and_tracks_agent_files
     assert_conversation_cache_is_bounded_and_single_flight
     assert_conversation_cache_does_not_serve_stale_delegation_references
+    assert_conversation_reads_resolve_nested_delegated_action_references
     assert_remote_agent_debug_endpoints
     assert_remote_project_payloads_include_status_and_detail
     assert_remote_project_reads_use_cached_git_metadata
@@ -5818,6 +5819,66 @@ module RemoteServerTest
       assert(File.read(parent_agent.memory_path) == persisted_summary, "expected reference projection to leave saved Summary untouched")
       assert(builds[parent[:key]] == parent_builds,
              "expected reference changes to be projected without rebuilding the parent's cached blocks")
+    end
+  end
+
+  def assert_conversation_reads_resolve_nested_delegated_action_references
+    with_remote_temp_store do |dir|
+      workspace = File.join(dir, "workspace")
+      secret_workspace = File.join(dir, "secret")
+      FileUtils.mkdir_p([workspace, secret_workspace])
+      config_path = File.join(dir, "hq.yml")
+      prompts_path = File.join(dir, "system_prompts.yml")
+      File.write(config_path, <<~YAML)
+        projects:
+          - key: web
+            name: Web
+            path: #{workspace}
+          - key: secret
+            name: Secret
+            path: #{secret_workspace}
+      YAML
+      File.write(prompts_path, "custom: Default prompt for %{project_key}.\n")
+      registry = HQ::Registry.new(path: config_path, system_prompts_path: prompts_path)
+      service = HQ::RemoteService.new(registry: registry)
+      create = lambda do |name, project = "web"|
+        service.create_agent("project_key" => project, "name" => name, "prompt" => "Work", "agent" => "codex")
+      end
+      target = create.call("Summary owner")
+      active = create.call("Active")
+      archived = create.call("Archived")
+      hidden = create.call("Hidden", "secret")
+      service.archive_agent(archived[:key])
+      service.update_hidden_setting("scope" => "project", "key" => "secret", "hidden" => true)
+      missing = { key: "missing-agent", name: "Missing", project_key: "web" }
+      actions = [active, archived, missing, hidden].map do |agent|
+        { "action" => "agent_created", "agent_reference" => {
+          "agent_key" => agent[:key], "name" => agent[:name], "project_key" => agent[:project_key]
+        } }
+      end
+      agent = HQ::AgentStore.new(registry.projects).load.find { |item| item.key == target[:key] }
+      HQ::AgentMemory.new(agent).append_run_summary!(summary: "Done", status: "success", metadata: {
+        "delegated_actions" => actions + [nil, {}, { "agent_reference" => nil }]
+      })
+      persisted = File.read(agent.memory_path)
+
+      snapshot = service.conversation_snapshot(target[:key])
+      summary = snapshot.fetch(:conversation).find { |block| block[:kind] == "run_summary" }
+      metadata = summary.fetch(:metadata)
+      assert(!metadata.key?("agent_reference") && !metadata.key?("message_author"),
+             "expected references only inside delegated actions")
+      references = metadata.fetch("delegated_actions").map { |action| action.fetch("agent_reference") }
+      assert(references.map { |ref| ref.fetch("state") } == %w[active archived missing hidden],
+             "expected nested references to preserve each visibility state and skip invalid actions")
+      assert(references.first(3).map { |ref| ref.fetch("name") } == %w[Active Archived Missing],
+             "expected visible and missing references to retain historical names")
+      assert(references[1]["archived"] && !references[2]["archived"], "expected correct archive flags")
+      assert(!references.last.key?("name") && !references.last.key?("project_key"),
+             "expected hidden action reference details to be removed")
+      detail = service.conversation_metadata(target[:key])
+      assert(detail[:block_count] == snapshot[:conversation_block_count] &&
+             detail[:digest] == snapshot[:conversation_digest], "expected metadata reads to resolve the same conversation")
+      assert(File.read(agent.memory_path) == persisted, "expected read projection to leave memory unchanged")
     end
   end
 
