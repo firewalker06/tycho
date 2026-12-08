@@ -28,11 +28,14 @@ module HQ
           return nil
         end
         records, reasons = pi_details(details, call_id:)
+        if event["isError"] == true || (message.is_a?(Hash) && message["isError"] == true)
+          reasons << "Pi subagent tool result reports an error"
+        end
         { "event_type" => "native_subagents", "native_usage_records" => records,
           "native_usage_unknown_reasons" => reasons }
       end
 
-      def pi_details(details, call_id:, depth: 0)
+      def pi_details(details, call_id:, ancestors: [], depth: 0)
         return [[], ["Pi subagent nesting exceeds the telemetry limit"]] if depth >= LIMIT
         return [[], ["Pi subagent call has no stable tool call ID"]] unless present(call_id)
         unless details.is_a?(Hash) && details["results"].is_a?(Array)
@@ -41,34 +44,69 @@ module HQ
 
         records = []
         reasons = []
+        reasons << "Pi subagent extension reported no child results" if details["results"].empty?
+        reasons << "Pi subagent extension reports incomplete work" if details["isError"] == true
         details["results"].each_with_index do |result, index|
           next reasons << "Pi subagent result is incomplete" unless result.is_a?(Hash)
 
+          identity = [*ancestors, call_id, index]
           messages = result["messages"]
+          reasons.concat(pi_incomplete_reasons(result, messages))
           unless messages.is_a?(Array) && messages.any? { |m| m.is_a?(Hash) && m["role"] == "assistant" }
             reasons << "Pi subagent messages are unavailable; aggregate model may hide mixed models"
             aggregate = result["usage"].is_a?(Hash) ? numeric(result["usage"]["cost"]) : nil
             if aggregate
-              records << { "record_id" => Digest::SHA256.hexdigest(JSON.generate([call_id, index, "aggregate"])),
+              records << { "record_id" => Digest::SHA256.hexdigest(JSON.generate([*identity, "aggregate"])),
                            "observed_model" => nil, "tokens" => {}, "reported_cost_usd" => aggregate,
                            "pricing_context" => {} }
             end
-            next
           end
-          messages.each do |message|
+          Array(messages).each do |message|
             next unless message.is_a?(Hash)
 
             if message["role"] == "assistant"
-              record = pi_message(message, identity: [call_id, index])
+              record = pi_message(message, identity:)
               records << record
             elsif message["role"] == "toolResult" && message["toolName"] == "subagent"
-              nested, missing = pi_details(message["details"], call_id: message["toolCallId"], depth: depth + 1)
+              nested, missing = pi_details(message["details"], call_id: message["toolCallId"],
+                                           ancestors: identity, depth: depth + 1)
               records.concat(nested)
               reasons.concat(missing)
             end
           end
         end
         [records, reasons.uniq]
+      end
+
+      def pi_incomplete_reasons(result, messages)
+        reasons = []
+        status = present(result["status"])
+        failed_exit = result.key?("exitCode") && !result["exitCode"].nil? && numeric(result["exitCode"]) != 0
+        if (status && status != "completed") || failed_exit || present(result["terminationSignal"]) ||
+           %w[aborted error].include?(result["stopReason"])
+          reasons << "Pi subagent result did not complete successfully"
+        end
+        messages = Array(messages).select { |message| message.is_a?(Hash) }
+        assistants = messages.select { |message| message["role"] == "assistant" }
+        if assistants.any? { |message| %w[aborted error].include?(message["stopReason"]) }
+          reasons << "Pi subagent assistant message was aborted or failed"
+        end
+        nested_results = messages.select { |message| message["role"] == "toolResult" && message["toolName"] == "subagent" }
+        if nested_results.any? { |message| message["isError"] == true }
+          reasons << "Pi nested subagent tool result reports an error"
+        end
+        completed_ids = nested_results.filter_map { |message| present(message["toolCallId"]) }
+        assistants.each do |message|
+          Array(message["content"]).each do |block|
+            next unless block.is_a?(Hash) && block["type"] == "toolCall" && block["name"] == "subagent"
+
+            id = present(block["id"])
+            unless id && completed_ids.include?(id)
+              reasons << "Pi nested subagent call has no terminal result"
+            end
+          end
+        end
+        reasons.uniq
       end
 
       def pi_message(message, identity:)

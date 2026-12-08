@@ -8,6 +8,8 @@ module NativeSubagentUsageTest
 
   def run!
     assert_pi_separate_nested_mixed_and_replayed_usage
+    assert_pi_incomplete_nested_results_stay_partial
+    assert_pi_parallel_nested_identities_and_resume
     assert_pi_token_estimates_use_child_model_and_tier
     assert_parent_tiers_and_conflicting_duplicates
     assert_partial_and_unavailable_usage
@@ -89,6 +91,76 @@ module NativeSubagentUsageTest
       close(report.dig("summary", "known_cost_with_native_subagents_usd"), 2.2)
     end
     check(HQ::AgentCostSnapshot.advance(agent:, run:, usage_entries: entries) == before, "preserve snapshot semantics")
+  end
+
+  def nested_result(messages, call_id: "nested-1", **fields)
+    { "role" => "toolResult", "toolName" => "subagent", "toolCallId" => call_id,
+      "details" => details(messages) }.merge(fields.transform_keys(&:to_s))
+  end
+
+  def assert_pi_incomplete_nested_results_stay_partial
+    invoking = assistant
+    invoking["content"] << { "type" => "toolCall", "name" => "subagent", "id" => "nested-1",
+                              "arguments" => { "task" => "SENSITIVE NESTED TASK" } }
+    cases = {
+      "missing" => [],
+      "empty" => [nested_result([]).merge("details" => { "results" => [] })],
+      "aborted" => [nested_result([assistant(timestamp: 300, cost: 0.2).merge("stopReason" => "aborted")])],
+      "failed tool" => [nested_result([assistant(timestamp: 300, cost: 0.2)], isError: true)]
+    }
+    %w[pending running failed aborted].each do |status|
+      nested = nested_result([assistant(timestamp: 300, cost: 0.2)])
+      nested["details"]["results"][0]["status"] = status
+      cases[status] = [nested]
+    end
+    failed_details = nested_result([assistant(timestamp: 300, cost: 0.2)])
+    failed_details["details"]["isError"] = true
+    cases["failed details"] = [failed_details]
+    failed_exit = nested_result([assistant(timestamp: 300, cost: 0.2)])
+    failed_exit["details"]["results"][0]["exitCode"] = 1
+    cases["failed exit"] = [failed_exit]
+    cases.each do |name, results|
+      event = child_event([invoking, *results])
+      row, run, = record("pi", [parent_event, event])
+      check(row.dig("native_subagents", "coverage") == "partial", "#{name} nested usage must stay partial")
+      check(row.dig("cost_with_native_subagents", "amount_usd").nil?, "#{name} nested cost is not a complete total")
+      check(!row.dig("native_subagents", "unknown_reasons").empty?, "#{name} nested result needs an explicit reason")
+      close(row.dig("native_subagents", "known_estimated_cost_usd"), results.empty? || name == "empty" ? 0.1 : 0.3)
+      check(!row.to_json.include?("SENSITIVE"), "incomplete-call tracking must not retain tool arguments")
+      UsageMetricsTest.with_store do |store|
+        store.upsert(row)
+        replay, = record("pi", [parent_event, event], id: "replayed", hour: 11, runs: [run, run])
+        store.upsert(replay)
+        check(store.sessions.first.dig("cost_with_native_subagents", "amount_usd").nil?,
+              "#{name} replay must not turn incomplete work into a complete session")
+      end
+    end
+    terminal = nested_result([assistant(timestamp: 300, cost: 0.2)])
+    complete, = record("pi", [parent_event, child_event([invoking, terminal])])
+    close(complete.dig("cost_with_native_subagents", "amount_usd"), 0.8)
+  end
+
+  def assert_pi_parallel_nested_identities_and_resume
+    leaf = nested_result([assistant(timestamp: 300, cost: 0.3)])
+    branch = details([assistant, leaf])["results"].first
+    event = child_event([])
+    event["result"]["details"] = { "mode" => "parallel", "results" => [branch, branch] }
+    other = child_event([assistant, leaf], call_id: "other-root")
+    echo = { "type" => "message_end", "message" => nested_result([], call_id: "child-1").merge(
+      "details" => event.dig("result", "details")) }
+    events = [parent_event, event, event, echo, other]
+    row, run, = record("pi", events)
+    close(row.dig("native_subagents", "estimated_cost_usd"), 1.2)
+    check(row.dig("native_subagents", "model_attribution").length == 6,
+          "equal nested IDs and timestamps in separate ancestor branches are distinct")
+    UsageMetricsTest.with_store do |store|
+      store.upsert(row)
+      replay, = record("pi", events, id: "resumed", hour: 11, runs: [run, run])
+      store.upsert(replay)
+      close(store.sessions.first.dig("cost_with_native_subagents", "amount_usd"), 1.7)
+      close(store.runs.find { |r| r["run_id"] == "resumed" }.dig("native_subagents", "estimated_cost_usd"), 0)
+      check(store.upsert(row) == :unchanged, "ancestor identities must remain stable on re-ingestion")
+    end
   end
 
   def assert_pi_token_estimates_use_child_model_and_tier
