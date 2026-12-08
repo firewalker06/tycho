@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require_relative "../../harness_registry"
-require_relative "native_subagents"
 
 module HQ
   module UsageMetrics
@@ -102,10 +101,8 @@ module HQ
 
           {
             "event_type" => event_type, "total_cost_usd" => event["total_cost_usd"] || event.dig("part", "cost"),
-            "usage" => normalized_usage(event["usage"] || event.dig("part", "tokens")),
-            "model" => event["model"] || event.dig("part", "model"),
-            "usage_record_id" => event.dig("part", "id") || event["id"],
-            "service_tier" => event["service_tier"] || event.dig("part", "service_tier")
+            "usage" => event["usage"] || event.dig("part", "tokens"),
+            "model" => event["model"] || event.dig("part", "model")
           }.compact
         end
 
@@ -122,21 +119,6 @@ module HQ
           values = entries.filter_map { |entry| yield(entry) }
           values.sum unless values.empty?
         end
-
-        private
-
-        def normalized_usage(value)
-          return value unless value.is_a?(Hash)
-
-          cache = value["cache"].is_a?(Hash) ? value["cache"] : {}
-          value.merge(
-            "input_tokens" => value["input_tokens"] || value["input"],
-            "output_tokens" => value["output_tokens"] || value["output"],
-            "cache_read_input_tokens" => value["cache_read_input_tokens"] || cache["read"],
-            "cache_creation_input_tokens" => value["cache_creation_input_tokens"] || cache["write"],
-            "reasoning_output_tokens" => value["reasoning_output_tokens"] || value["reasoning"]
-          ).compact
-        end
       end
 
       class Pi < Base
@@ -145,9 +127,6 @@ module HQ
         end
 
         def usage_metadata(event)
-          native = NativeSubagents.pi_metadata(event)
-          return native if native
-
           message = event["message"]
           return nil unless event["type"] == event_type && message.is_a?(Hash) &&
                             message["role"] == "assistant" && message["usage"].is_a?(Hash)
@@ -163,9 +142,7 @@ module HQ
               "cache_creation_input_tokens" => raw["cacheWrite"]
             }.compact,
             "model" => message["model"],
-            "provider" => message["provider"],
-            "usage_record_id" => NativeSubagents.pi_message(message, identity: ["parent"])["record_id"],
-            "service_tier" => message["service_tier"] || raw["service_tier"]
+            "provider" => message["provider"]
           }.compact
         end
 

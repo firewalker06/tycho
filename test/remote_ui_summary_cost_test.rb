@@ -25,7 +25,7 @@ module RemoteUISummaryCostTest
         ["function panelContentAttributes(", "function preservedPollContentByKey("],
         ["function displayedAgentSummary(", "function renderSummaryFreshnessRegion("],
         ["function latestRunSummaryFromAgent(", "function usableRunSummaryContent("],
-        ["function sessionCostSnapshotText(", "function runSummaryNavigation("],
+        ["const NATIVE_SUBAGENT_COST_EXPLANATION =", "function runSummaryNavigation("],
         ["function formatCurrencyMetric(", "function formatDurationMetric("]
       ]) {
         const offset = source.indexOf(start), limit = source.indexOf(end, offset);
@@ -59,6 +59,22 @@ module RemoteUISummaryCostTest
         assert(html.includes(`Est. total cost:${expected}`), html);
         assert(!html.includes("$30.77"), "never borrow live total or combine native sessions");
       }
+      blocks.blocks[0] = block("126", selected);
+      blocks.blocks[0].metadata.native_subagents_detected = true;
+      html = render();
+      assert(html.includes("~$30.17") && html.includes('class="ui-cost-hint"'), html);
+      assert(html.includes("This run used built-in subagents.") && html.includes("aria-describedby"), html);
+      assert.deepEqual(selected, { session_id: "first", amount_usd: 30.1711088, run_amount_usd: 0.0579388, run_cost_scope: "run" });
+      for (const snapshot of [null, {amount_usd: null}]) {
+        blocks.blocks[0] = block("126", snapshot);
+        blocks.blocks[0].metadata.native_subagents_detected = true;
+        html = render();
+        assert(!html.includes('class="ui-cost-hint"') && !html.includes("~$"), html);
+      }
+      blocks.blocks = [];
+      agent.structured_result = {native_subagents_detected: true};
+      assert.equal(context.agentSummaryDetail(agent).metadata.native_subagents_detected, false,
+        "an unverified structured-result flag is not native evidence");
       console.log("remote_ui_summary_cost_test: ok");
     JS
     out, err, status = Open3.capture3("node", "-e", script, chdir: File.expand_path("..", __dir__))

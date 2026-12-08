@@ -29,7 +29,6 @@ module HQ
           "tokens" => tokens_complete ? token_totals : nil,
           "known_tokens" => token_totals,
           "known_estimated_cost_usd" => costs.empty? ? nil : costs.sum,
-          "cost_with_native_subagents" => combined_native_cost(sorted),
           "estimated_cost_usd" => all_priced ? costs.sum : nil,
           "currency" => costs.empty? ? nil : "USD",
           "pricing_coverage" => all_priced ? "complete" : costs.empty? ? "unpriced" : "partial",
@@ -41,14 +40,6 @@ module HQ
             "unknown_reasons" => sorted.flat_map { |run| Array(run.dig("completeness", "unknown_reasons")) }.uniq
           }
         }
-      end
-
-      def combined_native_cost(runs)
-        known = runs.filter_map { |run| Values.numeric(run.dig("cost_with_native_subagents", "known_amount_usd")) }
-        complete = runs.all? { |run| run.dig("cost_with_native_subagents", "coverage") == "complete" }
-        { "known_amount_usd" => known.empty? ? nil : known.sum,
-          "amount_usd" => complete ? known.sum : nil,
-          "coverage" => complete ? "complete" : known.empty? ? "unavailable" : "partial" }
       end
 
       def valid_tokens?(value)

@@ -57,8 +57,6 @@ module HQ
             "priced_run_coverage" => runs.empty? ? nil : priced_runs.length.to_f / runs.length,
             "priced_session_count" => priced_session_costs.length,
             "unpriced_or_partially_priced_session_count" => session_rows.length - priced_session_costs.length,
-            "known_cost_with_native_subagents_usd" => sum_native_costs(runs),
-            "native_subagent_partial_run_count" => runs.count { |run| run.dig("cost_with_native_subagents", "coverage") != "complete" },
             "cost_semantics" => "estimate_not_invoice"
           },
           "runs" => runs.map { |run| public_run(run) },
@@ -100,11 +98,6 @@ module HQ
       def sessions_for(runs)
         runs.reject { |run| run["native_session_id"].to_s.empty? }.group_by { |run| run.fetch("session_key") }
             .values.map { |group| SessionAggregate.build(group) }.sort_by { |session| session["first_activity_at"] }
-      end
-
-      def sum_native_costs(runs)
-        costs = runs.filter_map { |run| numeric(run.dig("cost_with_native_subagents", "known_amount_usd")) }
-        costs.sum unless costs.empty?
       end
 
       def public_run(run)

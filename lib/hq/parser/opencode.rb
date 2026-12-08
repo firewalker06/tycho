@@ -107,9 +107,6 @@ module HQ
         metadata = event_metadata(event)
         metadata["event_type"] = event["type"].to_s
         metadata["reason"] = part["reason"] if part["reason"]
-        metadata["usage_record_id"] = part["id"] || event["id"]
-        metadata["model"] = event["model"] || part["model"]
-        metadata["service_tier"] = event["service_tier"] || part["service_tier"]
         metadata["usage"] = normalized_usage unless normalized_usage.empty?
         metadata["total_tokens"] = total_tokens if total_tokens
         metadata["input_tokens"] = input_tokens if input_tokens

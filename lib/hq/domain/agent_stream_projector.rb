@@ -4,6 +4,7 @@ require "json"
 require "time"
 
 require_relative "agent_event_journal"
+require_relative "native_subagent_detection"
 require_relative "../parser"
 
 module HQ
@@ -23,6 +24,7 @@ module HQ
 
     def project_line(line, source_sequence:, raw_offset: nil, occurred_at: Time.now)
       text = line.to_s.encode("UTF-8", invalid: :replace, undef: :replace)
+      @native_subagents_detected ||= NativeSubagentDetection.detected?([text], harness: @agent_type)
       remember_claude_tools(text)
       if @adapter == "agy"
         track_agy_finish!(text)
@@ -171,6 +173,7 @@ module HQ
 
     def normalized_metadata(metadata, source_sequence)
       result = metadata.is_a?(Hash) ? metadata.dup : {}
+      result["native_subagents_detected"] = true if @native_subagents_detected
       result["_stream_sequence"] = source_sequence
       result
     end

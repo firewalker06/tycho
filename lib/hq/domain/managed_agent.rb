@@ -25,6 +25,7 @@ require_relative "../parser"
 require_relative "agent_chat_log"
 require_relative "process_liveness"
 require_relative "agent_cost_snapshot"
+require_relative "native_subagent_detection"
 require_relative "file_store"
 require_relative "usage_metrics"
 require_relative "context_pressure"
@@ -3674,6 +3675,9 @@ module HQ
       end
       attachments = current_structured_attachments
       attachments.empty? ? metadata.delete("attachments") : metadata["attachments"] = attachments
+      metadata["native_subagents_detected"] = NativeSubagentDetection.detected?(
+        current_run_log_lines, harness: run&.agent.to_s.empty? ? @agent : run.agent
+      )
       metadata["run_number"] = run_count
       metadata["delegated_actions"] = memory_store.delegated_actions_for_run(durable_run_id(run))
       metadata["_stream_sequence"] = current_run_log_lines.length + 1

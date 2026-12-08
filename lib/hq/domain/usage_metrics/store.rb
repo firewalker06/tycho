@@ -10,8 +10,6 @@ require_relative "../file_store"
 require_relative "../openai_model_pricing"
 require_relative "session_aggregate"
 require_relative "values"
-require_relative "native_subagents"
-require_relative "incremental_usage"
 
 module HQ
   module UsageMetrics
@@ -213,31 +211,9 @@ module HQ
 
       def rebuild!(document)
         recalculate_codex_runs!(document.fetch("runs").values)
-        reconcile_native_subagents!(document.fetch("runs").values)
         document["sessions"] = build_sessions(document.fetch("runs").values)
         document["schema_version"] = SCHEMA_VERSION
         document["generated_at"] = Time.now.utc.iso8601(6)
-      end
-
-      def reconcile_native_subagents!(runs)
-        runs.group_by { |run| [run["agent_key"], run["native_session_id"]] }.each_value do |session_runs|
-          seen = {}
-          parent_seen = {}
-          session_runs.sort_by { |run| [run["started_at"].to_s, run["run_id"].to_s] }.each do |run|
-            IncrementalUsage.reconcile!(run, seen: parent_seen)
-            report = run["native_subagents"]
-            next unless report.is_a?(Hash)
-
-            report = NativeSubagents.reconcile(report, seen:, priced_at: run["finished_at"])
-            run["native_subagents"] = report
-            parent_complete = !%w[partial unavailable].include?(run["parent_usage_coverage"])
-            run["cost_with_native_subagents"] = NativeSubagents.total_cost(
-              run.dig("estimated_cost", "amount_usd"), report, parent_complete:
-            )
-            run["completeness"]["unknown_reasons"] |= report["unknown_reasons"]
-            run["completeness"]["overall"] = "partial" unless report["unknown_reasons"].empty?
-          end
-        end
       end
 
       def recalculate_codex_runs!(runs)
@@ -271,14 +247,8 @@ module HQ
 
       def update_codex_cost!(run, delta, delta_reason)
         if delta
-          models = Array(run["observed_models"])
-          model = models.length == 1 ? models.first : run["configured_model"]
-          estimate = if models.length > 1
-                       { "amount_usd" => nil, "reason_unavailable" => "Codex mixed-model token allocation is unavailable" }
-                     else
-                       OpenAIModelPricing.estimate(model: model, tokens: delta,
-                                                  pricing_context: run["pricing_context"], priced_at: run["finished_at"])
-                     end
+          estimate = OpenAIModelPricing.estimate(model: run["configured_model"], tokens: delta,
+                                                pricing_context: run["pricing_context"], priced_at: run["finished_at"])
           pricing = estimate["pricing"]&.merge("version" => estimate.dig("pricing", "as_of"))
           run["estimated_cost"] = cost_payload(estimate["amount_usd"], estimate["amount_usd"] ? "api_list_price_estimate" : "unpriced",
                                                 pricing, estimate["reason_unavailable"])
