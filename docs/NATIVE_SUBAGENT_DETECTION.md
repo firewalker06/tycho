@@ -32,6 +32,10 @@ from unrelated harness protocols are not evidence. In particular, a command
 that creates a Tycho-managed child does not trigger detection. Managed
 parent/child relationships and delegated reports remain separate.
 
+Prompt headers are excluded by the process-output boundary. Older raw logs
+with a prompt header but no proven output boundary do not establish detection.
+Standalone structured harness events remain usable.
+
 Detection is scoped to one run. A later ordinary run does not inherit an
 earlier run's marker. Stream projection can mark usage after a positive
 signal; the completed run summary also records the result. Rebuilding from

@@ -10,6 +10,7 @@ module NativeSubagentDetectionTest
   def run!
     assert_explicit_signals
     assert_ordinary_and_managed_activity
+    assert_process_output_boundary
     assert_scoped_detection_and_unchanged_snapshots
     assert_custom_adapter
     puts "native_subagent_detection_test: ok"
@@ -62,6 +63,16 @@ module NativeSubagentDetectionTest
     task = JSON.parse(JSON.generate(signals["opencode"]))
     task["part"]["state"]["metadata"] = {}
     check(!detect(task, "opencode"), "task without a child session")
+  end
+
+  def assert_process_output_boundary
+    native = signals["claude"].to_json
+    ordinary = { "type" => "assistant", "message" => { "content" => [{ "type" => "text", "text" => "ordinary" }] } }.to_json
+    lines = ["prompt=Explain this JSON:", native, HQ::ManagedAgent::PROCESS_OUTPUT_MARKER, ordinary]
+    check(!HQ::NativeSubagentDetection.detected?(lines, harness: "claude"), "prompt JSON is not harness evidence")
+    check(HQ::NativeSubagentDetection.detected?(lines + [native], harness: "claude"), "native event after the output marker")
+    check(!HQ::NativeSubagentDetection.detected?(["prompt=Explain this JSON:", native], harness: "claude"),
+          "legacy prompt headers without a proven output boundary are not evidence")
   end
 
   def assert_scoped_detection_and_unchanged_snapshots

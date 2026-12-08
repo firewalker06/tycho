@@ -10,7 +10,13 @@ module HQ
 
     def detected?(lines, harness:)
       adapter = HQ.harness_adapter(harness)
-      Array(lines).any? do |line|
+      records = Array(lines).map { |line| line.to_s.chomp }
+      # Match ManagedAgent's output boundary; prompt headers are not telemetry.
+      marker = records.rindex("=== process output ===")
+      return false if marker.nil? && records.any? { |line| line.start_with?("prompt=") }
+
+      records = records[(marker + 1)..] if marker
+      records.any? do |line|
         event = JSON.parse(line.to_s)
         event.is_a?(Hash) && event_detected?(event, adapter:)
       rescue JSON::ParserError
