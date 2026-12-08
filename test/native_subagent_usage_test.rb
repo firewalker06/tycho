@@ -9,6 +9,7 @@ module NativeSubagentUsageTest
   def run!
     assert_pi_separate_nested_mixed_and_replayed_usage
     assert_pi_token_estimates_use_child_model_and_tier
+    assert_parent_tiers_and_conflicting_duplicates
     assert_partial_and_unavailable_usage
     assert_claude_inclusive_total_is_not_added_twice
     assert_codex_observed_model_and_unsupported_children
@@ -106,6 +107,20 @@ module NativeSubagentUsageTest
     single, = record("pi", [parent_event, child_event([assistant, assistant(timestamp: 101)])])
     close(single.dig("native_subagents", "estimated_cost_usd"), 0.2)
     check(single.dig("native_subagents", "model_attribution").length == 2, "equal usage in distinct messages is not a duplicate")
+  end
+
+  def assert_parent_tiers_and_conflicting_duplicates
+    event = parent_event
+    event["message"]["service_tier"] = "priority"
+    row, = record("pi", [event, child_event([assistant])])
+    check(row["model_attribution"].first["service_tier"] == "priority", "retain reported parent tier")
+    provider = HQ::UsageMetrics::ProviderTelemetry.for("pi").usage_metadata(event)
+    check(provider["service_tier"] == "priority", "backfill retains reported parent tier")
+    conflicting = parent_event
+    conflicting["message"]["usage"]["cost"]["total"] = 0.7
+    conflict, = record("pi", [parent_event, conflicting])
+    check(conflict.dig("estimated_cost", "amount_usd").nil?, "conflicting parent costs are unknown, not zero")
+    check(conflict.dig("cost_with_native_subagents", "known_amount_usd").nil?, "unknown parent costs stay unavailable")
   end
 
   def assert_partial_and_unavailable_usage

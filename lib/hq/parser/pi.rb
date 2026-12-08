@@ -139,7 +139,8 @@ module HQ
             "total_cost_usd" => cost,
             "model" => message["model"],
             "provider" => message["provider"],
-            "usage_record_id" => UsageMetrics::NativeSubagents.pi_message(message, identity: ["parent"])["record_id"]
+            "usage_record_id" => UsageMetrics::NativeSubagents.pi_message(message, identity: ["parent"])["record_id"],
+            "service_tier" => message["service_tier"] || raw["service_tier"]
           ).compact
         )
       end

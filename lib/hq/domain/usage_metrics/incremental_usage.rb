@@ -43,13 +43,13 @@ module HQ
         reasons << "Some parent messages or steps did not report a cost" if costs.length != rows.length
         cost = if !costs.empty?
                  costs.sum
-               elsif !source.empty? && rows.empty?
+               elsif !source.empty? && rows.empty? && reasons.empty?
                  0.0 # Every stable record was already counted in an earlier run.
                end
         run["estimated_cost"]["amount_usd"] = cost
         run["estimated_cost"]["currency"] = cost.nil? ? nil : "USD"
         run["tokens"] = if rows.empty?
-                          source.empty? ? nil : {}
+                          source.empty? || !reasons.empty? ? nil : {}
                         else
                           SessionAggregate.sum_tokens(rows.map { |r| r["tokens"] })
                         end

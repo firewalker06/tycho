@@ -104,7 +104,8 @@ module HQ
             "event_type" => event_type, "total_cost_usd" => event["total_cost_usd"] || event.dig("part", "cost"),
             "usage" => normalized_usage(event["usage"] || event.dig("part", "tokens")),
             "model" => event["model"] || event.dig("part", "model"),
-            "usage_record_id" => event.dig("part", "id") || event["id"]
+            "usage_record_id" => event.dig("part", "id") || event["id"],
+            "service_tier" => event["service_tier"] || event.dig("part", "service_tier")
           }.compact
         end
 
@@ -163,7 +164,8 @@ module HQ
             }.compact,
             "model" => message["model"],
             "provider" => message["provider"],
-            "usage_record_id" => NativeSubagents.pi_message(message, identity: ["parent"])["record_id"]
+            "usage_record_id" => NativeSubagents.pi_message(message, identity: ["parent"])["record_id"],
+            "service_tier" => message["service_tier"] || raw["service_tier"]
           }.compact
         end
 
