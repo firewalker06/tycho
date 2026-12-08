@@ -11541,6 +11541,7 @@ body:has(#confirmation-dialog[open]) [data-project-deletion-status] {
   border-radius: 8px;
   background: var(--panel);
   overflow-x: auto;
+  overscroll-behavior-x: contain;
 }
 .side-conversation-controls .ui-button {
   display: inline-flex;
@@ -11548,18 +11549,18 @@ body:has(#confirmation-dialog[open]) [data-project-deletion-status] {
   justify-content: center;
   gap: 6px;
   flex-shrink: 0;
-  min-height: 36px;
+  min-height: var(--ds-control-height-md);
   padding: 6px 10px;
   border: 0;
   border-radius: 0;
   box-shadow: none;
   white-space: nowrap;
 }
-.side-conversation-controls :is([data-side-conversation="summary"], [data-side-conversation="pull-requests"]) {
+.side-conversation-controls > button + button {
   border-inline-start: 1px solid var(--border);
 }
-.side-conversation-controls [data-side-conversation="focus"] { border-radius: 7px 0 0 7px; }
-.side-conversation-controls [data-side-conversation="pull-requests"] { border-radius: 0 7px 7px 0; }
+.side-conversation-controls > button:first-child { border-radius: 7px 0 0 7px; }
+.side-conversation-controls > button:last-child { border-radius: 0 7px 7px 0; }
 .side-conversation-controls .ui-button:is([aria-pressed="true"], [aria-current="true"]) {
   color: var(--accent);
   background: var(--accent-soft);
@@ -11570,8 +11571,6 @@ body:has(#confirmation-dialog[open]) [data-project-deletion-status] {
   outline-offset: -3px;
 }
 .side-conversation-controls svg { width: 16px; height: 16px; flex-shrink: 0; }
-.side-conversation-controls .side-conversation-back,
-.side-conversation-more { display: none; }
 @media (min-width: 900px) {
   .side-conversation-controls .side-conversation-back { display: inline-flex; }
   .side-conversation-workspace.side-conversation-hide-chat .agent-conversation-pane { display: none; }
@@ -11615,34 +11614,8 @@ body:has(#confirmation-dialog[open]) [data-project-deletion-status] {
 @media (max-width: 899px) {
   #header-side-conversations { display: none; }
   [data-agent-dock] .side-conversation-controls { display: flex; }
-  .side-conversation-controls { position: relative; overflow: visible; }
-  .side-conversation-controls .ui-button {
-    min-height: var(--ds-control-height-md);
-    min-width: var(--ds-control-height-md);
-    padding-inline: 8px;
-    font-size: var(--ds-font-size-3);
-    touch-action: manipulation;
-  }
-  .side-conversation-controls > button { flex: 1 1 auto; }
-  .side-conversation-controls [data-side-conversation="conversation"] { border-radius: 7px 0 0 7px; }
-  .side-conversation-controls [data-side-conversation="pull-requests"] { border-radius: 0; }
-  .side-conversation-more { display: block; border-inline-start: 1px solid var(--border); }
-  .side-conversation-more > summary { border-radius: 0 7px 7px 0; list-style: none; }
-  .side-conversation-more > summary::-webkit-details-marker { display: none; }
-  .side-conversation-more-options {
-    position: absolute;
-    inset: auto 0 calc(100% + 6px) auto;
-    z-index: 5;
-    display: grid;
-    min-width: 144px;
-  }
-  .side-conversation-more-options .ui-button { justify-content: flex-start; border: 0; border-radius: 6px; }
   .side-conversation-workspace .agent-dock { max-height: 60dvh; overflow-y: auto; }
-  .agent-workspace:is(.has-detail, .conversation-only) .agent-dock:has(.side-conversation-more[open]) { overflow: visible; }
   .side-conversation-review-active .agent-dock > :not(.agent-panel-controls-row) { display: none; }
-}
-@media (max-width: 360px) {
-  .side-conversation-controls > button > svg { display: none; }
 }
 
 @media (max-width: 899px) {
