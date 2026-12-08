@@ -9,11 +9,12 @@ require_relative "../parser"
 
 module HQ
   class AgentStreamProjector
-    def initialize(memory_path:, agent_type:, run_id:)
+    def initialize(memory_path:, agent_type:, run_id:, detect_native_subagents: true)
       @journal = AgentEventJournal.new(memory_path)
       @agent_type = agent_type
       @adapter = HQ.harness_adapter(agent_type)
       @run_id = run_id.to_s
+      @detect_native_subagents = detect_native_subagents
       @claude_tool_names = {}
       @dsh_tool_names = {}
       # agy's finish step arrives on an earlier line than the terminal
@@ -24,7 +25,9 @@ module HQ
 
     def project_line(line, source_sequence:, raw_offset: nil, occurred_at: Time.now)
       text = line.to_s.encode("UTF-8", invalid: :replace, undef: :replace)
-      @native_subagents_detected ||= NativeSubagentDetection.detected?([text], harness: @agent_type)
+      if @detect_native_subagents
+        @native_subagents_detected ||= NativeSubagentDetection.detected?([text], harness: @agent_type)
+      end
       remember_claude_tools(text)
       if @adapter == "agy"
         track_agy_finish!(text)

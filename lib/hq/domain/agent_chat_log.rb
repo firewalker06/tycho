@@ -201,7 +201,7 @@ module HQ
             content: event["content"].to_s,
             timestamp:,
             tool_name: nil,
-            metadata: merge_sequence_metadata(event["metadata"], sequence)
+            metadata: system_metadata_for(event, sequence:)
           )
           chat_system << entry
           system_log << entry

@@ -3645,10 +3645,14 @@ module HQ
       output_lines = Array(lines)
       marker_index = output_lines.rindex(PROCESS_OUTPUT_MARKER)
       output_lines = output_lines[(marker_index + 1)..] || [] if marker_index
+      # Legacy prompt headers have no proven output boundary. Preserve that
+      # trust decision when replay splits the log into individual JSON lines.
+      detect_native_subagents = marker_index || output_lines.none? { |line| line.to_s.start_with?("prompt=") }
       projector = AgentStreamProjector.new(
         memory_path:,
         agent_type: @agent,
-        run_id: durable_run_id(run)
+        run_id: durable_run_id(run),
+        detect_native_subagents:
       )
       output_lines.each_with_index do |line, source_sequence|
         projector.project_line(

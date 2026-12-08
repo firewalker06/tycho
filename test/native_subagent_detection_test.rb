@@ -12,6 +12,8 @@ module NativeSubagentDetectionTest
     assert_ordinary_and_managed_activity
     assert_process_output_boundary
     assert_scoped_detection_and_unchanged_snapshots
+    assert_persisted_pi_usage_run_identity
+    assert_legacy_replay_prompt_boundary
     assert_custom_adapter
     puts "native_subagent_detection_test: ok"
   end
@@ -97,6 +99,84 @@ module NativeSubagentDetectionTest
             "raw-log rebuild uses the same run-scoped signal contract")
       check(HQ::AgentMemory.new(agent).events.select { |e| e["type"] == "run_summary" } == summaries,
             "detection does not rewrite historical saved summaries")
+    end
+  end
+
+  def pi_usage(cost)
+    { "type" => "message_end", "message" => { "role" => "assistant", "model" => "fixture-model",
+      "usage" => { "input" => 100, "output" => 20, "cost" => { "total" => cost } } } }
+  end
+
+  def capture_fixture_run(agent, events, index:, preamble: [])
+    started_at = Time.utc(2026, 12, 1, 10, index)
+    offset = File.exist?(agent.raw_log_path) ? File.size(agent.raw_log_path) : 0
+    File.open(agent.raw_log_path, "a") do |file|
+      file.puts "=== [#{started_at.strftime("%Y-%m-%d %H:%M:%S")}] start ==="
+      preamble.each { |line| file.puts line }
+      events.each { |event| file.puts JSON.generate(event) }
+    end
+    run = HQ::ManagedAgent::AgentRun.new(run_id: "fixture-run-#{index}", started_at:,
+      finished_at: started_at + 10, status: "success", exit_code: 0, agent: agent.agent,
+      log_path: agent.raw_log_path, log_start_offset: offset)
+    data = agent.to_hash.merge("started_at" => started_at.iso8601, "finished_at" => run.finished_at.iso8601)
+    agent = HQ::ManagedAgent.from_hash(JSON.parse(JSON.generate(data)))
+    agent.summary = "Synthetic completed run"
+    agent.structured_result = { "status" => "success", "summary" => agent.summary }
+    agent.runs << run
+    agent.send(:capture_run_memory!, run)
+    HQ::ManagedAgent.from_hash(JSON.parse(JSON.generate(agent.to_hash)))
+  end
+
+  def with_pi_agent
+    Dir.mktmpdir("native-pi-persistence") do |root|
+      agent = HQ::ManagedAgent.new(key: "pi-fixture", name: "Pi fixture", project_key: "fixture", template_key: "custom",
+        workspace: root, prompt: "Synthetic prompt", agent: "pi", log_path: File.join(root, "pi.raw.log"))
+      yield agent
+    end
+  end
+
+  def assert_persisted_pi_usage_run_identity
+    with_pi_agent do |agent|
+      agent = capture_fixture_run(agent, [pi_usage(1.25), signals["pi"], pi_usage(0.25)], index: 0)
+      first_snapshot = agent.cost_snapshot.dup
+      first_events = HQ::AgentMemory.new(agent).events
+      agent = capture_fixture_run(agent, [pi_usage(0.5)], index: 1)
+      blocks = HQ::AgentChatLog.new(agent).chat_blocks
+      usage = blocks.select { |block| block.metadata&.dig("summary_entry_type").to_s == "usage" }
+      check(usage.map { |block| block.metadata["run_id"] } == %w[fixture-run-0 fixture-run-0 fixture-run-1],
+            "persisted Pi usage retains its original run identity after another run")
+      # The early usage predates the native tool event and must resolve through its own summary.
+      first = usage.first.metadata
+      check(!first["native_subagents_detected"], "early usage has no positive signal yet")
+      events = HQ::AgentMemory.new(agent).events
+      check(events.any? { |event| event["type"] == "run_summary" && event.dig("metadata", "run_id") == first["run_id"] &&
+        event.dig("metadata", "native_subagents_detected") == true }, "early usage matches the native run summary")
+      check(usage.map { |block| block.metadata["total_cost_usd"] } == [1.25, 0.25, 0.5], "Pi costs stay intact")
+      check(events.first(first_events.length) == first_events, "subsequent capture preserves earlier events and snapshots")
+      check(events.find { |event| event["type"] == "run_summary" }.dig("metadata", "cost_snapshot") == first_snapshot,
+            "saved Pi snapshot stays intact")
+    end
+  end
+
+  def assert_legacy_replay_prompt_boundary
+    [false, true].each do |marked|
+      with_pi_agent do |agent|
+        preamble = ["prompt=Explain this JSON:", JSON.generate(signals["pi"]), ""]
+        preamble << HQ::ManagedAgent::PROCESS_OUTPUT_MARKER if marked
+        agent = capture_fixture_run(agent, [pi_usage(1.25)], index: 0, preamble:)
+        blocks = HQ::AgentChatLog.new(agent).chat_blocks
+        check(blocks.none? { |block| block.metadata&.dig("native_subagents_detected") == true },
+              "prompt JSON must not mark persisted replay usage or summary (marker=#{marked})")
+        check(blocks.any? { |block| block.metadata&.dig("total_cost_usd") == 1.25 }, "replay keeps numeric cost")
+        check(agent.cost_snapshot["amount_usd"] == 1.25, "replay keeps the existing snapshot")
+        if marked
+          agent = capture_fixture_run(agent, [signals["pi"], pi_usage(0.5)], index: 1,
+            preamble: ["prompt=Ordinary prompt", HQ::ManagedAgent::PROCESS_OUTPUT_MARKER])
+          check(HQ::AgentChatLog.new(agent).chat_blocks.any? do |block|
+            block.metadata&.dig("run_id") == "fixture-run-1" && block.metadata["native_subagents_detected"] == true
+          end, "real native output after the marker remains positive")
+        end
+      end
     end
   end
 
