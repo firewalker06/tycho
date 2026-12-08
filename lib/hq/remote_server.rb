@@ -3921,6 +3921,11 @@ module HQ
 
       author = metadata["message_author"]
       return true if metadata["agent_reference"].is_a?(Hash)
+      if metadata["delegated_actions"].is_a?(Array)
+        return true if metadata["delegated_actions"].any? do |action|
+          action.is_a?(Hash) && action["agent_reference"].is_a?(Hash)
+        end
+      end
 
       author.is_a?(Hash) && author["type"] == "agent" && !author["agent_key"].to_s.empty?
     end
