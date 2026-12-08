@@ -11,7 +11,7 @@ module RemoteUISummaryCostTest
       const source = fs.readFileSync("lib/hq/remote_ui/assets/app.js", "utf8");
       const context = {
         state: { conversations: {}, agentSummarySnapshots: new Map(), panelContentVersions: new Map() }, escapeHtml: String, escapeAttr: String,
-        normalizedSummarySections: () => [], usableRunSummaryContent: () => true,
+        normalizedSummarySections: () => [], usableRunSummaryContent: () => true, agentSummaryText: () => "Saved summary",
         runSummaryDetailContent: block => block.content, runSummaryNumber: block => block.metadata.run_number,
         runSummaryId: block => block.metadata.summary_id, statusLabel: () => "success",
         timeShort: () => "", summaryOutcomeValueInline: () => "success", kv: (label, value) => `${label}:${value}`,
