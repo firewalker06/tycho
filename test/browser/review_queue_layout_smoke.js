@@ -47,6 +47,7 @@ async function checkCatalogManagement(browser, baseUrl, agentKey) {
 }
 
 module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
+  await require("./review_diff_unavailable_smoke")({ browser, baseUrl, agentKey, captureDir });
   await checkCatalogManagement(browser, baseUrl, agentKey);
   console.log("Review catalog: empty, attach, and remove passed");
   const evidence = [], assertions = [], observations = {};
@@ -82,6 +83,12 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     const url = `${baseUrl}/ui#agent/${encodeURIComponent(agentKey)}/pr-diffs/fixture-pr`;
     await page.goto(url);
     await page.locator(".rq-thread").first().waitFor();
+    // Syntax loading replaces the diff. Measure the connected, settled viewer.
+    await page.evaluate(async () => {
+      await ensureCodeHighlighterLoaded("ruby");
+      await document.fonts.ready;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
     check(`${name}:no-old-accessible-name`, await page.locator('[aria-label*="Review Queue"]').count(), "eq", 0);
     const row = { name, viewport, browser: browser.version(), themes: [] };
     for (const theme of ["dark", "light"]) {
@@ -154,11 +161,16 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
             samples.push({ inset: !hit(right - 6, y), code: hit(right - 14, y) });
           }
           scroller.scrollLeft = 0;
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
           const picker = document.querySelector("[data-rq-select]");
           const textLeft = picker.getBoundingClientRect().left + picker.clientLeft + parseFloat(getComputedStyle(picker).paddingLeft);
           const hunkLeft = scroller.querySelector(".rq-hunk code").getBoundingClientRect().left;
-          return { samples, insetMismatch: Math.abs(textLeft - hunkLeft) };
+          return { samples, insetMismatch: Math.abs(textLeft - hunkLeft), textLeft, hunkLeft, scrollLeft: scroller.scrollLeft, clientWidth: scroller.clientWidth, scrollWidth: scroller.scrollWidth, picker: picker.getBoundingClientRect().toJSON(), hunk: scroller.querySelector(".rq-hunk").getBoundingClientRect().toJSON(), pageScroll: window.scrollX };
         });
+        if (edges.insetMismatch > 1 && captureDir) {
+          fs.writeFileSync(path.join(captureDir, "hunk-offset-failure.json"), JSON.stringify(edges, null, 2));
+          await page.screenshot({ path: path.join(captureDir, "hunk-offset-failure.png") });
+        }
         check(`${prefix}:picker-hunk-alignment-px`, edges.insetMismatch, "le", 1);
         check(`${prefix}:visible-right-inset`, edges.samples.every(sample => sample.inset), "eq", true);
         check(`${prefix}:code-hit-area-before-inset`, edges.samples.slice(0, 2).every(sample => sample.code), "eq", true);
@@ -195,4 +207,5 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     }
   }
   console.log(`Review layout: ${assertions.length} checks passed`);
+  await require("./review_queue_large_diff_smoke")({ browser, baseUrl, agentKey, captureDir });
 };
