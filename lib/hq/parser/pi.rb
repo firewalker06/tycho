@@ -2,6 +2,7 @@
 
 require "json"
 require "time"
+require_relative "../domain/usage_metrics/native_subagents"
 
 module HQ
   module Parser
@@ -11,6 +12,10 @@ module HQ
       private
 
       def parse_event(event, conversation, system)
+        native = UsageMetrics::NativeSubagents.pi_metadata(event)
+        if native
+          system << SystemEntry.new(type: :usage, content: "Native subagent usage", timestamp: Time.now, metadata: native)
+        end
         parse_lifecycle(event, system)
         parse_assistant_message(event, conversation)
         parse_tool_event(event, system)
@@ -133,7 +138,8 @@ module HQ
             "total_tokens" => total,
             "total_cost_usd" => cost,
             "model" => message["model"],
-            "provider" => message["provider"]
+            "provider" => message["provider"],
+            "usage_record_id" => UsageMetrics::NativeSubagents.pi_message(message, identity: ["parent"])["record_id"]
           ).compact
         )
       end

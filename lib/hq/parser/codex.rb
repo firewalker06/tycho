@@ -123,7 +123,7 @@ module HQ
         input_details = usage["input_tokens_details"]
         input_details = {} unless input_details.is_a?(Hash)
         cached_tokens = usage["cached_input_tokens"] || input_details["cached_tokens"]
-        cache_write_tokens = usage["cache_creation_input_tokens"] || usage["cache_write_tokens"] ||
+        cache_write_tokens = usage["cache_creation_input_tokens"] || usage["cache_write_input_tokens"] || usage["cache_write_tokens"] ||
                              input_details["cache_write_tokens"]
         output_tokens = usage["output_tokens"]
         reasoning_tokens = usage["reasoning_output_tokens"]

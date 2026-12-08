@@ -8,6 +8,7 @@ require_relative "../../harness_registry"
 require_relative "provider_telemetry"
 require_relative "../agent_cost_snapshot"
 require_relative "values"
+require_relative "incremental_usage"
 
 module HQ
   module UsageMetrics
@@ -45,8 +46,10 @@ module HQ
         unknown_reasons << "Configured model was not recorded" unless configured_model
         unknown_reasons.concat(Array(@inference["unknown_reasons"]))
         identity = run_identity
+        native = NativeSubagents.build(adapter:, entries: @usage_entries, priced_at: @run.finished_at)
+        unknown_reasons.concat(native["unknown_reasons"])
 
-        {
+        result = {
           "schema_version" => 1,
           "run_id" => identity,
           "identity_kind" => present(@run.run_id) ? "persisted_uuid" : "deterministic_backfill_v1",
@@ -56,8 +59,12 @@ module HQ
           "harness" => harness,
           "harness_adapter" => adapter,
           "configured_model" => configured_model,
-          "observed_models" => normalized.fetch("observed_models"),
+          "observed_models" => (normalized.fetch("observed_models") +
+            native["model_attribution"].filter_map { |row| row["observed_model"] }).uniq.sort,
           "model_attribution" => normalized.fetch("model_attribution"),
+          "native_subagents" => native,
+          "incremental_usage_records" => incremental_records(adapter, provider),
+          "cost_with_native_subagents" => NativeSubagents.total_cost(normalized.dig("estimated_cost", "amount_usd"), native),
           "native_session_id" => native_session_id,
           "session_key" => native_session_id ? session_key(adapter, native_session_id) : nil,
           "started_at" => utc_iso(@run.started_at),
@@ -83,14 +90,30 @@ module HQ
           "provenance" => provenance,
           "archived" => @inference["archived"] == true
         }
+        IncrementalUsage.reconcile!(result, seen: {})
+        result
       end
 
       private
 
+      def incremental_records(adapter, provider)
+        return nil unless %w[pi opencode].include?(adapter)
+
+        @usage_entries.select { |entry| event_type(entry) == provider.event_type }.map do |entry|
+          value = metadata(entry)
+          { "record_id" => present(value["usage_record_id"]),
+            "tokens" => token_hash(value["usage"], require_codex_core: false),
+            "reported_cost_usd" => numeric(value["total_cost_usd"]),
+            "observed_model" => adapter == "pi" ? pi_observed_models(entry).first : present(value["model"]),
+            "service_tier" => present(value["service_tier"]) }
+        end
+      end
+
       def codex_usage(provider)
         entry = final_entry(provider.event_type)
         snapshot = token_hash(metadata(entry)["usage"])
-        observed = observed_models(entry)
+        observed = @usage_entries.select { |item| event_type(item) == provider.event_type }
+                                 .flat_map { |item| observed_models(item) }.uniq.sort
         reasons = []
         reasons << "Codex did not report a complete cumulative token snapshot" unless snapshot
         {
@@ -209,6 +232,10 @@ module HQ
             "estimated_cost_usd" => amount,
             "currency" => amount.nil? ? nil : "USD",
             "cost_source" => amount.nil? ? nil : "claude_model_usage",
+            "service_tier" => present(details["service_tier"]),
+            "tier_attribution" => present(details["service_tier"]) ? "reported" : "unavailable",
+            "cost_basis" => present(details["costBasis"]),
+            "scope" => "parent_and_native_subagents",
             "pricing_version" => nil,
             "pricing_version_unknown_reason" => "Claude modelUsage did not report a pricing version",
             "reason_unavailable" => amount.nil? ? "Claude modelUsage did not report attributed cost" : nil
@@ -251,7 +278,8 @@ module HQ
       def safe_usage_metadata(value)
         allowed = %w[
           event_type total_cost_usd usage model model_usage subtype is_error duration_ms duration_api_ms
-          num_turns session_id provider claude_code_version
+          num_turns session_id provider claude_code_version service_tier prompt_cache_retention
+          native_usage_records native_usage_unknown_reasons usage_record_id
         ]
         value.select { |key, _entry| allowed.include?(key.to_s) }
       end
@@ -306,7 +334,7 @@ module HQ
         aliases = {
           "input_tokens" => ["input_tokens", "inputTokens"],
           "cached_input_tokens" => ["cached_input_tokens", "cachedInputTokens"],
-          "cache_creation_input_tokens" => ["cache_creation_input_tokens", "cacheCreationInputTokens"],
+          "cache_creation_input_tokens" => ["cache_creation_input_tokens", "cache_write_input_tokens", "cacheCreationInputTokens"],
           "cache_read_input_tokens" => ["cache_read_input_tokens", "cacheReadInputTokens"],
           "output_tokens" => ["output_tokens", "outputTokens"],
           "reasoning_output_tokens" => ["reasoning_output_tokens", "reasoningOutputTokens"]
