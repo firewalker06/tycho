@@ -18,6 +18,7 @@ script = <<~'JS'
     const c = {
       state: { projectDetails: {}, archiveDelegateExclusions: new Map(), fullScreenComposerKeys: new Set(), fullScreenInquiryKeys: new Set() },
       location: { hash: "#project/p1" }, AbortController,
+      livePageActive: true, liveRetryTimer: null, liveSocket: null, connectLiveStream() {},
       apiGet: (path, options) => new Promise((resolve, reject) => requests.push({ path, options, resolve, reject })),
       setTimeout: (callback) => { timers.set(++nextTimer, callback); return nextTimer; },
       clearTimeout: (timer) => timers.delete(timer),

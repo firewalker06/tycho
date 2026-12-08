@@ -89,6 +89,13 @@ script = <<~'JS'
     assert.equal(timers.size, 0, "next poll is not scheduled while blurred");
     focused = true; context.syncPollingWindow();
     assert.equal(timers.size, 2, "polling restarts on focus");
+    const fallbackCallbacks = [...timers.values()].map(item => item.fn);
+    vm.runInContext("liveReady = true", context);
+    context.schedule(); context.scheduleAgentActivity();
+    assert.equal(timers.size, 0, "a live socket suppresses both fallback timers");
+    await Promise.all(fallbackCallbacks.map(fn => fn()));
+    assert.equal(catalogCalls, 3, "an already dequeued catalog poll also stops");
+    assert.equal(activityCalls, 3, "an already dequeued activity poll also stops");
   }
   run().catch(error => { console.error(error); process.exitCode = 1; });
 JS

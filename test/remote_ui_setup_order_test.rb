@@ -20,6 +20,7 @@ script = <<~'JS'
     let route = { type: "agent", key: "a" }, renders = 0;
     const c = { state, location: { hash: "#agent/a" }, Date,
       els: { view: { querySelector: () => null }, authPanel: { classList: { add() {}, remove() {} } } },
+      liveReady: false, pendingLiveState: null, connectLiveStream() {},
       clearTimeout() {}, fullScreenEditorOpen: () => false, formPollQuietRemaining: () => 0,
       pollingWindowIsActive: () => true, schedule() {}, preserveWorkspaceDuringPoll: () => false,
       syncFocusedWorkspacePollingSubtitle() {}, setConnection() {}, canSkipCatalogLoad: () => false,

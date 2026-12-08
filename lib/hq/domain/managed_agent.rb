@@ -272,7 +272,7 @@ module HQ
       true
     end
 
-    attr_accessor :queue_store_generation, :queue_store_fingerprint
+    attr_accessor :queue_store_generation, :queue_store_fingerprint, :store_state_revision
 
     def self.from_hash(hash)
       queue_store_generation = hash["queue_generation"]

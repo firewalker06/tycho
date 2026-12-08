@@ -15,6 +15,7 @@ require_relative "harness_registry"
 require_relative "log_file_reader"
 require_relative "registry"
 require_relative "remote_ui"
+require_relative "remote_live_stream"
 require_relative "terminal_qr"
 require_relative "version"
 require_relative "domain/tycho_updater"
@@ -79,7 +80,7 @@ module HQ
     ACTIVITY_AGENT_FIELDS = %i[
       key name project_key template_key scheduled schedule_key agent model reasoning_effort status running unread
       awaiting_input blocked run_count created_at started_at finished_at updated_at last_exit_code last_result summary
-      context_pressure archived archived_at delegation
+      context_pressure archived archived_at delegation state_revision
     ].freeze
     REMOTE_DAEMON_LOG_FILE = File.join(LOGS_DIR, "remote_server_daemon.log")
     RESTART_CACHE_RESET_HEADERS = {
@@ -141,6 +142,7 @@ module HQ
       @slow_request_ms = slow_request_ms
       @client_workers_mutex = Mutex.new
       @output_mutex = Mutex.new
+      @live_stream = RemoteLiveStream.new(logger: @logger)
     end
 
     def shutdown
@@ -183,6 +185,7 @@ module HQ
       warm_resource_catalog!
 
       push_thread = start_push_notification_thread
+      @live_stream.start { live_snapshot }
       until @shutdown
         begin
           if IO.select([server], nil, nil, 0.25)
@@ -197,6 +200,7 @@ module HQ
       end
     ensure
       @shutdown = true
+      @live_stream.close
       push_thread&.join(CLIENT_DRAIN_TIMEOUT)
       @project_metadata_cache.close
       drain_client_workers
@@ -329,6 +333,11 @@ module HQ
       end
 
       timing.route_started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      if request.path == "/live"
+        status = upgrade_live_stream(client, request)
+        return
+      end
+
       if ui_request?(request)
         result = route_ui(request.path)
         status = result.fetch(:status, 200)
@@ -340,6 +349,15 @@ module HQ
       unless authorized?(request)
         status = 401
         write_http(client, status, error: "Unauthorized")
+        return
+      end
+
+      if request.method == "POST" && request.path == "/live/ticket"
+        origin = live_origin(client, request)
+        raise Error.new("Origin forbidden", status: 403) unless origin
+
+        status = 200
+        write_http(client, status, { ticket: @live_stream.ticket(origin) }, headers: { "Cache-Control" => "no-store" })
         return
       end
 
@@ -404,7 +422,97 @@ module HQ
       @serve_diagnostics.record(request, timing) if timing
       log_request(request, status || 500, timing) if timing
       RequestTiming.clear
-      client&.close
+      client&.close unless status == 101
+    end
+
+    def live_origin(client, request)
+      origin = request["Origin"].to_s
+      host = request["Host"].to_s
+      browser_uri = URI.parse(origin)
+      return unless %w[http https].include?(browser_uri.scheme) && browser_uri.host &&
+                    browser_uri.path.empty? && !browser_uri.userinfo && !browser_uri.query && !browser_uri.fragment
+
+      public_uri = URI.parse(@public_url)
+      same_public_origin = browser_uri.scheme == public_uri.scheme &&
+                           browser_uri.host == public_uri.host && browser_uri.port == public_uri.port
+      loopback = IPAddr.new(client.peeraddr(false)[3]).native.loopback? && live_loopback_host?(browser_uri.hostname)
+      return if @token.empty? && !loopback
+      return origin if same_public_origin
+
+      origin if origin == "http://#{host}"
+    rescue URI::InvalidURIError
+      nil
+    end
+
+    def live_loopback_host?(host)
+      host == "localhost" || IPAddr.new(host).loopback?
+    rescue IPAddr::InvalidAddressError
+      false
+    end
+
+    def upgrade_live_stream(client, request)
+      origin = live_origin(client, request)
+      raise Error.new("Origin forbidden", status: 403) unless origin
+
+      protocols = request["Sec-WebSocket-Protocol"].to_s.split(",").map(&:strip)
+      unless @live_stream.authorized?(origin, protocols)
+        raise Error.new("Stream authentication required", status: 401)
+      end
+
+      env = request.headers.to_h { |name, value| ["HTTP_#{name.upcase.tr("-", "_")}", value] }
+      env["REQUEST_METHOD"] = request.method
+      key = request["Sec-WebSocket-Key"].to_s
+      unless WebSocket::Driver.websocket?(env) && request["Sec-WebSocket-Version"] == "13" &&
+             key.match?(/\A[A-Za-z0-9+\/]{22}==\z/) && request.body.empty?
+        raise Error.new("Invalid WebSocket handshake", status: 400)
+      end
+
+      address = IPAddr.new(client.peeraddr(false)[3]).native.to_s
+      raise Error.new("Too many live connections", status: 429) unless @live_stream.attach(client, address, env)
+
+      101
+    end
+
+    def live_snapshot
+      registry = @registry || Registry.new
+      now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      # CLI, runner, and scheduler processes use the same stores. Recheck
+      # committed file generations and sample time-based state every 3 seconds.
+      signature = [@agent_list_cache.signature, now.to_i / 3, *live_config_signature(registry)]
+      if signature != @live_signature
+        service = RemoteService.new(registry:, server_url: "http://#{@host}:#{@port}",
+                                    public_url: @public_url, agent_list_cache: @agent_list_cache,
+                                    project_metadata_cache: @project_metadata_cache)
+        refresh_live_peers(service, now)
+        @live_local_snapshot = service.live_snapshot
+        @live_signature = signature
+      end
+
+      catalog = @resource_catalog.snapshot
+      servers = catalog.fetch(:servers).map do |entry|
+        entry = entry.except(:retry_after_ms, :last_success_at, :last_attempt_at)
+        entry[:local] ? entry.merge(@live_local_snapshot.fetch(:resources)) : entry
+      end
+      @live_local_snapshot.except(:resources).merge(catalog: { schema_version: catalog[:schema_version], servers: })
+    end
+
+    def live_config_signature(registry)
+      [registry.path, SCHEDULES_FILE, SCHEDULES_STATE_FILE, SCHEDULER_DAEMON_FILE, DELEGATIONS_FILE].map do |path|
+        stat = File.stat(path)
+        [path, stat.ino, stat.size, stat.mtime]
+      rescue Errno::ENOENT
+        nil
+      end
+    end
+
+    def refresh_live_peers(service, now)
+      return if @live_peer_refresh_at && now < @live_peer_refresh_at
+
+      @live_peer_refresh_at = now + 3
+      @resource_catalog.reconcile(registry: service.registry, server_url: service.server_url)
+      service.registry.remote_servers.each do |peer|
+        @resource_catalog.refresh(peer.key, registry: service.registry, server_url: service.server_url, local_service: service)
+      end
     end
 
     # Metadata demand is read-only and optional. A disconnected request may still
@@ -699,6 +807,7 @@ module HQ
         end
         return ok(service.process_prompt_queue(key, body)) if method == "POST" && tail == ["prompt-queue", "process"]
         return ok(service.remove_prompt_queue(key, body)) if method == "POST" && tail == ["prompt-queue", "remove"]
+        return ok(service.agent_prompt_queue(key)) if method == "GET" && tail == ["prompt-queue"]
         return ok(service.prompt_queue_notice(key)) if method == "GET" && tail == ["prompt-queue", "notice"]
         return ok(service.read_prompt_queue(key)) if method == "POST" && tail == ["prompt-queue", "read"]
         return ok(service.retry_prompt_queue(key, body)) if method == "POST" && tail == ["prompt-queue", "retry"]
@@ -1183,6 +1292,7 @@ module HQ
 
     def reason_phrase(status)
       {
+        101 => "Switching Protocols",
         200 => "OK",
         201 => "Created",
         202 => "Accepted",
@@ -2279,8 +2389,15 @@ module HQ
       }
     end
 
-    def resource_snapshot
-      all_agents = load_all_agents
+    def live_snapshot
+      ScheduleStore.new.with_lock do
+        agents = cached_all_agents
+        resources = resource_snapshot(all_agents: agents).slice(:agents, :projects)
+        { resources:, schedules: scheduler.list(agents:), daemon: schedule_daemon }
+      end
+    end
+
+    def resource_snapshot(all_agents: load_all_agents)
       agents = visible_agents(all_agents)
       reference_context = delegation_reference_context(all_agents)
       relationship_context = delegation_relationship_context
@@ -4085,6 +4202,14 @@ module HQ
       raise Error.new(e.message, status: missing ? 404 : 409)
     end
 
+    def agent_prompt_queue(key)
+      target = cached_agent(key)
+      target = read_all_agents.find { |agent| agent.key == key } unless target.is_a?(ManagedAgent)
+      raise Error.new("Unknown agent: #{key}", status: 404) unless target && !target.archived?
+
+      { prompt_queue: prompt_queue_payload(target) }
+    end
+
     def prompt_queue_notice(key)
       agents, = @agent_store.load_with_poll_events(process_delegations: false, dispatch_prompt_queues: false)
       target = agents.find { |agent| agent.key == key.to_s }
@@ -5805,7 +5930,7 @@ module HQ
         response_style: agent.response_style,
         response_style_source: agent.last_run&.response_style_source || agent.effective_response_style_source,
         status: status,
-        running: agent.running?,
+        running: status == "running",
         unread: agent.unread?,
         awaiting_input: status == "awaiting-input" && !inquiry.nil?,
         blocked: status == "blocked",
@@ -5835,6 +5960,7 @@ module HQ
         log_path: agent.raw_log_path,
         memory_path: agent.memory_path,
         revision: agent_revision(agent),
+        state_revision: agent.store_state_revision,
         archived: agent.archived?,
         archive_path: agent.archive_path,
         archived_at: agent.archived_at&.iso8601,
@@ -5843,6 +5969,7 @@ module HQ
     end
 
     def agent_list_payload(agent, reference_context: nil, relationship_context: nil)
+      status = agent.status
       visible_queue_entries = agent.visible_prompt_queue_entries
       {
         key: agent.key,
@@ -5856,11 +5983,11 @@ module HQ
         agent: agent.agent,
         model: agent.model,
         reasoning_effort: agent.reasoning_effort,
-        status: agent.status,
-        running: agent.running?,
+        status: status,
+        running: status == "running",
         unread: agent.unread?,
-        awaiting_input: agent.status == "awaiting-input",
-        blocked: agent.status == "blocked",
+        awaiting_input: status == "awaiting-input",
+        blocked: status == "blocked",
         run_count: agent.run_count,
         created_at: agent.created_at&.iso8601,
         started_at: agent.started_at&.iso8601,
@@ -5877,6 +6004,7 @@ module HQ
         end,
         prompt_queue_dispatch_error: agent.prompt_queue_dispatch_error,
         revision: agent_revision(agent),
+        state_revision: agent.store_state_revision,
         archived: agent.archived?,
         archived_at: agent.archived_at&.iso8601,
         delegation: delegation_payload(agent, reference_context:, relationship_context:)

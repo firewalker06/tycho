@@ -43,7 +43,7 @@ module RemoteUIInquiryCacheTest
             "started_at", "finished_at", "updated_at", "last_exit_code", "last_result", "summary", "archived",
             "archived_at", "delegation",
           ],
-          state: { agentDetails: {}, agentDetailGenerations: new Map(), agentDetailRequestSequences: new Map(), archivedAgentKeys: new Set() },
+          state: { agents: [], agentDetails: {}, agentDetailGenerations: new Map(), agentDetailRequestSequences: new Map(), archivedAgentKeys: new Set() },
           reconcileOptimisticPromptQueue: () => {},
           reconcilePromptSubmissions: () => {},
           resourceRequest: () => ({server:{key:"local"}}),
@@ -55,6 +55,7 @@ module RemoteUIInquiryCacheTest
         vm.runInContext(
           [
             slice("async function ensureAgentDetail", "\nasync function ensureNotification"),
+            slice("function preferNewerAgentActivity", "\nfunction mergeAgentActivity"),
             slice("function mergeAgentActivityFields", "\nfunction mergeAgentDelegation"),
             slice("function activityFields", "\nfunction applyAgentActivity"),
             "this.ensureAgentDetail = ensureAgentDetail;",

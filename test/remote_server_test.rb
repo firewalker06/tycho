@@ -4,6 +4,7 @@ require_relative "support/push_safety"
 
 require_relative "support/remote_fixture"
 require "tmpdir"
+require "timeout"
 require "fileutils"
 require "stringio"
 require "rbconfig"
@@ -148,6 +149,7 @@ module RemoteServerTest
     assert_remote_push_subscription_lifecycle
     assert_remote_agent_push_notifications
     assert_cached_agent_reads_skip_agent_load
+    assert_agent_state_revision_survives_concurrent_content_write
     assert_agent_get_after_unrelated_write_skips_maintenance
     assert_agent_read_snapshot_atomic_commits
     assert_queue_failure_notification_lifecycle
@@ -10866,7 +10868,8 @@ module RemoteServerTest
            js[:body].include?("serverDisplayName(resourceServer(agent.server_key))") &&
            js[:body].include?("function syncFocusedWorkspaceCatalog") &&
            js[:body].include?('els.view.querySelector("#inquiry-form")') &&
-           js[:body].include?("if (preservedInquiryAgent) state.agentDetails[inquiryAgentKey] = preservedInquiryAgent") &&
+           js[:body].include?("currentInquiryAgent.latest_inquiry === preservedInquiryAgent.latest_inquiry") &&
+           js[:body].include?("mergeAgentActivityFields(preservedInquiryAgent, activityFields(currentInquiryAgent))") &&
            js[:body].include?("const preserveCurrentWorkspace = routeChangedDuringRefresh || preserveWorkspaceDuringPoll(options)") &&
            js[:body].include?("if (!preserveCurrentWorkspace) await ensureRouteData({ ...options, initializing: !state.initialRouteLoaded })") &&
            js[:body].include?("syncFocusedWorkspaceCatalog(currentRoute)"),
@@ -11873,6 +11876,65 @@ module RemoteServerTest
       custom: Default prompt.
     YAML
     HQ::Registry.new(path: config_path, system_prompts_path: prompts_path)
+  end
+
+  def assert_agent_state_revision_survives_concurrent_content_write
+    with_remote_temp_store do |dir|
+      workspace = File.join(dir, "workspace")
+      FileUtils.mkdir_p(workspace)
+      registry = registry_for_project(dir, workspace)
+      store = HQ::AgentStore.new(registry.projects)
+      service = HQ::RemoteService.new(registry:, agent_list_cache: HQ::AgentListCache.new(max_age: 60))
+      pid = Process.spawn(RbConfig.ruby, "-e", "sleep 30", pgroup: true, out: File::NULL, err: File::NULL)
+      now = Time.now
+      log_path = File.join(HQ::AGENT_LOGS_DIR, "state-revision.raw.log")
+      agent = HQ::ManagedAgent.new(
+        key: "runner", name: "Runner", project_key: "web", template_key: "custom", workspace:,
+        prompt: "Detail-only prompt", agent: "codex", pid:, started_at: now, log_path:,
+        runs: [HQ::ManagedAgent::AgentRun.new(started_at: now, status: "running", log_path:)]
+      )
+      store.save([agent])
+      initial = service.agent("runner")
+      assert(initial[:running] && initial[:state_revision], "expected a running record with a state revision")
+
+      ready = Queue.new
+      release = Queue.new
+      service.define_singleton_method(:attachment_payloads) do |*args|
+        ready << true
+        release.pop
+        super(*args)
+      end
+      pending = Thread.new { service.agent("runner") }
+      begin
+        Timeout.timeout(5) { ready.pop }
+        stopped_agent = store.stop_agent!("runner")
+        stopped = service.live_snapshot.fetch(:resources).fetch(:agents).first
+        assert(!stopped[:running] && stopped[:state_revision].to_i > initial[:state_revision].to_i,
+               "expected a newer committed stopped record in the live snapshot")
+        HQ::AgentMemory.new(stopped_agent).append_user_message!("Memory changed after the stop")
+        release << true
+        late = pending.value
+
+        assert(late[:running] && late[:revision].to_f > stopped[:revision].to_f,
+               "fixture must produce old lifecycle fields with a newer content revision")
+        assert(late[:state_revision] == initial[:state_revision],
+               "a concurrent memory write must not advance the captured state revision")
+        assert(late[:prompt] == "Detail-only prompt", "expected independent detail fields")
+      ensure
+        release << true if pending.alive?
+        pending.join(5)
+      end
+    ensure
+      if pid && !Process.wait(pid, Process::WNOHANG)
+        begin
+          Process.kill("TERM", pid)
+        rescue Errno::ESRCH
+          nil
+        ensure
+          Process.wait(pid)
+        end
+      end
+    end
   end
 
   def with_remote_temp_store

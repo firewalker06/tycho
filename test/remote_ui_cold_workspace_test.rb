@@ -15,6 +15,7 @@ script = <<~'JS'
       failureCount: 0, setup: {}, lastShellUpdatedAt: new Date(), setupDetailed: true };
     const c = { state, location: { hash: `#${type}` },
       els: { view: { querySelector: () => null }, authPanel: { classList: { add() {}, remove() {} } } },
+      liveReady: false, pendingLiveState: null, connectLiveStream() {},
       clearTimeout() {}, fullScreenEditorOpen: () => false, formPollQuietRemaining: () => 0,
       pollingWindowIsActive: () => active, schedule: () => { if (active) calls.timers++; },
       parseRoute: () => ({ type }), focusedWorkspacePreservedDuringPoll: () => true,

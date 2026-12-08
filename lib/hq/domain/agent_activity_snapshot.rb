@@ -75,6 +75,7 @@ module HQ
       status = agent.status
       {
         key: agent.key,
+        state_revision: agent.store_state_revision,
         name: agent.display_name,
         project_key: agent.project_key,
         template_key: agent.template_key,
