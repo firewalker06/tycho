@@ -10,14 +10,16 @@ module.exports = async ({ browser, baseUrl, agentKey, metadataFixture, captureDi
   try {
     await page.goto(`${baseUrl}/ui#agent/${encodeURIComponent(agentKey)}`, { waitUntil: "networkidle" });
     await page.locator("#inquiry-form").waitFor();
+    const original = await page.evaluate(async key => (await (await fetch(`/agents/${key}`)).json()).agent, agentKey);
+    const configuration = agent => Object.fromEntries(["agent", "model", "reasoning_effort", "template_key", "prompt", "sandbox_mode", "response_style"].map(key => [key, agent[key]]));
     await page.getByText("More actions", { exact: true }).click();
     await page.locator("[data-edit-agent]").first().click();
-    await page.getByText("Loading agent configuration", { exact: true }).first().waitFor();
-    assert.equal(await page.locator("#agent-form").count(), 0, "do not expose a fallback harness while setup loads");
+    await page.locator("#agent-form").waitFor({ timeout: 5000 });
+    assert.equal(await page.locator("#agent-harness").inputValue(), "synthetic-claude", "preserve the stored harness while setup is delayed");
+    assert.equal(await page.locator("#agent-model").inputValue(), "synthetic-model");
+    assert.equal(await page.locator("#agent-reasoning-effort").inputValue(), "medium");
     releaseSetup();
-    await page.locator("#agent-form").waitFor();
     await page.waitForFunction(() => !document.body.dataset.routeLoading);
-    assert.equal(await page.locator("#agent-harness").inputValue(), "synthetic-claude");
     await page.locator("#agent-name").fill("Edited synthetic parent");
 
     // A fixture-only rejection exercises the configuration error path.
@@ -36,6 +38,8 @@ module.exports = async ({ browser, baseUrl, agentKey, metadataFixture, captureDi
     assert.equal(detail.name, "Edited synthetic parent");
     assert.equal(detail.agent, "synthetic-claude");
     assert.equal(detail.model, "synthetic-model");
+    assert.equal(detail.reasoning_effort, "medium");
+    assert.deepEqual(configuration(detail), configuration(original), "title-only save must preserve all other configuration fields");
     assert.equal(detail.awaiting_input, true);
     assert.equal(detail.delegation.children.length, 4);
     assert.equal(detail.prompt_queue.pending_count, 2);
@@ -71,6 +75,42 @@ module.exports = async ({ browser, baseUrl, agentKey, metadataFixture, captureDi
     assert.equal(after.archived, false);
     assert.equal(after.prompt_queue.pending_count, 2);
     assert.equal(after.delegation.children.length, 4);
+
+    const unavailableSetup = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await unavailableSetup.route("**/setup", route => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Synthetic setup unavailable" }) }));
+      await unavailableSetup.goto(`${baseUrl}/ui#agent/${encodeURIComponent(agentKey)}/edit`, { waitUntil: "networkidle" });
+      await unavailableSetup.locator("#agent-form").waitFor({ timeout: 10000 });
+      assert.equal(await unavailableSetup.locator("#agent-harness").inputValue(), "synthetic-claude", "a missing catalog must preserve the stored harness");
+      assert.equal(await unavailableSetup.evaluate(() => BUILTIN_AGENT_HARNESSES.includes("synthetic-claude")), false, "adding a stored option must not alter built-in harnesses");
+      assert.equal(await unavailableSetup.locator("#agent-model").inputValue(), "synthetic-model");
+      assert.equal(await unavailableSetup.locator("#agent-reasoning-effort").inputValue(), "medium");
+      await unavailableSetup.locator("#agent-name").fill("Edited without setup");
+      await unavailableSetup.locator("#agent-form button[type=submit]").click();
+      await unavailableSetup.locator("#screen-title").getByText("Edited without setup", { exact: true }).waitFor();
+      const saved = await unavailableSetup.evaluate(async key => (await (await fetch(`/agents/${key}`)).json()).agent, agentKey);
+      assert.equal(saved.agent, "synthetic-claude");
+      assert.equal(saved.model, "synthetic-model");
+      assert.equal(saved.reasoning_effort, "medium");
+      assert.equal(saved.prompt_queue.pending_count, 2);
+      assert.equal(saved.delegation.children.length, 4);
+    } finally { await unavailableSetup.close(); }
+
+    const missingProfile = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+      await missingProfile.route("**/setup", async route => {
+        const response = await route.fetch();
+        const data = await response.json();
+        data.setup.harnesses = data.setup.harnesses.filter(item => item.name !== "synthetic-claude");
+        await route.fulfill({ response, json: data });
+      });
+      await missingProfile.goto(`${baseUrl}/ui#agent/${encodeURIComponent(agentKey)}/clone`, { waitUntil: "networkidle" });
+      await missingProfile.locator("#agent-form").waitFor({ timeout: 10000 });
+      await missingProfile.waitForFunction(() => state.setupDetailed === true);
+      assert.equal(await missingProfile.locator("#agent-harness").inputValue(), "synthetic-claude", "an absent catalog entry must remain selected");
+      assert.equal(await missingProfile.locator("#agent-model").inputValue(), "synthetic-model");
+      assert.equal(await missingProfile.locator("#agent-reasoning-effort").inputValue(), "medium");
+    } finally { await missingProfile.close(); }
 
     await page.goto(`${baseUrl}/ui#agent/${encodeURIComponent(metadataFixture.leaf_key)}`, { waitUntil: "networkidle" });
     await page.getByText("More actions", { exact: true }).click();

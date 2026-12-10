@@ -8,6 +8,7 @@ store.mutate(dispatch_prompt_queues: false) do |agents, _events|
   agent = agents.find { |a| a.key == ARGV.fetch(0) } || raise("Synthetic parent missing")
   agent.instance_variable_set(:@agent, "synthetic-claude")
   agent.instance_variable_set(:@model, "synthetic-model")
+  agent.instance_variable_set(:@reasoning_effort, "medium")
   run = HQ::ManagedAgent::AgentRun.new(started_at: Time.now - 2, finished_at: Time.now - 1, status: "input_required", log_path: agent.raw_log_path)
   agent.runs << run
   question = { "message" => "Synthetic pending question", "fields" => [{ "key" => "choice", "label" => "Choice", "input_type" => "text", "required" => true }] }

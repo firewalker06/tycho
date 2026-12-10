@@ -167,7 +167,9 @@ module RemoteUIAssetSnapshotTest
       'apiGet(loadDetailedSetup ? "/setup" : "/setup/summary")',
       "function detailedSetupRoute(route = parseRoute())",
       '["hiddenSettings", "agentForm", "projectForm"].includes(route.type)',
-      "if (detailedSetupRoute(route)) await ensureDetailedSetup();",
+      'if (route.type === "agentForm" && ["edit", "clone"].includes(route.mode))',
+      "void ensureDetailedSetup().catch(() => {});",
+      "await ensureDetailedSetup();",
       "applySetupResponse(setupData.setup || null, { sequence: setupSequence, detailed: loadDetailedSetup });"
     ]
     missing = required.reject { |fragment| javascript.include?(fragment) }
