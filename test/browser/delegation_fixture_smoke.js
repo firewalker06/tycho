@@ -6,6 +6,8 @@ const fs = require("node:fs");
 // archive, live harness, or injected STARTED event is used.
 module.exports = async function ({ browser, baseUrl, agentKey, metadataFixture, captureDir }) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const frames = [];
+  page.on("websocket", socket => socket.on("framereceived", frame => frames.push(String(frame.payload))));
   try {
     await page.goto(`${baseUrl}/ui#agent/${encodeURIComponent(agentKey)}`, { waitUntil: "networkidle" });
     await page.locator(".delegation-callback-result .markdown-viewer").waitFor();
@@ -47,6 +49,7 @@ module.exports = async function ({ browser, baseUrl, agentKey, metadataFixture, 
 
     // A real store update must refresh the selected agent without replacing its draft.
     await page.goto(`${baseUrl}/ui#agent/${encodeURIComponent(metadataFixture.idle_parent_key)}`, { waitUntil: "networkidle" });
+    await page.waitForFunction(() => liveReady === true);
     const composer = page.locator("#composer textarea");
     await composer.fill("Unsent fixture draft");
     await composer.focus();
@@ -58,7 +61,22 @@ module.exports = async function ({ browser, baseUrl, agentKey, metadataFixture, 
     }, metadataFixture.idle_parent_key);
     assert.equal(response.status, 200);
     assert.equal(response.agent.name, "Renamed fixture parent");
-    await page.getByText("Renamed fixture parent", { exact: true }).first().waitFor({ timeout: 15000 });
+    await page.locator("#screen-title").getByText("Renamed fixture parent", { exact: true }).waitFor({ timeout: 15000 });
+    assert(frames.some(frame => frame.includes("Renamed fixture parent")), "the rename must arrive in a WebSocket frame");
+    const scheduleOnly = await page.evaluate(() => {
+      const originalFlyout = renderLinkedAgentsFlyout, originalToggle = renderLinkedAgentsToggle;
+      let renders = 0;
+      try {
+        renderLinkedAgentsFlyout = (...args) => { renders++; return originalFlyout(...args); };
+        renderLinkedAgentsToggle = (...args) => { renders++; return originalToggle(...args); };
+        applyLiveState({ daemon: state.scheduleDaemon });
+        return renders;
+      } finally {
+        renderLinkedAgentsFlyout = originalFlyout;
+        renderLinkedAgentsToggle = originalToggle;
+      }
+    });
+    assert.equal(scheduleOnly, 0, "schedule-only snapshots must not render linked controls");
     assert.equal(await composer.inputValue(), "Unsent fixture draft");
     assert(await composer.evaluate(element => element === document.activeElement), "rename must keep composer focus");
     await page.locator("[data-toggle-linked-agents]").click();
@@ -70,6 +88,24 @@ module.exports = async function ({ browser, baseUrl, agentKey, metadataFixture, 
     }, metadataFixture.idle_child_key);
     assert.equal(childResponse.status, 200);
     await page.locator("[data-linked-agents-flyout]").getByText("Renamed fixture child", { exact: true }).waitFor({ timeout: 15000 });
+    assert.equal(await page.locator("[data-toggle-linked-agents]").getAttribute("aria-expanded"), "true");
+    assert.equal(await composer.inputValue(), "Unsent fixture draft");
+    await page.locator("[data-linked-agents-flyout] [data-open-agent]").first().focus();
+    // Targeted A, a regular preserved-editor render to B, then targeted A.
+    const sequence = await page.evaluate(({ ownerKey, childKey }) => {
+      const child = findAgent(childKey);
+      const editor = document.querySelector("#composer");
+      child.name = "Regular render child";
+      render({ preserveLiveEditor: true, preservePollContent: true });
+      const sameEditor = editor === document.querySelector("#composer");
+      const regular = document.querySelector("[data-linked-agents-flyout]").innerText;
+      child.name = "Renamed fixture child";
+      syncFocusedLinkedAgents(findAgent(ownerKey));
+      return { sameEditor, regular, targeted: document.querySelector("[data-linked-agents-flyout]").innerText };
+    }, { ownerKey: metadataFixture.idle_parent_key, childKey: metadataFixture.idle_child_key });
+    assert(sequence.sameEditor && sequence.regular.includes("Regular render child"), "regular render must preserve the editor and show B");
+    assert(sequence.targeted.includes("Renamed fixture child"), "targeted sync must restore A after regular render");
+    assert(await page.locator("[data-linked-agents-flyout] [data-open-agent]").first().evaluate(element => element === document.activeElement), "linked row focus must survive both sync paths");
     assert.equal(await page.locator("[data-toggle-linked-agents]").getAttribute("aria-expanded"), "true");
     assert.equal(await composer.inputValue(), "Unsent fixture draft");
     if (captureDir) {
@@ -117,9 +153,20 @@ module.exports = async function ({ browser, baseUrl, agentKey, metadataFixture, 
       }, metadataFixture.idle_child_key);
       assert.equal(result.status, 200);
       assert.equal(result.agent.name, "Fallback fixture child");
-      await fallback.getByText("Fallback fixture child", { exact: true }).first().waitFor({ timeout: 35000 });
+      await fallback.locator("#screen-title").getByText("Fallback fixture child", { exact: true }).waitFor({ timeout: 35000 });
       assert.equal(await draft.inputValue(), "Mobile fixture draft");
       assert(await draft.evaluate(element => element === document.activeElement), "fallback must retain focus");
+      await fallback.locator("[data-toggle-linked-agents]").click();
+      const grandchildUpdate = await fallback.evaluate(async key => {
+        const response = await fetch(`/agents/${encodeURIComponent(key)}`, {
+          method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Polling fixture grandchild" }),
+        });
+        return response.status;
+      }, metadataFixture.idle_grandchild_key);
+      assert.equal(grandchildUpdate, 200);
+      await fallback.locator("[data-linked-agents-flyout]").getByText("Polling fixture grandchild", { exact: true }).waitFor({ timeout: 35000 });
+      assert.equal(await fallback.locator("[data-toggle-linked-agents]").getAttribute("aria-expanded"), "true");
+      assert.equal(await draft.inputValue(), "Mobile fixture draft");
       if (captureDir) await fallback.screenshot({ path: path.join(captureDir, "delegation-live-mobile.png") });
       const before = await fallback.evaluate(async key => (await (await fetch(`/agents/${encodeURIComponent(key)}`)).json()).agent, metadataFixture.idle_child_key);
       assert.equal(before.delegation.parent.agent_key, metadataFixture.idle_parent_key);
