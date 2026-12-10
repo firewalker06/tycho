@@ -25,6 +25,8 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
     let localReads = 0, peerReads = 0;
     const catalogReads = [];
     let catalogDelay = 0;
+    let heldCatalogHarness = "";
+    const heldCatalogReleases = new Map();
     let peerStatus = "online", peerCount = 0;
     await page.route(`${baseUrl}/servers/resources`, async route => {
       const data = await (await route.fetch()).json();
@@ -52,7 +54,11 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
     await page.route(`${baseUrl}/harnesses/*/catalog`, async route => {
       const harness = new URL(route.request().url()).pathname.split("/").at(-2);
       catalogReads.push(harness);
-      await new Promise(resolve => setTimeout(resolve, catalogDelay));
+      if (harness === heldCatalogHarness) {
+        await new Promise(resolve => heldCatalogReleases.set(harness, resolve));
+      } else {
+        await new Promise(resolve => setTimeout(resolve, catalogDelay));
+      }
       const value = `fixture-${harness}-full-model`;
       await route.fulfill({ json: {
         model_suggestions: [{ value, label: `Full ${harness} catalog` }],
@@ -111,22 +117,25 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
         assert.equal(catalogReads.filter(harness => harness === "codex").length, 1,
           "reopen must apply the completed catalog without another request");
 
-        // Keep Claude discovery pending across close/reopen. Switch away and
-        // back before it completes to exercise both request and selection guards.
+        // Keep Claude discovery pending across close/reopen. Complete it only
+        // after the reopened form is ready, without switching harnesses.
         await page.evaluate(() => {
           quickAgent.catalogs.delete("claude");
           quickAgent.local.harnesses = quickAgent.local.harnesses.map(item => item.name === "claude"
             ? { ...item, model_suggestions: [], reasoning_effort_suggestions: [] } : item);
         });
-        catalogDelay = 300;
+        heldCatalogHarness = "claude";
         await page.locator("#quick-agent-harness").selectOption("claude");
         await page.waitForFunction(() => quickAgent.catalogRequests.has("claude"));
         const claudeReadsBefore = catalogReads.filter(harness => harness === "claude").length;
         await page.evaluate(() => { closeQuickAgent(); openQuickAgent(); });
         await ready();
         await expand();
-        await page.locator("#quick-agent-harness").selectOption("codex");
-        await page.locator("#quick-agent-harness").selectOption("claude");
+        assert.equal(await page.locator("#quick-agent-harness").inputValue(), "claude",
+          "reopen must keep the selected harness while discovery is pending");
+        assert.equal(await page.locator("#quick-agent-model option[value='fixture-claude-full-model']").count(), 0,
+          "the held catalog must not appear before the response");
+        heldCatalogReleases.get("claude")();
         await page.waitForFunction(() => quickAgent.catalogs.has("claude") && Array.from(document.querySelectorAll("#quick-agent-model option")).some(option => option.value === "fixture-claude-full-model"));
         assert.equal(catalogReads.filter(harness => harness === "claude").length, claudeReadsBefore,
           "reopen and rapid harness switching must share the pending discovery");
@@ -141,7 +150,11 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
         await page.locator("#quick-agent-harness").selectOption("codex");
         await page.locator("#quick-agent-harness").selectOption("claude");
         await page.waitForFunction(() => Array.from(document.querySelectorAll("#quick-agent-model option")).some(option => option.value === "fixture-claude-full-model"));
-        catalogDelay = 0;
+        heldCatalogHarness = "";
+        await page.locator("#quick-agent-harness").selectOption("codex");
+        await page.waitForFunction(() => Array.from(document.querySelectorAll("#quick-agent-model option")).some(option => option.value === "fixture-codex-full-model"));
+        await page.locator("#quick-agent-harness").selectOption("claude");
+        await page.waitForFunction(() => Array.from(document.querySelectorAll("#quick-agent-model option")).some(option => option.value === "fixture-claude-full-model"));
         await page.locator("#quick-agent-harness").selectOption("codex");
         await page.waitForFunction(() => Array.from(document.querySelectorAll("#quick-agent-model option")).some(option => option.value === "fixture-codex-full-model"));
       }
