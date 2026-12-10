@@ -75,6 +75,7 @@ module RemoteServerTest
     assert_remote_agent_payload_has_cost_snapshot
     assert_remote_memory_handoffs
     assert_remote_metrics_query_and_backfill_routes
+    assert_remote_harness_model_catalog_route
     assert_remote_inquiry_payload_has_stable_id_and_guarded_answer
     assert_remote_inquiry_dismiss_restore_and_retirement_lifecycle
     assert_remote_agent_payload_includes_attachments
@@ -1208,6 +1209,34 @@ module RemoteServerTest
       rescue HQ::RemoteServer::Error => error
         assert(error.status == 400, "expected a safe error when no valid project remains")
       end
+    end
+  end
+
+  def assert_remote_harness_model_catalog_route
+    with_remote_temp_store do |dir|
+      workspace = File.join(dir, "workspace")
+      write_project_workspace(workspace)
+      registry = registry_for_project(dir, workspace)
+      service = HQ::RemoteService.new(registry: registry)
+      server = HQ::RemoteServer.new
+      discovered = [
+        { value: "codex-default", label: "Codex Default" },
+        { value: "codex-extra", label: "Codex Extra" }
+      ]
+      calls = []
+      lookup = lambda do |name, registry:, discover: false|
+        calls << [name, discover]
+        { model_suggestions: discover ? discovered : [] }
+      end
+
+      original_lookup = HQ::HarnessCatalog.method(:for_listing)
+      HQ::HarnessCatalog.define_singleton_method(:for_listing, &lookup)
+      response = server.send(:route, service, "GET", "/harnesses/codex/catalog", {}, nil)
+      assert(response.dig(:body, :model_suggestions) == discovered,
+             "expected the selected harness catalog to include discovered models")
+      assert(calls == [["codex", true]], "expected selected-harness discovery only")
+    ensure
+      HQ::HarnessCatalog.define_singleton_method(:for_listing, original_lookup) if original_lookup
     end
   end
 

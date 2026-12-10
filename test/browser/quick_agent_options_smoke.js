@@ -23,6 +23,10 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
     const options = await (await context.request.get(`${baseUrl}/quick-agent/options`)).json();
     let delay = 600, fail = false, empty = false, peerDelay = 800, peerFail = false;
     let localReads = 0, peerReads = 0;
+    const catalogReads = [];
+    let catalogDelay = 0;
+    let heldCatalogHarness = "";
+    const heldCatalogReleases = new Map();
     let peerStatus = "online", peerCount = 0;
     await page.route(`${baseUrl}/servers/resources`, async route => {
       const data = await (await route.fetch()).json();
@@ -46,6 +50,20 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
       if (empty) { snapshot.projects = []; snapshot.quick_agent.projects = []; snapshot.quick_agent.effective_project_key = null; }
       await new Promise(r => setTimeout(r, delay));
       await route.fulfill({ status: rejected ? 403 : 200, json: rejected ? { error: "Fixture permission denied" } : snapshot });
+    });
+    await page.route(`${baseUrl}/harnesses/*/catalog`, async route => {
+      const harness = new URL(route.request().url()).pathname.split("/").at(-2);
+      catalogReads.push(harness);
+      if (harness === heldCatalogHarness) {
+        await new Promise(resolve => heldCatalogReleases.set(harness, resolve));
+      } else {
+        await new Promise(resolve => setTimeout(resolve, catalogDelay));
+      }
+      const value = `fixture-${harness}-full-model`;
+      await route.fulfill({ json: {
+        model_suggestions: [{ value, label: `Full ${harness} catalog` }],
+        reasoning_effort_suggestions: ["low", "high"],
+      } });
     });
     await page.route(`${baseUrl}/servers/*/projects/*`, async route => {
       ++peerReads;
@@ -82,6 +100,74 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
       await page.evaluate(() => openQuickAgent());
       await ready();
       await expand();
+      try {
+        await page.waitForFunction(() => quickAgent.catalogs.has("codex") && Array.from(document.querySelectorAll("#quick-agent-model option")).some(option => option.value === "fixture-codex-full-model"));
+      } catch (error) {
+        console.log("model catalog diagnostic", await page.evaluate(() => ({catalogs:[...quickAgent.catalogs.keys()],loading:quickAgent.loadingCatalog,errors:quickAgent.catalogErrors,local:quickAgent.local?.harnesses?.map(item=>({name:item.name,models:item.model_suggestions?.map(model=>model.value)})),state:quickAgentReadState()})),catalogReads);
+        throw error;
+      }
+      assert.equal(await page.locator("#quick-agent-model").inputValue(), "", "an unset project model must keep the harness default");
+      assert(catalogReads.includes("codex"), "New Agent must request the selected default harness catalog");
+      if (count === 1) {
+        // A completed catalog must survive a close and reopen in this page.
+        await page.evaluate(() => { closeQuickAgent(); openQuickAgent(); });
+        await ready();
+        await expand();
+        await page.waitForFunction(() => Array.from(document.querySelectorAll("#quick-agent-model option")).some(option => option.value === "fixture-codex-full-model"));
+        assert.equal(catalogReads.filter(harness => harness === "codex").length, 1,
+          "reopen must apply the completed catalog without another request");
+
+        // Keep Claude discovery pending across close/reopen. Complete it only
+        // after the reopened form is ready, without switching harnesses.
+        await page.evaluate(() => {
+          quickAgent.catalogs.delete("claude");
+          quickAgent.local.harnesses = quickAgent.local.harnesses.map(item => item.name === "claude"
+            ? { ...item, model_suggestions: [], reasoning_effort_suggestions: [] } : item);
+        });
+        heldCatalogHarness = "claude";
+        await page.locator("#quick-agent-harness").selectOption("claude");
+        await page.waitForFunction(() => quickAgent.catalogRequests.has("claude"));
+        const claudeReadsBefore = catalogReads.filter(harness => harness === "claude").length;
+        await page.evaluate(() => { closeQuickAgent(); openQuickAgent(); });
+        await ready();
+        await expand();
+        assert.equal(await page.locator("#quick-agent-harness").inputValue(), "claude",
+          "reopen must keep the selected harness while discovery is pending");
+        assert.equal(await page.locator("#quick-agent-model option[value='fixture-claude-full-model']").count(), 0,
+          "the held catalog must not appear before the response");
+        heldCatalogReleases.get("claude")();
+        await page.waitForFunction(() => quickAgent.catalogs.has("claude") && Array.from(document.querySelectorAll("#quick-agent-model option")).some(option => option.value === "fixture-claude-full-model"));
+        assert.equal(catalogReads.filter(harness => harness === "claude").length, claudeReadsBefore,
+          "reopen and rapid harness switching must share the pending discovery");
+        assert.equal(await page.locator("#quick-agent-model").inputValue(), "",
+          "reopening and switching harnesses must keep the model at its default");
+        // A late offline options response can replace the enriched list after
+        // the catalog is cached. Switching back must apply that cached data.
+        await page.evaluate(() => {
+          quickAgent.local.harnesses = quickAgent.local.harnesses.map(item => item.name === "claude"
+            ? { ...item, model_suggestions: [], reasoning_effort_suggestions: [] } : item);
+        });
+        await page.locator("#quick-agent-harness").selectOption("codex");
+        await page.locator("#quick-agent-harness").selectOption("claude");
+        await page.waitForFunction(() => Array.from(document.querySelectorAll("#quick-agent-model option")).some(option => option.value === "fixture-claude-full-model"));
+        heldCatalogHarness = "";
+        await page.locator("#quick-agent-harness").selectOption("codex");
+        await page.waitForFunction(() => Array.from(document.querySelectorAll("#quick-agent-model option")).some(option => option.value === "fixture-codex-full-model"));
+        await page.locator("#quick-agent-harness").selectOption("claude");
+        await page.waitForFunction(() => Array.from(document.querySelectorAll("#quick-agent-model option")).some(option => option.value === "fixture-claude-full-model"));
+        await page.locator("#quick-agent-harness").selectOption("codex");
+        await page.waitForFunction(() => Array.from(document.querySelectorAll("#quick-agent-model option")).some(option => option.value === "fixture-codex-full-model"));
+      }
+      if (count === 1) {
+        await page.locator("#quick-agent-model").selectOption("fixture-codex-full-model");
+        await page.locator("#quick-agent-harness").selectOption("claude");
+        await page.waitForFunction(() => quickAgent.catalogs.has("claude") && Array.from(document.querySelectorAll("#quick-agent-model option")).some(option => option.value === "fixture-claude-full-model"));
+        assert.equal(await page.locator("#quick-agent-model").inputValue(), "", "harness switch must reset the model to its default");
+        assert(catalogReads.includes("claude"), "harness switch must load that harness catalog");
+        await page.locator("#quick-agent-harness").selectOption("codex");
+        await page.waitForFunction(() => quickAgent.catalogs.has("codex") && Array.from(document.querySelectorAll("#quick-agent-model option")).some(option => option.value === "fixture-codex-full-model"));
+        assert.equal(await page.locator("#quick-agent-model").inputValue(), "", "switching back must keep the model at its default");
+      }
       const hostsToggle = page.locator("[data-quick-agent-hosts-toggle]");
       const hostList = page.locator("[data-quick-agent-peers]");
       assert.equal(await hostsToggle.getAttribute("aria-controls"), "quick-agent-peers");

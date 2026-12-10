@@ -695,6 +695,9 @@ module HQ
       return ok(hidden: service.hidden_settings) if method == "GET" && parts == ["settings", "hidden"]
       return ok(hidden: service.update_hidden_setting(body)) if %w[PATCH PUT].include?(method) && parts == ["settings", "hidden"]
       return ok(service.quick_agent_options) if method == "GET" && parts == ["quick-agent", "options"]
+      if method == "GET" && parts.length == 3 && parts[0] == "harnesses" && parts[2] == "catalog"
+        return ok(service.harness_model_catalog(parts[1]))
+      end
       return ok(quick_agent: service.quick_agent_settings) if method == "GET" && parts == ["settings", "quick-agent"]
       if %w[PATCH PUT].include?(method) && parts == ["settings", "quick-agent"]
         return ok(quick_agent: service.update_quick_agent_settings(body))
@@ -3420,6 +3423,13 @@ module HQ
         )
       end
       { quick_agent: settings, projects: projects, harnesses: harnesses }
+    end
+
+    def harness_model_catalog(name)
+      harness = name.to_s.strip.downcase
+      raise Error.new("Unknown harness: #{name}", status: 404) unless HQ.harness_keys.include?(harness)
+
+      HarnessCatalog.for_listing(harness, registry: @registry, discover: true)
     end
 
     def update_quick_agent_settings(attrs)
