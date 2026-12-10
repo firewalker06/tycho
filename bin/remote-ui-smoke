@@ -11207,6 +11207,7 @@ Dir.mktmpdir("tycho-remote-ui-smoke") do |dir|
     if ENV["TYCHO_REMOTE_UI_DELEGATION_FIXTURE_ONLY"] == "1"
       idle_parent = create_agent(base_url, name: "Idle fixture parent")
       idle_child = create_agent(base_url, name: "Idle fixture child", parent_agent_key: idle_parent)
+      idle_grandchild = create_agent(base_url, name: "Idle fixture grandchild", parent_agent_key: idle_child)
       send_agent_message(base_url, idle_child, "Synthetic accepted message", parent_agent_key: idle_parent)
       start_agent(base_url, idle_child, parent_agent_key: idle_parent)
       wait_for_delegation_callback(base_url, idle_parent)
@@ -11216,7 +11217,7 @@ Dir.mktmpdir("tycho-remote-ui-smoke") do |dir|
       start_delegated_fixture_review(base_url, fixture, parent, child)
       wait_for_delegation_callback(base_url, parent)
       run_conversation_browser_smoke!(dir:, base_url:, agent_key: parent, browser:, test_name: "delegation_fixture_smoke",
-                                     metadata_fixture: { idle_parent_key: idle_parent, child_key: child })
+                                     metadata_fixture: { idle_parent_key: idle_parent, idle_child_key: idle_child, idle_grandchild_key: idle_grandchild, child_key: child })
       next
     end
     mark_schedule_daemon_running(fixture.fetch(:logs_dir), @server_pid)
