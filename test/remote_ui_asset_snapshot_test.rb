@@ -204,14 +204,20 @@ module RemoteUIAssetSnapshotTest
     javascript = File.read(File.join(ROOT, "lib", "hq", "remote_ui", "assets", "app.js"))
     renderer = javascript[/function renderAgentReference\(reference, options = \{\}\).*?^}/m].to_s
     relationship = javascript[/function renderAgentRelationshipRow\(ownerAgent, reference, childKey,.*?^}/m].to_s
+    row_data = javascript[/function linkedRelationshipRowData\(ownerAgent, reference, childKey\).*?^}/m].to_s
     required = [
       "const projectName = options.projectName || startedProjectName(reference);",
       "${escapeHtml(projectName || serverDisplayName(server))}${escapeHtml(reportStatus)}",
-      "const childProject = child?.project_key ? findProject(child.project_key) : null;",
+      "const row = linkedRelationshipRowData(ownerAgent, reference, childKey);",
+      "const projectName = row.projectName;",
       'renderAgentReference(reference, { embedded: true, relationshipRole, projectName })'
     ]
     missing = required.reject { |fragment| renderer.include?(fragment) || relationship.include?(fragment) }
     raise "delegated agent references must show project names: #{missing.join(", ")}" unless missing.empty?
+    unless row_data.include?("const project = child?.project_key ? findProject(child.project_key) : null;") &&
+           row_data.include?('projectName: project?.name || (child?.project_key ? child.project_key.split("/").pop() : "")')
+      raise "relationship row data must resolve the selected child's project name"
+    end
     raise "delegated agent references still show online status" if renderer.include?('${escapeHtml(serverHealth)}')
   end
 
