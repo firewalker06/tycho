@@ -132,6 +132,15 @@ module.exports = async ({ browser, baseUrl, captureDir }) => {
           "reopen and rapid harness switching must share the pending discovery");
         assert.equal(await page.locator("#quick-agent-model").inputValue(), "",
           "reopening and switching harnesses must keep the model at its default");
+        // A late offline options response can replace the enriched list after
+        // the catalog is cached. Switching back must apply that cached data.
+        await page.evaluate(() => {
+          quickAgent.local.harnesses = quickAgent.local.harnesses.map(item => item.name === "claude"
+            ? { ...item, model_suggestions: [], reasoning_effort_suggestions: [] } : item);
+        });
+        await page.locator("#quick-agent-harness").selectOption("codex");
+        await page.locator("#quick-agent-harness").selectOption("claude");
+        await page.waitForFunction(() => Array.from(document.querySelectorAll("#quick-agent-model option")).some(option => option.value === "fixture-claude-full-model"));
         catalogDelay = 0;
         await page.locator("#quick-agent-harness").selectOption("codex");
         await page.waitForFunction(() => Array.from(document.querySelectorAll("#quick-agent-model option")).some(option => option.value === "fixture-codex-full-model"));
