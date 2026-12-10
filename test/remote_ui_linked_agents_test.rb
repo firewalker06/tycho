@@ -14,7 +14,7 @@ module RemoteUILinkedAgentsTest
       const context = { state: { agents: [], agentDetails: {} }, escapeHtml: String, escapeAttr: String,
         iconSvg: () => "", renderAgentRelationshipRow: (owner, ref, child) => `<a data-child="${child}">${ref.key}</a>` };
       vm.createContext(context);
-      for (const name of ["findAgent", "linkedAgentReferences", "resolvedAgentReference", "linkedAgentFlyoutGroups", "renderLinkedAgentSections", "renderLinkedAgentsFlyout", "renderLinkedAgentsToggle"]) {
+      for (const name of ["findAgent", "linkedRelationshipChildKey", "linkedRelationshipRowData", "linkedAgentReferences", "resolvedAgentReference", "linkedAgentFlyoutGroups", "renderLinkedAgentSections", "renderLinkedAgentsFlyout", "renderLinkedAgentsToggle"]) {
         const start = source.indexOf(`function ${name}(`);
         const end = source.indexOf("\nfunction ", start + 1);
         assert(start >= 0 && end > start);
@@ -49,6 +49,29 @@ module RemoteUILinkedAgentsTest
       assert(allOld.includes("Archived or disconnected (1)"));
       assert(context.renderLinkedAgentsToggle({ key: "old", delegation: { children: [ref("old-child", { connected: false })] } }).includes('<span class="linked-agents-count">0</span>'), "inactive-only links keep the badge control available with zero active agents");
       assert(!allOld.slice(0, allOld.indexOf("<details")).includes("Delegated agents"));
+      context.state.agents = [
+        { key: "owner", project_key: "child-project", delegation: { parent: ref("parent") } },
+        { key: "parent", project_key: "parent-project", name: "Parent", status: "idle" },
+      ];
+      context.state.agentDetails = {};
+      const projects = { "child-project": { name: "Child project" }, "parent-project": { name: "Parent project" } };
+      context.findProject = key => projects[key];
+      context.resourceServer = () => ({ key: "local", name: "Local", status: "online", local: true });
+      context.agentRoleIcons = () => [];
+      context.serverDisplayName = server => server.name;
+      context.serverHealthLabel = server => server.status;
+      context.serverDisconnected = () => false;
+      context.startedProjectName = reference => projects[reference.project_key]?.name || reference.project_key || "";
+      const start = source.indexOf("function linkedAgentsState(");
+      const end = source.indexOf("\nfunction ", start + 1);
+      vm.runInContext(source.slice(start, end), context);
+      const middle = context.state.agents[0];
+      const initial = context.linkedAgentsState(middle);
+      projects["child-project"].name = "Renamed child project";
+      const renamed = context.linkedAgentsState(middle);
+      assert.notEqual(renamed, initial, "Started by row must track the focused child's project label");
+      context.state.agents[1].updated_at = "unrelated activity";
+      assert.equal(context.linkedAgentsState(middle), renamed, "unrelated activity must not change linked row state");
       console.log("linked-agent renderer: lifecycle, ownership, connection, identity, deduplication, missing catalog and empty groups passed");
     JS
     output, status = Open3.capture2e("node", "-e", script, File.expand_path("../lib/hq/remote_ui/assets/app.js", __dir__))

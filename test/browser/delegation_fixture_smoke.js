@@ -108,6 +108,16 @@ module.exports = async function ({ browser, baseUrl, agentKey, metadataFixture, 
     assert(await page.locator("[data-linked-agents-flyout] [data-open-agent]").first().evaluate(element => element === document.activeElement), "linked row focus must survive both sync paths");
     assert.equal(await page.locator("[data-toggle-linked-agents]").getAttribute("aria-expanded"), "true");
     assert.equal(await composer.inputValue(), "Unsent fixture draft");
+    await page.evaluate(() => { window.linkedFixtureNode = document.querySelector("[data-linked-agents-flyout]"); });
+    const unrelated = await page.evaluate(async key => {
+      const response = await fetch(`/agents/${encodeURIComponent(key)}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Unrelated fixture change" }),
+      });
+      return response.status;
+    }, metadataFixture.idle_grandchild_key);
+    assert.equal(unrelated, 200);
+    await page.waitForFunction(key => findAgent(key)?.name === "Unrelated fixture change", metadataFixture.idle_grandchild_key, { timeout: 15000 });
+    assert(await page.evaluate(() => window.linkedFixtureNode === document.querySelector("[data-linked-agents-flyout]")), "unrelated catalog updates must retain the linked controls");
     if (captureDir) {
       fs.mkdirSync(captureDir, { recursive: true });
       await page.screenshot({ path: path.join(captureDir, "delegation-live-desktop.png") });
