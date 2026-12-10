@@ -168,7 +168,8 @@ module RemoteUIAssetSnapshotTest
       "function detailedSetupRoute(route = parseRoute())",
       '["hiddenSettings", "agentForm", "projectForm"].includes(route.type)',
       'if (route.type === "agentForm" && ["edit", "clone"].includes(route.mode))',
-      "void ensureDetailedSetup().catch(() => {});",
+      "void ensureDetailedSetup().then(() => {",
+      "syncAgentFormCatalog(route);",
       "await ensureDetailedSetup();",
       "applySetupResponse(setupData.setup || null, { sequence: setupSequence, detailed: loadDetailedSetup });"
     ]
