@@ -25,6 +25,7 @@ require_relative "../parser"
 require_relative "agent_chat_log"
 require_relative "process_liveness"
 require_relative "agent_cost_snapshot"
+require_relative "native_subagent_detection"
 require_relative "file_store"
 require_relative "usage_metrics"
 require_relative "context_pressure"
@@ -3644,10 +3645,14 @@ module HQ
       output_lines = Array(lines)
       marker_index = output_lines.rindex(PROCESS_OUTPUT_MARKER)
       output_lines = output_lines[(marker_index + 1)..] || [] if marker_index
+      # Legacy prompt headers have no proven output boundary. Preserve that
+      # trust decision when replay splits the log into individual JSON lines.
+      detect_native_subagents = marker_index || output_lines.none? { |line| line.to_s.start_with?("prompt=") }
       projector = AgentStreamProjector.new(
         memory_path:,
         agent_type: @agent,
-        run_id: durable_run_id(run)
+        run_id: durable_run_id(run),
+        detect_native_subagents:
       )
       output_lines.each_with_index do |line, source_sequence|
         projector.project_line(
@@ -3674,6 +3679,9 @@ module HQ
       end
       attachments = current_structured_attachments
       attachments.empty? ? metadata.delete("attachments") : metadata["attachments"] = attachments
+      metadata["native_subagents_detected"] = NativeSubagentDetection.detected?(
+        current_run_log_lines, harness: run&.agent.to_s.empty? ? @agent : run.agent
+      )
       metadata["run_number"] = run_count
       metadata["delegated_actions"] = memory_store.delegated_actions_for_run(durable_run_id(run))
       metadata["_stream_sequence"] = current_run_log_lines.length + 1

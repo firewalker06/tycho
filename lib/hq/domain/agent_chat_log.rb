@@ -5,6 +5,7 @@ require "time"
 
 require_relative "agent_memory"
 require_relative "agent_cost_snapshot"
+require_relative "native_subagent_detection"
 require_relative "../log_file_reader"
 require_relative "../parser"
 
@@ -200,7 +201,7 @@ module HQ
             content: event["content"].to_s,
             timestamp:,
             tool_name: nil,
-            metadata: merge_sequence_metadata(event["metadata"], sequence)
+            metadata: system_metadata_for(event, sequence:)
           )
           chat_system << entry
           system_log << entry
@@ -463,6 +464,7 @@ module HQ
           end
         end
 
+        native_detected = NativeSubagentDetection.detected?(run[:lines], harness: stored_run&.agent.to_s.empty? ? @agent.agent : stored_run.agent)
         usage_entries = system.select { |entry| entry.type == :usage }
         system.each do |entry|
           cursor += 1
@@ -481,7 +483,7 @@ module HQ
               "type" => "token_usage",
               "content" => entry.content.to_s,
               "created_at" => cursor.iso8601,
-              "metadata" => entry.metadata.is_a?(Hash) ? entry.metadata : nil
+              "metadata" => (entry.metadata.is_a?(Hash) ? entry.metadata : {}).merge("native_subagents_detected" => native_detected)
             }.compact
             next
           end
@@ -536,7 +538,8 @@ module HQ
           "created_at" => completed_at.iso8601,
           "metadata" => {
             "run_number" => run_index + 1,
-            "cost_snapshot" => cost_agent.cost_snapshot
+            "cost_snapshot" => cost_agent.cost_snapshot,
+            "native_subagents_detected" => native_detected
           }
         }
       end

@@ -12303,3 +12303,5 @@ body:has(.resource-block-grid, .resource-grid-page) .app-header { max-width: non
   .rq-view-actions { padding: 8px 12px; gap: 4px; }
   .rq-view-actions button { padding: 4px 8px; }
 }
+
+.turn-completed-metric .ui-cost-tooltip { inset-inline-start: 0; inset-inline-end: auto; }

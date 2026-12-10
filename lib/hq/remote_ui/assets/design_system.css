@@ -921,3 +921,41 @@ textarea.ui-input {
     border-color: CanvasText;
   }
 }
+
+/* Approximate costs retain their hover title and offer a native disclosure. */
+.ui-cost-hint {
+  position: relative;
+  min-width: 0;
+}
+.ui-cost-hint > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  list-style: none;
+  cursor: help;
+  border-radius: var(--ds-radius-sm);
+}
+.ui-cost-hint > summary::-webkit-details-marker { display: none; }
+.ui-cost-hint > summary:focus-visible {
+  outline: 2px solid var(--ds-action-brand);
+  outline-offset: 3px;
+}
+.ui-cost-hint .ui-cost-tooltip {
+  position: absolute;
+  z-index: var(--ds-z-tooltip);
+  inset-block-start: calc(100% + 6px);
+  inset-inline-end: 0;
+  width: min(18rem, calc(100vw - 32px));
+  padding: 12px;
+  color: var(--ds-text-secondary);
+  font: 400 13px/1.5 "Plus Jakarta Sans", sans-serif;
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: normal;
+}
+@media (max-width: 600px) {
+  .ui-cost-hint .ui-cost-tooltip { inset-inline-start: 0; inset-inline-end: auto; }
+}
+@media (pointer: coarse) {
+  .ui-cost-hint > summary { min-height: 44px; }
+}
