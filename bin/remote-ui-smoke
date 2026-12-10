@@ -70,6 +70,9 @@ def write_fixture(dir)
     # Keep Agents available while the receipt test hides its target project.
     config << "  - key: zz-recovery\n    name: ZZ Recovery\n    path: #{workspace.inspect}\n    agent: codex\n"
   end
+  if ENV["TYCHO_REMOTE_UI_DELEGATED_ACTIONS_ONLY"] == "1"
+    config << "custom_harnesses:\n  - key: synthetic-claude\n    adapter: claude\n    execution_command: /usr/bin/true\n"
+  end
   File.write(config_path, config)
   File.write(prompts_path, "---\ncustom: \"Check the workspace.\"\n")
   File.write(schedules_path, <<~YAML)
@@ -11202,6 +11205,15 @@ Dir.mktmpdir("tycho-remote-ui-smoke") do |dir|
     wait_for_remote(base_url, log_path)
     if metadata_fixture
       run_conversation_browser_smoke!(dir:, base_url:, agent_key: "", browser:, test_name: "project_metadata_lifecycle_smoke", metadata_fixture:)
+      next
+    end
+    if ENV["TYCHO_REMOTE_UI_DELEGATED_ACTIONS_ONLY"] == "1"
+      parent = create_agent(base_url, name: "Synthetic inquiry parent")
+      4.times { |i| create_agent(base_url, name: "Synthetic child #{i}", parent_agent_key: parent) }
+      leaf = create_agent(base_url, name: "Synthetic comparison leaf")
+      out, status = Open3.capture2e(env, RbConfig.ruby, "test/browser/delegated_actions_fixture.rb", parent, chdir: ROOT)
+      raise "Failed to seed synthetic inquiry: #{out}" unless status.success?
+      run_conversation_browser_smoke!(dir:, base_url:, agent_key: parent, browser:, test_name: "delegated_actions_smoke", metadata_fixture: { leaf_key: leaf })
       next
     end
     if ENV["TYCHO_REMOTE_UI_DELEGATION_FIXTURE_ONLY"] == "1"

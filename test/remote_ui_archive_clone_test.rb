@@ -39,6 +39,7 @@ module RemoteUIArchiveCloneTest
               return { agent: { key: "target" }, archived: outcome === "archived" };
             };
             const context = {
+              state: {},
               event: { target: form, submitter: { value: mode === "create" ? "create-run" : mode } },
               agentFormPayload: () => ({ name: "Edited name" }),
               formPending: () => false,
