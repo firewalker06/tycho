@@ -6,6 +6,7 @@ module OpenAIModelPricingTest
   module_function
 
   def run!
+    assert_prices_gpt_6_3_astra
     assert_prices_card_926_models_and_tiers
     assert_prices_uncached_cached_and_output_tokens
     assert_prices_gpt_6_astra_cache_writes
@@ -14,6 +15,35 @@ module OpenAIModelPricingTest
     assert_resolves_aliases_and_snapshots
     assert_rejects_unknown_models_and_invalid_usage
     puts "openai_model_pricing_test: ok"
+  end
+
+  def assert_prices_gpt_6_3_astra
+    model = "gpt-6.3-astra"
+    tokens = { "input_tokens" => 1_000, "cached_input_tokens" => 100,
+               "cache_creation_input_tokens" => 200, "output_tokens" => 100 }
+    {
+      ["standard", "30m"] => [0.01164, 8.0, 0.4, 10.0, 40.0],
+      ["standard", "12h"] => [0.01364, 8.0, 0.4, 20.0, 40.0],
+      ["fast", "12h"] => [0.02728, 16.0, 0.8, 40.0, 80.0],
+      ["priority", "30m"] => [0.02328, 16.0, 0.8, 20.0, 80.0],
+      ["batch", "12h"] => [0.00682, 4.0, 0.2, 10.0, 20.0]
+    }.each do |(tier, retention), (amount, *rates)|
+      result = HQ::OpenAIModelPricing.estimate(model:, tokens:,
+        pricing_context: { "service_tier" => tier, "prompt_cache_retention" => retention })
+      assert((result.fetch("amount_usd") - amount).abs < 1e-12, "expected #{tier} cost with #{retention} writes")
+      pricing = result.fetch("pricing")
+      assert(pricing.values_at("input_usd_per_million", "cached_input_usd_per_million",
+                               "cache_write_usd_per_million", "output_usd_per_million") == rates,
+             "expected verified #{tier} rates")
+      assert(pricing["as_of"] == "2026-12-11" &&
+             pricing["source"] == "https://developers.openai.com/api/docs/models/gpt-6.3-astra",
+             "expected release-specific pricing metadata")
+    end
+    %w[flex ultrafast].each do |tier|
+      result = HQ::OpenAIModelPricing.estimate(model:, tokens:, pricing_context: { "service_tier" => tier })
+      assert(result["amount_usd"].nil? && result["reason_unavailable"].include?(tier),
+             "expected unsupported #{tier} to stay unpriced")
+    end
   end
 
   def assert_prices_card_926_models_and_tiers

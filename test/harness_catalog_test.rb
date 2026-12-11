@@ -9,6 +9,7 @@ module HarnessCatalogTest
   module_function
 
   def run!
+    assert_codex_uses_native_astra_metadata
     assert_agy_native_discovery
     assert_agy_executable_override
     assert_codex_catalog_probe_times_out_hung_cli
@@ -18,6 +19,38 @@ module HarnessCatalogTest
     assert_pi_empty_model_catalog_reports_auth_not_ready
     assert_custom_profiles_probe_native_catalogs_with_prefix_and_environment
     puts "harness_catalog_test: ok"
+  end
+
+  def assert_codex_uses_native_astra_metadata
+    Dir.mktmpdir("hq-codex-catalog-test") do |dir|
+      executable = File.join(dir, "codex")
+      row = {
+        "slug" => "gpt-6.3-astra",
+        "display_name" => "GPT-6.3-Astra",
+        "default_reasoning_level" => "medium",
+        "supported_reasoning_levels" => %w[low medium high xhigh max ultra persistent].map { |effort| { "effort" => effort } }
+      }
+      File.write(executable, <<~SH)
+        #!/bin/sh
+        [ "$1 $2" = "debug models" ] || exit 1
+        if [ "$3" = "--bundled" ]; then
+          printf '%s\n' '#{JSON.generate("models" => [row.merge("default_reasoning_level" => "low")])}'
+        elif [ "$CATALOG_FIXTURE" = "empty" ]; then
+          printf '%s\n' '{"models":[]}'
+        else
+          printf '%s\n' '#{JSON.generate("models" => [row])}'
+        fi
+      SH
+      FileUtils.chmod(0o755, executable)
+      resolution = HQ::ExecutableResolver.resolve(executable)
+      catalog = HQ::HarnessCatalog.codex_catalog(resolution)
+      assert(catalog[:model_suggestions] == [{
+        value: "gpt-6.3-astra", label: "GPT-6.3-Astra", default_reasoning_effort: "medium",
+        reasoning_efforts: %w[low medium high xhigh max persistent ultra]
+      }], "expected the account catalog's Astra label and reasoning options")
+      empty = HQ::HarnessCatalog.codex_catalog(resolution, environment: { "CATALOG_FIXTURE" => "empty" })
+      assert(empty[:model_suggestions].empty?, "expected a successful native response to take precedence over the bundled catalog")
+    end
   end
 
   def assert_agy_executable_override
