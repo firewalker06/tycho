@@ -70,8 +70,15 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
         const response = await context.request.post(`${baseUrl}/agents/${agentKey}/messages`, { data: { prompt, start: false } });
         assert(response.ok(), await response.text());
       };
+      // A live catalog change can replace the old Paused subtitle. Measure it at render.
+      const subtitle = baseline
+        ? await page.evaluate(() => {
+          render();
+          return document.querySelector("#screen-subtitle").innerText;
+        })
+        : await page.locator("#screen-subtitle").innerText();
+      if (baseline && captureDir) await page.screenshot({ path: path.join(captureDir, `${layout}-summary.png`) });
       await appendMessage(`New while Summary is open on ${layout}`);
-      const subtitle = await page.locator("#screen-subtitle").innerText();
       if (baseline) {
         await page.waitForTimeout(800);
         assert.match(subtitle, /^Paused/);
@@ -83,7 +90,7 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
         assert(reads.slice(mark).every(url => url.endsWith("/conversation/metadata")));
       }
       if (captureDir) {
-        await page.screenshot({ path: path.join(captureDir, `${layout}-summary.png`) });
+        if (!baseline) await page.screenshot({ path: path.join(captureDir, `${layout}-summary.png`) });
         fs.writeFileSync(path.join(captureDir, `${layout}-summary.json`), JSON.stringify({
           layout, browser: browser.version(), viewport: page.viewportSize(), subtitle, requests: reads.slice(mark),
         }, null, 2));

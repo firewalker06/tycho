@@ -69,7 +69,7 @@ module.exports = async ({ browser, baseUrl, agentKey }) => {
   await post(baseUrl, `/agents/${encodeURIComponent(agentKey)}/messages`, { prompt: "Review the workspace.", start: true });
   await page.waitForSelector("[data-load-pending-conversation]", { timeout: MESSAGE_VISIBLE_MS });
 
-  // Hidden tab: polling backs off. Refresh skips while hidden and activity uses the hidden interval.
+  // A hidden tab still checks the selected conversation. Global polling stays quiet.
   await page.evaluate(() => {
     Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
     document.dispatchEvent(new Event("visibilitychange"));
@@ -78,7 +78,11 @@ module.exports = async ({ browser, baseUrl, agentKey }) => {
   const hiddenPoll = counter(page);
   await page.waitForTimeout(HIDDEN_WINDOW_MS);
   console.log(JSON.stringify({ label: "hidden tab", windowMs: HIDDEN_WINDOW_MS, total: hiddenPoll.total(), counts: hiddenPoll.counts }));
-  assert(hiddenPoll.total() <= 1, `hidden tab made ${hiddenPoll.total()} requests in ${HIDDEN_WINDOW_MS} ms`);
+  const scopedReads = hiddenPoll.counts["GET /agents/:key/conversation/metadata"] || 0;
+  assert(scopedReads >= 3 && scopedReads <= 5, `hidden tab made ${scopedReads} metadata reads in ${HIDDEN_WINDOW_MS} ms`);
+  assert(hiddenPoll.total() - scopedReads <= 1, "hidden tab made unexpected global requests");
+  assert.equal(hiddenPoll.state.overlaps, 0, "hidden tab overlapped reads");
+  assert.equal(hiddenPoll.state.snapshots, 0, "hidden tab fetched a full conversation");
   await page.evaluate(() => {
     delete document.hidden;
     document.dispatchEvent(new Event("visibilitychange"));
