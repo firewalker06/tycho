@@ -31,9 +31,6 @@ module RemoteUIAgentHeaderMetadataTest
       const fs = require("fs");
       const vm = require("vm");
       const source = fs.readFileSync(process.argv[1], "utf8");
-      const start = source.indexOf("function focusedWorkspacePreservedDuringPoll");
-      const end = source.indexOf("\nfunction focusedWorkspaceAgent", start);
-      if (start < 0 || end < 0) throw new Error("missing focused workspace subtitle functions");
       const agent = {
         key: "fixture", name: "Fixture", server_key: "local", project_key: "secondbrain",
         agent: "codex", model: "gpt-6.2-sol", reasoning_effort: "low", status: "succeeded",
@@ -41,9 +38,6 @@ module RemoteUIAgentHeaderMetadataTest
       const headerStart = source.indexOf("function agentHeaderLabel");
       const headerEnd = source.indexOf("\nfunction agentTemplateLabel", headerStart);
       const context = {
-        parseRoute: () => ({ type: "agentSummary", key: agent.key }),
-        focusedWorkspaceAgent: () => agent,
-        findAgent: () => agent,
         agentProjectLabel: () => "Second Brain",
         agentHarnessLabel: value => value.agent || "agent",
         resourceServer: () => ({ local: true, name: "Host" }),
@@ -51,20 +45,16 @@ module RemoteUIAgentHeaderMetadataTest
         statusLabel: value => value.running ? "Running" : value.status,
       };
       vm.createContext(context);
-      vm.runInContext(`${source.slice(headerStart, headerEnd)}\n${source.slice(start, end)}\nthis.subtitle = focusedWorkspacePollingSubtitle;`, context);
-      const expected = "Paused / succeeded / Host / Second Brain / codex / gpt-6.2-sol / low";
-      if (context.subtitle() !== expected) throw new Error(`metadata mismatch: ${context.subtitle()}`);
+      vm.runInContext(source.slice(headerStart, headerEnd), context);
       if (context.agentHeaderLabel(agent) !== "succeeded / Host / Second Brain / codex / gpt-6.2-sol / low") {
         throw new Error("Conversation and side-panel header did not include status");
       }
       agent.running = true;
-      if (!context.subtitle().startsWith("Paused / Running / Host / Second Brain") ||
-          !context.agentHeaderLabel(agent).startsWith("Running / Host / Second Brain")) {
-        throw new Error("focused subtitle did not use the current running status");
+      if (!context.agentHeaderLabel(agent).startsWith("Running / Host / Second Brain")) {
+        throw new Error("agent subtitle did not use the current running status");
       }
       agent.model = "new-model";
-      if (!context.subtitle().endsWith("new-model / low")) throw new Error("focused subtitle did not use updated metadata");
-      if (!context.agentHeaderLabel(agent).endsWith("new-model / low")) throw new Error("conversation subtitle did not use updated metadata");
+      if (!context.agentHeaderLabel(agent).endsWith("new-model / low")) throw new Error("agent subtitle did not use updated metadata");
     JAVASCRIPT
     _stdout, stderr, status = Open3.capture3("node", "-e", script, APP_PATH)
     raise "Remote UI agent header metadata regression failed: #{stderr.strip}" unless status.success?

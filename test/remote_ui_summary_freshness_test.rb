@@ -45,12 +45,29 @@ module RemoteUISummaryFreshnessTest
           !app.includes('navigate({ type: "agentSummary", key, summaryId: latestSummaryId });')) {
         throw new Error("Summary refresh action did not reuse the conversation loader and retain Summary navigation");
       }
-      if (!app.includes('if (preserveWorkspace && focusedRoute.type === "agentSummary")') ||
-          !app.includes("if (summaryAgent) await ensureConversation(summaryAgent);") ||
-          !app.includes("syncFocusedSummaryFreshness(agent, route);") ||
-          !app.includes("data-summary-freshness-region")) {
-        throw new Error("Preserved Summary polling did not request conversation metadata and sync the stale indicator in place");
-      }
+      const scopedStart = app.indexOf("async function refreshLiveConversation()");
+      const scopedEnd = app.indexOf("\nconst CONVERSATION_QUEUE_REFRESH_INTERVAL_MS", scopedStart);
+      if (scopedStart < 0 || scopedEnd < 0) throw new Error("Missing selected-agent conversation check");
+      const agent = { key: "selected" };
+      const calls = [];
+      Object.assign(context, {
+        state: { conversations: { selected: { loaded: true } }, loadingConversations: {} },
+        focusedWorkspaceAgent: () => agent,
+        parseRoute: () => ({ type: "agentSummary", key: agent.key }),
+        ensureConversation: async (target, force) => calls.push(["metadata", target.key, force]),
+        syncConversationCatchUpOverlay: target => calls.push(["catch-up", target.key]),
+        syncFocusedSummaryFreshness: target => calls.push(["summary", target.key]),
+      });
+      vm.runInContext(app.slice(scopedStart, scopedEnd), context);
+      context.refreshLiveConversation().then(() => {
+        const expected = [["metadata", "selected", true], ["catch-up", "selected"], ["summary", "selected"]];
+        if (JSON.stringify(calls) !== JSON.stringify(expected)) {
+          throw new Error(`Selected-agent Summary check did not read metadata and update its controls: ${JSON.stringify(calls)}`);
+        }
+      }).catch(error => {
+        console.error(error);
+        process.exitCode = 1;
+      });
     JAVASCRIPT
 
     _stdout, stderr, status = Open3.capture3("node", "-e", script, HELPERS_PATH, APP_PATH, chdir: ROOT)

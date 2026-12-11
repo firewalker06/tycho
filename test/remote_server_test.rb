@@ -10952,8 +10952,6 @@ module RemoteServerTest
            js[:body].include?("if (options.forceAttachment) return false") &&
            js[:body].include?("if (options.force && !options.preserveFocusedWorkspace) return false") &&
            js[:body].include?("function focusedWorkspacePreservedDuringPoll") &&
-           js[:body].include?("function focusedWorkspacePollingSubtitle") &&
-           js[:body].include?('"Paused",') &&
            js[:body].include?("agentProjectLabel(agent)") &&
            js[:body].include?("serverDisplayName(resourceServer(agent.server_key))") &&
            js[:body].include?("function syncFocusedWorkspaceCatalog") &&

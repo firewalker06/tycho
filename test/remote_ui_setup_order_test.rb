@@ -28,7 +28,7 @@ script = <<~'JS'
       parseRoute: () => route, focusedWorkspaceAgent: () => null, shouldOpenSummaryForSucceededAgent: () => false,
       syncBulkArchiveSelection() {}, detailedSetupRoute: () => route.type === "tab",
       agentShellRoute: r => r.type === "agent", CONVERSATION_SHELL_REFRESH_MS: 60000,
-      normalizeLocalSchedule: value => value, refreshedText: () => "Updated", focusedWorkspacePollingSubtitle: () => "",
+      normalizeLocalSchedule: value => value, refreshedText: () => "Updated",
       ensureRouteData: async () => {}, render: () => { renders++; }, syncFocusedWorkspaceCatalog() {},
       syncPendingPromptQueueActions() {}, dismissBootShell() {}, failBootShell() {},
       requestAllServerResourceRefreshes: async () => {},
