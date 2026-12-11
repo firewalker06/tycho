@@ -40,8 +40,9 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
       });
       await page.goto(`${baseUrl}/ui#agent/${agentKey}`);
       await page.waitForFunction(() => state.initialRouteLoaded && !state.refreshInFlight && liveReady);
-      await page.locator('.side-conversation-controls [data-side-conversation="summary"]').click();
       const summary = page.locator("[data-agent-summary-page]");
+      const summaryToggle = page.locator('.side-conversation-controls [data-side-conversation="summary"]');
+      if (await summaryToggle.getAttribute("aria-pressed") !== "true") await summaryToggle.click();
       await summary.waitFor();
       await page.evaluate(key => navigate({ type: "agentSummary", key, summaryId: "mobile-top" }), agentKey);
       await page.waitForFunction(() => parseRoute().summaryId === "mobile-top");
@@ -138,7 +139,7 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
       assert.equal(await page.evaluate(key => pendingConversationUpdate(key), agentKey), null);
       assert.equal(await editor.inputValue(), "Preserve this draft");
 
-      await page.locator('.side-conversation-controls [data-side-conversation="summary"]').click();
+      await summaryToggle.click();
       await page.locator('.side-conversation-controls [data-side-conversation="pull-requests"]').click();
       await page.locator('[data-side-kind="pull-requests"]').waitFor();
       await page.waitForFunction(() => parseRoute().type === "agentPullRequests" && document.body.dataset.routeLoading !== "true");
