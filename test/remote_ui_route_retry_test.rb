@@ -25,7 +25,7 @@ script = <<~'JS'
       setConnection() {}, canSkipCatalogLoad: () => false, loadResourceCatalog: async () => ({ revision: "1" }), applyResourceCatalog: () => true,
       focusedWorkspaceAgent: () => null, shouldOpenSummaryForSucceededAgent: () => false, syncBulkArchiveSelection() {},
       detailedSetupRoute: () => false, agentShellRoute: r => r.type === "agentPullRequests" || r.type === "agentAttachment",
-      normalizeLocalSchedule: x => x, CONVERSATION_SHELL_REFRESH_MS: 60000, refreshedText: () => "Updated", focusedWorkspacePollingSubtitle: () => "",
+      normalizeLocalSchedule: x => x, CONVERSATION_SHELL_REFRESH_MS: 60000, refreshedText: () => "Updated",
       syncFocusedWorkspaceCatalog() {}, render() {}, syncPendingPromptQueueActions() {}, dismissBootShell() {},
       requestAllServerResourceRefreshes: async () => {}, failBootShell() {},
       cancelBackgroundPullRequestDiffFetchesExcept() {}, ensureAgentDetail: async () => {}, findAgent: () => null,

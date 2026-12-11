@@ -9471,11 +9471,11 @@ title: !123 value
           const savedFullScreenInquiryKeys = state.fullScreenInquiryKeys;
           const savedPollDeferredUntil = state.pollDeferredUntil;
           const routes = [
-            { route: { type: "agentPullRequests", key }, workspacePaused: true, subtitle: "Paused / Web / Host" },
-            { route: { type: "agentAttachment", key, attachmentId: "smoke-attachment-menu" }, workspacePaused: true, subtitle: "Paused / Web / Host" },
-            { route: { type: "agentSummary", key }, workspacePaused: true, subtitle: "Paused / Web / Host" },
-            { route: { type: "projectDiff", key: "web", scope: "worktree", backTo: { type: "agent", key } }, workspacePaused: true, subtitle: "Paused / Web / Host" },
-            { route: { type: "agent", key }, workspacePaused: false },
+            { route: { type: "agentPullRequests", key }, preserveWorkspace: true },
+            { route: { type: "agentAttachment", key, attachmentId: "smoke-attachment-menu" }, preserveWorkspace: true },
+            { route: { type: "agentSummary", key }, preserveWorkspace: true },
+            { route: { type: "projectDiff", key: "web", scope: "worktree", backTo: { type: "agent", key } }, preserveWorkspace: true },
+            { route: { type: "agent", key }, preserveWorkspace: false },
           ];
           let catalogReads = 0;
           let conversationReads = 0;
@@ -9496,15 +9496,16 @@ title: !123 value
           };
           try {
             const results = [];
-            for (const { route, workspacePaused, subtitle } of routes) {
+            for (const { route, preserveWorkspace } of routes) {
               clearTimeout(state.timer);
               state.timer = null;
               catalogReads = 0;
               conversationReads = 0;
               renderCalls = 0;
               history.replaceState(null, "", routeHash(route));
+              originalRender();
               await refresh({ force: true, forceConversation: true, preserveFocusedWorkspace: true });
-              results.push({ type: route.type, workspacePaused, expectedSubtitle: subtitle, subtitle: els.subtitle.textContent.trim(), catalogReads, conversationReads, renderCalls });
+              results.push({ type: route.type, preserveWorkspace, subtitle: els.subtitle.textContent.trim(), catalogReads, conversationReads, renderCalls });
             }
             return results;
           } finally {
@@ -9526,12 +9527,11 @@ title: !123 value
         }, agentKey);
         if (focusedRoutePollingContract.some((route) => (
           route.catalogReads < 1 ||
-          (route.workspacePaused && route.subtitle !== route.expectedSubtitle) ||
-          (route.workspacePaused && route.type !== "agentSummary" && (route.conversationReads !== 0 || route.renderCalls !== 0)) ||
-          (route.type === "agentSummary" && (route.conversationReads < 1 || route.renderCalls !== 0)) ||
-          (!route.workspacePaused && (route.conversationReads < 1 || route.renderCalls < 1))
+          route.subtitle.startsWith("Paused") ||
+          (route.preserveWorkspace && (route.conversationReads !== 0 || route.renderCalls !== 0)) ||
+          (!route.preserveWorkspace && (route.conversationReads < 1 || route.renderCalls < 1))
         ))) {
-          throw new Error(`Focused non-conversation routes performed workspace polling: ${JSON.stringify(focusedRoutePollingContract)}`);
+          throw new Error(`Focused workspace catalog refresh contract failed: ${JSON.stringify(focusedRoutePollingContract)}`);
         }
         const mobilePollingSubtitleHash = await page.evaluate(() => location.hash);
         await page.setViewportSize({ width: 390, height: 844 });
@@ -9559,13 +9559,13 @@ title: !123 value
           };
           return result;
         }, agentKey);
-        if (mobilePollingSubtitleContract.text !== "Paused / Web / Host" ||
-            mobilePollingSubtitleContract.whiteSpace === "nowrap" ||
-            mobilePollingSubtitleContract.scrollWidth > mobilePollingSubtitleContract.clientWidth + 1 ||
+        if (!mobilePollingSubtitleContract.text.includes("Web") ||
+            mobilePollingSubtitleContract.text.startsWith("Paused") ||
+            mobilePollingSubtitleContract.whiteSpace !== "nowrap" ||
             mobilePollingSubtitleContract.scrollHeight > mobilePollingSubtitleContract.clientHeight + 1 ||
             Math.abs(mobilePollingSubtitleContract.detailHeaderHeight - Math.ceil(mobilePollingSubtitleContract.headerHeight)) > 1 ||
             mobilePollingSubtitleContract.firstContentTop + 1 < mobilePollingSubtitleContract.headerBottom) {
-          throw new Error(`Mobile header clips the paused polling state: ${JSON.stringify(mobilePollingSubtitleContract)}`);
+          throw new Error(`Mobile header lays out agent metadata incorrectly: ${JSON.stringify(mobilePollingSubtitleContract)}`);
         }
         await page.setViewportSize({ width: 1280, height: 800 });
         await page.evaluate((hash) => {
@@ -11392,6 +11392,12 @@ Dir.mktmpdir("tycho-remote-ui-smoke") do |dir|
     end
     if ENV["TYCHO_REMOTE_UI_SUMMARY_ATTACHMENT_LAYOUT_ONLY"] == "1"
       run_conversation_browser_smoke!(dir:, base_url:, agent_key:, browser:, test_name: "summary_attachment_layout_smoke")
+      next
+    end
+    if ENV["TYCHO_REMOTE_UI_CONVERSATION_CHECKS_ONLY"] == "1"
+      write_side_conversation_top_fixture(fixture.fetch(:logs_dir), agent_key)
+      seed_conversation_tail_fixture(env, agent_key, 12)
+      run_conversation_browser_smoke!(dir:, base_url:, agent_key:, browser:, test_name: "conversation_checks_smoke")
       next
     end
     if ENV["TYCHO_REMOTE_UI_PANEL_POLL_ONLY"] == "1"

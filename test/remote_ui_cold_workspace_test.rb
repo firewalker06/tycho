@@ -25,7 +25,7 @@ script = <<~'JS'
       shouldOpenSummaryForSucceededAgent: () => false, syncBulkArchiveSelection() {},
       detailedSetupRoute: () => false, agentShellRoute: () => false,
       CONVERSATION_SHELL_REFRESH_MS: 60000, refreshedText: () => "Updated",
-      focusedWorkspacePollingSubtitle: () => "", syncFocusedWorkspaceCatalog: () => { calls.sync++; },
+      syncFocusedWorkspaceCatalog: () => { calls.sync++; },
       ensureRouteData: async () => { calls.route++; if (pauseRoute) await new Promise(resolve => { releaseRoute = resolve; }); },
       render: () => { calls.render++; }, syncPendingPromptQueueActions() {}, dismissBootShell() {},
       requestAllServerResourceRefreshes: async () => {}, failBootShell() {},
