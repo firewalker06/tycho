@@ -11,6 +11,10 @@ module HQ
       "as_of" => PRICE_DATE
     }.freeze
     MODEL_PRICING_METADATA = {
+      "gpt-6.3-astra" => {
+        "source" => "https://developers.openai.com/api/docs/models/gpt-6.3-astra",
+        "as_of" => "2026-12-11"
+      }.freeze,
       "gpt-6-astra" => {
         "source" => "https://developers.openai.com/api/docs/models/gpt-6-astra",
         "as_of" => "2026-09-07"
@@ -28,11 +32,12 @@ module HQ
         "as_of" => "2026-10-11"
       }.freeze
     }.freeze
-    CURRENT_MODELS = %w[gpt-6.2-sol gpt-6.2-astra gpt-6.1-terra].freeze
+    CURRENT_MODELS = %w[gpt-6.3-astra gpt-6.2-sol gpt-6.2-astra gpt-6.1-terra].freeze
     CURRENT_PRICE_DATE = "2026-11-27"
     TOKENS_PER_MILLION = 1_000_000.0
 
     PRICES_USD_PER_MILLION = {
+      "gpt-6.3-astra" => [8.0, 0.4, 40.0],
       "gpt-6.2-sol" => [2.0, 0.1, 10.0],
       "gpt-6.2-astra" => [8.0, 0.4, 40.0],
       "gpt-6.1-terra" => [1.0, 0.05, 5.0],
@@ -59,6 +64,7 @@ module HQ
     }.transform_values(&:freeze).freeze
 
     CACHE_WRITE_PRICES_USD_PER_MILLION = {
+      "gpt-6.3-astra" => 10.0,
       "gpt-6.2-sol" => 2.5,
       "gpt-6.2-astra" => 10.0,
       "gpt-6.1-terra" => 1.25,
@@ -209,11 +215,13 @@ module HQ
     end
 
     def pricing_metadata_for(model)
+      return MODEL_PRICING_METADATA.fetch(model) if MODEL_PRICING_METADATA.key?(model)
+
       if CURRENT_MODELS.include?(model)
         return { "source" => "https://developers.openai.com/api/docs/models/#{model}", "as_of" => CURRENT_PRICE_DATE }
       end
 
-      MODEL_PRICING_METADATA.fetch(model, DEFAULT_PRICING_METADATA)
+      DEFAULT_PRICING_METADATA
     end
     private_class_method :pricing_metadata_for
 
