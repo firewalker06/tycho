@@ -55,13 +55,13 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir, metadataFixtur
       assert(facts.pageWidth <= width + 1, JSON.stringify(facts));
       assert.equal(facts.overflowX, "auto", JSON.stringify({theme, width, facts}));
       assert.equal(facts.menus, 0);
-      assert.deepEqual(facts.buttons.map(b => b.name), ["Conversation", "Review", "Focus", "Summary"]);
+      assert.deepEqual(facts.buttons.map(b => b.name), ["Conversation", "Summary", "Focus", "Review"]);
       assert(facts.buttons.every(b => b.parent && b.icons === 1 && b.iconVisible && Math.abs(b.iconWidth - 16) < 0.01 && b.gap === "6px" && b.padding === "6px 10px" && b.height >= 44), JSON.stringify(facts));
       if (width === 320) assert(facts.scrollWidth > facts.width, "narrow tabs must scroll");
       if (width >= 640) assert(facts.scrollWidth <= facts.width + 1, "tabs must fit when space is available");
       // Tab focus must expose the complete target and keep its inset focus ring visible.
       await button("conversation").focus();
-      for (const kind of ["pull-requests", "focus", "summary"]) {
+      for (const kind of ["summary", "focus", "pull-requests"]) {
         await page.keyboard.press("Tab");
         assert.equal(await page.evaluate(() => document.activeElement.dataset.sideConversation), kind);
         const focused = await page.evaluate(() => {

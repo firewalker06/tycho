@@ -71,7 +71,7 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
       const live=(await (await context.request.get(`${baseUrl}/agents/${key}`)).json()).agent;
       assert(live.running && live.pid>0,"fixture must run a real isolated harness process");
       const running=await measure("running"); await capture(page,`mobile-running-stop-${width}`);
-      const after=await page.evaluate(()=>{const tabs=document.querySelector(".side-conversation-controls"),stop=document.querySelector('[data-agent-floating-actions] [data-agent-action="stop"]');tabs.scrollLeft=tabs.scrollWidth;const last=tabs.querySelector('[data-side-conversation="summary"]');return {stop:stop.getBoundingClientRect().toJSON(),last:last.getBoundingClientRect().toJSON(),tabs:tabs.getBoundingClientRect().toJSON(),scroll:tabs.scrollLeft};});
+      const after=await page.evaluate(()=>{const tabs=document.querySelector(".side-conversation-controls"),stop=document.querySelector('[data-agent-floating-actions] [data-agent-action="stop"]');tabs.scrollLeft=tabs.scrollWidth;const last=tabs.querySelector('[data-side-conversation="pull-requests"]');return {stop:stop.getBoundingClientRect().toJSON(),last:last.getBoundingClientRect().toJSON(),tabs:tabs.getBoundingClientRect().toJSON(),scroll:tabs.scrollLeft};});
       check(after.last.right<=after.tabs.right+1 && after.last.left>=after.tabs.left-1,"last tab can be reached by scrolling tabs",after);
       check(Math.abs(after.stop.left-running.stop.left)<1,"Stop must not move when tabs scroll",after);
       if(width<=390)check(after.scroll>0,"narrow tabs region actually scrolls",after);
