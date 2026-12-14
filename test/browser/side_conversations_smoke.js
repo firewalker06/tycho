@@ -78,6 +78,18 @@ module.exports = async ({ browser, baseUrl, agentKey, captureDir }) => {
     }
     assert.equal(await page.locator(".side-conversation-controls").getAttribute("role"), "group");
     assert.equal(await page.locator('.side-conversation-controls [role="radio"]').count(), 0);
+    const labels = ["Conversation", "Summary", "Focus", "Review"];
+    const controls = page.getByRole("group", { name: "Side Conversations", exact: true });
+    assert.deepEqual(await controls.getByRole("button").allInnerTexts(), labels);
+    await controls.getByRole("button", { name: labels[0], exact: true }).focus();
+    for (const [index, label] of labels.entries()) {
+      if (index > 0) await page.keyboard.press("Tab");
+      const button = controls.getByRole("button", { name: label, exact: true });
+      assert(await button.evaluate(e => e === document.activeElement), `${label} must receive focus at position ${index + 1}`);
+    }
+    const visualOrder = await controls.getByRole("button").evaluateAll(buttons =>
+      buttons.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map(button => button.textContent.trim()));
+    assert.deepEqual(visualOrder, labels);
     const joined = await page.locator(".side-conversation-controls").evaluate(e => {
       const visible = [...e.querySelectorAll("button")].filter(b => b.getClientRects().length);
       return visible.slice(1).every((button, i) => Math.abs(button.getBoundingClientRect().left - visible[i].getBoundingClientRect().right) < 1);
