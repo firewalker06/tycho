@@ -15,5 +15,5 @@ store.mutate(dispatch_prompt_queues: false) do |agents, _events|
   agent.structured_result = { "status" => "input_required", "summary" => "Synthetic inquiry", "inquiry" => question }
   id = agent.send(:inquiry_identity, question, run:)
   HQ::AgentMemory.new(agent).append_inquiry_request!(question, created_at: run.finished_at, inquiry_id: id)
-  2.times { |i| agent.enqueue_prompt!(prompt: "Synthetic queue #{i}") }
+  2.times { |i| agent.enqueue_prompt!(prompt: "Synthetic callback #{i}", source: "delegation_callback") }
 end

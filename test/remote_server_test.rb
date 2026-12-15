@@ -64,6 +64,7 @@ module RemoteServerTest
     assert_remote_context_pressure_clone_failure_preserves_source
     assert_remote_archive_rejection_compensates_independently
     assert_remote_context_replacement_rejects_unsafe_source
+    assert_remote_context_replacement_archives_confirmed_inquiry
     assert_remote_context_replacement_commits_after_incidental_failure
     assert_context_replacement_follow_ups_continue_after_each_failure
     assert_remote_context_replacement_archive_race_recovers_handoff
@@ -2964,6 +2965,89 @@ module RemoteServerTest
         replace_constant(HQ, :AGENT_LOGS_DIR, old_logs_dir) if old_logs_dir
         replace_constant(HQ, :AGENT_ARCHIVE_DIR, old_archive_dir) if old_archive_dir
       end
+    end
+  end
+
+  def assert_remote_context_replacement_archives_confirmed_inquiry
+    Dir.mktmpdir("hq-remote-context-confirmed-inquiry") do |dir|
+      old_agents_file = replace_constant(HQ, :AGENTS_FILE, File.join(dir, "managed_agents.json"))
+      old_logs_dir = replace_constant(HQ, :AGENT_LOGS_DIR, File.join(dir, "agents"))
+      old_archive_dir = replace_constant(HQ, :AGENT_ARCHIVE_DIR, File.join(dir, "agents", "archive"))
+      FileUtils.mkdir_p(HQ::AGENT_LOGS_DIR)
+      FileUtils.mkdir_p(HQ::AGENT_ARCHIVE_DIR)
+      workspace = File.join(dir, "workspace")
+      FileUtils.mkdir_p(workspace)
+      service = HQ::RemoteService.new(registry: registry_for(dir, workspace))
+      created = service.create_agent("project_key" => "web", "template_key" => "custom", "name" => "Inquiry source",
+                                     "prompt" => "Keep.", "agent" => "codex")
+      source = service.send(:load_all_agents).find { |agent| agent.key == created[:key] }
+      source.send(:memory_store).append_inquiry_request!({ "message" => "Choose", "fields" => [] }, inquiry_id: "confirmed")
+      source.enqueue_prompt!(prompt: "Delegated callback", source: "delegation_callback")
+      service.instance_variable_get(:@agent_store).save([source])
+      stale_token = source.archive_work_token
+      source.enqueue_prompt!(prompt: "Later delegated callback", source: "delegation_callback")
+      service.instance_variable_get(:@agent_store).save([source])
+
+      stale_error = begin
+        service.clone_agent(
+          source.key,
+          "archive_source" => true,
+          "archive_unresolved_inquiry" => true,
+          "expected_work_token" => stale_token
+        )
+        nil
+      rescue HQ::RemoteServer::Error => e
+        e
+      end
+      assert(stale_error&.status == 409 && service.send(:load_all_agents).map(&:key) == [source.key],
+             "expected stale inquiry confirmation to preserve the source and avoid a clone")
+      assert(stale_error.message.include?("Review the current inquiry and queue"),
+             "expected stale inquiry confirmation to tell the operator how to retry")
+      [
+        { "start" => true },
+        { "replace_schedule_target" => true, "expected_schedule_key" => "unsupported" },
+        { "context_handoff" => true }
+      ].each do |unsupported|
+        error = begin
+          service.clone_agent(
+            source.key,
+            unsupported.merge(
+              "archive_source" => true,
+              "archive_unresolved_inquiry" => true,
+              "expected_work_token" => source.archive_work_token
+            )
+          )
+          nil
+        rescue HQ::RemoteServer::Error => e
+          e
+        end
+        assert(error&.status == 409 && error.message.include?("only available for Clone and archive") &&
+               service.send(:load_all_agents).map(&:key) == [source.key],
+               "expected unsupported inquiry archive confirmation to avoid clone side effects")
+      end
+      source = service.send(:load_all_agents).find { |agent| agent.key == source.key }
+
+      result = service.clone_agent(
+        source.key,
+        "archive_source" => true,
+        "archive_unresolved_inquiry" => true,
+        "expected_work_token" => source.archive_work_token
+      )
+
+      archived = service.agent(source.key)
+      assert(result[:archived] && result.dig(:agent, :key) != source.key,
+             "expected confirmed inquiry replacement to archive the source and create a clone")
+      assert(archived[:archived] && !archived[:awaiting_input],
+             "expected the archived source inquiry to be cancelled")
+      events = Dir.glob(File.join(result[:archive_path], "*.memory.jsonl")).flat_map do |path|
+        File.readlines(path, chomp: true).map { |line| JSON.parse(line) }
+      end
+      assert(events.any? { |event| event["type"] == "inquiry_cancelled" },
+             "expected confirmed inquiry archive history to record cancellation")
+    ensure
+      replace_constant(HQ, :AGENTS_FILE, old_agents_file) if old_agents_file
+      replace_constant(HQ, :AGENT_LOGS_DIR, old_logs_dir) if old_logs_dir
+      replace_constant(HQ, :AGENT_ARCHIVE_DIR, old_archive_dir) if old_archive_dir
     end
   end
 

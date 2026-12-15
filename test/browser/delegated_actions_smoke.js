@@ -65,30 +65,32 @@ module.exports = async ({ browser, baseUrl, agentKey, metadataFixture, captureDi
     assert.equal(await page.locator("#agent-harness").inputValue(), "synthetic-claude");
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
-      const cloneResponse = page.waitForResponse(response => response.url().endsWith(`/agents/${agentKey}/clone`) && response.request().method() === "POST");
-      await page.locator("#agent-form button[type=submit]").click();
-      const response = await cloneResponse;
-      assert.equal(response.status(), 409);
-      const result = await response.json();
-      assert.equal(result.error, "Answer or retire the unresolved inquiry before context replacement");
-      await page.locator("#agent-form [role=alert]").getByText(result.error, { exact: true }).waitFor();
-      assert.equal(await page.locator("#agent-name").inputValue(), "Edited synthetic parent");
-      const alert = page.locator("#agent-form [role=alert]");
-      const alertBounds = await alert.evaluate(element => {
-        const rect = element.getBoundingClientRect();
-        const actions = document.querySelector("#agent-form .form-actions").getBoundingClientRect();
-        return { top: rect.top, bottom: rect.bottom, actionTop: actions.top, focused: element === document.activeElement };
-      });
-      assert(alertBounds.focused && alertBounds.top >= 0 && alertBounds.bottom <= Math.min(viewport.height, alertBounds.actionTop), "error must be focused and visible above the actions");
+      assert.equal(await page.locator("#agent-form button[type=submit]").innerText(), "Clone and archive");
       if (captureDir) {
         fs.mkdirSync(captureDir, { recursive: true });
-        await page.screenshot({ path: path.join(captureDir, `delegated-actions-${viewport.width}.png`) });
+        await page.screenshot({ path: path.join(captureDir, `delegated-actions-${viewport.width}-form.png`) });
       }
     }
-    const after = await page.evaluate(async key => (await (await fetch(`/agents/${key}`)).json()).agent, agentKey);
-    assert.equal(after.archived, false);
-    assert.equal(after.prompt_queue.pending_count, 2);
-    assert.equal(after.delegation.children.length, 4);
+    const completeConfirmedClone = async () => {
+      const cloneResponse = page.waitForResponse(response => response.url().endsWith(`/agents/${agentKey}/clone`) && response.request().method() === "POST");
+      await page.locator("#agent-form button[type=submit]").click();
+      await page.locator("#confirmation-dialog [data-confirmation-accept]").click();
+      const response = await cloneResponse;
+      assert.equal(response.status(), 201);
+      const result = await response.json();
+      assert.equal(result.archived, true);
+      assert(result.agent?.key && result.agent.key !== agentKey, "confirmed clone must create a new agent");
+      const payload = response.request().postDataJSON();
+      assert.equal(payload.archive_source, true);
+      assert.equal(payload.archive_unresolved_inquiry, true);
+      assert(payload.expected_work_token, "confirmed clone must guard the source work state");
+      await page.waitForURL(url => !url.hash.endsWith("/clone"));
+      const after = await page.evaluate(async key => (await (await fetch(`/agents/${key}`)).json()).agent, agentKey);
+      assert.equal(after.archived, true);
+      assert.equal(after.awaiting_input, false);
+      assert.equal(after.prompt_queue.pending_count, 0);
+      assert.equal(after.delegation.children.length, 4);
+    };
 
     const unavailableSetup = await browser.newPage({ viewport: { width: 390, height: 844 } });
     try {
@@ -189,6 +191,8 @@ module.exports = async ({ browser, baseUrl, agentKey, metadataFixture, captureDi
       releaseNavigation();
       await navigated.close();
     }
+
+    await completeConfirmedClone();
 
     await page.goto(`${baseUrl}/ui#agent/${encodeURIComponent(metadataFixture.leaf_key)}`, { waitUntil: "networkidle" });
     await page.getByText("More actions", { exact: true }).click();

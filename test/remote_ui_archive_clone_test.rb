@@ -27,12 +27,25 @@ module RemoteUIArchiveCloneTest
       pendingContext.syncFormPending(form, false);
       assert.equal(enabled.disabled, false, "Repeated pending render must permit retry after failure");
       assert.equal(disabled.disabled, true, "Previously disabled controls must stay disabled");
+      const cloneEligibilityStart = source.indexOf("function cloneCanArchiveSource(");
+      const cloneEligibilityEnd = source.indexOf("\nfunction ", cloneEligibilityStart + 1);
+      assert(cloneEligibilityStart > 0 && cloneEligibilityEnd > cloneEligibilityStart);
+      const cloneEligibilityContext = { agentIsRunning: agent => Boolean(agent.running) };
+      vm.createContext(cloneEligibilityContext);
+      vm.runInContext(source.slice(cloneEligibilityStart, cloneEligibilityEnd), cloneEligibilityContext);
+      assert.equal(cloneEligibilityContext.cloneCanArchiveSource({ running: true }), false);
+      assert.equal(cloneEligibilityContext.cloneCanArchiveSource({ prompt_queue_count: 1 }), false);
+      assert.equal(cloneEligibilityContext.cloneCanArchiveSource({ prompt_queue: { pending_count: 1, entries: [{ source: "delegation_callback" }] } }), true);
       (async () => {
         for (const mode of ["clone", "edit"]) {
           for (const outcome of ["archived", "active", "rejected"]) {
             const calls = [];
             let pending;
-            const form = { id: "agent-form", dataset: { mode, agentKey: "source", projectKey: "web" } };
+            const form = {
+              id: "agent-form",
+              dataset: { mode, agentKey: "source", projectKey: "web" },
+              querySelector: () => ({ dataset: { cloneArchiveSource: "true" } }),
+            };
             const request = async (path, payload) => {
               calls.push(["request", path, payload]);
               if (outcome === "rejected") throw new Error("Save failed");
@@ -45,6 +58,10 @@ module RemoteUIArchiveCloneTest
               formPending: () => false,
               mutate: callback => { pending = callback(); },
               apiPost: request, apiPatch: request,
+              findAgent: () => ({}),
+              loadArchiveTargets: async () => [{ archive_work_token: "work-token" }],
+              cloneCanArchiveSource: () => true,
+              cloneNeedsInquiryConfirmation: () => false,
               retireArchivedAgent: key => calls.push(["retire", key]),
               upsertAgent: agent => calls.push(["upsert", agent.key]),
               clearFormDraft: () => calls.push(["clear"]),
@@ -67,7 +84,7 @@ module RemoteUIArchiveCloneTest
         for (const action of ["create", "create-run"]) {
           for (const alreadyPending of [false, true]) {
             const calls = [];
-            const form = { id: "agent-form", dataset: { mode: "create", projectKey: "web" } };
+            const form = { id: "agent-form", dataset: { mode: "create", projectKey: "web" }, querySelector: () => null };
             const context = {
               event: { target: form, submitter: { value: action } },
               formPending: () => alreadyPending,
