@@ -3001,6 +3001,30 @@ module RemoteServerTest
       end
       assert(stale_error&.status == 409 && service.send(:load_all_agents).map(&:key) == [source.key],
              "expected stale inquiry confirmation to preserve the source and avoid a clone")
+      assert(stale_error.message.include?("Review the current inquiry and queue"),
+             "expected stale inquiry confirmation to tell the operator how to retry")
+      [
+        { "start" => true },
+        { "replace_schedule_target" => true, "expected_schedule_key" => "unsupported" },
+        { "context_handoff" => true }
+      ].each do |unsupported|
+        error = begin
+          service.clone_agent(
+            source.key,
+            unsupported.merge(
+              "archive_source" => true,
+              "archive_unresolved_inquiry" => true,
+              "expected_work_token" => source.archive_work_token
+            )
+          )
+          nil
+        rescue HQ::RemoteServer::Error => e
+          e
+        end
+        assert(error&.status == 409 && error.message.include?("only available for Clone and archive") &&
+               service.send(:load_all_agents).map(&:key) == [source.key],
+               "expected unsupported inquiry archive confirmation to avoid clone side effects")
+      end
       source = service.send(:load_all_agents).find { |agent| agent.key == source.key }
 
       result = service.clone_agent(

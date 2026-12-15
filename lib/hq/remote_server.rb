@@ -4493,6 +4493,12 @@ module HQ
       replace_schedule_target = truthy?(attrs["replace_schedule_target"])
       atomic_archive = archive_source && !replace_schedule_target && !truthy?(attrs["start"])
       expected_schedule_key = attrs["expected_schedule_key"].to_s.strip if replace_schedule_target
+      confirmation_token = attrs["expected_work_token"].to_s
+      if archive_unresolved_inquiry || !confirmation_token.empty?
+        unless archive_unresolved_inquiry && atomic_archive && !context_handoff
+          raise Error.new("Inquiry archive confirmation is only available for Clone and archive without start, schedule replacement, or handoff", status: 409)
+        end
+      end
       if replace_schedule_target && expected_schedule_key.to_s.empty?
         raise Error.new("A schedule target replacement requires the expected schedule key", status: 409)
       end
@@ -4505,7 +4511,7 @@ module HQ
       if archive_unresolved_inquiry && !archive_source
         raise Error.new("Unresolved inquiry archival requires source archival", status: 409)
       end
-      if archive_unresolved_inquiry && attrs["expected_work_token"].to_s.empty?
+      if archive_unresolved_inquiry && confirmation_token.empty?
         raise Error.new("Missing archive work confirmation", status: 400)
       end
       @agent_store.assert_context_replacement_archive_safe!(source.key, archive_unresolved_inquiry:) if archive_source
@@ -4562,7 +4568,10 @@ module HQ
         archive_path: archive_path,
         schedule_replacement: schedule_replacement
       }.compact
-    rescue AgentStore::ArchiveWorkChanged, AgentStore::StaleScheduleTarget, ArgumentError, ScheduleRegistry::Error => e
+    rescue AgentStore::ArchiveWorkChanged => e
+      raise Error.new("Source work changed. Review the current inquiry and queue, then confirm Clone and archive again.", status: 409,
+                      details: { work_changed: true, agent_keys: e.message.split(",") })
+    rescue AgentStore::StaleScheduleTarget, ArgumentError, ScheduleRegistry::Error => e
       raise Error.new(e.message, status: 409)
     end
 
