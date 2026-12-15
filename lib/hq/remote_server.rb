@@ -4488,6 +4488,7 @@ module HQ
       current = load_all_agents
       source = current.find { |agent| agent.key == key.to_s } || source
       archive_source = truthy?(attrs["archive_source"])
+      archive_unresolved_inquiry = truthy?(attrs["archive_unresolved_inquiry"])
       context_handoff = truthy?(attrs["context_handoff"])
       replace_schedule_target = truthy?(attrs["replace_schedule_target"])
       atomic_archive = archive_source && !replace_schedule_target && !truthy?(attrs["start"])
@@ -4501,7 +4502,13 @@ module HQ
         raise Error.new("Agent #{source.key} #{detail}", status: 409)
       end
 
-      @agent_store.assert_context_replacement_archive_safe!(source.key) if archive_source
+      if archive_unresolved_inquiry && !archive_source
+        raise Error.new("Unresolved inquiry archival requires source archival", status: 409)
+      end
+      if archive_unresolved_inquiry && attrs["expected_work_token"].to_s.empty?
+        raise Error.new("Missing archive work confirmation", status: 400)
+      end
+      @agent_store.assert_context_replacement_archive_safe!(source.key, archive_unresolved_inquiry:) if archive_source
 
       project = find_project!(source.project_key)
       target = @agent_store.clone_agent(source, existing_agents: current)
@@ -4532,9 +4539,15 @@ module HQ
       if archive_source
         begin
           archive_path = if atomic_archive
-                           @agent_store.archive_context_replacement_source!(source.key, replacement: target)
+                           @agent_store.archive_context_replacement_source!(
+                             source.key, replacement: target, expected_work_token: attrs["expected_work_token"],
+                             archive_unresolved_inquiry:
+                           )
                          else
-                           @agent_store.archive_context_replacement_source!(source.key)
+                           @agent_store.archive_context_replacement_source!(
+                             source.key, expected_work_token: attrs["expected_work_token"],
+                             archive_unresolved_inquiry:
+                           )
                          end
         rescue ArgumentError
           recover_context_replacement_archive_rejection!(source, target) unless atomic_archive
@@ -4549,7 +4562,7 @@ module HQ
         archive_path: archive_path,
         schedule_replacement: schedule_replacement
       }.compact
-    rescue AgentStore::StaleScheduleTarget, ArgumentError, ScheduleRegistry::Error => e
+    rescue AgentStore::ArchiveWorkChanged, AgentStore::StaleScheduleTarget, ArgumentError, ScheduleRegistry::Error => e
       raise Error.new(e.message, status: 409)
     end
 

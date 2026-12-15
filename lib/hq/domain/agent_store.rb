@@ -1294,14 +1294,17 @@ module HQ
       archive_agents!([key], root:, expected_work_states: expected).fetch(key.to_s)
     end
 
-    def archive_context_replacement_source!(key, root: AGENT_ARCHIVE_DIR, replacement: nil)
-      archive_agents!([key], root:, context_replacement: true, replacement:).fetch(key.to_s)
+    def archive_context_replacement_source!(key, root: AGENT_ARCHIVE_DIR, replacement: nil,
+                                            expected_work_token: nil, archive_unresolved_inquiry: false)
+      expected = expected_work_token.nil? ? nil : { key.to_s => expected_work_token }
+      archive_agents!([key], root:, context_replacement: true, replacement:, expected_work_states: expected,
+                      archive_unresolved_inquiry:).fetch(key.to_s)
     end
 
-    def assert_context_replacement_archive_safe!(key)
+    def assert_context_replacement_archive_safe!(key, archive_unresolved_inquiry: false)
       with_exclusive_lock do
         agents, = load_with_poll_events_unlocked(process_delegations: false, dispatch_prompt_queues: false)
-        assert_context_replacement_archive_safe_unlocked!(find_agent_in!(agents, key))
+        assert_context_replacement_archive_safe_unlocked!(find_agent_in!(agents, key), archive_unresolved_inquiry:)
       end
     end
 
@@ -1318,7 +1321,7 @@ module HQ
     end
 
     def archive_agents!(keys, root: AGENT_ARCHIVE_DIR, context_replacement: false, replacement: nil,
-                        expected_work_states: nil, expected_descendant_scope: nil)
+                        expected_work_states: nil, expected_descendant_scope: nil, archive_unresolved_inquiry: false)
       with_exclusive_lock do
         agents, = load_with_poll_events_unlocked(process_delegations: false, dispatch_prompt_queues: false)
         requested = Array(keys).map(&:to_s).uniq
@@ -1346,7 +1349,11 @@ module HQ
           end
           raise ArchiveWorkChanged, changed.join(",") unless changed.empty?
         end
-        targets.each { |target| assert_context_replacement_archive_safe_unlocked!(target) } if context_replacement
+        if context_replacement
+          targets.each do |target|
+            assert_context_replacement_archive_safe_unlocked!(target, archive_unresolved_inquiry:)
+          end
+        end
         if replacement && (!context_replacement || targets.length != 1 ||
                            replacement.running? || replacement.run_count.positive? ||
                            agents.any? { |agent| agent.key == replacement.key })
@@ -1418,9 +1425,9 @@ module HQ
       end
     end
 
-    def assert_context_replacement_archive_safe_unlocked!(source)
+    def assert_context_replacement_archive_safe_unlocked!(source, archive_unresolved_inquiry: false)
       raise ArgumentError, "Stop the running agent before context replacement" if source.running?
-      if source.inquiry_blocking_prompt_queue?
+      if source.inquiry_blocking_prompt_queue? && !archive_unresolved_inquiry
         raise ArgumentError, "Answer or retire the unresolved inquiry before context replacement"
       end
       return unless source.pending_prompts?

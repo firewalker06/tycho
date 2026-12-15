@@ -65,29 +65,32 @@ module.exports = async ({ browser, baseUrl, agentKey, metadataFixture, captureDi
     assert.equal(await page.locator("#agent-harness").inputValue(), "synthetic-claude");
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
+      assert.equal(await page.locator("#agent-form button[type=submit]").innerText(), "Clone and archive");
+      if (captureDir) {
+        fs.mkdirSync(captureDir, { recursive: true });
+        await page.screenshot({ path: path.join(captureDir, `delegated-actions-${viewport.width}-form.png`) });
+      }
+    }
+    const completeConfirmedClone = async () => {
       const cloneResponse = page.waitForResponse(response => response.url().endsWith(`/agents/${agentKey}/clone`) && response.request().method() === "POST");
       await page.locator("#agent-form button[type=submit]").click();
+      await page.locator("#confirmation-dialog [data-confirmation-accept]").click();
       const response = await cloneResponse;
       assert.equal(response.status(), 201);
       const result = await response.json();
-      assert.equal(result.archived, false);
-      assert(result.agent?.key && result.agent.key !== agentKey, "safe clone must create a new agent");
-      assert.equal(response.request().postDataJSON().archive_source, false);
+      assert.equal(result.archived, true);
+      assert(result.agent?.key && result.agent.key !== agentKey, "confirmed clone must create a new agent");
+      const payload = response.request().postDataJSON();
+      assert.equal(payload.archive_source, true);
+      assert.equal(payload.archive_unresolved_inquiry, true);
+      assert(payload.expected_work_token, "confirmed clone must guard the source work state");
       await page.waitForURL(url => !url.hash.endsWith("/clone"));
-      if (captureDir) {
-        fs.mkdirSync(captureDir, { recursive: true });
-        await page.screenshot({ path: path.join(captureDir, `delegated-actions-${viewport.width}.png`) });
-      }
-      if (viewport.width !== 390) {
-        await page.goto(`${baseUrl}/ui#agent/${encodeURIComponent(agentKey)}/clone`, { waitUntil: "networkidle" });
-        await page.locator("#agent-form").waitFor();
-      }
-    }
-    const after = await page.evaluate(async key => (await (await fetch(`/agents/${key}`)).json()).agent, agentKey);
-    assert.equal(after.archived, false);
-    assert.equal(after.awaiting_input, true);
-    assert.equal(after.prompt_queue.pending_count, 2);
-    assert.equal(after.delegation.children.length, 4);
+      const after = await page.evaluate(async key => (await (await fetch(`/agents/${key}`)).json()).agent, agentKey);
+      assert.equal(after.archived, true);
+      assert.equal(after.awaiting_input, false);
+      assert.equal(after.prompt_queue.pending_count, 0);
+      assert.equal(after.delegation.children.length, 4);
+    };
 
     const unavailableSetup = await browser.newPage({ viewport: { width: 390, height: 844 } });
     try {
@@ -188,6 +191,8 @@ module.exports = async ({ browser, baseUrl, agentKey, metadataFixture, captureDi
       releaseNavigation();
       await navigated.close();
     }
+
+    await completeConfirmedClone();
 
     await page.goto(`${baseUrl}/ui#agent/${encodeURIComponent(metadataFixture.leaf_key)}`, { waitUntil: "networkidle" });
     await page.getByText("More actions", { exact: true }).click();
