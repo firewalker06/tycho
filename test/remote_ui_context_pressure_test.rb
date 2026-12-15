@@ -26,6 +26,7 @@ module RemoteUIContextPressureTest
           `<button role="menuitem" class="${danger ? "danger" : ""}" ${attrs} ${disabled ? "disabled" : ""}><i>${icon}</i>${label}</button>`,
         moreMenuSeparator: () => '<span role="separator"></span>',
         moreMenuHtml: (items) => `<div role="menu">${items.join("")}</div>`,
+        contextRecoveryKeepsSource: (agent) => Boolean(agent?.latest_inquiry || agent?.prompt_queue_count),
       };
       vm.createContext(context);
       vm.runInContext(`${source.slice(start, end)}\nthis.renderContextPressureWarning = renderContextPressureWarning;`, context);
@@ -67,7 +68,7 @@ module RemoteUIContextPressureTest
       if (!compactionHtml.includes("No context percentage is shown") || compactionHtml.includes("NaN%")) {
         throw new Error("reported-only warning must explain that no percentage is available");
       }
-      if (!source.includes("archive_source: true") || !source.includes("context_handoff: handoff") ||
+      if (!source.includes("const archiveSource = !contextRecoveryKeepsSource(source)") || !source.includes("context_handoff: handoff") ||
           !source.includes("start: handoff") || !styles.includes(".context-pressure-warning") ||
           !styles.includes(".context-pressure-dismiss") || !styles.includes("position: absolute") ||
           !styles.includes("width: var(--ds-touch-target)") || !styles.includes("height: var(--ds-touch-target)") ||
@@ -75,17 +76,17 @@ module RemoteUIContextPressureTest
         throw new Error("clone safety or warning styles are missing");
       }
 
-      async function runCloneCase({ handoff, reject = false }) {
-        const lifecycleStart = source.indexOf("function retireArchivedAgent");
+      async function runCloneCase({ handoff, retainsSourceWork = false, reject = false }) {
+        const lifecycleStart = source.indexOf("function agentHasArchiveWork");
         const lifecycleEnd = source.indexOf("\nfunction toggleBulkArchiveMode", lifecycleStart);
         if (lifecycleStart < 0 || lifecycleEnd < 0) throw new Error("missing context replacement lifecycle functions");
 
         const state = {
-          agents: [{ key: "source" }, { key: "unrelated" }],
+          agents: [{ key: "source", ...(retainsSourceWork ? { latest_inquiry: { id: "answer" }, prompt_queue_count: 9 } : {}) }, { key: "unrelated" }],
           activityAgents: new Map([["source", { key: "source" }], ["unrelated", { key: "unrelated" }]]),
           archivedAgentKeys: new Set(),
           archivedAgentCatalogConfirmedKeys: new Set(),
-          agentDetails: { source: { key: "source", running: true } },
+          agentDetails: { source: { key: "source", running: false, ...(retainsSourceWork ? { latest_inquiry: { id: "answer" }, prompt_queue_count: 9 } : {}) } },
           agentDetailRequestSequences: new Map(),
           activityRevision: "old",
           resourceMutationGeneration: 0,
@@ -96,6 +97,9 @@ module RemoteUIContextPressureTest
         let mutationError = null;
         const lifecycle = {
           state,
+          agentIsRunning: (agent) => Boolean(agent?.running),
+          cloneCanArchiveSource: (agent) => !agent?.prompt_queue_count,
+          cloneNeedsInquiryConfirmation: (agent) => Boolean(agent?.latest_inquiry || agent?.awaiting_input || agent?.suspended_inquiry),
           findAgent: (key) => state.agentDetails[key] || state.agents.find((agent) => agent.key === key),
           removeAgent: (key) => {
             state.agents = state.agents.filter((agent) => agent.key !== key);
@@ -113,7 +117,7 @@ module RemoteUIContextPressureTest
           apiPost: async (path, payload) => {
             request = { path, payload };
             if (reject) throw new Error("archive rejected");
-            return { agent: { key: "replacement", running: handoff }, source_agent_key: "source", archived: true };
+            return { agent: { key: "replacement", running: handoff }, source_agent_key: "source", archived: !retainsSourceWork };
           },
           mutate: (callback) => {
             mutation = callback().catch((error) => { mutationError = error; });
@@ -124,7 +128,7 @@ module RemoteUIContextPressureTest
         lifecycle.cloneForContextPressure("source", handoff);
         await mutation;
 
-        if (request.payload.archive_source !== true || request.payload.context_handoff !== handoff || request.payload.start !== handoff) {
+        if (request.payload.archive_source !== !retainsSourceWork || request.payload.context_handoff !== handoff || request.payload.start !== handoff) {
           throw new Error(`clone payload mismatch: ${JSON.stringify(request)}`);
         }
         if (reject) {
@@ -136,11 +140,13 @@ module RemoteUIContextPressureTest
         }
 
         const keys = state.agents.map((agent) => agent.key);
-        if (keys.length !== 2 || keys[0] !== "replacement" || keys[1] !== "unrelated" ||
-            state.activityAgents.has("source") || !state.archivedAgentKeys.has("source") ||
-            state.resourceMutationGeneration !== 1 ||
-            state.agentDetails.source?.archived !== true || state.agentDetails.source?.running !== false ||
-            route?.key !== "replacement") {
+        const sourceWasRetired = !retainsSourceWork;
+        if (keys.length !== (sourceWasRetired ? 2 : 3) || keys[0] !== "replacement" ||
+            (sourceWasRetired && (state.activityAgents.has("source") || !state.archivedAgentKeys.has("source") ||
+              state.agentDetails.source?.archived !== true || state.agentDetails.source?.running !== false)) ||
+            (!sourceWasRetired && (!state.activityAgents.has("source") || state.archivedAgentKeys.has("source") ||
+              state.agentDetails.source?.latest_inquiry?.id !== "answer" || state.agentDetails.source?.prompt_queue_count !== 9)) ||
+            state.resourceMutationGeneration !== (sourceWasRetired ? 1 : 0) || route?.key !== "replacement") {
           throw new Error(`successful replacement left stale active state: ${JSON.stringify({ keys, route })}`);
         }
       }
@@ -148,6 +154,8 @@ module RemoteUIContextPressureTest
       Promise.resolve().then(async () => {
         await runCloneCase({ handoff: false });
         await runCloneCase({ handoff: true });
+        await runCloneCase({ handoff: false, retainsSourceWork: true });
+        await runCloneCase({ handoff: true, retainsSourceWork: true });
         await runCloneCase({ handoff: true, reject: true });
       }).catch((error) => {
         console.error(error);
