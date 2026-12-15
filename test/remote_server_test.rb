@@ -64,6 +64,7 @@ module RemoteServerTest
     assert_remote_context_pressure_clone_failure_preserves_source
     assert_remote_archive_rejection_compensates_independently
     assert_remote_context_replacement_rejects_unsafe_source
+    assert_remote_context_replacement_retains_unsafe_source
     assert_remote_context_replacement_archives_confirmed_inquiry
     assert_remote_context_replacement_commits_after_incidental_failure
     assert_context_replacement_follow_ups_continue_after_each_failure
@@ -2965,6 +2966,40 @@ module RemoteServerTest
         replace_constant(HQ, :AGENT_LOGS_DIR, old_logs_dir) if old_logs_dir
         replace_constant(HQ, :AGENT_ARCHIVE_DIR, old_archive_dir) if old_archive_dir
       end
+    end
+  end
+
+  def assert_remote_context_replacement_retains_unsafe_source
+    Dir.mktmpdir("hq-remote-context-retained-source") do |dir|
+      old_agents_file = replace_constant(HQ, :AGENTS_FILE, File.join(dir, "managed_agents.json"))
+      old_logs_dir = replace_constant(HQ, :AGENT_LOGS_DIR, File.join(dir, "agents"))
+      workspace = File.join(dir, "workspace")
+      FileUtils.mkdir_p(HQ::AGENT_LOGS_DIR)
+      FileUtils.mkdir_p(workspace)
+      service = HQ::RemoteService.new(registry: registry_for(dir, workspace))
+      created = service.create_agent("project_key" => "web", "template_key" => "custom", "name" => "Inquiry source",
+                                     "prompt" => "Keep this answer and queue.", "agent" => "codex")
+      store = service.instance_variable_get(:@agent_store)
+      source = service.send(:load_all_agents).find { |agent| agent.key == created[:key] }
+      source.send(:memory_store).append_inquiry_request!({ "message" => "Choose", "fields" => [] }, inquiry_id: "retain")
+      source.enqueue_prompt!(prompt: "Queued user work", source: "user")
+      store.save([source])
+
+      result = service.clone_agent(source.key, "archive_source" => false, "context_handoff" => true, "start" => true)
+      agents = service.send(:load_all_agents)
+      retained = agents.find { |agent| agent.key == source.key }
+      replacement = agents.find { |agent| agent.key == result.dig(:agent, :key) }
+      assert(!result[:archived] && retained.inquiry_blocking_prompt_queue? && retained.pending_prompts?,
+             "expected answer-mode recovery to preserve the source inquiry and queue")
+      assert(replacement && replacement.run_count == 1,
+             "expected handoff recovery to start a separate replacement")
+      handoff = HQ::AgentMemory.new(replacement).events.find { |event| event.dig("metadata", "context_handoff") }
+      assert(handoff.fetch("content").include?("Operational state remains on the source agent") &&
+             !handoff.fetch("content").include?("will be archived"),
+             "expected retained-source handoff to describe the source accurately")
+    ensure
+      replace_constant(HQ, :AGENTS_FILE, old_agents_file) if old_agents_file
+      replace_constant(HQ, :AGENT_LOGS_DIR, old_logs_dir) if old_logs_dir
     end
   end
 

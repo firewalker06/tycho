@@ -1046,16 +1046,17 @@ def selected_screen_items
       pressure = source&.context_pressure
       return [self, nil] unless pressure&.fetch("warning", false)
 
-      @agent_store.assert_context_replacement_archive_safe!(source.key)
+      archive_source = context_pressure_recovery_archives_source?(source)
+      @agent_store.assert_context_replacement_archive_safe!(source.key) if archive_source
       close_sidebar!
       target = @agent_store.clone_agent(source, existing_agents: @all_agents)
       project = @registry.projects.find { |candidate| candidate.key == target.project_key }
       @agent_store.ensure_project_context_prompt!(target, project) if project
-      target = persist_context_pressure_clone!(source, target, handoff: true)
+      target = persist_context_pressure_clone!(source, target, handoff: true, archive_source:)
       @selected[:agents] = @agents.index(target) || 0
       replacement = @agent_store.start_agent!(target.key)
       replace_agent_instance!(target, replacement)
-      archive_context_pressure_source!(source, target)
+      archive_context_pressure_source!(source, target) if archive_source
       _, chat_command = finalize_context_pressure_replacement!(source, replacement)
       [self, Bubbletea.batch(*[schedule_action_poll, chat_command].compact)]
     rescue StandardError => e
@@ -1070,19 +1071,20 @@ def selected_screen_items
       pressure = source&.context_pressure
       return [self, nil] unless pressure&.fetch("warning", false)
 
-      @agent_store.assert_context_replacement_archive_safe!(source.key)
+      archive_source = context_pressure_recovery_archives_source?(source)
+      @agent_store.assert_context_replacement_archive_safe!(source.key) if archive_source
       close_sidebar!
       target = @agent_store.clone_agent(source, existing_agents: @all_agents)
-      target = persist_context_pressure_clone!(source, target, handoff: false)
-      archive_context_pressure_source!(source, target)
+      target = persist_context_pressure_clone!(source, target, handoff: false, archive_source:)
+      archive_context_pressure_source!(source, target) if archive_source
       finalize_context_pressure_replacement!(source, target)
     rescue StandardError => e
       HQ.logger.error("Agent") { "Context fresh clone failed for #{source&.key}: #{e.class}: #{e.message}" }
       [self, nil]
     end
 
-    def persist_context_pressure_clone!(source, target, handoff:)
-      if source.scheduled?
+    def persist_context_pressure_clone!(source, target, handoff:, archive_source:)
+      if source.scheduled? && archive_source
         result = Scheduler.new(registry: @registry).replace_session_target!(
           source_key: source.key,
           target: target,
@@ -1095,11 +1097,21 @@ def selected_screen_items
         return @agents.find { |agent| agent.key == result.dig(:agent)&.key } || result.fetch(:agent)
       end
 
-      ContextHandoff.prepare!(source, target, archive_source: true) if handoff
+      ContextHandoff.prepare!(source, target, archive_source:) if handoff
       @agents.unshift(target)
       @agents = sort_agents(@agents)
       save_agents!
       target
+    end
+
+    # A recovery clone can run beside its source. This is required when the
+    # source owns an answer form or queued work; it also leaves a schedule on
+    # that source instead of moving it before an archive can be safe.
+    def context_pressure_recovery_archives_source?(source)
+      return false if source.inquiry_blocking_prompt_queue?
+      return false if source.pending_prompts? && !source.delegation_callback_prompts_only?
+
+      true
     end
 
     def archive_context_pressure_source!(source, target)
