@@ -68,25 +68,24 @@ module.exports = async ({ browser, baseUrl, agentKey, metadataFixture, captureDi
       const cloneResponse = page.waitForResponse(response => response.url().endsWith(`/agents/${agentKey}/clone`) && response.request().method() === "POST");
       await page.locator("#agent-form button[type=submit]").click();
       const response = await cloneResponse;
-      assert.equal(response.status(), 409);
+      assert.equal(response.status(), 201);
       const result = await response.json();
-      assert.equal(result.error, "Answer or retire the unresolved inquiry before context replacement");
-      await page.locator("#agent-form [role=alert]").getByText(result.error, { exact: true }).waitFor();
-      assert.equal(await page.locator("#agent-name").inputValue(), "Edited synthetic parent");
-      const alert = page.locator("#agent-form [role=alert]");
-      const alertBounds = await alert.evaluate(element => {
-        const rect = element.getBoundingClientRect();
-        const actions = document.querySelector("#agent-form .form-actions").getBoundingClientRect();
-        return { top: rect.top, bottom: rect.bottom, actionTop: actions.top, focused: element === document.activeElement };
-      });
-      assert(alertBounds.focused && alertBounds.top >= 0 && alertBounds.bottom <= Math.min(viewport.height, alertBounds.actionTop), "error must be focused and visible above the actions");
+      assert.equal(result.archived, false);
+      assert(result.agent?.key && result.agent.key !== agentKey, "safe clone must create a new agent");
+      assert.equal(response.request().postDataJSON().archive_source, false);
+      await page.waitForURL(url => !url.hash.endsWith("/clone"));
       if (captureDir) {
         fs.mkdirSync(captureDir, { recursive: true });
         await page.screenshot({ path: path.join(captureDir, `delegated-actions-${viewport.width}.png`) });
       }
+      if (viewport.width !== 390) {
+        await page.goto(`${baseUrl}/ui#agent/${encodeURIComponent(agentKey)}/clone`, { waitUntil: "networkidle" });
+        await page.locator("#agent-form").waitFor();
+      }
     }
     const after = await page.evaluate(async key => (await (await fetch(`/agents/${key}`)).json()).agent, agentKey);
     assert.equal(after.archived, false);
+    assert.equal(after.awaiting_input, true);
     assert.equal(after.prompt_queue.pending_count, 2);
     assert.equal(after.delegation.children.length, 4);
 
