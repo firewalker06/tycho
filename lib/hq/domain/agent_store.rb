@@ -431,7 +431,7 @@ module HQ
         color_index: next_color_index(existing_agents),
         schedule_key: schedule_key
       )
-      seed_memory_system_prompts!(agent, project, prompt)
+      seed_memory_system_prompts!(agent, project, prompt, prompt_role: "schedule")
       attach_usage_metrics_store(agent)
     end
 
@@ -2164,14 +2164,14 @@ module HQ
       ensure_project_context_prompt!(agent, project)
     end
 
-    def seed_memory_system_prompts!(agent, project, prompt)
+    def seed_memory_system_prompts!(agent, project, prompt, prompt_role: "base")
       created_at = agent.created_at || Time.now
       memory = HQ::AgentMemory.new(agent)
       return if memory.exists?
 
       project_context = project_context_prompt(project)
       memory.append_system_prompt!(project_context, created_at:, prompt_role: "project_context")
-      memory.append_system_prompt!(prompt.to_s, created_at:, prompt_role: "base") unless prompt.to_s.strip.empty?
+      memory.append_system_prompt!(prompt.to_s, created_at:, prompt_role:) unless prompt.to_s.strip.empty?
     rescue StandardError
       nil
     end
