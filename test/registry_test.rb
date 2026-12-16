@@ -15,6 +15,7 @@ module RegistryTest
   module_function
 
   def run!
+    assert_managed_prompt_legacy_settings_roundtrip
     assert_registry_loads_system_prompts_from_sibling_config
     assert_registry_loads_model_and_effort_defaults
     assert_registry_resolves_response_style_inheritance
@@ -34,6 +35,29 @@ module RegistryTest
     assert_agent_store_backfills_project_tool_system_prompt
     assert_agent_store_adds_agent_system_context_to_execution_prompts
     puts "registry_test: ok"
+  end
+
+  def assert_managed_prompt_legacy_settings_roundtrip
+    previous = HQ::ManagedPromptCatalog.current
+    [
+      { "focus_guidance" => "Focus %{agent_key}." },
+      { "final_output" => "Custom output." },
+      { "focus_guidance" => "Focus %{agent_key}.", "final_output" => "Custom output." }
+    ].each do |legacy|
+      Dir.mktmpdir("hq-managed-prompts") do |dir|
+        path = File.join(dir, "hq.yml")
+        File.write(path, YAML.dump("projects" => [], "managed_prompts" => legacy.merge("resume" => "Custom resume.")))
+        registry = HQ::Registry.new(path: path)
+        canonical = registry.managed_prompts
+        assert(canonical.fetch("run_output").include?(legacy.values.first), "legacy content must load from hq.yml")
+        registry.update_managed_prompts!(canonical)
+        reloaded = HQ::Registry.new(path: path)
+        assert(reloaded.managed_prompts == canonical, "Settings save and reload must retain canonical content")
+        assert(YAML.safe_load(File.read(path)).fetch("managed_prompts") == canonical, "Settings must persist canonical keys")
+      end
+    end
+  ensure
+    HQ::ManagedPromptCatalog.current = previous
   end
 
   def assert_registry_persists_session_loop_settings

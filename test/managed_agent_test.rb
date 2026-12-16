@@ -1933,15 +1933,9 @@ module ManagedAgentTest
   end
 
   def assert_summary_sections_guidance(prompt, harness, phase)
-    assert(prompt.include?("Always provide a non-empty `summary`"),
-           "expected #{phase} #{harness} prompt to require the compact summary")
-    assert(prompt.include?("Set `summary_sections` to `null` for simple runs"),
-           "expected #{phase} #{harness} prompt to define the null case")
-    assert(prompt.include?("For substantive runs such as investigations, reviews, builds, or plans"),
-           "expected #{phase} #{harness} prompt to define when rich sections are useful")
-    assert(prompt.include?("Markdown `text` blocks") &&
-           prompt.include?(HQ::ManagedAgent::SUMMARY_SECTIONS_EXAMPLE),
-           "expected #{phase} #{harness} prompt to include Markdown list encoding guidance")
+    guidance = HQ::ManagedPromptCatalog.render("run_output")
+    assert(prompt.scan(guidance).length == 1,
+           "expected #{phase} #{harness} prompt to include run output exactly once")
   end
 
   def assert_agent_result_schema_describes_summary

@@ -54,6 +54,8 @@ module HQ
     def initialize(values = nil)
       raise ArgumentError, "Managed prompts must be a mapping" unless values.nil? || values.is_a?(Hash)
       supplied = (values || {}).transform_keys(&:to_s)
+      invalid = supplied.find { |_key, value| !value.is_a?(String) }
+      raise ArgumentError, "Managed prompt #{invalid.first.inspect} must be text" if invalid
       legacy = supplied.keys & LEGACY_DEFAULTS.keys
       unless supplied.key?("run_output") || legacy.empty?
         supplied["run_output"] = LEGACY_DEFAULTS.merge(supplied.slice(*legacy)).values.join("\n\n")
@@ -61,8 +63,6 @@ module HQ
       supplied = supplied.reject { |key, _value| LEGACY_DEFAULTS.key?(key) }
       unknown = supplied.keys.map(&:to_s) - DEFAULTS.keys
       raise ArgumentError, "Unknown managed prompt keys: #{unknown.join(', ')}" unless unknown.empty?
-      invalid = supplied.find { |_key, value| !value.is_a?(String) }
-      raise ArgumentError, "Managed prompt #{invalid.first.inspect} must be text" if invalid
       @values = DEFAULTS.merge(supplied.transform_keys(&:to_s))
       validate!
     end
