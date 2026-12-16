@@ -3268,7 +3268,7 @@ module HQ
       lines = [
         content,
         "",
-        "Attachments are available as files or links. Use the targets below when you need to inspect them:"
+        ManagedPromptCatalog.render("attachment_guidance")
       ]
       attachments.each do |attachment|
         title = attachment["title"].to_s.strip
