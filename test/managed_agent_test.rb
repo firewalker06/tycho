@@ -1800,9 +1800,9 @@ module ManagedAgentTest
       assert(!system_messages.any? { |content| content.include?("Legacy Focus context") },
              "expected Conversation to hide migrated legacy Focus context")
       assert(system_messages.include?("Base instructions.") &&
-             system_messages.include?("Project system prompt") &&
+             !system_messages.include?("Project system prompt") &&
              system_messages.include?("Additional system prompt"),
-             "expected Conversation to preserve other system prompts")
+             "expected Conversation to hide Tycho project context but preserve operator system prompts")
       assert(before_events == memory.events,
              "building an execution prompt must not change stored conversation history")
 

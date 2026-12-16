@@ -159,9 +159,7 @@ module HQ
 
     def self.with_final_output_checklist(prompt)
       text = prompt.to_s.rstrip
-      configured = ManagedPromptCatalog.current&.to_h&.fetch("final_output", nil)
-      checklist = configured == ManagedPromptCatalog.defaults.fetch("final_output") ? FINAL_OUTPUT_CHECKLIST :
-        (configured || FINAL_OUTPUT_CHECKLIST)
+      checklist = ManagedPromptCatalog.render("final_output")
       return checklist if text.empty?
       return text if text.include?(checklist)
 

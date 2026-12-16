@@ -278,6 +278,8 @@ module HQ
     # Do not show Tycho transport instructions as if an operator wrote them.
     # The memory event and native/system logs retain the complete evidence.
     def tycho_injected_conversation_event?(event)
+      return true if event["type"] == "system_prompt" && %w[project_context schedule agent_context].include?(event.dig("metadata", "prompt_role"))
+
       metadata = event["metadata"]
       return false unless metadata.is_a?(Hash)
 

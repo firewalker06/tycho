@@ -44,7 +44,7 @@ module HQ
     PollEvent = Struct.new(:agent_key, :from_status, :to_status, :run_count, keyword_init: true)
 
     def self.scheduled_system_prompt_template
-      SCHEDULE_SYSTEM_PROMPT_TEMPLATE
+      ManagedPromptCatalog.render("schedule", title: "%{title}")
     end
 
     def self.schedule_system_prompt(schedule_key:, name:, system_message: nil)
@@ -2185,13 +2185,7 @@ module HQ
     end
 
     def project_context_prompt(project)
-      lines = [
-        "Project:",
-        "- Key: #{project.key}",
-        "- Name: #{project.name}",
-        "- Path: #{project.path}"
-      ]
-      lines.join("\n")
+      ManagedPromptCatalog.render("project_context", project_key: project.key, project_name: project.name, project_path: project.path)
     end
 
     def project_for(project_key)
