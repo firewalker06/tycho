@@ -281,7 +281,7 @@ module HQ
       if event["type"] == "system_prompt"
         role = event.dig("metadata", "prompt_role")
         return true if %w[project_context schedule agent_context].include?(role)
-        return true if role == "base" && !@agent.schedule_key.to_s.empty?
+        return true if role == "base" && @agent.template_key == "scheduled"
       end
 
       metadata = event["metadata"]
