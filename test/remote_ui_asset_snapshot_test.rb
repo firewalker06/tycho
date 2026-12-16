@@ -30,8 +30,40 @@ module RemoteUIAssetSnapshotTest
     assert_pull_request_comment_sections_are_unlimited
     assert_detail_composer_submissions_are_optimistic
     assert_mobile_dock_and_pending_attachment_layout
+    assert_managed_prompt_event_editor_contract
     assert_non_assistant_conversation_blocks_are_quiet
     puts "remote_ui_asset_snapshot_test: ok"
+  end
+
+  def assert_managed_prompt_event_editor_contract
+    javascript = File.read(File.join(ROOT, "lib", "hq", "remote_ui", "assets", "app.js"))
+    renderer = javascript[/function renderManagedPromptSettings\(prompts = \{\}\).*?^}/m].to_s
+    keys = %w[
+      agent_context focus_guidance tycho_skill first_run_title later_run_title resume
+      attachment_guidance project_context schedule queue_work delegated_reports context_handoff
+      context_handoff_rejected handoff_active_state handoff_archived_state handoff_active_instruction
+      handoff_archived_instruction sleep_recovery validation_retry structured_output response_style final_output
+    ]
+    raise "missing managed prompt event editor" if renderer.empty?
+
+    events = renderer[/const events = \[(.*?)\n  \];/m].to_s
+    missing = keys.reject { |key| events.include?(%Q{"#{key}"}) }
+    raise "managed prompt event editor misses keys: #{missing.join(", ")}" unless missing.empty?
+    repeated = keys.select { |key| events.scan(%Q{"#{key}"}).length != 1 }
+    raise "managed prompt event editor must group each key once: #{repeated.join(", ")}" unless repeated.empty?
+
+    required = [
+      "Every managed run",
+      "Validation corrections are separate requests.",
+      "Queued work delivery",
+      "Child report arrival",
+      "Condition: source remains active.",
+      "Condition: source archives after replacement starts.",
+      "a result schema exists and retries are enabled",
+      "Codex, Claude, OpenCode, Pi, Antigravity, and DSH"
+    ]
+    missing = required.reject { |text| renderer.include?(text) }
+    raise "managed prompt event conditions are incomplete: #{missing.join(", ")}" unless missing.empty?
   end
 
   def assert_delegated_list_wiring_and_styles

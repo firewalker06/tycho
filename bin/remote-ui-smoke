@@ -1097,6 +1097,7 @@ def write_smoke_script(path)
       const quickAgentsPriorityOnly = process.env.TYCHO_REMOTE_UI_QUICK_AGENTS_PRIORITY_ONLY === "1";
       const optimisticDetailFormsOnly = process.env.TYCHO_REMOTE_UI_OPTIMISTIC_DETAIL_FORMS_ONLY === "1";
       const queueControlsOnly = process.env.TYCHO_REMOTE_UI_QUEUE_CONTROLS_ONLY === "1";
+      const managedPromptsOnly = process.env.TYCHO_REMOTE_UI_MANAGED_PROMPTS_ONLY === "1";
       const notificationOnly = process.env.TYCHO_REMOTE_UI_NOTIFICATION_ONLY === "1";
       const markdownFrontmatterOnly = process.env.TYCHO_REMOTE_UI_MARKDOWN_FRONTMATTER_ONLY === "1";
       const scheduleReplacementMode = process.env.TYCHO_REMOTE_UI_SCHEDULE_REPLACEMENT_MODE || "";
@@ -1136,6 +1137,15 @@ def write_smoke_script(path)
         await smoke({ page, baseUrl });
         if (errors.length) throw new Error(`Settings browser errors: ${errors.join("; ")}`);
         console.log("remote-ui-smoke: settings ok");
+        await browser.close();
+        return;
+      }
+
+      if (managedPromptsOnly) {
+        const smoke = require(#{File.join(ROOT, "test", "browser", "managed_prompts_smoke.js").inspect});
+        await smoke({ page, baseUrl, captureDir });
+        if (errors.length) throw new Error(`Managed prompt Settings browser errors: ${errors.join("; ")}`);
+        console.log("remote-ui-smoke: managed prompt settings ok");
         await browser.close();
         return;
       }
