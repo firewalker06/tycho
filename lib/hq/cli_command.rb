@@ -251,6 +251,7 @@ module HQ
         argument :project_key, required: true, desc: "Project key"
         argument :prompt, required: true, desc: "Initial prompt for the agent"
         option :model, desc: "Model override (e.g. claude-opus-5-5)"
+        option :reasoning_effort, desc: "Reasoning effort override"
         option :harness, desc: "Agent harness override (codex, claude, opencode, pi, agy, dsh, or a configured custom profile)"
         option :name, desc: "Agent name override"
         option :template, desc: "Template key to use (defaults to project's first template)"
@@ -1838,6 +1839,8 @@ module HQ
       name = agent.name if name.empty?
       model = opts[:model].to_s.strip
       model = nil if model.empty?
+      reasoning_effort = opts[:reasoning_effort].to_s.strip
+      reasoning_effort = agent.reasoning_effort if reasoning_effort.empty?
 
       agent.update!(
         name: name,
@@ -1846,7 +1849,7 @@ module HQ
         prompt: prompt.strip,
         agent: harness,
         model: model,
-        reasoning_effort: agent.reasoning_effort
+        reasoning_effort: reasoning_effort
       )
       agent_store.ensure_project_context_prompt!(agent, project)
 
@@ -2520,7 +2523,8 @@ module HQ
         name: "name",
         template: "template_key",
         harness: "agent",
-        model: "model"
+        model: "model",
+        reasoning_effort: "reasoning_effort"
       }.each do |option, field|
         value = opts[option].to_s.strip
         body[field] = value unless value.empty?
