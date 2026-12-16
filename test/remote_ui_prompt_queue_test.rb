@@ -214,6 +214,15 @@ module RemoteUIPromptQueueTest
       if (!ordinary.includes("Delegated agent reports:") || ordinary.includes("Success child</strong><badge>")) {
         throw new Error("ordinary messages must not be interpreted as delegated reports");
       }
+      const recovery = context.renderPromptQueueEntry(agent, { id: "recovery", prompt: "Do not expose this instruction", source: "sleep_circuit_breaker_recovery" }, 0);
+      if (recovery.includes("Do not expose this instruction") || recovery.includes("data-edit-queued-prompt") ||
+          recovery.includes("prompt-queue-edit") || !recovery.includes("data-delete-queued-prompt")) {
+        throw new Error("sleep recovery must hide injected text and Edit while retaining Delete");
+      }
+      const operator = context.renderPromptQueueEntry(agent, { id: "operator", prompt: "Operator message", source: "user" }, 0);
+      if (!operator.includes("data-edit-queued-prompt") || !operator.includes("prompt-queue-edit")) {
+        throw new Error("ordinary operator entries must remain editable");
+      }
 
       const readQueueHtml = context.renderQueueReadConversationBlock({
         id: "queue-read-1", kind: "message", role: "user", content: `Review the failing test\n\n---\n\n${delegatedPayload}`,
