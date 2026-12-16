@@ -16,7 +16,7 @@ Settings groups the same stored keys by the event that adds them. A key can be s
 | Schedule-owned agent setup | `schedule` | Generated when a schedule-owned session is created or an agent is adopted. A saved non-empty schedule message overrides it. Recurring executions use the recurring user message and retained context. |
 | Queued work delivery | `queue_work` | Added when Tycho delivers a durable queue batch. |
 | Child report arrival | `delegated_reports` | Added when a delegated child report reaches its parent. |
-| Context handoff | `context_handoff`, `handoff_active_state`, `handoff_archived_state`, `handoff_active_instruction`, `handoff_archived_instruction` | Added for source replacement. The four handoff-state fields are used when the handoff is set to archive the source after replacement starts. |
+| Context handoff | `context_handoff`, `handoff_active_state`, `handoff_active_instruction`, `handoff_archived_state`, `handoff_archived_instruction` | Added for source replacement. `handoff_active_state` and `handoff_active_instruction` apply when the handoff keeps the source active (`archive_source` false). `handoff_archived_state` and `handoff_archived_instruction` apply when the handoff archives the source after replacement starts (`archive_source` true). |
 | Handoff archive rejection | `context_handoff_rejected` | Added only when work arrives before the source archive completes. |
 | Circuit-breaker and attachment composition | `sleep_recovery`, `attachment_guidance` | Recovery follows stopped blocking waits. Attachment guidance applies while composing messages with attachments. |
 | Fresh structured-output invocation | `structured_output` | Added only for a fresh OpenCode, Pi, or DSH invocation with a usable result schema. |

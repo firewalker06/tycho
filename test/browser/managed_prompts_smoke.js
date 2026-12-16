@@ -22,8 +22,18 @@ module.exports = async function managedPromptsSmoke({ page, baseUrl, captureDir 
     for (const label of ["Every managed run", "Schedule-owned agent setup", "Queued work delivery", "Child report arrival", "Output correction retry"]) {
       assert(await form.getByText(label, { exact: true }).isVisible(), `${label} is visible`);
     }
+    const activeCondition = "Condition: handoff keeps the source active (archive_source false).";
     const archiveCondition = "Condition: handoff is set to archive the source after replacement starts.";
-    assert.equal(await form.getByText(archiveCondition, { exact: true }).count(), 4, "archive policy labels all four handoff fields");
+    assert.equal(await form.getByText(activeCondition, { exact: true }).count(), 2, "active policy labels two fields");
+    assert.equal(await form.getByText(archiveCondition, { exact: true }).count(), 2, "archive policy labels two fields");
+    for (const key of ["handoff_active_state", "handoff_active_instruction"]) {
+      const field = form.locator(`label.ui-field:has(textarea[name="${key}"])`);
+      assert.equal(await field.getByText(activeCondition, { exact: true }).count(), 1, `${key} has the active-source policy`);
+    }
+    for (const key of ["handoff_archived_state", "handoff_archived_instruction"]) {
+      const field = form.locator(`label.ui-field:has(textarea[name="${key}"])`);
+      assert.equal(await field.getByText(archiveCondition, { exact: true }).count(), 1, `${key} has the archive-source policy`);
+    }
     assert(await form.getByText(/result schema exists and retries are enabled/).isVisible());
     assert(await form.getByText(/Codex, Claude, OpenCode, Pi, Antigravity, and DSH/).isVisible());
 

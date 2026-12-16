@@ -58,12 +58,19 @@ module RemoteUIAssetSnapshotTest
       "Queued work delivery",
       "Child report arrival",
       "Schedule-owned agent setup",
+      "Condition: handoff keeps the source active (archive_source false).",
       "Condition: handoff is set to archive the source after replacement starts.",
       "a result schema exists and retries are enabled",
       "Codex, Claude, OpenCode, Pi, Antigravity, and DSH"
     ]
     missing = required.reject { |text| renderer.include?(text) }
     raise "managed prompt event conditions are incomplete: #{missing.join(", ")}" unless missing.empty?
+
+    conditions = renderer[/const promptConditions = \{(.*?)\n  \};/m].to_s
+    active = %w[handoff_active_state handoff_active_instruction]
+    archived = %w[handoff_archived_state handoff_archived_instruction]
+    active.each { |key| raise "#{key} must use the active-source policy" unless conditions.include?(%Q{#{key}: "Condition: handoff keeps the source active (archive_source false)."}) }
+    archived.each { |key| raise "#{key} must use the archive-source policy" unless conditions.include?(%Q{#{key}: "Condition: handoff is set to archive the source after replacement starts."}) }
   end
 
   def assert_delegated_list_wiring_and_styles
