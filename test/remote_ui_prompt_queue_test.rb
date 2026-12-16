@@ -173,6 +173,14 @@ module RemoteUIPromptQueueTest
         throw new Error("delegated report payload was not safely rendered as readable content");
       }
 
+      const configuredHeading = context.renderPromptQueueEntry(agent, {
+        id: "configured-heading", prompt: "Customized transport heading\nnot JSON", state: "queued", source: "delegation_callback",
+        message_metadata: { delegation_reports: [{ agent: { name: "Configured child" }, status: "success", summary: "Structured metadata survives." }] }
+      }, 0);
+      if (!configuredHeading.includes("Configured child") || configuredHeading.includes("Customized transport heading")) {
+        throw new Error("delegated report metadata must render independently of its editable transport heading");
+      }
+
       const suppressedRecovery = context.renderDelegatedAgentRecovery({
         type: "sleep_circuit_breaker", incident_id: "incident-loop", expected_safety_behavior: true,
         state: "suppressed", parent_action: "required", reason: "recovery_loop",
@@ -205,6 +213,15 @@ module RemoteUIPromptQueueTest
       const ordinary = context.renderPromptQueueEntry(agent, { id: "ordinary", prompt: delegatedPayload, source: "user" }, 0);
       if (!ordinary.includes("Delegated agent reports:") || ordinary.includes("Success child</strong><badge>")) {
         throw new Error("ordinary messages must not be interpreted as delegated reports");
+      }
+      const recovery = context.renderPromptQueueEntry(agent, { id: "recovery", prompt: "Do not expose this instruction", source: "sleep_circuit_breaker_recovery" }, 0);
+      if (recovery.includes("Do not expose this instruction") || recovery.includes("data-edit-queued-prompt") ||
+          recovery.includes("prompt-queue-edit") || !recovery.includes("data-delete-queued-prompt")) {
+        throw new Error("sleep recovery must hide injected text and Edit while retaining Delete");
+      }
+      const operator = context.renderPromptQueueEntry(agent, { id: "operator", prompt: "Operator message", source: "user" }, 0);
+      if (!operator.includes("data-edit-queued-prompt") || !operator.includes("prompt-queue-edit")) {
+        throw new Error("ordinary operator entries must remain editable");
       }
 
       const readQueueHtml = context.renderQueueReadConversationBlock({

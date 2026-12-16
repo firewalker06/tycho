@@ -155,6 +155,7 @@ module HQ
 
       events.each_with_index do |event, sequence|
         next if migrated_agent_context_event?(event)
+        next if tycho_injected_conversation_event?(event)
 
         sequence = event["sequence"] || sequence
         timestamp = parse_time(event["created_at"])
@@ -272,6 +273,22 @@ module HQ
 
     def migrated_agent_context_event?(event)
       event["type"] == "system_prompt" && event.dig("metadata", "prompt_role") == "agent_context"
+    end
+
+    # Do not show Tycho transport instructions as if an operator wrote them.
+    # The memory event and native/system logs retain the complete evidence.
+    def tycho_injected_conversation_event?(event)
+      if event["type"] == "system_prompt"
+        role = event.dig("metadata", "prompt_role")
+        return true if %w[project_context schedule agent_context].include?(role)
+        return true if role == "base" && @agent.template_key == "scheduled"
+      end
+
+      metadata = event["metadata"]
+      return false unless metadata.is_a?(Hash)
+
+      metadata["context_handoff"] == true ||
+        metadata["context_handoff_archive_rejected"] == true
     end
 
     def projection_entries_from_raw(raw_path)

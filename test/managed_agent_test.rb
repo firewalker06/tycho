@@ -1800,11 +1800,20 @@ module ManagedAgentTest
       assert(!system_messages.any? { |content| content.include?("Legacy Focus context") },
              "expected Conversation to hide migrated legacy Focus context")
       assert(system_messages.include?("Base instructions.") &&
-             system_messages.include?("Project system prompt") &&
+             !system_messages.include?("Project system prompt") &&
              system_messages.include?("Additional system prompt"),
-             "expected Conversation to preserve other system prompts")
+             "expected Conversation to hide Tycho project context but preserve operator system prompts")
       assert(before_events == memory.events,
              "building an execution prompt must not change stored conversation history")
+
+      adopted = HQ::ManagedAgent.new(
+        key: "adopted-template-agent", name: "Adopted template", project_key: "demo", template_key: "custom",
+        workspace: dir, prompt: "Operator base template.", schedule_key: "adopted-schedule"
+      )
+      HQ::AgentMemory.new(adopted).append_system_prompt!("Operator base template", prompt_role: "base")
+      adopted_system = HQ::AgentChatLog.new(adopted).chat_blocks.select { |block| block.kind == :message && block.role == "system" }
+      assert(adopted_system.any? { |block| block.content == "Operator base template" },
+             "adopting a schedule must not hide an ordinary agent base template")
 
       quoted_agent = HQ::ManagedAgent.new(
         key: "focus-quote-agent", name: "Focus quote", project_key: "demo", template_key: "custom",

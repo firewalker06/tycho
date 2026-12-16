@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "constants"
+require_relative "managed_prompt_catalog"
 require_relative "file_transaction"
 require_relative "file_store"
 require_relative "queue_store"
@@ -39,18 +40,11 @@ module HQ
       end
     end
     PALETTE_SIZE = HQ::UI::Rendering::Styles::CHAT_BORDER_PALETTE.length
-    SCHEDULE_SYSTEM_PROMPT_TEMPLATE = [
-      "This managed agent is owned by the Tycho schedule %{title}.",
-      "Treat each scheduled user message as one recurring run in the same long-lived session.",
-      "Use prior session context when it helps, but make each run's outcome clear and operator-facing.",
-      "When a run reviews or changes a pull request, attach its canonical GitHub pull request URL and state the outcome briefly.",
-      ManagedAgent::NO_ACTION_STATUS_GUIDANCE,
-      "If you need human input, ask a precise structured inquiry and stop instead of guessing."
-    ].join("\n")
+    SCHEDULE_SYSTEM_PROMPT_TEMPLATE = ManagedPromptCatalog.defaults.fetch("schedule")
     PollEvent = Struct.new(:agent_key, :from_status, :to_status, :run_count, keyword_init: true)
 
     def self.scheduled_system_prompt_template
-      SCHEDULE_SYSTEM_PROMPT_TEMPLATE
+      ManagedPromptCatalog.render("schedule", title: "%{title}")
     end
 
     def self.schedule_system_prompt(schedule_key:, name:, system_message: nil)
@@ -59,7 +53,7 @@ module HQ
 
       label = name.to_s.strip
       title = label.empty? ? schedule_key.to_s : "#{label} (#{schedule_key})"
-      format(scheduled_system_prompt_template, title:)
+      ManagedPromptCatalog.render("schedule", title:)
     end
 
     class PromptInputRejected < ArgumentError; end
@@ -437,7 +431,7 @@ module HQ
         color_index: next_color_index(existing_agents),
         schedule_key: schedule_key
       )
-      seed_memory_system_prompts!(agent, project, prompt)
+      seed_memory_system_prompts!(agent, project, prompt, prompt_role: "schedule")
       attach_usage_metrics_store(agent)
     end
 
@@ -1898,8 +1892,7 @@ module HQ
       incident_id = incident.fetch("id")
       accepted_at = now
       command = "tycho agent send #{Shellwords.escape(agent.key)} \"<continuation>\" --delay 60"
-      prompt = "This session was abruptly stopped by Tycho's sleep circuit breaker. " \
-               "Continue without blocking waits. Schedule future work with `#{command}` instead of sleeping."
+      prompt = ManagedPromptCatalog.render("sleep_recovery", command:)
       agent.enqueue_prompt!(
         id: "sleep-recovery:#{incident_id}",
         prompt:,
@@ -2171,14 +2164,14 @@ module HQ
       ensure_project_context_prompt!(agent, project)
     end
 
-    def seed_memory_system_prompts!(agent, project, prompt)
+    def seed_memory_system_prompts!(agent, project, prompt, prompt_role: "base")
       created_at = agent.created_at || Time.now
       memory = HQ::AgentMemory.new(agent)
       return if memory.exists?
 
       project_context = project_context_prompt(project)
       memory.append_system_prompt!(project_context, created_at:, prompt_role: "project_context")
-      memory.append_system_prompt!(prompt.to_s, created_at:, prompt_role: "base") unless prompt.to_s.strip.empty?
+      memory.append_system_prompt!(prompt.to_s, created_at:, prompt_role:) unless prompt.to_s.strip.empty?
     rescue StandardError
       nil
     end
@@ -2192,13 +2185,7 @@ module HQ
     end
 
     def project_context_prompt(project)
-      lines = [
-        "Project:",
-        "- Key: #{project.key}",
-        "- Name: #{project.name}",
-        "- Path: #{project.path}"
-      ]
-      lines.join("\n")
+      ManagedPromptCatalog.render("project_context", project_key: project.key, project_name: project.name, project_path: project.path)
     end
 
     def project_for(project_key)

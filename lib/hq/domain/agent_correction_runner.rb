@@ -4,6 +4,7 @@ require "fileutils"
 require "json"
 require_relative "agent_prompt_transport"
 require_relative "agent_structured_result"
+require_relative "managed_prompt_catalog"
 require_relative "agent_structured_output_validator"
 
 module HQ
@@ -150,7 +151,7 @@ module HQ
         "correction_attempt" => attempt + 1,
         "correction_limit" => correction_limit,
         "errors" => errors,
-        "instruction" => "Return one complete corrected JSON payload matching the configured schema. Include every required field."
+        "instruction" => ManagedPromptCatalog.render("validation_retry")
       }
       @correction_input = @config["prompt_transport"] == "stdin" ? JSON.generate(feedback).encode(Encoding::UTF_8) : nil
       @config.fetch("correction_command").map do |argument|

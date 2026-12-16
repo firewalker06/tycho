@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "json"
+require_relative "managed_prompt_catalog"
 require "digest"
 
 require_relative "agent_archive_store"
@@ -236,7 +237,7 @@ module HQ
         "type" => "delegated_agent_reports",
         "reports" => ordered_reports(reports).map { |report| report_payload(report) }
       }
-      "Delegated agent reports:\n#{JSON.pretty_generate(payload)}"
+      "#{ManagedPromptCatalog.render("delegated_reports")}\n#{JSON.pretty_generate(payload)}"
     end
 
     def report_payload(report)

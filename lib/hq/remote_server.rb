@@ -712,6 +712,10 @@ module HQ
       if %w[PATCH PUT].include?(method) && parts == ["settings", "session-loops", "prompt-templates"]
         return ok(session_loops: service.update_session_loop_prompt_templates(body))
       end
+      return ok(managed_prompts: service.managed_prompt_settings) if method == "GET" && parts == ["settings", "managed-prompts"]
+      if %w[PATCH PUT].include?(method) && parts == ["settings", "managed-prompts"]
+        return ok(managed_prompts: service.update_managed_prompt_settings(body))
+      end
       return ok(response_style: service.response_style) if method == "GET" && parts == ["settings", "response-style"]
       if %w[PATCH PUT].include?(method) && parts == ["settings", "response-style"]
         return ok(response_style: service.update_response_style(body))
@@ -3444,6 +3448,18 @@ module HQ
       @registry.session_loop_settings
     end
 
+    def managed_prompt_settings
+      { prompts: @registry.managed_prompts, defaults: ManagedPromptCatalog.defaults }
+    end
+
+    def update_managed_prompt_settings(attrs)
+      prompts = attrs["prompts"] || attrs[:prompts]
+      raise Registry::ConfigError, "Managed prompts must be supplied" unless prompts.is_a?(Hash)
+
+      @registry.update_managed_prompts!(prompts)
+      managed_prompt_settings
+    end
+
     def update_session_loop_settings(attrs)
       @registry.update_session_loop_settings!(attrs)
     rescue ConfigError => e
@@ -5701,6 +5717,7 @@ module HQ
         prompt_template_count: prompt_template_count,
         schedule_system_message_template: AgentStore.scheduled_system_prompt_template,
         session_loop_settings: @registry.session_loop_settings,
+        managed_prompts: @registry.managed_prompts,
         quick_agent_settings: quick_agent_settings,
         active_projects: @projects.length,
         archived_projects: archived_project_count

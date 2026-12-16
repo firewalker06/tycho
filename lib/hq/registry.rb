@@ -5,6 +5,7 @@ require "digest"
 require "uri"
 require_relative "harness_registry"
 require_relative "domain/constants"
+require_relative "domain/managed_prompt_catalog"
 require_relative "domain/file_store"
 require_relative "domain/custom_prompt_files"
 
@@ -78,7 +79,7 @@ module HQ
     }.freeze
 
     attr_reader :path, :projects, :groups, :remote_servers, :system_prompts_path, :custom_harnesses,
-                :harness_catalogs, :harness_auth_snapshots, :session_loop_settings, :quick_agent_settings
+                :harness_catalogs, :harness_auth_snapshots, :session_loop_settings, :quick_agent_settings, :managed_prompts
 
     def archived_projects_path
       default_archived_path
@@ -107,6 +108,8 @@ module HQ
       @harness_catalogs = build_harness_catalogs(data["harness_catalogs"])
       @harness_auth_snapshots = build_harness_auth_snapshots(data["harness_auth_snapshots"])
       @session_loop_settings = build_session_loop_settings(data["session_loops"])
+      @managed_prompts = build_managed_prompts(data["managed_prompts"])
+      ManagedPromptCatalog.configure(@managed_prompts)
       saved_project = data["quick_agent"].is_a?(Hash) ? data["quick_agent"]["default_project_key"] : nil
       @quick_agent_settings = { default_project_key: saved_project.is_a?(String) ? saved_project.strip : nil }
       @groups = build_groups(data["groups"])
@@ -505,6 +508,17 @@ module HQ
       )
     end
 
+    def update_managed_prompts!(attrs)
+      prompts = build_managed_prompts(attrs)
+      with_config_lock do
+        data = load_yaml(@path)
+        data["managed_prompts"] = prompts
+        write_yaml(@path, data)
+      end
+      load!
+      @managed_prompts
+    end
+
     def archive_project!(project_key, archived_path: nil, deletion_request_id: nil)
       project = with_config_lock do
         assert_project_not_deleting!(project_key, request_id: deletion_request_id)
@@ -884,6 +898,16 @@ module HQ
         text = value.to_s.strip
         preserve_case ? text : text.downcase
       end.reject(&:empty?).uniq
+    end
+
+    def build_managed_prompts(value)
+      source = value.nil? ? {} : value
+      raise ConfigError, "Managed prompts must be a mapping" unless source.is_a?(Hash)
+
+      prompts = ManagedPromptCatalog.new(source).to_h
+      prompts
+    rescue ArgumentError => e
+      raise ConfigError, e.message
     end
 
     def normalize_agent(agent)

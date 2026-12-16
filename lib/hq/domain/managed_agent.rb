@@ -7,6 +7,7 @@ require_relative "queue_work"
 require_relative "queue_store"
 require_relative "agent_command_builder"
 require_relative "agent_prompt_transport"
+require_relative "managed_prompt_catalog"
 require_relative "custom_prompt_files"
 require_relative "harness_execution"
 require_relative "agent_memory"
@@ -158,10 +159,11 @@ module HQ
 
     def self.with_final_output_checklist(prompt)
       text = prompt.to_s.rstrip
-      return FINAL_OUTPUT_CHECKLIST if text.empty?
-      return text if text.include?(FINAL_OUTPUT_CHECKLIST)
+      checklist = ManagedPromptCatalog.render("final_output")
+      return checklist if text.empty?
+      return text if text.include?(checklist)
 
-      "#{text}\n\n#{FINAL_OUTPUT_CHECKLIST}"
+      "#{text}\n\n#{checklist}"
     end
 
     attr_reader :key, :name, :project_key, :template_key, :workspace, :prompt, :created_at, :role, :started_at,
@@ -3266,7 +3268,7 @@ module HQ
       lines = [
         content,
         "",
-        "Attachments are available as files or links. Use the targets below when you need to inspect them:"
+        ManagedPromptCatalog.render("attachment_guidance")
       ]
       attachments.each do |attachment|
         title = attachment["title"].to_s.strip
@@ -3306,7 +3308,7 @@ module HQ
                         inclusive: true,
                         ignored_metadata: { "queue_read" => true }
                       )
-                      latest.to_s.strip.empty? ? "Continue from the current HQ managed-agent state." : latest.to_s
+                      latest.to_s.strip.empty? ? ManagedPromptCatalog.render("resume") : latest.to_s
                     end
       if (batch = active_queue_work)
         contract = QueueWork.contract(batch, agent_key: @key)
@@ -3314,14 +3316,10 @@ module HQ
       end
       if run_count.zero?
         base_prompt = [base_prompt,
-                       "For this first prompt only, you may return agent_title_suggestion in the structured result. " \
-                       "Use a short task name: at most 3 words and fewer than 40 characters. " \
-                       "Return null or omit the field if no name is suitable."].join("\n\n")
+                       ManagedPromptCatalog.render("first_run_title")].join("\n\n")
       else
         base_prompt = [base_prompt,
-                       "Return agent_title_suggestion only if the user asks to change this agent's title. " \
-                       "Use at most 3 words and fewer than 40 characters. Only a default title can change; " \
-                       "an existing custom title is preserved. Otherwise return null or omit the field."].join("\n\n")
+                       ManagedPromptCatalog.render("later_run_title")].join("\n\n")
       end
       base_prompt = append_agent_system_context(base_prompt)
       with_execution_guidance(base_prompt, response_style:, include_hidden_guidance:)
@@ -3351,7 +3349,7 @@ module HQ
     def with_execution_guidance(prompt, response_style: resolved_response_style, include_hidden_guidance: true)
       text = prompt.to_s.rstrip
       unless response_style.to_s.empty? || text.include?(response_style.to_s)
-        text = [text, "RESPONSE STYLE:\n#{response_style}"].reject(&:empty?).join("\n\n")
+        text = [text, ManagedPromptCatalog.render("response_style", response_style:)].reject(&:empty?).join("\n\n")
       end
       if include_hidden_guidance && prompt_only_structured_output_agent? && !native_resume?
         guidance = prompt_only_structured_output_guidance
@@ -3556,9 +3554,7 @@ module HQ
       return "" if schema.empty?
 
       [
-        "TYCHO STRUCTURED OUTPUT:",
-        "Return exactly one JSON object matching the schema below as your final response.",
-        "Do not wrap the object in Markdown fences or add text before or after it.",
+        ManagedPromptCatalog.render("structured_output"),
         schema
       ].join("\n")
     end
