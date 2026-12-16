@@ -57,8 +57,8 @@ module RemoteUIAssetSnapshotTest
       "Validation corrections are separate requests.",
       "Queued work delivery",
       "Child report arrival",
-      "Condition: source remains active.",
-      "Condition: source archives after replacement starts.",
+      "Schedule-owned agent setup",
+      "Condition: handoff is set to archive the source after replacement starts.",
       "a result schema exists and retries are enabled",
       "Codex, Claude, OpenCode, Pi, Antigravity, and DSH"
     ]

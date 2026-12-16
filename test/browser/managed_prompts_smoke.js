@@ -19,12 +19,11 @@ module.exports = async function managedPromptsSmoke({ page, baseUrl, captureDir 
     await form.waitFor({ state: "visible" });
     assert.equal(await form.locator("textarea").count(), KEYS.length, "all managed prompt editors appear once");
     for (const key of KEYS) assert.equal(await form.locator(`textarea[name="${key}"]`).count(), 1, `${key} editor appears once`);
-    for (const label of ["Every managed run", "Queued work delivery", "Child report arrival", "Output correction retry"]) {
+    for (const label of ["Every managed run", "Schedule-owned agent setup", "Queued work delivery", "Child report arrival", "Output correction retry"]) {
       assert(await form.getByText(label, { exact: true }).isVisible(), `${label} is visible`);
     }
-    for (const condition of ["Condition: source remains active.", "Condition: source archives after replacement starts."]) {
-      assert.equal(await form.getByText(condition, { exact: true }).count(), 2, `${condition} labels both matching handoff fields`);
-    }
+    const archiveCondition = "Condition: handoff is set to archive the source after replacement starts.";
+    assert.equal(await form.getByText(archiveCondition, { exact: true }).count(), 4, "archive policy labels all four handoff fields");
     assert(await form.getByText(/result schema exists and retries are enabled/).isVisible());
     assert(await form.getByText(/Codex, Claude, OpenCode, Pi, Antigravity, and DSH/).isVisible());
 
