@@ -717,10 +717,10 @@ module SchedulerTest
       assert(memory.include?("Run maintenance."), "expected scheduled message to be written to agent memory")
       assert(memory.include?("Stable schedule system context."),
              "expected scheduled agent memory to include the configured schedule system prompt")
-      refute(memory.include?(HQ::ManagedAgent::FINAL_OUTPUT_CHECKLIST),
+      refute(memory.include?(HQ::ManagedPromptCatalog.render("run_output")),
              "expected stored scheduled message to avoid duplicating the final attachment checklist")
       raw_log = File.read(first_agent.raw_log_path)
-      assert(raw_log.include?(HQ::ManagedAgent::FINAL_OUTPUT_CHECKLIST),
+      assert(raw_log.include?(HQ::ManagedPromptCatalog.render("run_output")),
              "expected execution prompt to include the final attachment checklist")
 
       second = scheduler.run_now("weekday")

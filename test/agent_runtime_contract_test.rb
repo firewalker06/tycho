@@ -502,7 +502,7 @@ module AgentRuntimeContractTest
       assert(execution[:prompt_transport] == "stdin", "expected resumed Claude prompt to use stdin")
       assert(execution[:stdin_data].start_with?("Use only this follow-up."),
              "expected resumed run stdin to start with latest user message")
-      assert(execution[:stdin_data].end_with?(HQ::ManagedAgent::FINAL_OUTPUT_CHECKLIST),
+      assert(execution[:stdin_data].end_with?(HQ::ManagedPromptCatalog.render("run_output")),
              "expected resumed run stdin to append final output checklist")
       assert(!execution[:stdin_data].include?("Base system prompt."),
              "expected resumed run stdin to avoid replaying full memory prompt")

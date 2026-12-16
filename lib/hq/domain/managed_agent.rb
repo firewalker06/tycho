@@ -157,9 +157,9 @@ module HQ
     MAX_STRUCTURED_OUTPUT_CORRECTION_LIMIT = 5
     UNPROCESSED_QUEUE_WORK_STATUSES = %w[failed blocked input_required].freeze
 
-    def self.with_final_output_checklist(prompt)
+    def self.with_final_output_checklist(prompt, agent_key: nil)
       text = prompt.to_s.rstrip
-      checklist = ManagedPromptCatalog.render("final_output")
+      checklist = ManagedPromptCatalog.render("run_output", agent_key:)
       return checklist if text.empty?
       return text if text.include?(checklist)
 
@@ -3414,7 +3414,7 @@ module HQ
     end
 
     def with_final_output_checklist(prompt)
-      self.class.with_final_output_checklist(prompt)
+      self.class.with_final_output_checklist(prompt, agent_key: @key)
     end
 
     def normalize_sandbox_mode(mode)

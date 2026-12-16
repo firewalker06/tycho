@@ -9,7 +9,7 @@ Settings groups the same stored keys by the event that adds them. A key can be s
 
 | Event | Keys added | Conditions and harness difference |
 | --- | --- | --- |
-| Every managed run | `agent_context`, `focus_guidance`, `final_output` | Added when Tycho assembles managed run input. Validation corrections are separate requests. |
+| Every managed run | `agent_context`, `run_output` | Added when Tycho assembles managed run input. Validation corrections are separate requests. |
 | Installed skill and response style | `tycho_skill`, `response_style` | Skill requires installation. Style requires a nonblank configured style absent from assembled input. |
 | Project context and first managed run | `project_context`, `first_run_title` | Context is generated on creation or backfill and included in composed native-start input. First title applies only at managed run count zero, not first native invocation. |
 | Later managed runs and native fallback | `later_run_title`, `resume` | Later title applies to every run after run 1, including fresh launches and resumes with new input. Resume fallback applies only with no newer prompt or claim. |
@@ -25,7 +25,7 @@ Settings groups the same stored keys by the event that adds them. A key can be s
 | Key | Runtime injection sites | Editable text | Machine-owned data |
 | --- | --- | --- | --- |
 | `agent_context` | `AgentSystemContext.render` | Managed-agent instructions | agent and parent keys |
-| `focus_guidance` / `tycho_skill` | `AgentSystemContext.render` | Focus workflow and installed-skill instructions | agent key and installed state |
+| `tycho_skill` | `AgentSystemContext.render` | Installed-skill instructions | agent key and installed state |
 | `first_run_title` / `later_run_title` | `ManagedAgent#prompt_for_execution` | Title guidance | run count and title update rules |
 | `resume` | `ManagedAgent#prompt_for_execution` | Resume instruction | native session state |
 | `attachment_guidance` | `ManagedAgent#prompt_message_content` | Attachment-use instruction | attachment targets and metadata |
@@ -38,7 +38,7 @@ Settings groups the same stored keys by the event that adds them. A key can be s
 | `sleep_recovery` | `AgentStore` | Continuation after the sleep circuit breaker | recovery command |
 | `validation_retry` | `AgentCorrectionRunner` | Structured result correction instruction | result schema and validation errors |
 | `structured_output` | `ManagedAgent#prompt_only_structured_output_guidance` | JSON response instruction | JSON schema |
-| `response_style` / `final_output` | `ManagedAgent#with_execution_guidance` | Response-style and final-result wrapper | operator-authored style content and result schema |
+| `response_style` / `run_output` | `ManagedAgent#with_execution_guidance` | Response-style and final-result wrapper | operator-authored style content and result schema |
 
 Project templates and response styles are operator-authored already. Attachments, IDs, queue payloads, result schemas, and protocol markers are not editable prompt text.
 
