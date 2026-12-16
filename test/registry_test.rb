@@ -40,6 +40,7 @@ module RegistryTest
   def assert_managed_prompt_legacy_settings_roundtrip
     previous = HQ::ManagedPromptCatalog.current
     [
+      HQ::ManagedPromptCatalog::LEGACY_DEFAULTS,
       { "focus_guidance" => "Focus %{agent_key}." },
       { "final_output" => "Custom output." },
       { "focus_guidance" => "Focus %{agent_key}.", "final_output" => "Custom output." }
@@ -49,7 +50,11 @@ module RegistryTest
         File.write(path, YAML.dump("projects" => [], "managed_prompts" => legacy.merge("resume" => "Custom resume.")))
         registry = HQ::Registry.new(path: path)
         canonical = registry.managed_prompts
-        assert(canonical.fetch("run_output").include?(legacy.values.first), "legacy content must load from hq.yml")
+        if legacy == HQ::ManagedPromptCatalog::LEGACY_DEFAULTS
+          assert(canonical.fetch("run_output") == HQ::ManagedPromptCatalog.defaults.fetch("run_output"), "unchanged saved legacy defaults must use the new default")
+        else
+          assert(canonical.fetch("run_output").include?(legacy.values.first), "legacy content must load from hq.yml")
+        end
         registry.update_managed_prompts!(canonical)
         reloaded = HQ::Registry.new(path: path)
         assert(reloaded.managed_prompts == canonical, "Settings save and reload must retain canonical content")

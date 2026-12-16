@@ -57,7 +57,8 @@ module HQ
       invalid = supplied.find { |_key, value| !value.is_a?(String) }
       raise ArgumentError, "Managed prompt #{invalid.first.inspect} must be text" if invalid
       legacy = supplied.keys & LEGACY_DEFAULTS.keys
-      unless supplied.key?("run_output") || legacy.empty?
+      customized_legacy = legacy.any? { |key| supplied.fetch(key) != LEGACY_DEFAULTS.fetch(key) }
+      if !supplied.key?("run_output") && customized_legacy
         supplied["run_output"] = LEGACY_DEFAULTS.merge(supplied.slice(*legacy)).values.join("\n\n")
       end
       supplied = supplied.reject { |key, _value| LEGACY_DEFAULTS.key?(key) }
