@@ -101,6 +101,7 @@ module RemoteServerTest
     assert_remote_conversation_snapshot_windows_large_transcripts
     assert_remote_conversation_tail_is_bounded_by_bytes
     assert_archived_conversation_cache_ignores_active_store_changes
+    assert_archived_agent_list_reads_queue_store_once
     assert_conversation_blocks_cache_survives_requests_and_tracks_agent_files
     assert_conversation_cache_is_bounded_and_single_flight
     assert_conversation_cache_does_not_serve_stale_delegation_references
@@ -5637,6 +5638,42 @@ module RemoteServerTest
              "expected archived conversation blocks to stay cached after active-store changes")
       assert(first[:conversation] == second[:conversation],
              "expected cached archived conversation output to remain unchanged")
+    end
+  end
+
+  def assert_archived_agent_list_reads_queue_store_once
+    with_remote_temp_store do |dir|
+      queues = HQ::QueueStore.new
+      2.times do |index|
+        manifest = File.join(HQ::AGENT_ARCHIVE_DIR, "20261216-09000#{index}-archive-#{index}", "agent_manifest.json")
+        queues.write([{
+          "key" => "archive-#{index}", "name" => "Archived #{index}", "project_key" => "web",
+          "workspace" => dir, "prompt" => "Private prompt #{index}", "agent" => "codex"
+        }], target: manifest)
+      end
+
+      reads = 0
+      trace = TracePoint.new(:call) do |event|
+        reads += 1 if event.defined_class == HQ::QueueStore && event.method_id == :read
+      end
+      store = HQ::AgentArchiveStore.new
+      records = nil
+      trace.enable { records = store.all }
+
+      assert(records.map { |record| record.agent.key } == %w[archive-0 archive-1],
+             "expected archived list to retain all queue-backed records")
+      assert(reads == 1, "expected archived list to read the shared queue store once, got #{reads}")
+
+      manifest = File.join(HQ::AGENT_ARCHIVE_DIR, "20261216-090002-archive-2", "agent_manifest.json")
+      queues.write([{
+        "key" => "archive-2", "name" => "Archived 2", "project_key" => "web",
+        "workspace" => dir, "prompt" => "Private prompt 2", "agent" => "codex"
+      }], target: manifest)
+      trace.enable { records = store.all }
+
+      assert(records.map { |record| record.agent.key } == %w[archive-0 archive-1 archive-2],
+             "expected a reused archive store to read a changed archive snapshot")
+      assert(reads == 2, "expected a fresh queue state for the updated archive snapshot, got #{reads}")
     end
   end
 

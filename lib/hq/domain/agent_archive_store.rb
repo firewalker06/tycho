@@ -39,7 +39,9 @@ module HQ
       loop do
         signature = root_signature
         paths = Dir.glob(File.join(@root, "*", "agent_manifest.json")).sort
-        records = paths.filter_map { |path| load_record(path) }.freeze
+        queue_state = nil
+        queue_state_provider = lambda { queue_state ||= QueueStore.new.read }
+        records = paths.filter_map { |path| load_record(path, queue_state_provider:) }.freeze
         next unless signature == root_signature
 
         self.class.cache_mutex.synchronize do
@@ -197,7 +199,7 @@ module HQ
       []
     end
 
-    def load_record(path, strict: false, hash: nil)
+    def load_record(path, strict: false, hash: nil, queue_state_provider: nil)
       hash ||= FileStore.read_json(path, fallback: {})
       if strict && (!hash.is_a?(Hash) || hash["key"].to_s.empty?)
         raise ReceiptLookupError, "Could not check creation request. Try again."
@@ -214,7 +216,8 @@ module HQ
         "archive_path" => directory,
         "archived_at" => archived_at(path).iso8601
       )
-      Record.new(agent: ManagedAgent.from_hash(hash), directory:, manifest_path: path)
+      queue_state = queue_state_provider.call if hash["queue_ref"] && queue_state_provider
+      Record.new(agent: ManagedAgent.from_hash(hash, queue_state:), directory:, manifest_path: path)
     rescue StandardError => e
       raise ReceiptLookupError, "Could not check creation request. Try again." if strict
 

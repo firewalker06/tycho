@@ -277,10 +277,11 @@ module HQ
 
     attr_accessor :queue_store_generation, :queue_store_fingerprint, :store_state_revision
 
-    def self.from_hash(hash)
+    def self.from_hash(hash = nil, queue_state: nil, **attributes)
+      hash ||= attributes
       queue_store_generation = hash["queue_generation"]
       queue_store = QueueStore.new if hash["queue_ref"]
-      queue_state = queue_store.read if queue_store
+      queue_state = queue_store.read if queue_store && queue_state.nil?
       queue_store_fingerprint = if hash["queue_ref"]
                                   QueueStore.fingerprint(queue_state.dig("agents", hash["key"]))
                                 end
@@ -1579,6 +1580,7 @@ module HQ
     end
 
     def running?
+      return false if archived?
       return false unless @pid
       return false if completed_status_available?
       return false unless ProcessLiveness.alive?(@pid)
