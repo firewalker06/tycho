@@ -9,14 +9,15 @@ Settings groups the same stored keys by the event that adds them. A key can be s
 
 | Event | Keys added | Conditions and harness difference |
 | --- | --- | --- |
-| Every managed run | `agent_context`, `focus_guidance`, `tycho_skill`, `response_style`, `final_output` | Added before each request. Skill guidance applies only when installed; response style can be disabled. |
-| First managed launch | `project_context`, `first_run_title` | Project context is generated when the agent is created. Title guidance applies to the first managed run, not the first native invocation. |
-| Native resume | `resume`, `later_run_title` | Resume text applies only when a native session has no new user message. |
+| Every managed run | `agent_context`, `focus_guidance`, `final_output` | Added before each harness request. |
+| Installed skill and response style | `tycho_skill`, `response_style` | Skill requires installation. Style requires a nonblank configured style absent from assembled input. |
+| Project context and first managed run | `project_context`, `first_run_title` | Context is generated on creation or backfill and included in composed native-start input. First title applies only at managed run count zero, not first native invocation. |
+| Later managed runs and native fallback | `later_run_title`, `resume` | Later title applies to every run after run 1, including fresh launches and resumes with new input. Resume fallback applies only with no newer prompt or claim. |
 | Scheduled run | `schedule` | Generated schedules read Settings; explicit saved schedule text overrides it. |
 | Queue and delegation | `queue_work`, `delegated_reports` | Queue contracts and child feedback are added only when durable work is delivered. |
-| Context handoff and recovery | `context_handoff`, `context_handoff_rejected`, `handoff_active_state`, `handoff_archived_state`, `handoff_active_instruction`, `handoff_archived_instruction`, `sleep_recovery` | Added only for replacement, archive-rejection, or circuit-breaker recovery paths. |
-| Attachment context | `attachment_guidance` | Added only when an operator message has attachments. |
-| Output validation | `structured_output`, `validation_retry` | Structured output applies to prompt-only adapters; validation retry applies after invalid output. |
+| Context handoff and archive rejection | `context_handoff`, `handoff_active_state`, `handoff_archived_state`, `handoff_active_instruction`, `handoff_archived_instruction`, `context_handoff_rejected` | Handoff applies to replacement. Rejection applies only when the archive cannot complete. |
+| Circuit-breaker and attachment composition | `sleep_recovery`, `attachment_guidance` | Recovery follows stopped blocking waits. Attachment guidance applies while composing messages with attachments. |
+| Fresh structured output and validation retry | `structured_output`, `validation_retry` | Structured output is only for fresh OpenCode, Pi, and DSH calls with a usable schema. Retry follows validation failure. |
 
 | Key | Runtime injection sites | Editable text | Machine-owned data |
 | --- | --- | --- | --- |
