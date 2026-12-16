@@ -336,6 +336,7 @@ module HQ
         "id" => entry["id"].to_s,
         "kind" => kind,
         "prompt" => entry["prompt"].to_s,
+        "message_metadata" => deep_copy(entry["message_metadata"]),
         "attachments" => deep_copy(Array(entry["attachments"])),
         "accepted_at" => entry["accepted_at"],
         "authority" => deep_copy(entry["authority"])

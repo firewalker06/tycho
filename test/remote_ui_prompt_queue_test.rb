@@ -173,6 +173,14 @@ module RemoteUIPromptQueueTest
         throw new Error("delegated report payload was not safely rendered as readable content");
       }
 
+      const configuredHeading = context.renderPromptQueueEntry(agent, {
+        id: "configured-heading", prompt: "Customized transport heading\nnot JSON", state: "queued", source: "delegation_callback",
+        message_metadata: { delegation_reports: [{ agent: { name: "Configured child" }, status: "success", summary: "Structured metadata survives." }] }
+      }, 0);
+      if (!configuredHeading.includes("Configured child") || configuredHeading.includes("Customized transport heading")) {
+        throw new Error("delegated report metadata must render independently of its editable transport heading");
+      }
+
       const suppressedRecovery = context.renderDelegatedAgentRecovery({
         type: "sleep_circuit_breaker", incident_id: "incident-loop", expected_safety_behavior: true,
         state: "suppressed", parent_action: "required", reason: "recovery_loop",

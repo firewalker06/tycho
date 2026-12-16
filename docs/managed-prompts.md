@@ -8,6 +8,7 @@ The Remote UI exposes the same values in **Settings / Configuration / Tycho adde
 | Key | Runtime injection sites | Editable text | Machine-owned data |
 | --- | --- | --- | --- |
 | `agent_context` | `AgentSystemContext.render` | Managed-agent instructions | agent and parent keys |
+| `focus_guidance` / `tycho_skill` | `AgentSystemContext.render` | Focus workflow and installed-skill instructions | agent key and installed state |
 | `first_run_title` / `later_run_title` | `ManagedAgent#prompt_for_execution` | Title guidance | run count and title update rules |
 | `resume` | `ManagedAgent#prompt_for_execution` | Resume instruction | native session state |
 | `schedule` | `AgentStore.schedule_system_prompt` | Schedule behavior | schedule key and name |
@@ -52,4 +53,4 @@ flowchart LR
 
 ## Editing and visibility
 
-Settings validates required placeholders, unknown keys, and text values before it saves. New launches and resumes use saved values. Existing plain operator messages and template prompts are preserved. Conversation projection hides only events with Tycho provenance (`context_handoff`, recovery handoff, and delegated callback); queue-read events stay visible because they are meaningful operator events. It does not delete memory or native/system evidence.
+Settings validates required placeholders, unknown keys, and text values before it saves. New launches and resumes use saved values. Existing plain operator messages and template prompts are preserved. Conversation projection hides only safe handoff and recovery transport events. Queue-read events and delegated report summaries stay visible because they are meaningful operator events. Delegated reports use stored structured metadata, not the editable transport heading. It does not delete memory or native/system evidence.
