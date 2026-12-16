@@ -2,6 +2,7 @@
 
 require "fileutils"
 require_relative "memory_handoff"
+require_relative "managed_prompt_catalog"
 
 module HQ
   module ContextHandoff
@@ -26,14 +27,9 @@ module HQ
       semantic = handoff ? formatted_handoff(handoff) : formatted_summary(source.last_summary)
       state = archive_source ? archived_handoff_state(source, schedule_replacement:) :
         active_handoff_state(source, schedule_replacement:)
-      instruction = if archive_source
-                      "Inspect the archived source record when you need prior context. " \
-                        "Do not try to resolve or archive the source again."
-                    else
-                      "Review the source agent record, whether active or archived, before you resolve any remaining work."
-                    end
+      instruction = ManagedPromptCatalog.render(archive_source ? "handoff_archived_instruction" : "handoff_active_instruction")
       <<~PROMPT.strip
-        Continue from a fresh context. This handoff was copied from managed agent #{source.key}.
+        #{ManagedPromptCatalog.render("context_handoff", source_key: source.key)}
 
         #{semantic}
 
@@ -45,8 +41,7 @@ module HQ
 
     def record_archive_rejection!(source, target)
       target.add_user_message!(
-        "The source agent remains active because new work arrived before its archive completed. " \
-          "Do not continue this replacement. Review the active source record before any recovery action.",
+        ManagedPromptCatalog.render("context_handoff_rejected"),
         metadata: {
           "context_handoff_archive_rejected" => true,
           "source_agent_key" => source.key
@@ -57,9 +52,9 @@ module HQ
 
     def active_handoff_state(source, schedule_replacement:)
       label = schedule_replacement ? "replaced schedule" : "schedule"
-      transfer = "The schedule connection moves to this replacement agent. " if schedule_replacement
+      transfer = schedule_replacement ? "The schedule connection moves to this replacement agent. " : ""
       <<~STATE.strip
-        #{transfer}Operational state remains on the source agent and was not discarded:
+        #{ManagedPromptCatalog.render("handoff_active_state", transfer:)}
         - queued work: #{source.queued_prompts.length}
         - unresolved inquiry: #{source.inquiry_blocking_prompt_queue? ? "yes" : "no"}
         - #{label}: #{source.schedule_key || "none"}
@@ -76,7 +71,7 @@ module HQ
                         "preserved in archived history"
                     end
       <<~STATE.strip
-        The source agent will be archived after this replacement starts. Its history remains available as read-only archived source history:
+        #{ManagedPromptCatalog.render("handoff_archived_state")}
         - queued work: #{queued_work}
         - unresolved inquiry: none
         - #{label}: #{source.schedule_key || "none"}

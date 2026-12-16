@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "constants"
+require_relative "managed_prompt_catalog"
 require_relative "file_transaction"
 require_relative "file_store"
 require_relative "queue_store"
@@ -39,14 +40,7 @@ module HQ
       end
     end
     PALETTE_SIZE = HQ::UI::Rendering::Styles::CHAT_BORDER_PALETTE.length
-    SCHEDULE_SYSTEM_PROMPT_TEMPLATE = [
-      "This managed agent is owned by the Tycho schedule %{title}.",
-      "Treat each scheduled user message as one recurring run in the same long-lived session.",
-      "Use prior session context when it helps, but make each run's outcome clear and operator-facing.",
-      "When a run reviews or changes a pull request, attach its canonical GitHub pull request URL and state the outcome briefly.",
-      ManagedAgent::NO_ACTION_STATUS_GUIDANCE,
-      "If you need human input, ask a precise structured inquiry and stop instead of guessing."
-    ].join("\n")
+    SCHEDULE_SYSTEM_PROMPT_TEMPLATE = ManagedPromptCatalog.defaults.fetch("schedule")
     PollEvent = Struct.new(:agent_key, :from_status, :to_status, :run_count, keyword_init: true)
 
     def self.scheduled_system_prompt_template
@@ -59,7 +53,7 @@ module HQ
 
       label = name.to_s.strip
       title = label.empty? ? schedule_key.to_s : "#{label} (#{schedule_key})"
-      format(scheduled_system_prompt_template, title:)
+      ManagedPromptCatalog.render("schedule", title:)
     end
 
     class PromptInputRejected < ArgumentError; end
@@ -1898,8 +1892,7 @@ module HQ
       incident_id = incident.fetch("id")
       accepted_at = now
       command = "tycho agent send #{Shellwords.escape(agent.key)} \"<continuation>\" --delay 60"
-      prompt = "This session was abruptly stopped by Tycho's sleep circuit breaker. " \
-               "Continue without blocking waits. Schedule future work with `#{command}` instead of sleeping."
+      prompt = ManagedPromptCatalog.render("sleep_recovery", command:)
       agent.enqueue_prompt!(
         id: "sleep-recovery:#{incident_id}",
         prompt:,

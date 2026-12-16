@@ -1,0 +1,55 @@
+# Managed prompt inventory
+
+Tycho stores editable managed prompt text in `managed_prompts` in `hq.yml`.
+The Remote UI exposes the same values in **Settings / Configuration / Tycho added prompts**. Stable keys preserve existing configuration. An empty or old configuration uses the built-in defaults.
+
+## Inventory
+
+| Key | Runtime injection sites | Editable text | Machine-owned data |
+| --- | --- | --- | --- |
+| `agent_context` | `AgentSystemContext.render` | Managed-agent instructions | agent and parent keys |
+| `first_run_title` / `later_run_title` | `ManagedAgent#prompt_for_execution` | Title guidance | run count and title update rules |
+| `resume` | `ManagedAgent#prompt_for_execution` | Resume instruction | native session state |
+| `schedule` | `AgentStore.schedule_system_prompt` | Schedule behavior | schedule key and name |
+| `queue_work` | `QueueWork.contract` | Batch processing guidance | protocol, IDs, dispositions, command |
+| `delegated_reports` | `DelegationCoordinator#reports_message` | Report heading | JSON report payload |
+| `context_handoff` / `context_handoff_rejected` | `ContextHandoff` | Handoff and recovery instructions | source key, summaries, state |
+| `handoff_*` | `ContextHandoff` | Active and archived handoff-state prose | queue counts, inquiry state, schedule data |
+| `sleep_recovery` | `AgentStore` | Continuation after the sleep circuit breaker | recovery command |
+| `validation_retry` | `AgentCorrectionRunner` | Structured result correction instruction | result schema and validation errors |
+| `structured_output` | `ManagedAgent#prompt_only_structured_output_guidance` | JSON response instruction | JSON schema |
+| `response_style` / `final_output` | `ManagedAgent#with_execution_guidance` | Response-style and final-result wrapper | operator-authored style content and result schema |
+
+Project templates and response styles are operator-authored already. Attachments, IDs, queue payloads, result schemas, and protocol markers are not editable prompt text.
+
+## Launch and resume flow
+
+```mermaid
+flowchart TD
+  A[Operator prompt or queued work] --> B[ManagedAgent prompt_for_execution]
+  B --> C[Managed prompt catalog text]
+  C --> D[Generated context, IDs, schema and queue contract]
+  D --> E[Harness launch or native resume]
+  E --> F[Native and system logs retain full prompt]
+  F --> G[Conversation projection filters Tycho provenance]
+```
+
+## Scheduled, delegated, and recovery flow
+
+```mermaid
+flowchart LR
+  S[Schedule] --> SP[schedule prompt]
+  C[Child result] --> DR[delegated report heading plus JSON]
+  H[Context replacement] --> HP[handoff prompt]
+  Q[Queued work] --> QC[queue guidance plus protocol contract]
+  SP --> R[Agent request]
+  DR --> R
+  HP --> R
+  QC --> R
+  R --> L[Full native/system evidence]
+  R --> V[Conversation UI: operator content only]
+```
+
+## Editing and visibility
+
+Settings validates required placeholders, unknown keys, and text values before it saves. New launches and resumes use saved values. Existing plain operator messages and template prompts are preserved. Conversation projection hides only events with Tycho provenance (`context_handoff`, recovery handoff, and delegated callback); queue-read events stay visible because they are meaningful operator events. It does not delete memory or native/system evidence.

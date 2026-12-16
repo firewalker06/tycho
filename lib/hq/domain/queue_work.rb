@@ -3,6 +3,7 @@
 require "json"
 require "securerandom"
 require "time"
+require_relative "managed_prompt_catalog"
 
 module HQ
   module QueueWork
@@ -154,8 +155,7 @@ module HQ
       lines = [
         "[TYCHO QUEUE WORK CONTRACT — REQUIRED]",
         JSON.generate(machine),
-        "You own this entire batch. Process every entry. Reading or receiving it does not complete it.",
-        "Tycho keeps this batch durable while it is processed. A successful final result automatically records completed user instructions and incorporated delegated reports; record only non-default outcomes explicitly.",
+        ManagedPromptCatalog.render("queue_work"),
         "",
         "REQUIRED USER INSTRUCTIONS (#{projected.fetch('user_instruction_count')})"
       ]
