@@ -11,6 +11,7 @@ The Remote UI exposes the same values in **Settings / Configuration / Tycho adde
 | `focus_guidance` / `tycho_skill` | `AgentSystemContext.render` | Focus workflow and installed-skill instructions | agent key and installed state |
 | `first_run_title` / `later_run_title` | `ManagedAgent#prompt_for_execution` | Title guidance | run count and title update rules |
 | `resume` | `ManagedAgent#prompt_for_execution` | Resume instruction | native session state |
+| `attachment_guidance` | `ManagedAgent#prompt_message_content` | Attachment-use instruction | attachment targets and metadata |
 | `project_context` | `AgentStore#project_context_prompt` | Project wrapper | project key, name, and path |
 | `schedule` | `AgentStore.schedule_system_prompt` | Schedule behavior | schedule key and name |
 | `queue_work` | `QueueWork.contract` | Batch processing guidance | protocol, IDs, dispositions, command |
