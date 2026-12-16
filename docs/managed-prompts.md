@@ -5,6 +5,19 @@ The Remote UI exposes the same values in **Settings / Configuration / Tycho adde
 
 ## Inventory
 
+Settings groups the same stored keys by the event that adds them. A key can be shared by more than one event; the editor is shared and does not create per-harness overrides.
+
+| Event | Keys added | Conditions and harness difference |
+| --- | --- | --- |
+| Every managed run | `agent_context`, `focus_guidance`, `tycho_skill`, `response_style`, `final_output` | Added before each request. Skill guidance applies only when installed; response style can be disabled. |
+| First managed launch | `project_context`, `first_run_title` | Project context is generated when the agent is created. Title guidance applies to the first managed run, not the first native invocation. |
+| Native resume | `resume`, `later_run_title` | Resume text applies only when a native session has no new user message. |
+| Scheduled run | `schedule` | Generated schedules read Settings; explicit saved schedule text overrides it. |
+| Queue and delegation | `queue_work`, `delegated_reports` | Queue contracts and child feedback are added only when durable work is delivered. |
+| Context handoff and recovery | `context_handoff`, `context_handoff_rejected`, `handoff_active_state`, `handoff_archived_state`, `handoff_active_instruction`, `handoff_archived_instruction`, `sleep_recovery` | Added only for replacement, archive-rejection, or circuit-breaker recovery paths. |
+| Attachment context | `attachment_guidance` | Added only when an operator message has attachments. |
+| Output validation | `structured_output`, `validation_retry` | Structured output applies to prompt-only adapters; validation retry applies after invalid output. |
+
 | Key | Runtime injection sites | Editable text | Machine-owned data |
 | --- | --- | --- | --- |
 | `agent_context` | `AgentSystemContext.render` | Managed-agent instructions | agent and parent keys |
