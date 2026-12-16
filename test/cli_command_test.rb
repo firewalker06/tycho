@@ -159,6 +159,7 @@ module CLICommandTest
             name: Demo
             path: #{workspace}
             agent: codex
+            reasoning_effort: low
           - key: coordinator
             name: Coordinator
             path: #{parent_workspace}
@@ -174,12 +175,18 @@ module CLICommandTest
         "TYCHO_CODEX_BIN" => runner
       }
 
+      help = run_tycho(env, "agent", "create", "--help")
+      assert((help.fetch(:stdout) + help.fetch(:stderr)).include?("--reasoning-effort"),
+             "expected agent create help to document the reasoning effort override")
+
       parent = JSON.parse(run_tycho(env, "agent", "create", "coordinator", "Coordinate", "--name", "Parent", "--run", "--json").fetch(:stdout))
       parent_run_id = JSON.parse(File.read(File.join(logs_root, "managed_agents.json"))).first.fetch("runs").last.fetch("run_id")
       child_result = run_tycho(env, "agent", "create", "demo", "Work", "--name", "Child",
                                "--parent-agent", parent.fetch("key"), "--json")
       assert(child_result.fetch(:status).success?, "expected child create: #{child_result}")
       child = JSON.parse(child_result.fetch(:stdout))
+      assert(child.fetch("reasoning_effort") == "low",
+             "expected an omitted effort to retain the project default")
       persisted_parent = JSON.parse(File.read(File.join(logs_root, "managed_agents.json"))).find { |item| item["key"] == parent["key"] }
       parent_agent = HQ::ManagedAgent.from_hash(
         HQ::QueueStore.new(path: File.join(logs_root, "queues.json")).hydrate(persisted_parent)
@@ -221,9 +228,18 @@ module CLICommandTest
              "expected a rejected parent send to leave no misleading Conversation event")
       run_tycho(env, "agent", "stop", child.fetch("key"), "--json")
       immediate = run_tycho(env, "agent", "create", "demo", "Work", "--name", "Immediate child", "--run",
+                            "--reasoning-effort", "HIGH",
                             "--parent-agent", parent.fetch("key"), "--json")
       assert(immediate.fetch(:status).success?, "expected delegated Create and Run: #{immediate}")
-      run_tycho(env, "agent", "stop", JSON.parse(immediate.fetch(:stdout)).fetch("key"), "--json")
+      immediate_payload = JSON.parse(immediate.fetch(:stdout))
+      assert(immediate_payload.fetch("reasoning_effort") == "high",
+             "expected local create JSON to report the selected effort")
+      immediate_agent = JSON.parse(File.read(File.join(logs_root, "managed_agents.json"))).find do |agent|
+        agent.fetch("key") == immediate_payload.fetch("key")
+      end
+      assert(immediate_agent.fetch("runs").last.fetch("command").match?(/model_reasoning_effort.*high/),
+             "expected the selected local effort to reach the Codex launch")
+      run_tycho(env, "agent", "stop", immediate_payload.fetch("key"), "--json")
       run_child = JSON.parse(run_tycho(env, "agent", "create", "demo", "Work", "--name", "Run child",
                                        "--parent-agent", parent.fetch("key"), "--json").fetch(:stdout))
       restarted = run_tycho(env, "agent", "run", run_child.fetch("key"), "--parent-agent", parent.fetch("key"), "--json")
@@ -358,6 +374,7 @@ module CLICommandTest
             name: Remote Demo
             path: #{workspace}
             agent: codex
+            reasoning_effort: low
       YAML
       File.write(target_prompts, "{}\n")
       File.write(target_schedules, "schedules: []\n")
@@ -479,13 +496,28 @@ module CLICommandTest
                             "--name", "Remote CLI test", "--server", "peer", "--json")
         assert(created.fetch(:status).success?, "expected remote agent create: #{created.fetch(:stderr)}")
         agent_key = JSON.parse(created.fetch(:stdout)).fetch("key")
+        assert(JSON.parse(created.fetch(:stdout)).fetch("reasoning_effort") == "low",
+               "expected omitted remote effort to retain the project default")
+
+        explicit_effort = run_tycho(local_env, "agent", "create", "demo", "Remote CLI reasoning effort",
+                                    "--name", "Remote effort", "--reasoning-effort", "HIGH", "--run",
+                                    "--server", "peer", "--json")
+        explicit_effort_payload = JSON.parse(explicit_effort.fetch(:stdout))
+        assert(explicit_effort.fetch(:status).success? && explicit_effort_payload.fetch("reasoning_effort") == "high",
+               "expected remote create JSON to report the selected effort")
+        remote_effort_agent = JSON.parse(File.read(File.join(target_dir, "logs", "managed_agents.json"))).find do |agent|
+          agent.fetch("key") == explicit_effort_payload.fetch("key")
+        end
+        assert(remote_effort_agent.fetch("runs").last.fetch("command").match?(/model_reasoning_effort.*high/),
+               "expected the selected remote effort to reach the Codex launch")
+        run_tycho(local_env, "agent", "stop", explicit_effort_payload.fetch("key"), "--server", "peer", "--json")
 
         listed = run_tycho(local_env, "agent", "list", "demo", "--server", "peer", "--json")
         listed_payload = JSON.parse(listed.fetch(:stdout))
         assert(listed_payload.any? { |agent| agent["key"] == agent_key },
                "expected remote agent list to include created agent")
         expected_agent_keys = %w[agent archive_path archived delegation finished_at key last_exit_code last_run_at
-                                 log_path model name pid project_key prompt run_count running schedule_key started_at
+                                 log_path model name pid project_key prompt reasoning_effort run_count running schedule_key started_at
                                  status workspace].sort
         assert(listed_payload.fetch(0).keys.sort == expected_agent_keys,
                "expected stable local/remote agent JSON fields")
