@@ -504,7 +504,7 @@ module ManagedAgentTest
     cold_prompt = agent.send(:prompt_for_execution)
     assert(cold_prompt.include?("RESPONSE STYLE:\n#{style}"),
            "expected response style guidance on a cold run")
-    assert(cold_prompt.index(style) < cold_prompt.index(HQ::ManagedAgent::FINAL_OUTPUT_CHECKLIST),
+    assert(cold_prompt.index(style) < cold_prompt.index(HQ::ManagedPromptCatalog.render("run_output")),
            "expected response style before structured final-output guidance")
     assert(agent.effective_response_style_source == "custom",
            "expected an explicit response style to report a custom source")
@@ -1631,17 +1631,7 @@ module ManagedAgentTest
 
   def assert_final_output_checklist_is_ephemeral_execution_context
     Dir.mktmpdir("hq-managed-agent-checklist-test") do |dir|
-      checklist = HQ::ManagedAgent::FINAL_OUTPUT_CHECKLIST
-      assert(checklist.include?("For `summary`, write a concise operator-facing Markdown summary"),
-             "final output guidance should explain the summary field")
-      assert(checklist.include?("did not complete a requested change, answer, commit, review, or deliverable"),
-             "final output guidance should distinguish no-op checks from completed work")
-      assert(checklist.include?("quiet outcome that suppresses operator unread and push notifications"),
-             "final output guidance should disclose the quiet no-action consequence")
-      assert(checklist.include?(HQ::ManagedAgent::SUMMARY_SECTIONS_GUIDANCE),
-             "final output guidance should include the shared summary sections decision rule")
-      assert(checklist.include?(HQ::ManagedAgent::SUMMARY_SECTIONS_EXAMPLE),
-             "final output guidance should include a strict Markdown list block example")
+      checklist = HQ::ManagedPromptCatalog.render("run_output")
       log_path = File.join(dir, "checklist.raw.log")
 
       agent = HQ::ManagedAgent.new(

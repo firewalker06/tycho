@@ -39,10 +39,10 @@ module RemoteUIAssetSnapshotTest
     javascript = File.read(File.join(ROOT, "lib", "hq", "remote_ui", "assets", "app.js"))
     renderer = javascript[/function renderManagedPromptSettings\(prompts = \{\}\).*?^}/m].to_s
     keys = %w[
-      agent_context focus_guidance tycho_skill first_run_title later_run_title resume
+      agent_context run_output tycho_skill first_run_title later_run_title resume
       attachment_guidance project_context schedule queue_work delegated_reports context_handoff
       context_handoff_rejected handoff_active_state handoff_archived_state handoff_active_instruction
-      handoff_archived_instruction sleep_recovery validation_retry structured_output response_style final_output
+      handoff_archived_instruction sleep_recovery validation_retry structured_output response_style
     ]
     raise "missing managed prompt event editor" if renderer.empty?
 
