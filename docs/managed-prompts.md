@@ -17,13 +17,15 @@ The Remote UI exposes the same values in **Settings / Configuration / Tycho adde
 | `queue_work` | `QueueWork.contract` | Batch processing guidance | protocol, IDs, dispositions, command |
 | `delegated_reports` | `DelegationCoordinator#reports_message` | Report heading | JSON report payload |
 | `context_handoff` / `context_handoff_rejected` | `ContextHandoff` | Handoff and recovery instructions | source key, summaries, state |
-| `handoff_*` | `ContextHandoff` | Active and archived handoff-state prose | queue counts, inquiry state, schedule data |
+| `handoff_active_state` / `handoff_archived_state` / `handoff_active_instruction` / `handoff_archived_instruction` | `ContextHandoff` | Active and archived handoff-state prose | queue counts, inquiry state, schedule data |
 | `sleep_recovery` | `AgentStore` | Continuation after the sleep circuit breaker | recovery command |
 | `validation_retry` | `AgentCorrectionRunner` | Structured result correction instruction | result schema and validation errors |
 | `structured_output` | `ManagedAgent#prompt_only_structured_output_guidance` | JSON response instruction | JSON schema |
 | `response_style` / `final_output` | `ManagedAgent#with_execution_guidance` | Response-style and final-result wrapper | operator-authored style content and result schema |
 
 Project templates and response styles are operator-authored already. Attachments, IDs, queue payloads, result schemas, and protocol markers are not editable prompt text.
+
+Generated schedules read the current `schedule` Settings template at runtime. A saved non-empty schedule system message is an explicit operator override and remains unchanged.
 
 ## Launch and resume flow
 
@@ -50,9 +52,9 @@ flowchart LR
   HP --> R
   QC --> R
   R --> L[Full native/system evidence]
-  R --> V[Conversation UI: operator content only]
+  R --> V[Conversation UI: operator input and activity]
 ```
 
 ## Editing and visibility
 
-Settings validates required placeholders, unknown keys, and text values before it saves. New launches and resumes use saved values. Existing plain operator messages and template prompts are preserved. Conversation projection hides only safe handoff and recovery transport events. Queue-read events and delegated report summaries stay visible because they are meaningful operator events. Delegated reports use stored structured metadata, not the editable transport heading. It does not delete memory or native/system evidence.
+Settings validates required placeholders, unknown keys, and text values before it saves. New launches and resumes use saved values. Existing plain operator messages and template prompts are preserved. Conversation hides generated project, schedule, managed-agent context, handoff, and recovery prompt text. Queue events, delegated summaries, and operator input remain visible. Delegated reports use stored structured metadata, not the editable transport heading. Native and System evidence remain available.
