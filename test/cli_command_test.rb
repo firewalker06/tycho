@@ -54,6 +54,8 @@ module CLICommandTest
         #!#{RbConfig.ruby}
         require "json"
         prompt = STDIN.read
+        # Keep the send older than the completed run continuation cutoff.
+        sleep 1.1 if prompt.include?("SEND_REPLY")
         File.open(#{capture.inspect}, "a") { |file| file.puts(JSON.generate(prompt)) }
         if prompt.include?("HOLD_FOR_QUEUE")
           sleep 0.05 until File.exist?(#{File.join(dir, "release").inspect})
@@ -110,11 +112,14 @@ module CLICommandTest
           command.call("agent", "send", key, "SEND_REPLY", *flags)
           wait_reply.call(key, 2)
           check_prompt.call(minimal, "SEND_REPLY")
-          command.call("agent", "send", key, "NORMAL_REPLY")
+          command.call("agent", "run", key)
           wait_reply.call(key, 3)
+          check_prompt.call(false, HQ::ManagedPromptCatalog.render("resume"))
+          command.call("agent", "send", key, "NORMAL_REPLY")
+          wait_reply.call(key, 4)
           check_prompt.call(false, "NORMAL_REPLY")
           command.call("agent", "send", key, "DELAY_REPLY", *flags, "--delay", "0")
-          wait_reply.call(key, 4)
+          wait_reply.call(key, 5)
           check_prompt.call(minimal, "DELAY_REPLY")
           command.call("agent", "send", key, "HOLD_FOR_QUEUE")
           deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 10
@@ -126,7 +131,7 @@ module CLICommandTest
           command.call("agent", "send", key, "EARLIER_QUEUE_REPLY", *earlier_flags)
           command.call("agent", "send", key, "QUEUED_REPLY", *flags)
           File.write(File.join(dir, "release"), "go")
-          wait_reply.call(key, 6)
+          wait_reply.call(key, 7)
           check_prompt.call(minimal, "QUEUED_REPLY")
           FileUtils.rm_f(File.join(dir, "release"))
           assert(command.call("agent", "focus", key) == focus, "expected all requests to preserve existing Focus")
@@ -151,6 +156,24 @@ module CLICommandTest
         env = env.merge("TYCHO_CONFIG_PATH" => local_config, "TYCHO_TEST_PEER_TOKEN" => "minimal-fixture-token")
         route = ["--server", "peer"]
         scenarios.call
+        [false, true].each do |minimal|
+          deferred = command.call("agent", "create", "demo", "DEFERRED_BASE", "--run")
+          key = deferred.fetch("key")
+          wait_reply.call(key, 1)
+          uri = URI("http://127.0.0.1:#{port}/agents/#{key}/messages")
+          request = Net::HTTP::Post.new(uri)
+          request["Authorization"] = "Bearer minimal-fixture-token"
+          request["Content-Type"] = "application/json"
+          request.body = JSON.generate(prompt: "DEFERRED_SEND_REPLY", start: false, minimal:)
+          response = Net::HTTP.start(uri.host, uri.port) { |http| http.request(request) }
+          assert(response.is_a?(Net::HTTPSuccess), "expected deferred remote request: #{response.body}")
+          command.call("agent", "run", key)
+          wait_reply.call(key, 2)
+          check_prompt.call(minimal, "DEFERRED_SEND_REPLY")
+          command.call("agent", "run", key)
+          wait_reply.call(key, 3)
+          check_prompt.call(false, HQ::ManagedPromptCatalog.render("resume"))
+        end
       end
       %w[create send].each do |action|
         help = run_tycho(env, "agent", action, "--help")

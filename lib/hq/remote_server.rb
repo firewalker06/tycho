@@ -4459,7 +4459,7 @@ module HQ
       creation_archive_health = {}
       target = @agent_store.create_from_template_and_persist!(project, template_key, delegation:, creation_request:, creation_archive_health:) do |candidate, _current|
         newly_created = true
-        candidate.initial_request_minimal = attrs["minimal"] == true
+        candidate.pending_request_minimal = attrs["minimal"] == true
         candidate.update!(**agent_attrs(candidate, attrs, project: project, creating: true, effective: effective_settings))
         candidate.preserve_name! unless attrs["name"].to_s.strip.empty?
         @agent_store.ensure_project_context_prompt!(candidate, project)

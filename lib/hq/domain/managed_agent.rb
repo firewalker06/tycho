@@ -188,8 +188,8 @@ module HQ
                    archived: false, archive_path: nil, archived_at: nil, project_hidden_at_archive: nil,
                    prompt_queue: nil, prompt_queue_claim: nil, prompt_queue_dispatch_error: nil, queue_work: nil, prompt_receipts: nil, inquiry_receipts: nil, role: nil,
                    context_pressure_acknowledged_signal: nil, context_pressure_dismissed: false,
-                   context_replacement_recovery: nil, auto_name_default: nil, creation_request: nil, initial_request_minimal: false)
-      @initial_request_minimal = initial_request_minimal == true
+                   context_replacement_recovery: nil, auto_name_default: nil, creation_request: nil, pending_request_minimal: false)
+      @pending_request_minimal = pending_request_minimal == true
       @creation_request = creation_request.is_a?(Hash) ? creation_request.slice("id", "fingerprint") : nil
       @key = key
       @name = name
@@ -340,7 +340,7 @@ module HQ
         total_run_count: hash["total_run_count"],
         auto_name_default: hash["auto_name_default"],
         creation_request: hash["creation_request"],
-        initial_request_minimal: hash["initial_request_minimal"],
+        pending_request_minimal: hash.fetch("pending_request_minimal") { Array(hash["runs"]).empty? && hash["initial_request_minimal"] == true },
         project_group: hash["project_group"],
         delegation_parent: hash["delegation_parent"],
         archived: hash["archived"],
@@ -449,7 +449,7 @@ module HQ
                          :reasoning_effort_from_config, :unquote_argument,
                          :nonempty_argument
 
-    attr_accessor :initial_request_minimal
+    attr_accessor :pending_request_minimal
     attr_accessor :creation_request
 
     def to_hash
@@ -490,7 +490,7 @@ module HQ
       result["project_group"] = @project_group unless @project_group.empty?
       result["role"] = @role unless @role.to_s.empty?
       result["delegation_parent"] = @delegation_parent if @delegation_parent
-      result["initial_request_minimal"] = true if @initial_request_minimal
+      result["pending_request_minimal"] = true if @pending_request_minimal
       result["creation_request"] = @creation_request if @creation_request
       result["archived"] = true if archived?
       result["archive_path"] = @archive_path if archived? && @archive_path
@@ -1345,6 +1345,7 @@ module HQ
                before_native_spawn: nil, native_spawn_failed: nil)
       return if running?
 
+      pending_request_minimal = @pending_request_minimal
       CustomPromptFiles.recover!
       finalize_previous_run!
       reconcile_session_bootstrap!
@@ -1420,6 +1421,8 @@ module HQ
       )
       memory_store.append_run_started!(run_id: run.run_id, created_at: @started_at)
       record_run!(run)
+      # Consume this request mode with the prepared run, before persisting it.
+      @pending_request_minimal = false
       prepare_native_launch!(run)
       before_spawn&.call(run)
       native_owned_path = run_native_owned_file_path(run_id)
@@ -1475,6 +1478,7 @@ module HQ
                        pid: @pid)
       true
     rescue StandardError => e
+      @pending_request_minimal = pending_request_minimal unless native_acknowledged
       log_file&.close rescue nil
       if defined?(run) && run
         settle_failed_start!(run, e, before_spawn: nil, status_path:)
@@ -3369,10 +3373,7 @@ module HQ
         return Array(@prompt_queue_claim["entries"]).last&.dig("message_metadata", "minimal") == true
       end
 
-      latest = memory_store.prompt_messages.reverse.find { |message| message[:role] == "user" }
-      return latest.dig(:metadata, "minimal") == true if latest
-
-      run_count.zero? && @initial_request_minimal
+      @pending_request_minimal
     end
 
     def resolved_response_style

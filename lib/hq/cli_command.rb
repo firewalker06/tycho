@@ -1850,7 +1850,7 @@ module HQ
         model: model,
         reasoning_effort: agent.reasoning_effort
       )
-      agent.initial_request_minimal = opts[:minimal] == true
+      agent.pending_request_minimal = opts[:minimal] == true
       agent_store.ensure_project_context_prompt!(agent, project)
 
       existing = agent_store.load
