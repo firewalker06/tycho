@@ -1689,6 +1689,7 @@ module HQ
       merged = [author_metadata, metadata].select { |value| value.is_a?(Hash) }
                                           .reduce({}) { |result, value| result.merge(value) }
       target.add_user_message!(text, attachments:, metadata: merged, event_id:)
+      target.pending_request_minimal = merged["minimal"] == true
       include_pending_queue_work_with_user_input!(target)
       target
     end
