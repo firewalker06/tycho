@@ -32,6 +32,7 @@ module PromptQueueTest
     assert_direct_start_records_active_queue_work
     assert_spawn_failure_does_not_record_queue_delivery
     assert_native_spawn_failure_rolls_back_and_retries_safely
+    assert_prepared_launch_recovery_preserves_request_reporting_mode
     assert_pre_staging_restart_aborts_orphaned_runner_and_retries_once
     assert_exact_boundary_restart_rolls_back_failed_native_spawn_and_retries_once
     assert_rollback_boundary_restart_removes_false_read_and_retries_once
@@ -1834,6 +1835,73 @@ module PromptQueueTest
     ensure
       previous_codex_bin ? ENV["TYCHO_CODEX_BIN"] = previous_codex_bin : ENV.delete("TYCHO_CODEX_BIN")
       ENV.delete("TYCHO_TEST_QUEUE_CAPTURE")
+    end
+  end
+
+  def assert_prepared_launch_recovery_preserves_request_reporting_mode
+    [false, true].each do |minimal|
+      with_queue_store do |registry, workspace|
+        agent = HQ::ManagedAgent.new(
+          key: "prepared-minimal-agent", name: "Prepared request", project_key: "web", template_key: "custom",
+          workspace:, prompt: "RECOVER_PREPARED_REQUEST", agent: "codex",
+          messages: [HQ::ManagedAgent::AgentMessage.new(role: "system", content: "RECOVER_PREPARED_REQUEST", created_at: Time.now)],
+          pending_request_minimal: minimal, log_path: File.join(workspace, "prepared.raw.log")
+        )
+        store = HQ::AgentStore.new(registry.projects)
+        store.save([agent])
+        previous_codex_bin = ENV["TYCHO_CODEX_BIN"]
+        capture_path = File.join(workspace, "prepared-input.txt")
+        harness = File.join(workspace, "prepared-codex")
+        File.write(harness, <<~RUBY)
+          #!#{RbConfig.ruby}
+          require "json"
+          File.write(#{capture_path.inspect}, STDIN.read)
+          result = { status: "success", summary: "Recovered reply.", inquiry: nil,
+                     attachments: nil, summary_sections: nil, memory_handoff: nil }
+          output_index = ARGV.index("-o")
+          File.write(ARGV[output_index + 1], JSON.generate(result)) if output_index
+          puts JSON.generate(type: "thread.started", thread_id: "019db38a-99ca-7109-9f26-be991d1a4708")
+          puts JSON.generate(type: "item.completed", item: { type: "agent_message", text: JSON.generate(result) })
+          puts JSON.generate(type: "turn.completed", usage: {})
+        RUBY
+        FileUtils.chmod(0o755, harness)
+        ENV["TYCHO_CODEX_BIN"] = harness
+        child_pid = Process.fork do
+          original_save = store.method(:save_unlocked)
+          store.define_singleton_method(:save_unlocked) do |agents|
+            result = original_save.call(agents)
+            Process.exit!(91) if agents.any? { |candidate| candidate.prepared_native_launch.is_a?(Hash) }
+            result
+          end
+          store.start_agent!(agent.key)
+          Process.exit!(92)
+        end
+        _waited_pid, status = Process.wait2(child_pid)
+        assert(status.exitstatus == 91, "expected interruption after the first prepared-run save")
+        prepared = HQ::ManagedAgent.from_hash(Array(HQ::FileStore.read_json(HQ::AGENTS_FILE, fallback: [])).fetch(0))
+        assert(prepared.prepared_native_launch.is_a?(Hash) && prepared.pid.nil? && !File.exist?(capture_path),
+               "expected durable preparation before any harness starts")
+
+        recovery_store = HQ::AgentStore.new(registry.projects)
+        failed = recovery_store.load_with_poll_events(process_delegations: false, dispatch_prompt_queues: false).first.first
+        assert(failed.last_run.status == "failed" && failed.prepared_native_launch.nil? && !File.exist?(capture_path),
+               "expected recovery to confirm that the harness did not start")
+        retried = recovery_store.start_agent!(agent.key)
+        wait_for_agent_process(retried)
+        input = File.read(capture_path)
+        guidance = HQ::ManagedPromptCatalog.render("run_output")
+        assert(input.include?("RECOVER_PREPARED_REQUEST") && input.include?(guidance) == !minimal,
+               "expected retry harness input to preserve the interrupted request mode: #{minimal}")
+        completed = recovery_store.load_with_poll_events(process_delegations: false, dispatch_prompt_queues: false).first.first
+        assert(completed.last_summary == "Recovered reply.", "expected the retry to return a short structured reply")
+
+        started = recovery_store.start_agent!(agent.key)
+        wait_for_agent_process(started)
+        assert(File.read(capture_path).include?(guidance),
+               "expected normal reporting guidance on a subsequent unflagged start")
+      ensure
+        previous_codex_bin ? ENV["TYCHO_CODEX_BIN"] = previous_codex_bin : ENV.delete("TYCHO_CODEX_BIN")
+      end
     end
   end
 

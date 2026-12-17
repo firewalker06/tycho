@@ -752,7 +752,9 @@ module HQ
 
     def prepare_native_launch!(run)
       metadata = (run.metadata || {}).dup
-      metadata["native_launch_prepared"] = { "run_id" => run.run_id }
+      metadata["native_launch_prepared"] = {
+        "run_id" => run.run_id, "pending_request_minimal" => @pending_request_minimal
+      }
       run.metadata = metadata
     end
 
@@ -1422,8 +1424,8 @@ module HQ
       memory_store.append_run_started!(run_id: run.run_id, created_at: @started_at)
       record_run!(run)
       # Consume this request mode with the prepared run, before persisting it.
-      @pending_request_minimal = false
       prepare_native_launch!(run)
+      @pending_request_minimal = false
       before_spawn&.call(run)
       native_owned_path = run_native_owned_file_path(run_id)
       FileUtils.rm_f(native_owned_path)
@@ -2487,6 +2489,9 @@ module HQ
       }
       failure_metadata["spawn_error"] = error.message if error.is_a?(SystemCallError)
       run.metadata = (run.metadata || {}).merge(failure_metadata)
+      if (prepared = run.metadata["native_launch_prepared"]).is_a?(Hash) && prepared.key?("pending_request_minimal")
+        @pending_request_minimal = prepared["pending_request_minimal"] == true
+      end
       run.metadata.delete("native_launch_prepared")
       FileUtils.rm_f(run_pid_file_path(run.run_id))
       FileUtils.rm_f(run_native_release_file_path(run.run_id))
