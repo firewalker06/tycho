@@ -10,7 +10,8 @@ module HQ
   class ArchivedContextPressureIndex
     VERSION = 4
     FILE_NAME = "archived_context_pressure_index.json"
-    RAW_FIELDS = %w[signal run_start session_id has_events rollout_checked rollout_signal].freeze
+    BASE_RAW_FIELDS = %w[signal run_start session_id has_events].freeze
+    RAW_FIELDS = (BASE_RAW_FIELDS + %w[rollout_checked rollout_signal]).freeze
     SIGNAL_FIELDS = %w[
       state level basis summary detail used_tokens post_compaction_tokens limit_tokens utilization source warning stale
     ].freeze
@@ -20,7 +21,7 @@ module HQ
       @path = File.join(File.dirname(File.dirname(root)), FILE_NAME)
     end
 
-    def hydrate!(records)
+    def hydrate!(records, prune: true)
       return records unless File.directory?(@root)
 
       with_lock do
@@ -51,9 +52,11 @@ module HQ
           end
         end
 
-        entry_count = entries.length
-        entries.delete_if { |path, _| !valid_paths[path] }
-        changed = true if entries.length != entry_count
+        if prune
+          entry_count = entries.length
+          entries.delete_if { |path, _| !valid_paths[path] }
+          changed = true if entries.length != entry_count
+        end
         FileStore.write_json(@path, index) if changed
       end
       records
@@ -95,7 +98,8 @@ module HQ
 
     def valid_raw?(raw)
       return false unless raw.is_a?(Hash) && (raw.keys - RAW_FIELDS).empty?
-      return false unless raw.key?("has_events") && [true, false].include?(raw["has_events"])
+      return false unless BASE_RAW_FIELDS.all? { |field| raw.key?(field) }
+      return false unless [true, false].include?(raw["has_events"])
       return false unless raw["run_start"].nil? || raw["run_start"].is_a?(String)
       return false unless raw["session_id"].nil? || raw["session_id"].is_a?(String)
       return false unless raw["rollout_checked"].nil? || [true, false].include?(raw["rollout_checked"])

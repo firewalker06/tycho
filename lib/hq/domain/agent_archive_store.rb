@@ -68,7 +68,7 @@ module HQ
       if cached && cached.fetch(:signature) == signature
         records = cached.fetch(:records)
         records = records.reverse_each if latest
-        return records.find { |record| record.agent.key == target }
+        return validate_cached_record(records.find { |record| record.agent.key == target })
       end
 
       if latest
@@ -77,7 +77,7 @@ module HQ
           references = entry[:records] if entry && entry[:signature] == signature
           [references&.key?(target), references&.[](target)]
         end
-        return record if hit
+        return validate_cached_record(record, indexed_only: true) if hit
       end
 
       record = direct_manifest_paths(target).lazy.filter_map { |path| load_record(path) }
@@ -193,6 +193,19 @@ module HQ
         entry[:records].shift while entry[:records].length > REFERENCE_CACHE_LIMIT
         self.class.reference_cache.shift while self.class.reference_cache.length > REFERENCE_ROOT_LIMIT
       end
+    end
+
+    # A browsing snapshot can contain an index-backed raw telemetry cache. Check
+    # only its selected record on an on-demand read; hydrating every archive here
+    # would turn a key lookup into a full archive scan. Reference-cache records
+    # come from direct manifests, so their file-stamped cache is already live
+    # unless a future caller has made it index-backed.
+    def validate_cached_record(record, indexed_only: false)
+      return record unless record
+      return record if indexed_only && !record.agent.indexed_context_pressure_raw_snapshot?
+
+      ArchivedContextPressureIndex.new(@root).hydrate!([record], prune: false)
+      record
     end
 
     def direct_manifest_paths(key)

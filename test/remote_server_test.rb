@@ -5698,22 +5698,35 @@ module RemoteServerTest
       trace = TracePoint.new(:call) do |event|
         scans += 1 if event.defined_class == HQ::ContextPressure && event.method_id == :scan_events
       end
+      index_path = File.join(File.dirname(File.dirname(HQ::AGENT_ARCHIVE_DIR)), HQ::ArchivedContextPressureIndex::FILE_NAME)
+      direct = HQ::AgentArchiveStore.new.find("telemetry-0")
+      assert(direct&.agent&.key == "telemetry-0" && !File.exist?(index_path),
+             "expected an uncached archive find not to create a telemetry index")
       store = HQ::AgentArchiveStore.new
       first = nil
       trace.enable { first = store.all }
       assert(scans == 2, "expected initial archive telemetry build to scan each raw log, got #{scans}")
       assert(first.map { |record| record.agent.context_pressure["state"] } == %w[warning warning],
              "expected indexed archive telemetry to preserve context pressure")
-      index_path = File.join(File.dirname(File.dirname(HQ::AGENT_ARCHIVE_DIR)), HQ::ArchivedContextPressureIndex::FILE_NAME)
       assert(JSON.parse(File.read(index_path)).fetch("version") == HQ::ArchivedContextPressureIndex::VERSION,
              "expected archive telemetry index to record its version")
 
-      HQ::AgentArchiveStore.cache_mutex.synchronize { HQ::AgentArchiveStore.snapshot_cache.delete(HQ::AGENT_ARCHIVE_DIR) }
       scans = 0
       trace.enable { store.all }
-      assert(scans.zero?, "expected a fresh archive store to reuse indexed telemetry, got #{scans} raw scans")
+      assert(scans.zero?, "expected a cached archive store to reuse indexed telemetry, got #{scans} raw scans")
 
       raw = File.join(HQ::AGENT_ARCHIVE_DIR, "20261216-100000-telemetry-0", "active-0.raw.log")
+      File.open(raw, "a") do |file|
+        file.puts(JSON.generate("type" => "token_count", "context_tokens" => 10_000, "context_window" => 100_000))
+      end
+      scans = 0
+      found = nil
+      trace.enable { found = store.find("telemetry-0") }
+      assert(scans == 1 && found.agent.context_pressure["state"] == "normal",
+             "expected a cached archive find to rebuild changed indexed telemetry")
+      assert(JSON.parse(File.read(index_path)).fetch("entries").length == 2,
+             "expected a cached archive find not to prune telemetry for other archives")
+
       indexed = JSON.parse(File.read(index_path))
       indexed.fetch("entries")["removed/agent_manifest.json"] = { "source" => {}, "raw" => {} }
       File.write(index_path, JSON.generate(indexed))
@@ -5745,6 +5758,19 @@ module RemoteServerTest
       trace.enable { refreshed = store.all }
       assert(scans == 1 && refreshed.find { |record| record.agent.key == "telemetry-1" }.agent.context_pressure["state"] == "warning",
              "expected a malformed matching telemetry entry to rebuild instead of becoming unknown")
+
+      %w[signal run_start session_id has_events].each do |field|
+        indexed = JSON.parse(File.read(index_path))
+        raw = indexed.fetch("entries").fetch("20261216-100001-telemetry-1/agent_manifest.json").fetch("raw")
+        raw.delete(field)
+        File.write(index_path, JSON.generate(indexed))
+        scans = 0
+        trace.enable { refreshed = store.all }
+        rebuilt = JSON.parse(File.read(index_path)).fetch("entries").fetch("20261216-100001-telemetry-1/agent_manifest.json").fetch("raw")
+        assert(scans == 1 && rebuilt.key?(field) &&
+                 refreshed.find { |record| record.agent.key == "telemetry-1" }.agent.context_pressure["state"] == "warning",
+               "expected a missing #{field} telemetry field to rebuild safely")
+      end
 
       File.write(index_path, "{invalid")
       scans = 0

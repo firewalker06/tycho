@@ -520,6 +520,10 @@ module HQ
       (@context_pressure ||= ContextPressure.new(self)).load_raw_snapshot!(raw, verified:)
     end
 
+    def indexed_context_pressure_raw_snapshot?
+      @context_pressure&.indexed_raw_snapshot?
+    end
+
     def invalidate_context_pressure_raw_snapshot!
       @context_pressure = nil
     end

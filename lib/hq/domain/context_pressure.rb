@@ -65,6 +65,10 @@ module HQ
       @raw_cache = [verified ? :indexed : file_stamp(@agent.raw_log_path), raw]
     end
 
+    def indexed_raw_snapshot?
+      @raw_cache&.first == :indexed
+    end
+
     private
 
     def raw_context
