@@ -258,8 +258,9 @@ module HQ
         option :parent_agent, desc: "Originating parent agent key on the same Tycho server"
         option :root, type: :boolean, default: false,
                       desc: "Explicitly create an unrelated root agent"
+        option :minimal, type: :boolean, default: false, desc: "Omit routine run output guidance for this request"
         remote_options
-        usage_template "agent create %{project_key} %{prompt} [--parent-agent KEY|--root] [--server SERVER_KEY] [--json]"
+        usage_template "agent create %{project_key} %{prompt} [--minimal] [--parent-agent KEY|--root] [--server SERVER_KEY] [--json]"
 
         def call(project_key:, prompt:, **opts)
           exit CLICommand.create_agent(project_key, prompt, opts, out: out, err: err)
@@ -358,8 +359,9 @@ module HQ
         argument :message, required: true, desc: "Message to send"
         option :parent_agent, desc: "Attach the originating parent before this run"
         option :delay, type: :integer, desc: "Queue the message for delivery after this many seconds"
+        option :minimal, type: :boolean, default: false, desc: "Omit routine run output guidance for this request"
         remote_options
-        usage_template "agent send %{agent_key} %{message} [--delay SECONDS] [--parent-agent KEY] [--server SERVER_KEY] [--json]"
+        usage_template "agent send %{agent_key} %{message} [--minimal] [--delay SECONDS] [--parent-agent KEY] [--server SERVER_KEY] [--json]"
 
         def call(agent_key:, message:, **opts)
           exit CLICommand.send_agent_message(agent_key, message, opts, out: out, err: err)
@@ -1848,6 +1850,7 @@ module HQ
         model: model,
         reasoning_effort: agent.reasoning_effort
       )
+      agent.initial_request_minimal = opts[:minimal] == true
       agent_store.ensure_project_context_prompt!(agent, project)
 
       existing = agent_store.load
@@ -2123,6 +2126,7 @@ module HQ
       archive_metadata["authority"] = { "owner" => actor.agent_key } if actor.parent?
       result = store.accept_or_abort_prompt!(
         agent_key, prompt: message, actor:, event_id:, archive_metadata:,
+        message_metadata: { "minimal" => opts[:minimal] == true },
         delayed: !opts[:delay].nil?, delay: opts[:delay], source:, start: opts[:delay].nil?
       )
       return failure(ManagedAgent::ARCHIVE_ABORT_MESSAGE, err:) if result.fetch(:status) == :archived
@@ -2513,7 +2517,8 @@ module HQ
       body = {
         "project_key" => project_key.to_s,
         "prompt" => prompt.to_s,
-        "start" => opts[:run] == true
+        "start" => opts[:run] == true,
+        "minimal" => opts[:minimal] == true
       }
       body["parent_agent_key"] = opts[:parent_agent].to_s.strip unless opts[:parent_agent].to_s.strip.empty?
       {
@@ -2654,6 +2659,7 @@ module HQ
         "#{remote_resource_path("agents", agent_key)}/messages",
         body: {
           "prompt" => message.to_s,
+          "minimal" => opts[:minimal] == true,
           "start" => true,
           "parent_agent_key" => opts[:parent_agent].to_s.strip,
           "delay" => opts[:delay],

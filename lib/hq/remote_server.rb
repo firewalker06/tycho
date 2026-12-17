@@ -4033,6 +4033,7 @@ module HQ
         prepared = receipt_mode ? { prompt: attrs["prompt"].to_s } : prepare_input.call(reference)
         @agent_store.accept_or_abort_prompt!(
           key, **prepared, actor:, event_id:, archive_metadata:, receipt_fingerprint: fingerprint,
+          message_metadata: { "minimal" => attrs["minimal"] == true },
           input_preparer: receipt_mode ? prepare_input : nil, receipt_schedule_targets_for: schedule_targets_for,
           delayed: attrs.key?("delay"), delay: attrs["delay"], client_request_id: request_id,
           source:, retire_inquiry_id: attrs["retire_inquiry_id"],
@@ -4458,6 +4459,7 @@ module HQ
       creation_archive_health = {}
       target = @agent_store.create_from_template_and_persist!(project, template_key, delegation:, creation_request:, creation_archive_health:) do |candidate, _current|
         newly_created = true
+        candidate.initial_request_minimal = attrs["minimal"] == true
         candidate.update!(**agent_attrs(candidate, attrs, project: project, creating: true, effective: effective_settings))
         candidate.preserve_name! unless attrs["name"].to_s.strip.empty?
         @agent_store.ensure_project_context_prompt!(candidate, project)

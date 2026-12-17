@@ -188,7 +188,8 @@ module HQ
                    archived: false, archive_path: nil, archived_at: nil, project_hidden_at_archive: nil,
                    prompt_queue: nil, prompt_queue_claim: nil, prompt_queue_dispatch_error: nil, queue_work: nil, prompt_receipts: nil, inquiry_receipts: nil, role: nil,
                    context_pressure_acknowledged_signal: nil, context_pressure_dismissed: false,
-                   context_replacement_recovery: nil, auto_name_default: nil, creation_request: nil)
+                   context_replacement_recovery: nil, auto_name_default: nil, creation_request: nil, initial_request_minimal: false)
+      @initial_request_minimal = initial_request_minimal == true
       @creation_request = creation_request.is_a?(Hash) ? creation_request.slice("id", "fingerprint") : nil
       @key = key
       @name = name
@@ -339,6 +340,7 @@ module HQ
         total_run_count: hash["total_run_count"],
         auto_name_default: hash["auto_name_default"],
         creation_request: hash["creation_request"],
+        initial_request_minimal: hash["initial_request_minimal"],
         project_group: hash["project_group"],
         delegation_parent: hash["delegation_parent"],
         archived: hash["archived"],
@@ -447,6 +449,7 @@ module HQ
                          :reasoning_effort_from_config, :unquote_argument,
                          :nonempty_argument
 
+    attr_accessor :initial_request_minimal
     attr_accessor :creation_request
 
     def to_hash
@@ -487,6 +490,7 @@ module HQ
       result["project_group"] = @project_group unless @project_group.empty?
       result["role"] = @role unless @role.to_s.empty?
       result["delegation_parent"] = @delegation_parent if @delegation_parent
+      result["initial_request_minimal"] = true if @initial_request_minimal
       result["creation_request"] = @creation_request if @creation_request
       result["archived"] = true if archived?
       result["archive_path"] = @archive_path if archived? && @archive_path
@@ -1034,6 +1038,7 @@ module HQ
       entries = Array(entries)
       sources = entries.map { |entry| entry["source"].to_s.empty? ? "user" : entry["source"].to_s }
       {
+        "minimal" => entries.last&.dig("message_metadata", "minimal") == true,
         "prompt_queue_batch" => true,
         "prompt_queue_entry_ids" => entries.map { |entry| entry["id"].to_s },
         "prompt_queue_entry_count" => entries.length,
@@ -3355,7 +3360,19 @@ module HQ
         guidance = prompt_only_structured_output_guidance
         text = [guidance, text].reject(&:empty?).join("\n\n") unless guidance.empty?
       end
-      with_final_output_checklist(text)
+      minimal_request? ? text : with_final_output_checklist(text)
+    end
+
+    def minimal_request?
+      # Queue batches use the newest request, as they do for ownership.
+      if @prompt_queue_claim
+        return Array(@prompt_queue_claim["entries"]).last&.dig("message_metadata", "minimal") == true
+      end
+
+      latest = memory_store.prompt_messages.reverse.find { |message| message[:role] == "user" }
+      return latest.dig(:metadata, "minimal") == true if latest
+
+      run_count.zero? && @initial_request_minimal
     end
 
     def resolved_response_style

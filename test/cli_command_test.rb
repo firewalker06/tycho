@@ -22,6 +22,7 @@ module CLICommandTest
   module_function
 
   def run!
+    assert_minimal_request_prompts_and_replies
     assert_fixture_waits_for_finalizer_process_exit
     assert_harness_list_catalogs
     assert_short_version_output
@@ -37,6 +38,125 @@ module CLICommandTest
     assert_metrics_commands_are_listed_in_usage
     assert_doctor_claude_run_agent_uses_claude_defaults
     puts "cli_command_test: ok"
+  end
+
+  def assert_minimal_request_prompts_and_replies
+    with_cli_agent_directory("hq-cli-minimal") do |dir|
+      workspace = File.join(dir, "workspace")
+      FileUtils.mkdir_p(workspace)
+      config = File.join(dir, "hq.yml")
+      prompts = File.join(dir, "prompts.yml")
+      capture = File.join(dir, "prompts.jsonl")
+      runner = File.join(dir, "fake-codex")
+      File.write(config, { "projects" => [{ "key" => "demo", "name" => "Demo", "path" => workspace, "agent" => "codex" }] }.to_yaml)
+      File.write(prompts, "{}\n")
+      File.write(runner, <<~RUBY)
+        #!#{RbConfig.ruby}
+        require "json"
+        prompt = STDIN.read
+        File.open(#{capture.inspect}, "a") { |file| file.puts(JSON.generate(prompt)) }
+        if prompt.include?("HOLD_FOR_QUEUE")
+          sleep 0.05 until File.exist?(#{File.join(dir, "release").inspect})
+        end
+        puts JSON.generate(type: "thread.started", thread_id: "019db38a-99ca-7109-9f26-be991d1a4708")
+        puts JSON.generate(type: "item.completed", item: { type: "agent_message", text: JSON.generate(status: "success", summary: "Short reply.", summary_sections: nil, inquiry: nil, attachments: nil, memory_handoff: nil) })
+        puts JSON.generate(type: "turn.completed", usage: {})
+      RUBY
+      FileUtils.chmod(0o755, runner)
+      env = { "TYCHO_CONFIG_PATH" => config, "TYCHO_SYSTEM_PROMPTS_PATH" => prompts,
+              "TYCHO_LOGS_ROOT" => File.join(dir, "logs"), "TYCHO_CODEX_BIN" => runner,
+              "TYCHO_GITHUB_TOKEN" => nil, "TYCHO_REMOTE_TOKEN" => nil }
+      route = []
+      command = lambda do |*args|
+        result = run_tycho(env, *args, *route, "--json")
+        assert(result[:status].success?, "minimal CLI command failed: #{result}")
+        JSON.parse(result[:stdout])
+      end
+      wait_reply = lambda do |key, count|
+        deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 20
+        loop do
+          status = command.call("agent", "status", key)
+          saved = JSON.parse(File.read(File.join(dir, "logs", "managed_agents.json"))).find { |agent| agent["key"] == key }
+          if !status["running"] && status["run_count"].to_i >= count && saved["finished_at"] && saved.fetch("runs").length >= count
+            assert(saved.dig("structured_result", "summary") == "Short reply.", "expected short structured reply: #{saved}")
+            break
+          end
+          raise "minimal reply timed out: #{status}" if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+          sleep 0.05
+        end
+      end
+      check_prompt = lambda do |minimal, marker|
+        actual = File.readlines(capture).map { |line| JSON.parse(line) }.last
+        assert(actual.include?(marker), "expected actual harness input to contain request")
+        guidance = HQ::ManagedPromptCatalog.render("run_output")
+        assert(actual.include?(guidance) == !minimal, "expected request reporting mode: #{minimal}")
+        assert(actual.include?("Tycho managed-agent context"), "expected managed context to remain")
+      end
+      scenarios = lambda do
+        [false, true].each do |minimal|
+          flags = minimal ? ["--minimal"] : []
+          immediate = command.call("agent", "create", "demo", "IMMEDIATE_REPLY", *flags, "--run")
+          wait_reply.call(immediate.fetch("key"), 1)
+          check_prompt.call(minimal, "IMMEDIATE_REPLY")
+          created = command.call("agent", "create", "demo", "CREATE_REPLY", *flags)
+          key = created.fetch("key")
+          focus_file = File.join(dir, "focus.json")
+          sections = [{ "title" => "Keep this Focus", "items" => [] }]
+          File.write(focus_file, JSON.generate(sections))
+          focus = command.call("agent", "focus", key, "--file", focus_file, "--revision", "0")
+          command.call("agent", "run", key)
+          wait_reply.call(key, 1)
+          check_prompt.call(minimal, "CREATE_REPLY")
+          command.call("agent", "send", key, "SEND_REPLY", *flags)
+          wait_reply.call(key, 2)
+          check_prompt.call(minimal, "SEND_REPLY")
+          command.call("agent", "send", key, "NORMAL_REPLY")
+          wait_reply.call(key, 3)
+          check_prompt.call(false, "NORMAL_REPLY")
+          command.call("agent", "send", key, "DELAY_REPLY", *flags, "--delay", "0")
+          wait_reply.call(key, 4)
+          check_prompt.call(minimal, "DELAY_REPLY")
+          command.call("agent", "send", key, "HOLD_FOR_QUEUE")
+          deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 10
+          until File.readlines(capture).last.include?("HOLD_FOR_QUEUE")
+            raise "harness did not start" if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+            sleep 0.05
+          end
+          earlier_flags = minimal ? [] : ["--minimal"]
+          command.call("agent", "send", key, "EARLIER_QUEUE_REPLY", *earlier_flags)
+          command.call("agent", "send", key, "QUEUED_REPLY", *flags)
+          File.write(File.join(dir, "release"), "go")
+          wait_reply.call(key, 6)
+          check_prompt.call(minimal, "QUEUED_REPLY")
+          FileUtils.rm_f(File.join(dir, "release"))
+          assert(command.call("agent", "focus", key) == focus, "expected all requests to preserve existing Focus")
+        end
+        parent = command.call("agent", "create", "demo", "PARENT_REPLY", "--run")
+        wait_reply.call(parent.fetch("key"), 1)
+        child = command.call("agent", "create", "demo", "DELEGATED_REPLY", "--minimal",
+                             "--parent-agent", parent.fetch("key"), "--run")
+        wait_reply.call(child.fetch("key"), 1)
+        wait_reply.call(parent.fetch("key"), 2)
+        saved = JSON.parse(File.read(File.join(dir, "logs", "managed_agents.json"))).find { |agent| agent["key"] == parent.fetch("key") }
+        memory_path = HQ::LogPaths.derived_agent_log_path(saved.fetch("log_path"), "memory.jsonl")
+        events = File.readlines(memory_path).map { |line| JSON.parse(line) }
+        callback = events.find { |event| event.dig("metadata", "delegation_callback") }
+        assert(callback && callback.fetch("content").include?("Short reply."), "expected short reply delivered to parent")
+      end
+      scenarios.call
+      server_env = env.merge("TYCHO_REMOTE_TOKEN" => "minimal-fixture-token")
+      with_remote_server(server_env, File.join(dir, "server.log")) do |port|
+        local_config = File.join(dir, "local.yml")
+        File.write(local_config, { "projects" => [], "remote_servers" => [{ "key" => "peer", "url" => "http://127.0.0.1:#{port}", "token_env" => "TYCHO_TEST_PEER_TOKEN" }] }.to_yaml)
+        env = env.merge("TYCHO_CONFIG_PATH" => local_config, "TYCHO_TEST_PEER_TOKEN" => "minimal-fixture-token")
+        route = ["--server", "peer"]
+        scenarios.call
+      end
+      %w[create send].each do |action|
+        help = run_tycho(env, "agent", action, "--help")
+        assert((help[:stdout] + help[:stderr]).include?("--[no-]minimal"), "expected minimal in help")
+      end
+    end
   end
 
   def assert_fixture_waits_for_finalizer_process_exit
@@ -187,12 +307,12 @@ module CLICommandTest
       assert(HQ::AgentChatLog.new(parent_agent).chat_blocks.none? { |block| block.kind == :delegation_event },
              "expected real CLI create-only to add neither Created nor Started to Conversation")
       accepted_text = "Accepted line one\nAccepted line two"
-      accepted = run_tycho(env, "agent", "send", child.fetch("key"), accepted_text,
+      accepted = run_tycho(env, "agent", "send", child.fetch("key"), accepted_text, "--minimal",
                            "--parent-agent", parent.fetch("key"), "--json")
       assert(accepted.fetch(:status).success? && JSON.parse(accepted.fetch(:stdout)).fetch("running"),
              "expected local parent CLI send to accept and start an idle child")
       queued_text = "Queued line one\nQueued line two"
-      queued = run_tycho(env, "agent", "send", child.fetch("key"), queued_text,
+      queued = run_tycho(env, "agent", "send", child.fetch("key"), queued_text, "--minimal",
                          "--parent-agent", parent.fetch("key"), "--json")
       assert(queued.fetch(:status).success? && JSON.parse(queued.fetch(:stdout)).fetch("queued"),
              "expected local parent CLI send to report queued state for a running child")
