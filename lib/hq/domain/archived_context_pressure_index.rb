@@ -10,6 +10,10 @@ module HQ
   class ArchivedContextPressureIndex
     VERSION = 4
     FILE_NAME = "archived_context_pressure_index.json"
+    RAW_FIELDS = %w[signal run_start session_id has_events rollout_checked rollout_signal].freeze
+    SIGNAL_FIELDS = %w[
+      state level basis summary detail used_tokens post_compaction_tokens limit_tokens utilization source warning stale
+    ].freeze
 
     def initialize(root)
       @root = root
@@ -20,9 +24,9 @@ module HQ
       return records unless File.directory?(@root)
 
       with_lock do
-        index = read_index
+        index, invalid = read_index
         entries = index.fetch("entries")
-        changed = false
+        changed = invalid
         valid_paths = {}
 
         records.each do |record|
@@ -30,12 +34,11 @@ module HQ
           valid_paths[path] = true
           source = source_signature(record.agent)
           entry = entries[path]
-          raw = entry["raw"] if entry.is_a?(Hash) && entry["source"] == source
-          inquiry_blocking = entry["inquiry_blocking"] if entry.is_a?(Hash)
-          if raw.is_a?(Hash) && !inquiry_blocking.nil?
-            record.agent.load_context_pressure_raw_snapshot!(raw, verified: true)
-            record.agent.archive_inquiry_blocking = inquiry_blocking
+          if usable_entry?(entry, source)
+            record.agent.load_context_pressure_raw_snapshot!(entry.fetch("raw"), verified: true)
+            record.agent.archive_inquiry_blocking = entry.fetch("inquiry_blocking")
           else
+            record.agent.invalidate_context_pressure_raw_snapshot!
             record.agent.context_pressure_raw_snapshot
             record.agent.archive_inquiry_blocking = record.agent.inquiry_blocking_prompt_queue?
             record.agent.context_pressure
@@ -71,10 +74,45 @@ module HQ
     end
 
     def read_index
-      index = FileStore.read_json(@path, fallback: {})
-      return index if index["version"] == VERSION && index["entries"].is_a?(Hash)
+      return [empty_index, false] unless File.exist?(@path)
 
+      index = JSON.parse(FileStore.read_text(@path))
+      return [index, false] if index.is_a?(Hash) && index["version"] == VERSION && index["entries"].is_a?(Hash)
+
+      [empty_index, true]
+    rescue JSON::ParserError, EncodingError, SystemCallError, IOError
+      [empty_index, true]
+    end
+
+    def empty_index
       { "version" => VERSION, "entries" => {} }
+    end
+
+    def usable_entry?(entry, source)
+      entry.is_a?(Hash) && entry["source"] == source && valid_raw?(entry["raw"]) &&
+        [true, false].include?(entry["inquiry_blocking"])
+    end
+
+    def valid_raw?(raw)
+      return false unless raw.is_a?(Hash) && (raw.keys - RAW_FIELDS).empty?
+      return false unless raw.key?("has_events") && [true, false].include?(raw["has_events"])
+      return false unless raw["run_start"].nil? || raw["run_start"].is_a?(String)
+      return false unless raw["session_id"].nil? || raw["session_id"].is_a?(String)
+      return false unless raw["rollout_checked"].nil? || [true, false].include?(raw["rollout_checked"])
+
+      valid_signal?(raw["signal"]) && valid_signal?(raw["rollout_signal"])
+    end
+
+    def valid_signal?(signal)
+      return true if signal.nil?
+      return false unless signal.is_a?(Hash) && (signal.keys - SIGNAL_FIELDS).empty?
+      return false unless %w[state level basis summary detail source].all? { |field| signal[field].is_a?(String) }
+      return false unless [true, false].include?(signal["stale"])
+      return false unless !signal.key?("warning") || [true, false].include?(signal["warning"])
+
+      %w[used_tokens post_compaction_tokens limit_tokens utilization].all? do |field|
+        !signal.key?(field) || signal[field].nil? || signal[field].is_a?(Numeric)
+      end
     end
 
     def relative_path(path)

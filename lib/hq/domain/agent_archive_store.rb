@@ -32,9 +32,13 @@ module HQ
 
     def all
       signature = root_signature
-      self.class.cache_mutex.synchronize do
+      cached = self.class.cache_mutex.synchronize do
         cached = self.class.snapshot_cache[@root]
-        return cached.fetch(:records) if cached && cached.fetch(:signature) == signature
+        cached if cached && cached.fetch(:signature) == signature
+      end
+      if cached
+        ArchivedContextPressureIndex.new(@root).hydrate!(cached.fetch(:records))
+        return cached.fetch(:records) if signature == root_signature
       end
 
       loop do

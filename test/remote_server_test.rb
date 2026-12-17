@@ -5720,7 +5720,6 @@ module RemoteServerTest
       File.open(raw, "a") do |file|
         file.puts(JSON.generate("type" => "token_count", "context_tokens" => 10_000, "context_window" => 100_000))
       end
-      HQ::AgentArchiveStore.cache_mutex.synchronize { HQ::AgentArchiveStore.snapshot_cache.delete(HQ::AGENT_ARCHIVE_DIR) }
       scans = 0
       refreshed = nil
       trace.enable { refreshed = store.all }
@@ -5730,6 +5729,28 @@ module RemoteServerTest
       entries = JSON.parse(File.read(index_path)).fetch("entries")
       assert(entries.length == 2 && !entries.key?("removed/agent_manifest.json"),
              "expected a stale rebuild to prune removed archive telemetry entries")
+
+      File.write(index_path, JSON.generate([]))
+      scans = 0
+      trace.enable { refreshed = store.all }
+      assert(scans == 2 && refreshed.map { |record| record.agent.context_pressure["state"] } == %w[normal warning],
+             "expected a wrong index top level to rebuild telemetry from archived logs")
+      assert(JSON.parse(File.read(index_path)).fetch("entries").length == 2,
+             "expected a wrong index top level to be atomically replaced")
+
+      indexed = JSON.parse(File.read(index_path))
+      indexed.fetch("entries").fetch("20261216-100001-telemetry-1/agent_manifest.json").fetch("raw")["signal"] = "invalid"
+      File.write(index_path, JSON.generate(indexed))
+      scans = 0
+      trace.enable { refreshed = store.all }
+      assert(scans == 1 && refreshed.find { |record| record.agent.key == "telemetry-1" }.agent.context_pressure["state"] == "warning",
+             "expected a malformed matching telemetry entry to rebuild instead of becoming unknown")
+
+      File.write(index_path, "{invalid")
+      scans = 0
+      trace.enable { refreshed = store.all }
+      assert(scans == 2 && JSON.parse(File.read(index_path)).fetch("version") == HQ::ArchivedContextPressureIndex::VERSION,
+             "expected invalid index JSON to rebuild and replace the cache")
 
       File.write(index_path, JSON.generate("version" => 0, "entries" => {}))
       HQ::AgentArchiveStore.cache_mutex.synchronize { HQ::AgentArchiveStore.snapshot_cache.delete(HQ::AGENT_ARCHIVE_DIR) }
