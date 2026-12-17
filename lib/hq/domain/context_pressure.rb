@@ -20,7 +20,16 @@ module HQ
       raw = raw_context
       signal = raw.fetch(:signal)
       if HQ.harness_adapter(@agent.agent) == "codex" && (signal.nil? || signal["stale"])
-        signal = rollout_signal(raw) || signal
+        rollout = if @agent.archived? && raw[:rollout_checked]
+                    raw[:rollout_signal]
+                  else
+                    rollout_signal(raw)
+                  end
+        if @agent.archived?
+          raw[:rollout_checked] = true
+          raw[:rollout_signal] = rollout
+        end
+        signal = rollout || signal
       end
       return unknown_snapshot(raw.fetch(:has_events)) unless signal
 
@@ -38,12 +47,30 @@ module HQ
       unknown_snapshot(false, "Context telemetry could not be read: #{error.class}")
     end
 
+    def raw_snapshot
+      raw_context
+    end
+
+    def load_raw_snapshot!(raw, verified: false)
+      return unless raw.is_a?(Hash)
+
+      raw = {
+        signal: raw[:signal] || raw["signal"],
+        run_start: raw[:run_start] || raw["run_start"],
+        session_id: raw[:session_id] || raw["session_id"],
+        has_events: raw[:has_events] || raw["has_events"],
+        rollout_checked: raw[:rollout_checked] || raw["rollout_checked"],
+        rollout_signal: raw[:rollout_signal] || raw["rollout_signal"]
+      }
+      @raw_cache = [verified ? :indexed : file_stamp(@agent.raw_log_path), raw]
+    end
+
     private
 
     def raw_context
       stamp = file_stamp(@agent.raw_log_path)
       cached = @raw_cache
-      return cached.last if cached && cached.first == stamp
+      return cached.last if cached && (cached.first == :indexed || cached.first == stamp)
 
       evidence, run_start, latest_run = scan_events
       codex = HQ.harness_adapter(@agent.agent) == "codex"

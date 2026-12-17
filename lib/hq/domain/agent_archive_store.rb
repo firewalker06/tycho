@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "constants"
+require_relative "archived_context_pressure_index"
 require_relative "file_store"
 require_relative "managed_agent"
 require "fileutils"
@@ -41,7 +42,9 @@ module HQ
         paths = Dir.glob(File.join(@root, "*", "agent_manifest.json")).sort
         queue_state = nil
         queue_state_provider = lambda { queue_state ||= QueueStore.new.read }
-        records = paths.filter_map { |path| load_record(path, queue_state_provider:) }.freeze
+        records = paths.filter_map { |path| load_record(path, queue_state_provider:) }
+        ArchivedContextPressureIndex.new(@root).hydrate!(records)
+        records.freeze
         next unless signature == root_signature
 
         self.class.cache_mutex.synchronize do

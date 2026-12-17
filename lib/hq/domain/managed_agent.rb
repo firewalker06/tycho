@@ -173,7 +173,8 @@ module HQ
                 :archived_at, :project_hidden_at_archive, :prompt_queue, :prompt_queue_claim, :queue_work,
                 :prompt_queue_dispatch_error, :context_replacement_recovery, :prompt_receipts, :inquiry_receipts
     attr_reader :context_pressure_acknowledged_signal, :context_pressure_dismissed
-    attr_writer :summary, :structured_result, :cost_snapshot
+    attr_writer :summary, :structured_result, :cost_snapshot, :archive_inquiry_blocking
+    attr_reader :archive_inquiry_blocking
 
     def usage_metrics_store=(store)
       @usage_metrics_store = store
@@ -509,6 +510,14 @@ module HQ
 
     def context_pressure
       (@context_pressure ||= ContextPressure.new(self)).snapshot
+    end
+
+    def context_pressure_raw_snapshot
+      (@context_pressure ||= ContextPressure.new(self)).raw_snapshot
+    end
+
+    def load_context_pressure_raw_snapshot!(raw, verified: false)
+      (@context_pressure ||= ContextPressure.new(self)).load_raw_snapshot!(raw, verified:)
     end
 
     def acknowledge_context_pressure!(signal_id)
@@ -1866,6 +1875,8 @@ module HQ
     end
 
     def inquiry_blocking_prompt_queue?
+      return @archive_inquiry_blocking if archived? && !@archive_inquiry_blocking.nil?
+
       !latest_inquiry.nil? || !suspended_inquiry.nil?
     end
 
