@@ -5714,6 +5714,9 @@ module RemoteServerTest
       assert(scans.zero?, "expected a fresh archive store to reuse indexed telemetry, got #{scans} raw scans")
 
       raw = File.join(HQ::AGENT_ARCHIVE_DIR, "20261216-100000-telemetry-0", "active-0.raw.log")
+      indexed = JSON.parse(File.read(index_path))
+      indexed.fetch("entries")["removed/agent_manifest.json"] = { "source" => {}, "raw" => {} }
+      File.write(index_path, JSON.generate(indexed))
       File.open(raw, "a") do |file|
         file.puts(JSON.generate("type" => "token_count", "context_tokens" => 10_000, "context_window" => 100_000))
       end
@@ -5724,6 +5727,9 @@ module RemoteServerTest
       assert(scans == 1, "expected only stale archive telemetry to rebuild, got #{scans} raw scans")
       assert(refreshed.find { |record| record.agent.key == "telemetry-0" }.agent.context_pressure["state"] == "normal",
              "expected a changed archived raw log to invalidate cached telemetry")
+      entries = JSON.parse(File.read(index_path)).fetch("entries")
+      assert(entries.length == 2 && !entries.key?("removed/agent_manifest.json"),
+             "expected a stale rebuild to prune removed archive telemetry entries")
 
       File.write(index_path, JSON.generate("version" => 0, "entries" => {}))
       HQ::AgentArchiveStore.cache_mutex.synchronize { HQ::AgentArchiveStore.snapshot_cache.delete(HQ::AGENT_ARCHIVE_DIR) }

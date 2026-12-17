@@ -48,7 +48,9 @@ module HQ
           end
         end
 
-        changed ||= entries.delete_if { |path, _| !valid_paths[path] }.positive?
+        entry_count = entries.length
+        entries.delete_if { |path, _| !valid_paths[path] }
+        changed = true if entries.length != entry_count
         FileStore.write_json(@path, index) if changed
       end
       records
