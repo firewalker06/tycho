@@ -101,6 +101,9 @@ module RemoteServerTest
     assert_remote_conversation_snapshot_windows_large_transcripts
     assert_remote_conversation_tail_is_bounded_by_bytes
     assert_archived_conversation_cache_ignores_active_store_changes
+    assert_archived_agent_list_reads_queue_store_once
+    assert_archived_context_pressure_index_reuses_and_invalidates_telemetry
+    assert_archived_context_pressure_index_reuses_rollout_result
     assert_conversation_blocks_cache_survives_requests_and_tracks_agent_files
     assert_conversation_cache_is_bounded_and_single_flight
     assert_conversation_cache_does_not_serve_stale_delegation_references
@@ -5637,6 +5640,185 @@ module RemoteServerTest
              "expected archived conversation blocks to stay cached after active-store changes")
       assert(first[:conversation] == second[:conversation],
              "expected cached archived conversation output to remain unchanged")
+    end
+  end
+
+  def assert_archived_agent_list_reads_queue_store_once
+    with_remote_temp_store do |dir|
+      queues = HQ::QueueStore.new
+      2.times do |index|
+        manifest = File.join(HQ::AGENT_ARCHIVE_DIR, "20261216-09000#{index}-archive-#{index}", "agent_manifest.json")
+        queues.write([{
+          "key" => "archive-#{index}", "name" => "Archived #{index}", "project_key" => "web",
+          "workspace" => dir, "prompt" => "Private prompt #{index}", "agent" => "codex"
+        }], target: manifest)
+      end
+
+      reads = 0
+      trace = TracePoint.new(:call) do |event|
+        reads += 1 if event.defined_class == HQ::QueueStore && event.method_id == :read
+      end
+      store = HQ::AgentArchiveStore.new
+      records = nil
+      trace.enable { records = store.all }
+
+      assert(records.map { |record| record.agent.key } == %w[archive-0 archive-1],
+             "expected archived list to retain all queue-backed records")
+      assert(reads == 1, "expected archived list to read the shared queue store once, got #{reads}")
+
+      manifest = File.join(HQ::AGENT_ARCHIVE_DIR, "20261216-090002-archive-2", "agent_manifest.json")
+      queues.write([{
+        "key" => "archive-2", "name" => "Archived 2", "project_key" => "web",
+        "workspace" => dir, "prompt" => "Private prompt 2", "agent" => "codex"
+      }], target: manifest)
+      trace.enable { records = store.all }
+
+      assert(records.map { |record| record.agent.key } == %w[archive-0 archive-1 archive-2],
+             "expected a reused archive store to read a changed archive snapshot")
+      assert(reads == 2, "expected a fresh queue state for the updated archive snapshot, got #{reads}")
+    end
+  end
+
+  def assert_archived_context_pressure_index_reuses_and_invalidates_telemetry
+    with_remote_temp_store do |dir|
+      2.times do |index|
+        archive = File.join(HQ::AGENT_ARCHIVE_DIR, "20261216-10000#{index}-telemetry-#{index}")
+        FileUtils.mkdir_p(archive)
+        agent = HQ::ManagedAgent.new(
+          key: "telemetry-#{index}", name: "Telemetry #{index}", project_key: "web", template_key: "default",
+          workspace: dir, prompt: "Private prompt", agent: "codex", log_path: File.join(dir, "active-#{index}.raw.log")
+        )
+        File.write(File.join(archive, "agent_manifest.json"), JSON.generate(agent.to_hash))
+        File.write(File.join(archive, "active-#{index}.raw.log"), JSON.generate(
+          "type" => "token_count", "context_tokens" => 90_000, "context_window" => 100_000
+        ) + "\n")
+      end
+
+      scans = 0
+      trace = TracePoint.new(:call) do |event|
+        scans += 1 if event.defined_class == HQ::ContextPressure && event.method_id == :scan_events
+      end
+      index_path = File.join(File.dirname(File.dirname(HQ::AGENT_ARCHIVE_DIR)), HQ::ArchivedContextPressureIndex::FILE_NAME)
+      direct = HQ::AgentArchiveStore.new.find("telemetry-0")
+      assert(direct&.agent&.key == "telemetry-0" && !File.exist?(index_path),
+             "expected an uncached archive find not to create a telemetry index")
+      store = HQ::AgentArchiveStore.new
+      first = nil
+      trace.enable { first = store.all }
+      assert(scans == 2, "expected initial archive telemetry build to scan each raw log, got #{scans}")
+      assert(first.map { |record| record.agent.context_pressure["state"] } == %w[warning warning],
+             "expected indexed archive telemetry to preserve context pressure")
+      assert(JSON.parse(File.read(index_path)).fetch("version") == HQ::ArchivedContextPressureIndex::VERSION,
+             "expected archive telemetry index to record its version")
+
+      scans = 0
+      trace.enable { store.all }
+      assert(scans.zero?, "expected a cached archive store to reuse indexed telemetry, got #{scans} raw scans")
+
+      raw = File.join(HQ::AGENT_ARCHIVE_DIR, "20261216-100000-telemetry-0", "active-0.raw.log")
+      File.open(raw, "a") do |file|
+        file.puts(JSON.generate("type" => "token_count", "context_tokens" => 10_000, "context_window" => 100_000))
+      end
+      scans = 0
+      found = nil
+      trace.enable { found = store.find("telemetry-0") }
+      assert(scans == 1 && found.agent.context_pressure["state"] == "normal",
+             "expected a cached archive find to rebuild changed indexed telemetry")
+      assert(JSON.parse(File.read(index_path)).fetch("entries").length == 2,
+             "expected a cached archive find not to prune telemetry for other archives")
+
+      indexed = JSON.parse(File.read(index_path))
+      indexed.fetch("entries")["removed/agent_manifest.json"] = { "source" => {}, "raw" => {} }
+      File.write(index_path, JSON.generate(indexed))
+      File.open(raw, "a") do |file|
+        file.puts(JSON.generate("type" => "token_count", "context_tokens" => 10_000, "context_window" => 100_000))
+      end
+      scans = 0
+      refreshed = nil
+      trace.enable { refreshed = store.all }
+      assert(scans == 1, "expected only stale archive telemetry to rebuild, got #{scans} raw scans")
+      assert(refreshed.find { |record| record.agent.key == "telemetry-0" }.agent.context_pressure["state"] == "normal",
+             "expected a changed archived raw log to invalidate cached telemetry")
+      entries = JSON.parse(File.read(index_path)).fetch("entries")
+      assert(entries.length == 2 && !entries.key?("removed/agent_manifest.json"),
+             "expected a stale rebuild to prune removed archive telemetry entries")
+
+      File.write(index_path, JSON.generate([]))
+      scans = 0
+      trace.enable { refreshed = store.all }
+      assert(scans == 2 && refreshed.map { |record| record.agent.context_pressure["state"] } == %w[normal warning],
+             "expected a wrong index top level to rebuild telemetry from archived logs")
+      assert(JSON.parse(File.read(index_path)).fetch("entries").length == 2,
+             "expected a wrong index top level to be atomically replaced")
+
+      indexed = JSON.parse(File.read(index_path))
+      indexed.fetch("entries").fetch("20261216-100001-telemetry-1/agent_manifest.json").fetch("raw")["signal"] = "invalid"
+      File.write(index_path, JSON.generate(indexed))
+      scans = 0
+      trace.enable { refreshed = store.all }
+      assert(scans == 1 && refreshed.find { |record| record.agent.key == "telemetry-1" }.agent.context_pressure["state"] == "warning",
+             "expected a malformed matching telemetry entry to rebuild instead of becoming unknown")
+
+      %w[signal run_start session_id has_events].each do |field|
+        indexed = JSON.parse(File.read(index_path))
+        raw = indexed.fetch("entries").fetch("20261216-100001-telemetry-1/agent_manifest.json").fetch("raw")
+        raw.delete(field)
+        File.write(index_path, JSON.generate(indexed))
+        scans = 0
+        trace.enable { refreshed = store.all }
+        rebuilt = JSON.parse(File.read(index_path)).fetch("entries").fetch("20261216-100001-telemetry-1/agent_manifest.json").fetch("raw")
+        assert(scans == 1 && rebuilt.key?(field) &&
+                 refreshed.find { |record| record.agent.key == "telemetry-1" }.agent.context_pressure["state"] == "warning",
+               "expected a missing #{field} telemetry field to rebuild safely")
+      end
+
+      File.write(index_path, "{invalid")
+      scans = 0
+      trace.enable { refreshed = store.all }
+      assert(scans == 2 && JSON.parse(File.read(index_path)).fetch("version") == HQ::ArchivedContextPressureIndex::VERSION,
+             "expected invalid index JSON to rebuild and replace the cache")
+
+      File.write(index_path, JSON.generate("version" => 0, "entries" => {}))
+      HQ::AgentArchiveStore.cache_mutex.synchronize { HQ::AgentArchiveStore.snapshot_cache.delete(HQ::AGENT_ARCHIVE_DIR) }
+      scans = 0
+      trace.enable { store.all }
+      assert(scans == 2, "expected an outdated telemetry index to rebuild, got #{scans} raw scans")
+
+      FileUtils.rm_f(index_path)
+      HQ::AgentArchiveStore.cache_mutex.synchronize { HQ::AgentArchiveStore.snapshot_cache.delete(HQ::AGENT_ARCHIVE_DIR) }
+      threads = 2.times.map { Thread.new { HQ::AgentArchiveStore.new.all } }
+      assert(threads.map(&:value).all? { |records| records.length == 2 },
+             "expected concurrent archive readers to retain every archive record")
+      assert(JSON.parse(File.read(index_path)).fetch("entries").length == 2,
+             "expected concurrent archive telemetry updates to leave a complete index")
+    end
+  end
+
+  def assert_archived_context_pressure_index_reuses_rollout_result
+    with_remote_temp_store do |dir|
+      archive = File.join(HQ::AGENT_ARCHIVE_DIR, "20261216-101000-rollout")
+      FileUtils.mkdir_p(archive)
+      agent = HQ::ManagedAgent.new(
+        key: "rollout", name: "Rollout", project_key: "web", template_key: "default", workspace: dir,
+        prompt: "Private prompt", agent: "codex", session_id: "01934567-1234-7890-abcd-1234567890ab",
+        log_path: File.join(dir, "active.raw.log")
+      )
+      File.write(File.join(archive, "agent_manifest.json"), JSON.generate(agent.to_hash))
+      old_codex_home = ENV["CODEX_HOME"]
+      ENV["CODEX_HOME"] = File.join(dir, "codex")
+      FileUtils.mkdir_p(File.join(ENV.fetch("CODEX_HOME"), "sessions"))
+
+      store = HQ::AgentArchiveStore.new
+      store.all
+      index_path = File.join(File.dirname(File.dirname(HQ::AGENT_ARCHIVE_DIR)), HQ::ArchivedContextPressureIndex::FILE_NAME)
+      raw = JSON.parse(File.read(index_path)).fetch("entries").values.fetch(0).fetch("raw")
+      assert(raw["rollout_checked"], "expected the archive index build to retain its rollout lookup result")
+
+      HQ::AgentArchiveStore.cache_mutex.synchronize { HQ::AgentArchiveStore.snapshot_cache.delete(HQ::AGENT_ARCHIVE_DIR) }
+      reloaded = store.all.fetch(0).agent.context_pressure
+      assert(reloaded["state"] == "unknown", "expected fresh archive readers to reuse archived rollout telemetry")
+    ensure
+      ENV["CODEX_HOME"] = old_codex_home
     end
   end
 

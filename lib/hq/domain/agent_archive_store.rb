@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "constants"
+require_relative "archived_context_pressure_index"
 require_relative "file_store"
 require_relative "managed_agent"
 require "fileutils"
@@ -31,15 +32,23 @@ module HQ
 
     def all
       signature = root_signature
-      self.class.cache_mutex.synchronize do
+      cached = self.class.cache_mutex.synchronize do
         cached = self.class.snapshot_cache[@root]
-        return cached.fetch(:records) if cached && cached.fetch(:signature) == signature
+        cached if cached && cached.fetch(:signature) == signature
+      end
+      if cached
+        ArchivedContextPressureIndex.new(@root).hydrate!(cached.fetch(:records))
+        return cached.fetch(:records) if signature == root_signature
       end
 
       loop do
         signature = root_signature
         paths = Dir.glob(File.join(@root, "*", "agent_manifest.json")).sort
-        records = paths.filter_map { |path| load_record(path) }.freeze
+        queue_state = nil
+        queue_state_provider = lambda { queue_state ||= QueueStore.new.read }
+        records = paths.filter_map { |path| load_record(path, queue_state_provider:) }
+        ArchivedContextPressureIndex.new(@root).hydrate!(records)
+        records.freeze
         next unless signature == root_signature
 
         self.class.cache_mutex.synchronize do
@@ -59,7 +68,7 @@ module HQ
       if cached && cached.fetch(:signature) == signature
         records = cached.fetch(:records)
         records = records.reverse_each if latest
-        return records.find { |record| record.agent.key == target }
+        return validate_cached_record(records.find { |record| record.agent.key == target })
       end
 
       if latest
@@ -68,7 +77,7 @@ module HQ
           references = entry[:records] if entry && entry[:signature] == signature
           [references&.key?(target), references&.[](target)]
         end
-        return record if hit
+        return validate_cached_record(record, indexed_only: true) if hit
       end
 
       record = direct_manifest_paths(target).lazy.filter_map { |path| load_record(path) }
@@ -186,6 +195,19 @@ module HQ
       end
     end
 
+    # A browsing snapshot can contain an index-backed raw telemetry cache. Check
+    # only its selected record on an on-demand read; hydrating every archive here
+    # would turn a key lookup into a full archive scan. Reference-cache records
+    # come from direct manifests, so their file-stamped cache is already live
+    # unless a future caller has made it index-backed.
+    def validate_cached_record(record, indexed_only: false)
+      return record unless record
+      return record if indexed_only && !record.agent.indexed_context_pressure_raw_snapshot?
+
+      ArchivedContextPressureIndex.new(@root).hydrate!([record], prune: false)
+      record
+    end
+
     def direct_manifest_paths(key)
       suffix = "-#{key}"
       Dir.children(@root).select { |entry| entry.end_with?(suffix) }
@@ -197,7 +219,7 @@ module HQ
       []
     end
 
-    def load_record(path, strict: false, hash: nil)
+    def load_record(path, strict: false, hash: nil, queue_state_provider: nil)
       hash ||= FileStore.read_json(path, fallback: {})
       if strict && (!hash.is_a?(Hash) || hash["key"].to_s.empty?)
         raise ReceiptLookupError, "Could not check creation request. Try again."
@@ -214,7 +236,8 @@ module HQ
         "archive_path" => directory,
         "archived_at" => archived_at(path).iso8601
       )
-      Record.new(agent: ManagedAgent.from_hash(hash), directory:, manifest_path: path)
+      queue_state = queue_state_provider.call if hash["queue_ref"] && queue_state_provider
+      Record.new(agent: ManagedAgent.from_hash(hash, queue_state:), directory:, manifest_path: path)
     rescue StandardError => e
       raise ReceiptLookupError, "Could not check creation request. Try again." if strict
 
