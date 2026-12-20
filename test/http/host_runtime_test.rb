@@ -1,0 +1,293 @@
+# frozen_string_literal: true
+
+require_relative "../support/local_state"
+
+require "fileutils"
+require "json"
+require "net/http"
+require "open3"
+require "optparse"
+require "rbconfig"
+require "socket"
+require "timeout"
+require "tmpdir"
+
+ROOT = File.expand_path("../..", __dir__)
+TOKEN = "fixture-host-token"
+HTML = "text/html; charset=utf-8"
+JSON_TYPE = "application/json"
+
+def server_env(state, token_file = nil)
+  { "TNEXT_STATE_DIR" => state, "TNEXT_PORT" => "0", "TNEXT_TOKEN_FILE" => token_file }
+end
+
+def stop_server(child)
+  # CRuby on Windows supports KILL for child processes.
+  if child.alive? && !Gem.win_platform?
+    Process.kill("TERM", child.pid)
+    return if child.join(3)
+  end
+  Process.kill("KILL", child.pid) if child.alive?
+rescue Errno::ESRCH
+  # The child exited between the liveness check and the signal.
+ensure
+  raise "fixture server #{child.pid} did not exit after cleanup" unless child.join(3)
+end
+
+def with_server_process(command, state, token_file)
+  env = server_env(state, token_file)
+  input, output, child = Open3.popen2e(env, *command, chdir: state)
+  begin
+    input.close
+    yield output, child
+  ensure
+    begin
+      stop_server(child)
+    ensure
+      output.close
+    end
+  end
+end
+
+def with_server(command, state, access:, token_file: nil)
+  with_server_process(command, state, token_file) do |output, _child|
+    startup = Timeout.timeout(10) { output.gets }
+    match = %r{\ATycho Next listening on http://127\.0\.0\.1:([0-9]+)\s*\z}.match(startup.to_s)
+    raise "server did not start: #{startup.inspect}" unless match
+
+    mode = Timeout.timeout(10) { output.gets }
+    raise "unexpected access mode: #{mode.inspect}" unless mode == "Access: #{access}\n"
+
+    yield Integer(match[1])
+  end
+end
+
+def request(port, path, authorization: nil, method: Net::HTTP::Get, body: nil)
+  http = Net::HTTP.new("127.0.0.1", port, nil)
+  http.open_timeout = 3
+  http.read_timeout = 3
+  http.max_retries = 0
+  request = method.new(path)
+  request["Authorization"] = authorization if authorization
+  if body
+    request["Content-Type"] = JSON_TYPE
+    request.body = body
+  end
+  http.request(request)
+end
+
+def expect_response(label, response, status, type, body = nil)
+  raise "#{label}: expected #{status}, got #{response.code}" unless response.code.to_i == status
+  raise "#{label}: unexpected Content-Type #{response['Content-Type'].inspect}" unless response["Content-Type"] == type
+
+  bytes = response.body.bytesize
+  raise "#{label}: Content-Length does not match #{bytes} body bytes" unless response["Content-Length"] == bytes.to_s
+
+  actual = type == JSON_TYPE ? JSON.parse(response.body) : response.body.dup.force_encoding("UTF-8")
+  raise "#{label}: unexpected response body" unless body.nil? || body == actual
+
+  actual
+end
+
+def expect_raw_error(port, input, status, message, request_body: nil)
+  head, body = TCPSocket.open("127.0.0.1", port) do |socket|
+    socket.setsockopt(Socket::IPPROTO_TCP, Socket::TCP_NODELAY, 1) if request_body
+    socket.write(input)
+    if request_body
+      # Let the host read the headers before sending the body.
+      sleep 0.01
+      socket.write(request_body)
+    end
+    Timeout.timeout(5) { socket.read }.split("\r\n\r\n", 2)
+  end
+  raise "expected raw HTTP #{status}" unless head&.start_with?("HTTP/1.1 #{status} ")
+  raise "expected JSON error" unless head.include?("\r\nContent-Type: application/json\r\n")
+  raise "expected complete error body" unless body && head[/\r\nContent-Length: (\d+)\r\n/, 1] == body.bytesize.to_s
+  raise "unexpected raw error body" unless JSON.parse(body) == { "error" => message }
+end
+
+def fixture(state)
+  workspaces = File.join(state, "workspaces")
+  paths = %w[delta café empty ignored].to_h do |name|
+    path = File.join(workspaces, name)
+    FileUtils.mkdir_p(path)
+    [name, path]
+  end
+  catalog = {
+    "groups" => { "Quiet" => { "hidden" => true } },
+    "projects" => [
+      { "key" => "delta", "name" => "Delta", "path" => paths.fetch("delta"), "group" => "  Design  " },
+      { "key" => "quiet", "path" => paths.fetch("ignored"), "group" => "Quiet" },
+      { "key" => "cafe", "name" => nil, "path" => paths.fetch("café") },
+      { "key" => "empty", "path" => paths.fetch("empty"), "group" => "Quiet", "hidden" => false },
+      { "key" => "hidden", "path" => paths.fetch("ignored"), "hidden" => true }
+    ],
+    "agents" => [
+      { "project_key" => "delta", "unread" => true, "running" => true },
+      { "project_key" => "delta", "unread" => false, "running" => true },
+      { "project_key" => "delta", "unread" => true },
+      { "project_key" => "cafe" },
+      { "project_key" => "quiet", "running" => true }
+    ]
+  }
+  expected = {
+    "projects" => [
+      {
+        "key" => "delta", "name" => "Delta", "group" => "Design", "path" => paths.fetch("delta"),
+        "status" => "configured", "agent_count" => 3, "unread_agent_count" => 2, "running_agent_count" => 2
+      },
+      {
+        "key" => "cafe", "name" => "café", "group" => nil, "path" => paths.fetch("café"),
+        "status" => "configured", "agent_count" => 1, "unread_agent_count" => 0, "running_agent_count" => 0
+      },
+      {
+        "key" => "empty", "name" => "empty", "group" => "Quiet", "path" => paths.fetch("empty"),
+        "status" => "configured", "agent_count" => 0, "unread_agent_count" => 0, "running_agent_count" => 0
+      }
+    ]
+  }
+  [catalog, expected]
+end
+
+def assert_protected(port, state, catalog, expected, shell)
+  unauthorized = { "error" => "Unauthorized" }
+  valid = "Bearer #{TOKEN}"
+
+  root = expect_response("first request /", request(port, "/"), 200, HTML, shell)
+  unless root.lstrip.match?(/\A<!doctype html>/i) && root.include?("<title>Tycho - Factorio for Agents</title>")
+    raise "expected the committed Remote UI shell"
+  end
+  expect_response("anonymous shell /ui", request(port, "/ui"), 200, HTML, root)
+  expect_response("anonymous shell /ui/", request(port, "/ui/"), 200, HTML, root)
+  expect_response("public shell with an invalid token", request(port, "/ui/?fixture=1", authorization: "Bearer wrong"), 200, HTML, root)
+
+  wrong = TOKEN.sub("host", "fake")
+  { "no header" => nil, "invalid bearer token" => "Bearer #{wrong}",
+    "invalid bare token" => wrong, "wrong scheme" => "Basic #{TOKEN}" }.each do |label, header|
+    expect_response(label, request(port, "/projects", authorization: header), 401, JSON_TYPE, unauthorized)
+  end
+  expect_response("token in query", request(port, "/projects?token=#{TOKEN}"), 401, JSON_TYPE, unauthorized)
+  expect_response("non-GET shell needs auth", request(port, "/ui", method: Net::HTTP::Post), 401, JSON_TYPE, unauthorized)
+  expect_response("authorized unknown route", request(port, "/missing", authorization: valid), 404, JSON_TYPE, { "error" => "Not found" })
+  expect_response("project list", request(port, "/projects", authorization: valid), 200, JSON_TYPE, expected)
+  expect_response("valid bare token", request(port, "/projects", authorization: TOKEN), 200, JSON_TYPE, expected)
+  expect_response("case-insensitive Bearer scheme", request(port, "/projects/?fixture=1", authorization: "bEaReR #{TOKEN}"), 200, JSON_TYPE, expected)
+  split_post = "POST /missing HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n"
+  expect_raw_error(port, split_post + "\r\n", 401, "Unauthorized", request_body: "{}")
+  expect_raw_error(port, split_post + "Authorization: #{valid}\r\n\r\n", 404, "Not found", request_body: "{}")
+
+  post = { method: Net::HTTP::Post, body: "{}" }
+  expect_response("unknown JSON POST needs auth", request(port, "/missing", **post), 401, JSON_TYPE, unauthorized)
+  expect_response("authorized unknown JSON POST", request(port, "/missing", authorization: valid, **post), 404, JSON_TYPE, { "error" => "Not found" })
+
+  start = "GET /projects HTTP/1.1\r\nHost: localhost\r\n"
+  expect_raw_error(port, start + "Authorization: #{valid}\r\nAuthorization: #{valid}\r\n\r\n", 400, "Bad request")
+  expect_raw_error(port, start + "Content-Length: 0\r\nContent-Length: 0\r\n\r\n", 400, "Bad request")
+  expect_raw_error(port, start + "Authorization: #{valid}\x00\r\n\r\n", 401, "Unauthorized")
+  padding = "a" * (64 * 1024)
+  expect_raw_error(port, start + "X-Padding: #{padding}\r\n\r\n", 413, "Content Too Large")
+  expect_raw_error(port, start, 408, "Request Timeout")
+
+  state.write("settings", "catalog", "{")
+  expect_response("catalog is read after auth", request(port, "/projects"), 401, JSON_TYPE, unauthorized)
+  expect_response("malformed catalog", request(port, "/projects", authorization: valid), 500, JSON_TYPE, { "error" => "Internal server error" })
+  state.write("settings", "catalog", { "projects" => [] })
+  expect_response("empty refreshed catalog", request(port, "/projects", authorization: valid), 200, JSON_TYPE, { "projects" => [] })
+  state.write("settings", "catalog", catalog)
+  root
+end
+
+def expect_startup_failure(command, state, message, token_file = nil)
+  with_server_process(command, state, token_file) do |output, child|
+    result = Timeout.timeout(10) { output.read }
+    raise "server did not exit after a startup failure" unless child.join(3)
+    unless child.value.exitstatus == 1 && result.strip == message
+      raise "expected startup exit 1 with #{message.inspect}, got #{child.value.inspect} and #{result.inspect}"
+    end
+  end
+end
+
+def verify_runtime(command, state, shell)
+  local = TnextStateFixture.open(state)
+  token_file = File.join(state, "remote-token")
+  catalog, expected = fixture(state)
+  local.write("settings", "catalog", catalog)
+  File.write(token_file, "#{TOKEN}\n", perm: 0o600)
+
+  actual_shell = with_server(command, state, access: "token required") do |port|
+    assert_protected(port, local, catalog, expected, shell)
+  end
+
+  File.write(token_file, "\n")
+  expect_startup_failure(command, state, "The private token file must contain one token")
+  File.unlink(token_file)
+
+  with_server(command, state, access: "anonymous loopback") do |port|
+    expect_response("anonymous project list", request(port, "/projects"), 200, JSON_TYPE, expected)
+  end
+
+  explicit_file = File.join(state, "explicit-token")
+  expect_startup_failure(command, state, "Cannot read the configured token file", explicit_file)
+  Dir.mkdir(explicit_file)
+  expect_startup_failure(command, state, "Cannot read the configured token file", explicit_file)
+  Dir.rmdir(explicit_file)
+  File.symlink(explicit_file, token_file)
+  expect_startup_failure(command, state, "Cannot read the configured token file")
+  File.unlink(token_file)
+
+  File.write(explicit_file, "#{TOKEN}\n", perm: 0o600)
+  with_server(command, state, access: "token required", token_file: explicit_file) do |port|
+    expect_response("explicit token requires auth", request(port, "/projects"), 401, JSON_TYPE, { "error" => "Unauthorized" })
+    expect_response("explicit token accepted", request(port, "/projects", authorization: TOKEN), 200, JSON_TYPE, expected)
+  end
+  actual_shell
+end
+
+compiler = nil
+binary = nil
+shell_revision = nil
+OptionParser.new do |options|
+  options.banner = "Usage: ruby test/http/host_runtime_test.rb [--shell-revision COMMIT] [--spinel COMPILER | --binary FILE]"
+  options.on("--shell-revision COMMIT") { |revision| shell_revision = revision }
+  options.on("--spinel COMPILER") { |path| compiler = File.expand_path(path) }
+  options.on("--binary FILE") { |path| binary = File.realpath(path) }
+end.parse!
+abort "Unexpected argument: #{ARGV.first}" unless ARGV.empty?
+abort "Choose one of --spinel and --binary" if compiler && binary
+
+Dir.mktmpdir("tnext-host-") do |tmp|
+  entry = File.join(ROOT, "app/server.rb")
+  if shell_revision
+    commit, status = Open3.capture2e("git", "rev-parse", "--verify", "--end-of-options", "#{shell_revision}^{commit}", chdir: ROOT)
+    abort "Cannot resolve --shell-revision to a local commit" unless status.success?
+
+    shell_source, status = Open3.capture2e("git", "show", "#{commit.strip}:app/remote_ui.rb", chdir: ROOT)
+    abort "Commit does not contain app/remote_ui.rb" unless status.success?
+
+    FileUtils.cp_r(File.join(ROOT, "app"), tmp)
+    entry = File.join(tmp, "app/server.rb")
+    File.binwrite(File.join(tmp, "app/remote_ui.rb"), shell_source)
+    puts "Shell provider: #{commit.strip}:app/remote_ui.rb"
+  else
+    abort "Integrate app/remote_ui.rb or supply --shell-revision COMMIT" unless File.file?(File.join(ROOT, "app/remote_ui.rb"))
+
+    puts "Shell provider: app/remote_ui.rb"
+  end
+
+  state = File.join(tmp, "ruby-state")
+  Dir.mkdir(state, 0o700)
+  ruby_shell = verify_runtime([RbConfig.ruby, entry], state, nil)
+  puts "PASS Ruby #{RUBY_VERSION}: first request, auth modes, project catalog and HTTP timeouts"
+
+  if compiler
+    binary = File.join(tmp, "tycho-next")
+    abort "Spinel compilation failed" unless system(compiler, entry, "--require-gate", "--no-inline-hot", "-O", "0", "-o", binary)
+  end
+
+  if binary
+    state = File.join(tmp, "native-state")
+    Dir.mkdir(state, 0o700)
+    verify_runtime([binary], state, ruby_shell)
+    puts "PASS Spinel: first request, auth modes, project catalog and HTTP timeouts"
+  end
+end

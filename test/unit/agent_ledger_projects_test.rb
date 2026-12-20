@@ -1,0 +1,56 @@
+# frozen_string_literal: true
+
+require_relative "../../app/agent_catalog"
+require_relative "../../app/agent_ledger"
+
+def project(key, name, group = nil)
+  { "key" => key, "name" => name, "group" => group }
+end
+
+def server(key, projects, agents = [], archived = [], status: "online")
+  { "key" => key, "name" => key.capitalize, "local" => key == "local", "status" => status,
+    "projects" => projects, "agents" => agents, "archived_agents" => archived }
+end
+
+def check(label, servers, links, sort: "", query: "", owner: nil, archived: false, message: nil)
+  catalog = TnextOwnedCatalog.new("servers" => servers)
+  result = TnextAgentLedger.new(catalog, sort, query, archived, nil, owner).agents_view
+  html = result.fetch("html")
+  primary_links = html.scan(%r{<a (?:class="catalog-project-link" )?href="(#(?:agent|project)/[^"]+)"}).flatten
+  first = links.first
+  if primary_links != links || result["first_href"] != first || (message && !html.include?(message))
+    raise "#{label}: expected #{links.inspect} with first #{first.inspect}, got #{primary_links.inspect} with first #{result['first_href'].inspect}; missing message #{message.inspect}"
+  end
+  puts "PASS #{label}"
+end
+
+atlas = project("atlas-work", "Atlas Research", "Field Notes")
+zeta = project("zeta", "Zeta Notes")
+local = server("local", [zeta, atlas])
+peer = server("east", [atlas])
+check("default empty agent list", [local], %w[#project/atlas-work #project/zeta])
+check("explicit ascending", [local], %w[#project/atlas-work #project/zeta], sort: "project_asc")
+check("explicit descending", [local], %w[#project/zeta #project/atlas-work], sort: "project_desc")
+check("same name and scoped key", [local, peer], %w[#project/atlas-work #project/east%2Fatlas-work], query: " Atlas ")
+check("filtered to the peer", [local, peer], %w[#project/east%2Fatlas-work], owner: "east", query: "atlas")
+
+older = { "key" => "older", "name" => "Earlier note", "project_key" => "zeta", "created_at" => "2026-01-01T00:00:00Z" }
+newer = older.merge("key" => "newer", "name" => "Atlas note", "created_at" => "2026-01-02T00:00:00Z")
+retained = older.merge("key" => "retained", "archived" => true)
+populated = server("local", [atlas, zeta], [older, newer], [retained])
+check("default populated order", [populated], %w[#agent/newer #agent/older])
+check("matching agent precedes empty project", [populated], %w[#agent/newer #project/atlas-work], query: "atlas")
+check("empty project group match", [populated], %w[#project/atlas-work], query: "FIELD NOTES")
+check("empty project key match", [populated], %w[#project/atlas-work], query: "atlas-work")
+check("unrelated projects excluded", [populated], %w[#agent/older], query: "Earlier")
+check("no matches", [populated], [], query: "missing", message: "No matches")
+check("archived results", [populated], %w[#agent/retained], archived: true)
+check("archive search excludes active projects", [populated], [], archived: true, query: "atlas", message: "No matches")
+check("preferred project match precedes agent", [
+  server("local", [project("empty", "Atlas", "Unused"), project("zeta", "Zeta Notes", "Atlas")], [older])
+], %w[#project/empty #agent/older], query: "atlas")
+check("onboarding", [server("local", [])], [], message: "No projects configured")
+check("unavailable server", [local, server("east", [], status: "offline")], [], owner: "east",
+      message: "Server data unavailable")
+check("unavailable server with a cached project", [local, server("east", [atlas], status: "offline")], [],
+      owner: "east", message: "Server data unavailable")

@@ -1,69 +1,14 @@
-# Contributing
+# Contributing to Tycho Next
 
-Thanks for working on Tycho.
+Base changes on `next` and target that branch in your pull request.
+Use CRuby 4.0.10 and Node.js 26. Follow the [source setup](README.md#start-from-source)
+and [development guide](AGENTS.md).
 
-## Setup
+Use synthetic projects and temporary state. Remove private paths, credentials,
+agent transcripts and account details from logs and screenshots. Report
+security problems through the [security policy](SECURITY.md).
 
-```bash
-bundle install
-cp config/hq.yml.example config/hq.yml
-cp config/system_prompts.yml.example config/system_prompts.yml
-bin/tycho
-```
-
-Use synthetic projects and temp logs when testing Remote UI or agent behavior.
-Do not commit real `.env`, `config/hq.yml`, `config/system_prompts.yml`, logs,
-agent transcripts, private paths, or provider account IDs.
-
-## Development
-
-Follow the existing Ruby style:
-
-- Two-space indentation.
-- Double-quoted strings.
-- `snake_case` methods and variables.
-- `SCREAMING_SNAKE_CASE` constants.
-- Small domain objects and focused rendering modules.
-
-Keep behavior in domain objects. Keep rendering split between
-`lib/hq/ui/rendering.rb` and focused modules under `lib/hq/ui/rendering/`.
-
-## Tests
-
-Run the suite before opening a PR:
-
-```bash
-bin/test
-```
-
-Before merging, push the final PR head, run `bin/test --workers 1` on that pushed SHA, and
-post the required `signoff/tycho-bin-test` status. The exact commands, pinned
-`gh-signoff` version, failure reporting, and cross-clone workflow are in
-[Local CI signoff](docs/LOCAL_CI.md).
-
-At minimum, changes should pass:
-
-```bash
-bundle exec ruby -c bin/tycho
-bundle exec ruby test/registry_test.rb
-bundle exec ruby test/parser_test.rb
-bundle exec ruby test/managed_agent_test.rb
-bundle exec ruby test/remote_server_test.rb
-bundle exec ruby test/tailscale_test.rb
-bundle exec ruby test/terminal_qr_test.rb
-```
-
-Remote UI changes should include browser verification against a throwaway
-`bin/tycho serve` instance with temporary config and logs.
-
-## Pull Requests
-
-PRs should include:
-
-- A brief summary.
-- Verification steps.
-- Screenshots or terminal captures for visible UI changes.
-- Any config, schema, hook, agent, Remote UI, or external-tool implications.
-
-Call out changes to Bubbletea input handling, bracketed paste behavior, Bubbles
-text components, Remote UI auth, or agent harness execution.
+Run the [source checks](README.md#verification) and include results for
+affected behavior. Use the [pull request template](.github/PULL_REQUEST_TEMPLATE.md).
+A trusted maintainer must review the code before running [local CI](docs/LOCAL_CI.md)
+on the pushed head. Never run untrusted code with access to signoff credentials.

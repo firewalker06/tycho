@@ -1,0 +1,186 @@
+# frozen_string_literal: true
+
+module TnextConfigurationBrowser
+  STYLE = <<~CSS
+    .configuration-card { min-width: 0; border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin: 10px 0; }
+    .configuration-card h3 { margin: 0 0 8px; font-size: 1rem; }
+    .configuration-card [role="alert"] { color: var(--ink); }
+    .configuration-card label { display: grid; gap: 4px; margin-bottom: 8px; }
+    .configuration-card textarea, .configuration-card input { max-width: 100%; min-height: 44px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; color: var(--ink); background: var(--canvas); font: inherit; }
+    .configuration-card textarea { width: 100%; resize: vertical; }
+    .configuration-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    [data-style-preview] { white-space: pre-wrap; overflow-wrap: anywhere; }
+    [data-style-preview]:empty { display: none; }
+    [data-loop-row] summary { overflow-wrap: anywhere; }
+    [data-loop-defaults] input { width: max-content; }
+  CSS
+
+  SCRIPT = <<~'JS'
+    function mountConfigurationSettings(request, root) {
+      const savedTemplates = new WeakMap();
+      function feedback(card, key, text) {
+        const node = card.querySelector("[data-configuration-" + key + "]");
+        node.hidden = !text;
+        node.textContent = text;
+      }
+
+      async function change(card, url, method, data, controls, applied) {
+        if (card.dataset.saving) return;
+        card.dataset.saving = "true";
+        controls.forEach(control => { control.disabled = true; });
+        feedback(card, "error", "");
+        feedback(card, "status", "Saving…");
+        try {
+          const result = await request(url, { method, body: data === undefined ? undefined : JSON.stringify(data) });
+          controls.forEach(control => { control.disabled = false; });
+          if (card.isConnected) feedback(card, "status", applied(result));
+        } catch (error) {
+          feedback(card, "status", "");
+          feedback(card, "error", error.message);
+        } finally {
+          controls.forEach(control => { control.disabled = false; });
+          delete card.dataset.saving;
+        }
+      }
+
+      function styleEditor(card, open) {
+        const form = card.querySelector("[data-style-form]");
+        card.querySelector("[data-style-summary]").hidden = open;
+        form.hidden = !open;
+        if (open) form.elements.content.focus();
+        else card.querySelector("[data-style-edit]").focus();
+      }
+
+      function updateStyle(card, data) {
+        const form = card.querySelector("[data-style-form]");
+        form.elements.content.defaultValue = data.content;
+        form.reset();
+        card.querySelector("[data-style-edit]").textContent = data.exists ? "Edit response style" : "Add response style";
+        form.querySelector('[type="submit"]').textContent = data.exists ? "Save response style" : "Create response style";
+        card.querySelector("[data-style-remove]").hidden = !data.exists;
+        card.querySelector("[data-style-confirm]").hidden = true;
+        card.querySelector("[data-style-preview]").textContent = Array.from(data.content.trim()).slice(0, 180).join("");
+        styleEditor(card, false);
+      }
+
+      function templateRows(form, fromDefaults = false) {
+        return [...form.querySelectorAll("[data-loop-row]")].map(row => Object.fromEntries(
+          ["key", "name", "prompt"].map(field => [field, row.querySelector('[name="template_' + field + '"]')
+            [fromDefaults ? "defaultValue" : "value"]])
+        ));
+      }
+
+      function appendTemplate(form, entry) {
+        const row = form.querySelector("template").content.firstElementChild.cloneNode(true);
+        if (entry) {
+          row.querySelector("summary").textContent = entry.name;
+          for (const field of ["key", "name", "prompt"]) {
+            row.querySelector('[name="template_' + field + '"]').defaultValue = entry[field];
+          }
+        }
+        form.querySelector("[data-loop-rows]").append(row);
+        return row;
+      }
+
+      function renderTemplates(form, rows) {
+        form.querySelector("[data-loop-rows]").replaceChildren();
+        rows.forEach(row => appendTemplate(form, row));
+        form.closest("details").querySelector("[data-loop-template-count]").textContent = "(" + rows.length + ")";
+      }
+
+      function loopTemplateAction(form, button) {
+        if (form.dataset.saving) return;
+        if (!savedTemplates.has(form)) savedTemplates.set(form, templateRows(form, true));
+        if (button.hasAttribute("data-loop-add")) {
+          const row = appendTemplate(form);
+          row.open = true;
+          row.querySelector('[name="template_name"]').focus();
+        }
+        if (button.hasAttribute("data-loop-remove")) {
+          button.closest("[data-loop-row]").remove();
+          form.querySelector("[data-loop-add]").focus();
+        }
+        if (button.hasAttribute("data-loop-cancel")) {
+          renderTemplates(form, savedTemplates.get(form));
+          feedback(form, "error", "");
+          feedback(form, "status", "");
+        }
+      }
+
+      root.addEventListener("click", event => {
+        const card = event.target.closest("[data-response-style]");
+        const button = event.target.closest("button");
+        const loopTemplates = button?.closest("[data-loop-templates]");
+        if (loopTemplates) loopTemplateAction(loopTemplates, button);
+        if (!card || !button || card.dataset.saving) return;
+        const confirmation = card.querySelector("[data-style-confirm]");
+        feedback(card, "error", "");
+        feedback(card, "status", "");
+        if (button.hasAttribute("data-style-edit")) styleEditor(card, true);
+        if (button.hasAttribute("data-style-cancel")) {
+          card.querySelector("form").reset();
+          styleEditor(card, false);
+        }
+        if (button.hasAttribute("data-style-remove")) {
+          confirmation.hidden = false;
+          confirmation.querySelector("[data-style-cancel-remove]").focus();
+        }
+        if (button.hasAttribute("data-style-cancel-remove")) {
+          confirmation.hidden = true;
+          card.querySelector("[data-style-remove]").focus();
+        }
+        if (button.hasAttribute("data-style-delete")) {
+          void change(card, "/settings/response-style", "DELETE", undefined, [...card.querySelectorAll("button")], result => {
+            updateStyle(card, result.response_style);
+            return "Response style removed.";
+          });
+        }
+      });
+
+      function saveLoopSettings(form) {
+        const templates = form.matches("[data-loop-templates]");
+        const endpoint = "/settings/session-loops/" + (templates ? "prompt-templates" : "defaults");
+        const data = templates ? { prompt_templates: templateRows(form) } : Object.fromEntries(new FormData(form));
+        data.version = form.dataset.version;
+        void change(form, endpoint, "PATCH", data, [...form.elements], ({ session_loops: settings }) => {
+          if (templates) {
+            savedTemplates.set(form, settings.prompt_templates);
+            form.dataset.version = settings.templates_version;
+            renderTemplates(form, settings.prompt_templates);
+            form.querySelector('[type="submit"]').focus();
+            return "Prompt templates saved.";
+          }
+          form.dataset.version = settings.defaults_version;
+          form.elements.interval_minutes.defaultValue = settings.interval_minutes;
+          form.elements.end_time.defaultValue = settings.end_time;
+          form.reset();
+          return "Loop defaults saved.";
+        });
+      }
+
+      root.addEventListener("reset", event => {
+        const form = event.target;
+        if (!form.matches("[data-loop-defaults]")) return;
+        feedback(form, "error", "");
+        feedback(form, "status", "");
+      });
+
+      root.addEventListener("submit", event => {
+        const form = event.target;
+        if (form.matches("[data-loop-defaults], [data-loop-templates]")) {
+          event.preventDefault();
+          saveLoopSettings(form);
+          return;
+        }
+        if (!form.matches("[data-style-form]")) return;
+        event.preventDefault();
+        const card = form.closest("[data-response-style]");
+        const data = { content: form.elements.content.value };
+        void change(card, "/settings/response-style", "PATCH", data, [...form.elements], result => {
+          updateStyle(card, result.response_style);
+          return "Response style saved.";
+        });
+      });
+    }
+  JS
+end

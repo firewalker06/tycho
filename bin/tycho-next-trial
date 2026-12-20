@@ -1,0 +1,72 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "rbconfig"
+require "securerandom"
+require "tmpdir"
+
+def codex_profile
+  configured = ENV["CODEX_HOME"].to_s
+  profile = File.realpath(configured.empty? ? File.join(Dir.home, ".codex") : configured)
+  return profile if File.directory?(profile)
+
+  abort "CODEX_HOME must name an existing directory."
+rescue SystemCallError, ArgumentError
+  abort "CODEX_HOME must name an existing directory."
+end
+
+def codex_executable
+  configured = ENV["TNEXT_CODEX"].to_s
+  name = configured.empty? ? "codex" : configured
+  candidates = if name.include?(File::SEPARATOR)
+    [name]
+  else
+    ENV["PATH"].to_s.split(File::PATH_SEPARATOR, -1).map { |dir| File.join(dir.empty? ? "." : dir, name) }
+  end
+  path = candidates.find { |candidate| File.file?(candidate) && File.executable?(candidate) }
+  abort "Set TNEXT_CODEX to an executable Codex CLI." unless path
+
+  File.absolute_path(path)
+end
+
+usage = "Usage: tycho-next-trial [PATH_TO_COMPILED_TYCHO_NEXT]"
+if ARGV == ["--help"]
+  puts usage
+  exit
+end
+abort usage if ARGV.length > 1
+
+program, *args = if ARGV.empty?
+  [RbConfig.ruby, File.expand_path("../app/server.rb", __dir__)]
+else
+  path = File.absolute_path(ARGV.first)
+  abort "The compiled Tycho Next path must name an executable file." unless File.file?(path) && File.executable?(path)
+  [path]
+end
+
+profile = codex_profile
+codex = codex_executable
+File.umask(0o077)
+Dir.mktmpdir("tycho-next-trial-") do |trial|
+  home = File.join(trial, "home")
+  state = File.join(trial, "state")
+  Dir.mkdir(home)
+  Dir.mkdir(state)
+
+  env = { "HOME" => home, "CODEX_HOME" => profile, "TNEXT_CODEX" => codex }
+  unless system(env, codex, "login", "status", in: File::NULL, out: File::NULL, err: File::NULL, exception: false)
+    abort "Codex login check failed. Check the selected profile on the host."
+  end
+
+  token_file = File.join(state, "remote-token")
+  File.write(token_file, "#{SecureRandom.hex(32)}\n")
+  puts "Codex login check passed."
+  puts "Trial directory #{trial}"
+  puts "Use the Remote token from #{token_file}"
+  $stdout.flush
+
+  # Replace this process with the host. The operator can remove the trial after stopping it.
+  env.merge!("TNEXT_STATE_DIR" => state, "TNEXT_TOKEN_FILE" => token_file,
+             "TNEXT_HOST" => "127.0.0.1", "TNEXT_PORT" => "0")
+  exec(env, [program, program], *args)
+end

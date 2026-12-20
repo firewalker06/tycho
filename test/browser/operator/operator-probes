@@ -1,0 +1,204 @@
+#!/usr/bin/env node
+"use strict";
+
+const { writeCatalog } = require("../../support/local_state.cjs");
+
+const assert = require("node:assert/strict");
+const { execFileSync, spawn } = require("node:child_process");
+const { createHash, randomUUID } = require("node:crypto");
+const { once } = require("node:events");
+const { existsSync } = require("node:fs");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
+const { createInterface } = require("node:readline");
+const { isDeepStrictEqual } = require("node:util");
+const { setTimeout: delay } = require("node:timers/promises");
+const suites = require("./probes.cjs");
+
+const repo = path.resolve(__dirname, "../../..");
+const ruby = execFileSync(process.env.RUBY_PATH || "ruby",
+  ["-rrbconfig", "-e", "print RbConfig.ruby"], { encoding: "utf8" });
+const git = (...args) => execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
+const button = (scope, name) => scope.getByRole("button", { name, exact: true });
+
+async function until(read, description) {
+  for (let i = 0; i < 160; i++) {
+    const result = await read();
+    if (result) return result;
+    await delay(50);
+  }
+  throw Error("Timed out waiting for " + description);
+}
+
+async function main() {
+  const options = process.argv.slice(2);
+  const selections = { "--queue-actions": "queueActions", "--inquiry": "inquiry" };
+  const selected = options.filter(option => Object.hasOwn(selections, option));
+  if (new Set(options).size !== options.length ||
+      selected.length > 1 || options.some(option => option !== "--strict" && !Object.hasOwn(selections, option))) {
+    throw Error("Usage: test/browser/operator/operator-probes [--strict] [--queue-actions | --inquiry]");
+  }
+  const strict = options.includes("--strict");
+  const suiteName = selections[selected[0]];
+  const screenshots = process.env.TNEXT_QUEUE_SCREENSHOTS;
+  const chrome = process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+  const playwright = require.resolve(process.env.ENTRY_PLAYWRIGHT || "playwright");
+  const { chromium } = require(playwright);
+  const { version } = require(path.join(path.dirname(playwright), "package.json"));
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "tnext-operator-")));
+  const workspace = path.join(root, "atlas");
+  const state = path.join(root, "state");
+  const codex = path.join(root, "codex");
+  const token = randomUUID();
+  let browser, child, exited, origin;
+  let port = "0";
+  const env = { HOME: root, TMPDIR: root, PATH: [path.dirname(ruby), "/usr/bin", "/bin"].join(path.delimiter), TNEXT_STATE_DIR: state, TNEXT_CODEX: codex };
+  const started = Date.now();
+  const report = { commit: git("rev-parse", "HEAD"), app_tree: git("rev-parse", "HEAD:app"),
+    node: process.version, playwright: version,
+    ruby: execFileSync(ruby, ["--version"], { env, encoding: "utf8" }).trim(),
+    checks: {}, suites: {}, candidate_results: {} };
+  const browserOptions = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, colorScheme: "light",
+    serviceWorkers: "block", reducedMotion: "reduce" };
+
+  async function hostStart() {
+    child = spawn(ruby, [path.join(repo, "app/server.rb")], { cwd: root, env: { ...env, TNEXT_PORT: port },
+      stdio: ["ignore", "pipe", "inherit"] });
+    exited = once(child, "exit");
+    const lines = createInterface({ input: child.stdout });
+    try {
+      const [line] = await Promise.race([once(lines, "line", { signal: AbortSignal.timeout(5000) }),
+        exited.then(([code]) => { throw Error("Host exited with " + code); })]);
+      origin = line.match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
+      assert(origin, "Expected a loopback origin");
+      port = new URL(origin).port;
+    } finally {
+      lines.close();
+      child.stdout.resume();
+    }
+  }
+
+  async function hostStop() {
+    if (!child) return;
+    child.kill();
+    const limit = setTimeout(() => child.kill("SIGKILL"), 3000);
+    try { await exited; } finally { clearTimeout(limit); child = null; }
+  }
+
+  async function request(route, method = "GET", data) {
+    assert(route.startsWith("/") && !route.startsWith("//"));
+    const result = await fetch(origin + route, { method, headers: { Authorization: "Bearer " + token,
+      "Content-Type": "application/json" }, body: JSON.stringify(data),
+      redirect: "error", signal: AbortSignal.timeout(5000) });
+    const content = result.headers.get("content-type");
+    return { status: result.status, body: content?.includes("json") ? await result.json() : await result.text() };
+  }
+
+  async function api(route, method = "GET", data, status = 200) {
+    const result = await request(route, method, data);
+    assert.equal(result.status, status, method + " " + route + " " + JSON.stringify(result.body).slice(0, 300));
+    return result.body;
+  }
+
+  async function create(prompt, start = false) {
+    return (await api("/agents", "POST", { agent: "codex", project_key: "atlas",
+      model: "audit-fixture-model", template_key: "custom", prompt, start }, 201)).agent;
+  }
+
+  function check(name, actual, expected, wrong) {
+    assert(!Object.hasOwn(report.checks, name), "Duplicate check " + name);
+    const result = { actual };
+    report.checks[name] = result;
+    try {
+      assert.deepStrictEqual(actual, expected, name);
+      assert.throws(() => assert.deepStrictEqual(wrong, expected), { code: "ERR_ASSERTION" },
+        name + " must reject the deliberately wrong observable");
+      result.status = "pass";
+      result.rejected_wrong = wrong;
+    } catch (error) {
+      result.status = "fail";
+      throw error;
+    }
+  }
+
+  function candidate(id, actual, expected) {
+    const matches = isDeepStrictEqual(actual, expected);
+    report.candidate_results[id] = { status: matches ? "pass" : "fail", actual, expected };
+    if (strict && !matches) process.exitCode = 1;
+  }
+
+  try {
+    const fixtures = ["test/browser/operator/operator-probes", "test/browser/operator/probes.cjs",
+      "test/browser/operator/worker.rb"];
+    report.fixture_sha256 = Object.fromEntries(await Promise.all(fixtures.map(async file =>
+      [file, createHash("sha256").update(await fs.readFile(path.join(repo, file))).digest("hex")])));
+    await Promise.all([fs.mkdir(workspace), fs.mkdir(state)]);
+    writeCatalog(path.join(state, "catalog.json"), JSON.stringify({
+      projects: [{ key: "atlas", name: "Atlas", path: workspace }],
+    }));
+    await fs.writeFile(path.join(state, "remote-token"), token, { mode: 0o600 });
+    await fs.copyFile(path.join(__dirname, "worker.rb"), codex);
+    await fs.chmod(codex, 0o700);
+    await hostStart();
+    browser = await chromium.launch({ headless: true, env,
+      ...(existsSync(chrome) ? { executablePath: chrome } : {}) });
+    report.chrome = browser.version();
+    report.browser_context = browserOptions;
+    const selectedSuites = suiteName ? { [suiteName]: suites[suiteName] } : suites;
+    for (const [name, suite] of Object.entries(selectedSuites)) {
+      const context = await browser.newContext(browserOptions);
+      await context.route("**/*", route => new URL(route.request().url()).origin === origin
+        ? route.continue() : route.abort());
+      const page = await context.newPage();
+      page.setDefaultTimeout(5000);
+      page.on("dialog", dialog => void dialog.accept());
+      const capture = name === "queueActions" && screenshots ? async (label, locator) => {
+        await fs.mkdir(screenshots, { recursive: true });
+        await locator.evaluate(panel => panel.scrollIntoView({ block: "start" }));
+        await page.locator("#task-agent-dock").screenshot({ path: path.join(screenshots, label + ".png") });
+      } : null;
+      const url = hash => origin + "/ui#" + hash;
+      async function open(hash) {
+        await page.goto(url(hash));
+        const field = page.getByLabel("Remote token", { exact: true });
+        if (await field.count()) {
+          await field.fill(token);
+          await button(page, "Save").click();
+        }
+      }
+      try {
+        await suite({ check, candidate, api, request, create, page, context, open, url, button, until, capture,
+          workspace, restart: async () => { await hostStop(); await hostStart(); } });
+        report.suites[name] = { status: "pass" };
+      } catch (error) {
+        report.suites[name] = { status: "fail", error: error.message,
+          at: error.stack?.split("\n").find(line => line.includes("probes.cjs:"))?.trim().replace(repo + "/", "") };
+        process.exitCode = 1;
+      } finally {
+        console.error(name + ": " + report.suites[name]?.status);
+        await context.close();
+      }
+    }
+    if (suiteName) return;
+    const entryActions = ["send-prompt", "pending-message-receipt"];
+    check("send-and-queue", entryActions.map(name => report.checks[name]?.status), ["pass", "pass"], ["pass", "fail"]);
+  } finally {
+    try {
+      await browser?.close();
+      await hostStop();
+    } finally {
+      try {
+        await fs.rm(root, { recursive: true, force: true, maxRetries: 15, retryDelay: 100 });
+      } catch (error) {
+        report.teardown = error.code || error.name;
+        throw error;
+      } finally {
+        report.elapsed_ms = Date.now() - started;
+        console.log(JSON.stringify(report, null, 2));
+      }
+    }
+  }
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });

@@ -1,0 +1,43 @@
+diff --git a/lib/spinel_rt.h b/lib/spinel_rt.h
+index e7668e7..2b67fd2 100644
+--- a/lib/spinel_rt.h
++++ b/lib/spinel_rt.h
+@@ -86,9 +86,20 @@ static int sp_bt_n = 0;
+ #include <sys/resource.h>   /* PRIO_* selectors for Process.getpriority */
+ #include <fcntl.h>
+ #include <fnmatch.h>
++
+ #include <sys/file.h>
+ #include <sys/mman.h>
+ #include <sys/wait.h>
++
++/* File's separators follow the generated program's target. These strings
++   carry the same length marker as the literals emitted by codegen. */
++#if defined(_WIN32)
++#define SP_FILE_PATH_SEPARATOR (&("\xff" ";")[1])
++#define SP_FILE_ALT_SEPARATOR  (&("\xff" "\\")[1])
++#else
++#define SP_FILE_PATH_SEPARATOR (&("\xff" ":")[1])
++#define SP_FILE_ALT_SEPARATOR  ((const char *)0)
++#endif
+ /* malloc_trim is glibc's: the collector (sp_gc.c) returns freed arena pages
+    with it after a full cycle, and nowhere else defines it -- not Darwin, not
+    the BSDs, not musl. Nothing here calls it; the no-op keeps any generated
+diff --git a/src/codegen_expr.c b/src/codegen_expr.c
+index 804ca47..9694fc8 100644
+--- a/src/codegen_expr.c
++++ b/src/codegen_expr.c
+@@ -3516,10 +3516,9 @@ static int emit_constant_expr(Compiler *c, int id, Buf *b, const NodeTable *nt,
+          spinel string, so sp_str_byte_len/sp_str_concat can read the length
+          marker without an out-of-bounds [-1] over-read on a bare literal. */
+       if (sp_streq(nm, "SEPARATOR"))      { buf_puts(b, "(&(\"\\xff\" \"/\")[1])"); return 1; }
+-      if (sp_streq(nm, "PATH_SEPARATOR")) { buf_puts(b, "(&(\"\\xff\" \":\")[1])"); return 1; }
+-      if (sp_streq(nm, "ALT_SEPARATOR"))  { buf_puts(b, "((const char *)0)"); return 1; }  /* nil off Windows (#2781) */
+-      /* the null device, the name Process.spawn/File.open take to discard a
+-         stream. Windows is not a target, so it is /dev/null (#4284). */
++      if (sp_streq(nm, "PATH_SEPARATOR")) { buf_puts(b, "SP_FILE_PATH_SEPARATOR"); return 1; }
++      if (sp_streq(nm, "ALT_SEPARATOR"))  { buf_puts(b, "SP_FILE_ALT_SEPARATOR"); return 1; }
++      /* The Windows shim accepts /dev/null as NUL for File.open and spawn. */
+       if (sp_streq(nm, "NULL"))           { buf_puts(b, "(&(\"\\xff\" \"/dev/null\")[1])"); return 1; }
+       /* the open(2) flag constants, via the C macros (#2788) */
+       if (sp_streq(nm, "RDONLY"))   { buf_puts(b, "((sp_int)O_RDONLY)"); return 1; }

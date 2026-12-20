@@ -1,0 +1,2267 @@
+# frozen_string_literal: true
+
+require_relative "prompt_queue_browser"
+require_relative "prompt_outbox_browser"
+require_relative "conversation_browser"
+require_relative "composer_files_browser"
+require_relative "composer_skills_browser"
+require_relative "composer_speech_browser"
+require_relative "agent_creation_browser"
+
+module TnextTaskViews
+  def self.create_menu
+    <<~HTML
+      <div id="task-create" hidden>
+        <button type="button" aria-label="Create" aria-haspopup="menu" aria-expanded="false" aria-controls="task-create-menu">
+          #{TnextUI.icon("M12 5v14 M5 12h14")}#{TnextUI.icon("m6 9 6 6 6-6")}
+        </button>
+        <div id="task-create-menu" role="menu" aria-label="Create" hidden>
+          <button type="button" role="menuitem" tabindex="-1">#{TnextUI.icon("M12 5v14 M5 12h14")}New agent</button>
+          <a href="#projects/new" role="menuitem" tabindex="-1">#{TnextUI.icon(TnextUI::FOLDER)}New project</a>
+        </div>
+      </div>
+    HTML
+  end
+
+  def self.views
+    <<~HTML
+      <dialog id="task-dialog" aria-labelledby="task-form-title">
+        <form id="task-form" method="dialog" novalidate>
+          <div class="task-form-heading">
+            <h2 id="task-form-title">New agent</h2>
+            <button type="button" id="task-close" aria-label="Close">×</button>
+          </div>
+          <div class="task-form-body">
+            <p class="task-project">Project <strong id="task-project-name"></strong></p>
+            <fieldset id="task-fields">
+              <legend class="sr-only">Agent details</legend>
+              <div class="task-prompt-card">
+                <label id="task-prompt-label" for="task-prompt" hidden>Prompt</label>
+                <textarea id="task-prompt" name="prompt" aria-label="Prompt" rows="4" required placeholder="Describe what the agent should do…"></textarea>
+              </div>
+              <div class="task-options-row">
+                <button type="button" id="task-options-button" aria-expanded="false" aria-controls="task-options"><span aria-hidden="true">+</span> Options</button>
+                <small id="task-model-label">codex · default</small>
+              </div>
+              <div id="task-options" hidden>
+                <label id="task-project-picker" class="task-project">Project <select name="project_key"></select></label>
+                <label>Name (optional)<input name="name" autocomplete="off" placeholder="Let the agent choose a name"></label>
+                <p class="task-workspace" hidden><strong>Workspace</strong> <span id="task-workspace-path"></span></p>
+                <div id="task-runtime-options">
+                  <div class="task-execution-fields">
+                    <label>Harness<select name="agent" aria-describedby="task-harness-help"></select></label>
+                    <label>Model<input name="model" placeholder="Default" maxlength="128"></label>
+                    <label>Effort<select name="reasoning_effort"></select></label>
+                  </div>
+                  <label id="task-model-choices" hidden>Suggested model <select name="suggested_model"></select></label>
+                </div>
+                <details id="task-advanced" hidden>
+                  <summary>Advanced <small id="task-advanced-label"></small></summary>
+                  <label>Response style <select name="response_style_mode" aria-describedby="task-style-help"></select></label>
+                  <small id="task-style-help">Global uses the response style from Settings.</small>
+                </details>
+              </div>
+            </fieldset>
+            <p id="task-form-status" role="status"></p>
+            <p id="task-harness-help" role="status"></p>
+            <p id="task-form-error" role="alert"></p>
+            <button type="button" id="task-options-retry" hidden>Retry options</button>
+          </div>
+          <div class="task-form-footer">
+            <small>Enter to run · Shift+Enter for a new line</small>
+            <div class="task-form-actions">
+              <button type="button" id="task-cancel" hidden>Cancel</button>
+              <button type="submit" id="task-create-idle" aria-label="Create">Create</button>
+              <button type="submit" id="task-create-run" class="task-primary">Create and run</button>
+            </div>
+          </div>
+        </form>
+      </dialog>
+      <section id="task-full-entry" aria-labelledby="title" hidden></section>
+      #{TnextAgentCreationBrowser::VIEW}
+      <section id="task-agent-view" aria-labelledby="title" hidden>
+        <p id="task-agent-status" role="status"></p>
+        <p id="task-header-feedback" role="status"></p>
+        <button id="task-agent-retry" type="button" hidden>Retry</button>
+        <p id="task-attachment-status" role="status"></p>
+        <div class="task-result-layout">
+          <div id="task-agent-fragment"></div>
+          <aside id="task-attachment-preview" aria-label="Attachment preview panel" hidden></aside>
+        </div>
+        #{TnextFocusViews.shell}
+        <div id="task-agent-dock">
+          <button type="button" id="task-dock-resources" popovertarget="task-agent-resource-panel"
+                  aria-label="Agent resources" title="Agent resources" hidden>
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-linecap="round" stroke-width="3"></path></svg>
+          </button>
+          <div id="task-agent-resource-panel" popover="auto"></div>
+          <div class="task-turn-actions">
+            <button id="task-stop" type="button" hidden>Stop</button>
+          </div>
+          <div id="task-queue-panel">
+            <p data-queue-error role="alert"></p>
+            <div class="task-queue-actions">
+              <button data-queue-retry-action type="button" hidden>Retry queue action</button>
+              <button data-queue-discard-action type="button" hidden>Dismiss queue action</button>
+            </div>
+          </div>
+          <div id="task-composer-slot">
+            <div id="task-composer-body">
+              <form id="task-composer" aria-label="Send an instruction" hidden novalidate>
+                <div class="task-composer-input">
+                  <textarea id="task-turn-prompt" name="prompt" aria-label="Prompt" rows="3" placeholder="Send a prompt" enterkeyhint="enter"></textarea>
+                  <div class="task-composer-field-actions" role="group" aria-label="Prompt field actions">
+                    <button id="task-editor-open" type="button" title="Open full-screen editor" aria-expanded="false">
+                      <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+                        <path class="task-editor-diagonal" d="M4 15v5h5m11-11V4h-5M4 20l6-6m10-10-6 6"></path>
+                        <path class="task-editor-vertical" d="M12 3v18M8 7l4-4 4 4m-8 10 4 4 4-4"></path>
+                      </svg><span class="sr-only">Open full-screen editor</span>
+                    </button>
+                    <button id="task-speech" type="button" title="Speech" aria-pressed="false" aria-describedby="task-speech-status">
+                      <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"></rect><path d="M5 11v2a7 7 0 0 0 14 0v-2m-7 9v2"></path></svg><span class="sr-only">Speech</span>
+                    </button>
+                  </div>
+                </div>
+                <section id="task-review-context" aria-label="Pull request context" hidden></section>
+                <section id="task-skill-picker" aria-label="Skills picker" hidden>
+                  <input id="task-skill-filter" type="search" aria-label="Filter skills" aria-controls="task-skill-options" autocomplete="off" hidden>
+                  <p id="task-skill-status" role="status"></p>
+                  <div id="task-skill-options" role="listbox" aria-label="Skills"></div>
+                </section>
+                <details id="task-upload-list-group" class="pending-attachments" open hidden>
+                  <summary class="pending-attachment-header">
+                    <strong>Ready to attach</strong><span id="task-upload-count"></span>
+                    <svg class="icon pending-attachments-toggle" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"></path></svg>
+                  </summary>
+                  <ul id="task-upload-list" aria-label="Attached files"></ul>
+                </details>
+                <div class="task-queue-actions" data-action-strip role="group" aria-label="Prompt actions">
+                  <input id="task-upload-input" type="file" multiple hidden>
+                  <button id="task-upload" type="button" title="Upload file">
+                    <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"></path></svg><span class="sr-only">Upload file</span>
+                  </button>
+                  <div id="task-editor-attachments" hidden></div>
+                  <template id="task-composer-attachment-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m20 11-8 8a5 5 0 0 1-7-7l9-9a3 3 0 0 1 5 5l-9 9a1.5 1.5 0 0 1-2-2l8-8"></path></svg></template>
+                  <button id="task-skill-button" type="button" title="Insert skill" aria-expanded="false" aria-controls="task-skill-picker">
+                    <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"></rect><path d="m8 16 8-8"></path></svg><span class="sr-only">Insert skill</span>
+                  </button>
+                  <button id="task-discard-draft" type="button" title="Discard draft" hidden>
+                    <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18m-2 0-1 14H6L5 6m4 0V3h6v3m-5 4v6m4-6v6"></path></svg><span class="sr-only">Discard draft</span>
+                  </button>
+                  <span id="task-running-indicator" aria-label="Agent running" title="Agent running" hidden>
+                    <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a1 1 0 0 1-10 0 1 1 0 0 0-10 0 M7 20.7a1 1 0 1 1 5-8.7 1 1 0 1 0 5-8.6 M7 3.3a1 1 0 1 1 5 8.6 1 1 0 1 0 5 8.6"></path><circle cx="12" cy="12" r="10"></circle></svg>
+                  </span>
+                  <button id="task-send-prompt" type="submit">Send prompt</button>
+                </div>
+                <p id="task-speech-status" role="status"></p>
+                <p id="task-missing-files" class="ui-alert" data-intent="warning" role="status"></p>
+                <p id="task-upload-error" class="ui-alert" data-intent="danger" role="alert"></p>
+                <div data-file-drop aria-hidden="true" hidden>Drop files to attach</div>
+              </form>
+              <p id="task-action-error" role="alert"></p>
+              <div class="task-queue-actions">
+                <button id="task-action-retry" type="button" hidden>Retry action</button>
+                <button id="task-action-remove" type="button" hidden>Remove unconfirmed submission</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <dialog id="task-editor" aria-label="Full-screen editor">
+          <div class="task-editor-layout">
+            <button id="task-editor-close" type="button" aria-label="Close full-screen editor">×</button>
+          </div>
+        </dialog>
+        <dialog id="task-editor-preview" aria-label="Attachment preview"></dialog>
+        <dialog id="task-discard-confirmation" aria-labelledby="task-discard-title" aria-describedby="task-discard-description">
+          <form method="dialog">
+            <span aria-hidden="true">!</span>
+            <div>
+              <h2 id="task-discard-title">Discard draft?</h2>
+              <p id="task-discard-description">This removes the draft text and its unsent files.</p>
+            </div>
+            <div class="task-queue-actions">
+              <button value="cancel" autofocus>Cancel</button>
+              <button value="discard">Discard draft</button>
+            </div>
+          </form>
+        </dialog>
+      </section>
+    HTML
+  end
+
+  STYLE = TnextConversationBrowser::STYLE + TnextAgentCreationBrowser::STYLE + <<~CSS
+    .task-turn-actions:has(button:not([hidden])) { display: flex; gap: 8px; margin-bottom: 12px; }
+    #task-composer { margin-top: 16px; display: grid; gap: 8px; }
+    #task-review-context { display: grid; gap: 6px; max-height: 20dvh; overflow: auto; }
+    #task-review-context details { border: 1px solid var(--border); border-radius: 8px; padding: 6px; }
+    #task-review-context pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+    #task-composer textarea { width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--ink); font: inherit; }
+    .task-composer-input { display: grid; position: relative; min-height: 0; }
+    #task-composer .task-composer-input textarea { display: block; min-height: 92px; padding: 10px 54px 10px 12px; resize: none; }
+    .task-composer-field-actions { position: absolute; inset: 3px 4px auto auto; display: grid; justify-items: center; color: var(--muted); }
+    #task-composer > [aria-label="Prompt actions"] { justify-content: space-between; }
+    #task-composer button[type=submit] { margin-left: auto; }
+    #task-running-indicator { display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; margin-left: auto; color: var(--accent); }
+    #task-running-indicator .icon { width: 17px; height: 17px; animation: task-running-spin .9s linear infinite; }
+    #task-running-indicator:not([hidden]) + #task-send-prompt { margin-left: 0; }
+    @keyframes task-running-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { #task-running-indicator .icon { animation: none; } }
+    #task-composer #task-send-prompt { min-height: 44px; font-weight: 600; }
+    #task-composer :is(#task-upload, #task-speech, #task-skill-button, #task-editor-open, #task-discard-draft) {
+      width: 38px; min-width: 38px; min-height: 42px; padding: 0; border-color: transparent; background: transparent;
+    }
+    #task-composer :is(#task-upload, #task-speech, #task-skill-button, #task-editor-open, #task-discard-draft) .icon { width: 17px; height: 17px; }
+    .task-editor-vertical { display: none; }
+    #task-composer #task-upload { color: var(--theme-pink, #ff79c6); }
+    [data-appearance="light"] #task-composer #task-upload { color: var(--theme-accent, var(--accent)); }
+    #task-composer #task-skill-button { color: var(--accent); }
+    #task-composer [aria-label="Prompt actions"] { gap: 3px; }
+    #task-composer #task-editor-attachments { --composer-clip: #8be9fd; }
+    [data-appearance="light"] #task-composer #task-editor-attachments { --composer-clip: #256977; }
+    #task-editor-attachments .attachment-collection > summary {
+      display: grid; place-items: center; position: relative; width: 36px; min-height: 36px; padding: 0; list-style: none;
+      border-color: transparent; background: transparent; color: var(--composer-clip);
+    }
+    #task-editor-attachments .attachment-collection > summary::-webkit-details-marker { display: none; }
+    #task-editor-attachments .icon { width: 19px; height: 19px; }
+    #task-editor-attachments .attachment-collection > summary > span {
+      position: absolute; inset: -1px 0 auto auto; min-width: 16px; padding-inline: 3px; border-radius: 9px;
+      background: var(--composer-clip); color: var(--canvas); font-size: 10px; font-weight: 700; text-align: center;
+    }
+    #task-action-error:empty, #task-header-feedback:empty, #task-attachment-status:empty, [data-queue-error]:empty { display: none; }
+    #task-editor {
+      position: fixed; inset: 0 auto auto 0; width: var(--editor-width, 100%); max-width: none;
+      height: var(--editor-height, 100dvh); max-height: none; margin: 0; padding: 0; border: 0;
+      background: var(--canvas); color: var(--ink);
+      transform: translate(var(--editor-left, 0px), var(--editor-top, 0px));
+    }
+    #task-editor::backdrop { background: var(--canvas); }
+    html:has(#task-editor[open]) { overflow: hidden; }
+    .task-editor-layout { display: flex; flex-direction: column; height: 100%; padding: max(12px, var(--top)) max(12px, var(--right)) max(12px, var(--bottom)) max(12px, var(--left)); overflow: auto; overscroll-behavior: contain; }
+    #task-editor-close { align-self: end; min-width: 44px; font-size: 22px; flex-shrink: 0; }
+    #task-editor #task-composer-body, #task-editor #task-composer, #task-composer-slot[data-expanded] #task-composer { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+    :is(#task-editor, #task-composer-slot[data-expanded]) textarea { flex: 1; min-height: 48px; font-size: 16px; resize: none; overflow-y: auto; overscroll-behavior: contain; }
+    #task-editor #task-composer { margin-top: 8px; }
+    #task-editor #task-composer textarea, #task-composer-slot[data-expanded] #task-composer textarea { height: auto; max-height: none; }
+    :is(#task-editor, #task-composer-slot[data-expanded]) .task-composer-input { flex: 1; }
+    #task-composer > :not(.task-composer-input) { flex-shrink: 0; }
+    @media (min-width: 900px) {
+      .task-editor-vertical { display: inline; }
+      .task-editor-diagonal { display: none; }
+      #task-agent-view:not([data-panel-workspace]):has(#task-composer-slot[data-expanded]) > .task-result-layout { display: none; }
+      #task-agent-view:not([data-panel-workspace]) #task-composer-slot[data-expanded] #task-composer {
+        block-size: max(240px, calc(100dvh - 216px));
+      }
+      .agent-panel-grid:has(#task-composer-slot[data-expanded]) [data-agent-pane="conversation"] { visibility: hidden; }
+      #task-agent-view[data-panel-workspace] [data-agent-dock-slot]:has(#task-composer-slot[data-expanded]) {
+        grid-row: 1 / -1; min-height: 0; display: flex;
+      }
+      #task-agent-view[data-panel-workspace] #task-agent-dock:has(#task-composer-slot[data-expanded]) {
+        flex: 1; max-height: none; display: flex; flex-direction: column;
+      }
+      #task-composer-slot[data-expanded], #task-composer-slot[data-expanded] #task-composer-body {
+        flex: 1; min-height: 0; display: flex; flex-direction: column;
+      }
+    }
+    @media (pointer: coarse) { #task-composer textarea { font-size: 16px; } }
+    #task-queue-panel:has([data-task-queue], [data-queue-error]:not(:empty), button:not([hidden])) { margin-top: 12px; }
+    [data-task-queue] { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+    [data-task-queue] summary { padding: 10px; cursor: pointer; }
+    [data-task-queue] summary span, [data-task-queue] time { color: var(--muted); margin-left: 6px; }
+    .task-queue-body { padding: 0 10px 10px; }
+    .task-queue-list { max-height: min(58dvh, 240px); overflow-y: auto; overscroll-behavior-y: contain;
+      margin: 0; padding-left: 24px; scroll-padding-block: 4px; }
+    .task-queue-list :focus-visible { outline-offset: -2px; }
+    .task-queue-list li { margin-top: 8px; padding: 8px 0; overflow-wrap: anywhere; border-top: 1px solid var(--border); }
+    .task-queue-prompt { white-space: pre-wrap; margin: 4px 0; }
+    .task-queue-time { margin: 4px 0; color: var(--muted); }
+    .task-queue-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    [data-queue-edit] { min-width: 0; max-width: 100%; }
+    [data-queue-edit][open] { flex-basis: 100%; }
+    [data-queue-edit-form] { display: grid; gap: 4px; }
+    [data-queue-edit] textarea { display: block; width: 100%; max-height: 116px; resize: vertical;
+      background: var(--canvas); color: var(--ink); border: 1px solid var(--border); font: inherit; }
+    @media (max-width: 480px) {
+      [data-queue-selection] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      [data-queue-selection] button { padding-inline: 8px; font-size: 14px; }
+    }
+    #task-create { position: absolute; right: 12px; top: calc(10px + var(--top, 0px)); z-index: 3; }
+    header:has(#task-create:not([hidden])) .header-row { padding-right: 68px; }
+    #task-create > button {
+      position: relative; display: grid; place-items: center; padding: 0;
+      width: 44px; height: 44px; border: 1px solid color-mix(in srgb, var(--accent) 68%, var(--border));
+      border-radius: 8px; background: var(--accent); color: #0a0a0a;
+    }
+    #task-create > button .icon { width: 24px; height: 24px; stroke-width: 2.5; }
+    #task-create > button .icon + .icon { position: absolute; right: 2px; bottom: 2px; width: 12px; height: 12px; }
+    #task-create > button[aria-expanded="true"] .icon + .icon { transform: rotate(180deg); }
+    :root[data-appearance="light"] #task-create > button { border-color: var(--border); background: #88c0d0; color: var(--ink); }
+    #task-create-menu { position: absolute; right: 0; top: calc(100% + 5px); min-width: max-content; padding: 5px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); box-shadow: var(--shadow); }
+    #task-create-menu [role="menuitem"] { display: flex; align-items: center; width: 100%; min-height: 42px; padding: 0 12px; color: var(--ink); text-decoration: none; }
+    #task-create-menu [role="menuitem"]:hover { background: var(--selected); }
+    #task-create-menu .icon { width: 18px; height: 18px; margin-right: 12px; flex: none; color: var(--muted); }
+    .task-project-action { display: inline-flex; align-items: center; justify-self: start; padding: 0 12px; min-height: 44px; border: 1px solid var(--border); border-radius: 8px; color: var(--accent); }
+    #task-dialog { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: 12px; color: var(--ink); background: var(--panel); box-shadow: var(--shadow); }
+    #task-dialog::backdrop { background: rgb(0 0 0 / 75%); }
+    #task-discard-confirmation {
+      width: min(420px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--border);
+      border-radius: 12px; background: var(--panel); color: var(--ink); box-shadow: var(--shadow);
+    }
+    #task-discard-confirmation::backdrop { background: rgb(0 0 0 / .58); }
+    #task-discard-confirmation form { display: grid; grid-template-columns: auto 1fr; gap: 14px; padding: 18px; }
+    #task-discard-confirmation form > span {
+      display: grid; place-items: center; width: 32px; height: 32px;
+      border: 1px solid var(--border); border-radius: 8px; font-weight: 700; color: var(--danger);
+    }
+    #task-discard-title { margin: 0 0 4px; font-size: 18px; }
+    #task-discard-description { margin: 0; color: var(--muted); }
+    #task-discard-confirmation .task-queue-actions { grid-column: 1 / -1; justify-content: flex-end; }
+    #task-discard-confirmation [value="discard"] { color: var(--danger); }
+    #task-form { display: flex; flex-direction: column; max-height: inherit; margin: 0; }
+    .task-form-heading, .task-form-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 16px; }
+    .task-form-heading { padding-top: 16px; }
+    .task-form-heading h2 { margin: 0; font-size: 16px; }
+    #task-close { width: 44px; padding: 0; font-size: 22px; }
+    .task-form-body { min-height: 0; overflow: auto; padding: 0 16px 24px; }
+    #task-fields { display: grid; gap: 12px; min-width: 0; padding: 0; margin: 0; border: 0; }
+    .task-project { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: var(--muted); overflow-wrap: anywhere; }
+    .task-project strong { color: var(--ink); }
+    #task-fields :is(textarea, input, select) { width: 100%; color: var(--ink); background: color-mix(in srgb, var(--canvas), black 17%); border: 1px solid var(--border); border-radius: 7px; padding: 8px; font: inherit; }
+    #task-fields textarea { min-height: 111px; padding: 12px; resize: vertical; }
+    .task-options-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+    #task-options-button { border-radius: 999px; }
+    #task-options, .task-execution-fields { display: grid; gap: 8px; }
+    #task-runtime-options { display: grid; gap: 8px; }
+    #task-options label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; }
+    #task-options .task-project { grid-template-columns: auto minmax(0, 1fr); gap: 8px; margin: 0; font-size: 14px; }
+    #task-options :is(input, select) { min-height: 44px; }
+    #task-options .task-project select { min-height: 34px; }
+    .task-execution-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    #task-form-status:empty, #task-form-error:empty, #task-agent-status:empty { display: none; }
+    #task-form-error { color: var(--ink); }
+    .task-form-footer { border-top: 1px solid var(--border); }
+    .task-form-footer small, .task-options-row small { color: var(--muted); }
+    .task-form-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    #task-advanced { min-width: 0; border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
+    #task-advanced summary { cursor: pointer; min-height: 36px; padding: 6px 0; }
+    .task-workspace { overflow-wrap: anywhere; font-size: 13px; }
+    #task-form .task-primary { color: var(--canvas); background: var(--accent); border-color: var(--accent); font-weight: 700; }
+    #task-harness-help { font-size: 13px; }
+    #task-form button:disabled { opacity: .55; }
+    #task-full-entry #task-form { height: auto; gap: 12px; }
+    #task-full-entry .task-form-body { padding: 0; overflow: visible; }
+    #task-full-entry #task-fields { gap: 12px; }
+    .task-prompt-card { display: grid; }
+    #task-full-entry .task-prompt-card { gap: 6px; padding: 10px 12px;
+      border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+    #task-full-entry #task-prompt-label { font-size: 13px; font-weight: 700; }
+    #task-full-entry #task-prompt { font-size: max(16px, 1em); background: var(--canvas); }
+    #task-full-entry .task-options-row { display: block; }
+    #task-full-entry #task-options-button { width: 100%; min-height: 78px; padding-inline: 24px;
+      border-color: var(--subtle-border); border-radius: 12px; text-align: start; font-weight: 700; }
+    #task-full-entry #task-options-button span { display: inline-block; width: 12px; font-size: 0; }
+    #task-full-entry #task-options-button span::before { content: "▸"; font-size: 16px; }
+    #task-full-entry #task-options-button[aria-expanded="true"] span::before { content: "▾"; }
+    #task-full-entry #task-options, #task-full-entry #task-advanced { padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+    #task-full-entry #task-runtime-options { margin-top: 12px; }
+    #task-full-entry #task-advanced-label { margin-inline-start: 6px; color: var(--muted); }
+    #task-full-entry .task-workspace { margin: 4px 0; }
+    #task-full-entry .task-form-footer { justify-content: end; padding-inline: 0; }
+    #task-full-entry .task-form-actions { width: 100%; justify-content: flex-end; }
+    #task-full-entry #task-cancel { margin-inline-end: auto; }
+    #task-full-entry .task-form-actions button { font-weight: 700; }
+    #task-full-entry #task-create-idle::before { content: "+"; margin-right: 6px; }
+    #task-agent-view { min-width: 0; overflow-wrap: anywhere; }
+    .task-agent-nav { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .task-agent-nav a { display: inline-flex; align-items: center; max-width: 100%; min-height: 42px; padding: 0 10px; color: var(--ink); border: 1px solid var(--border); border-radius: 8px; overflow-wrap: anywhere; }
+    #task-agent-project-link { display: block; max-width: min(170px, 50%); overflow: hidden; text-overflow: ellipsis; line-height: 40px; }
+    .task-agent-nav a[aria-current="page"] { color: var(--accent); background: var(--selected); text-decoration: none; }
+    #task-messages { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+    .task-message { padding: 12px; border: 1px solid var(--subtle-border); border-radius: 8px; background: var(--panel); }
+    .task-message time { color: var(--muted); font-size: 12px; }
+    #task-agent-view h2 { font-size: 18px; }
+    #task-agent-view a[href] { color: var(--accent); }
+    .task-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); gap: 8px; }
+    .task-metrics > div { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: color-mix(in srgb, var(--panel), var(--border) 25%); }
+    .task-metrics dt { color: var(--muted); font-size: 13px; }
+    .task-metrics dd { margin: 0; font-weight: 700; }
+    .task-markdown p, .task-markdown li { white-space: pre-wrap; }
+    .task-markdown pre, .task-table { max-width: 100%; overflow: auto; }
+    .task-markdown pre { padding: 10px; border-radius: 6px; background: var(--canvas); }
+    .task-markdown td, .task-markdown th { padding: 4px 8px; border: 1px solid var(--border); text-align: start; }
+    .task-markdown table { border-collapse: collapse; }
+    .task-summary-info, .task-result-notice { color: var(--muted); }
+    .task-attachment { display: grid; gap: 4px; padding: 8px 10px; margin: 8px 0; border: 1px solid var(--border); border-radius: 8px; }
+    .task-attachment small { color: var(--muted); }
+    @media (max-width: 600px) {
+      #task-dialog { width: 100%; height: 100dvh; max-width: none; max-height: none; border-radius: 0; }
+      #task-form { height: 100%; }
+      .task-form-heading { padding-top: max(16px, var(--top, 0px)); }
+      .task-form-body { flex: 1; }
+      .task-execution-fields { grid-template-columns: 1fr; }
+      #task-options :is(select, input) { font-size: 16px; }
+      .task-form-footer { flex-direction: column; align-items: stretch; padding-bottom: max(24px, var(--bottom, 0px)); }
+      .task-form-footer small { text-align: center; }
+      .task-form-actions { justify-content: flex-end; }
+    }
+  CSS
+
+  CREATE_MENU_SCRIPT = <<~'JS'
+    function mountCreateMenu(openAgent, switcherOpen) {
+      const menu = document.getElementById("task-create");
+      const trigger = menu.firstElementChild;
+      const menuItems = document.getElementById("task-create-menu");
+      const newAgent = menuItems.firstElementChild;
+      const newProject = menuItems.lastElementChild;
+      function menuOpen(open, focus = false) {
+        menuItems.hidden = !open;
+        trigger.setAttribute("aria-expanded", String(open));
+        if (focus) (open ? newAgent : trigger).focus();
+      }
+
+      trigger.addEventListener("click", () => menuOpen(menuItems.hidden, menuItems.hidden));
+      trigger.addEventListener("keydown", event => {
+        if (!["ArrowUp", "ArrowDown"].includes(event.key)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        menuOpen(true);
+        (event.key === "ArrowUp" ? newProject : newAgent).focus();
+      });
+      menu.addEventListener("keydown", event => {
+        if (menuItems.hidden) return;
+        if (event.key === "Tab") return menuOpen(false);
+        if (!["Escape", "Home", "End", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+        event.preventDefault();
+        if (event.key === "Escape") menuOpen(false, true);
+        else if (event.key === "Home") newAgent.focus();
+        else if (event.key === "End") newProject.focus();
+        else (document.activeElement === newAgent ? newProject : newAgent).focus();
+      });
+      document.addEventListener("click", event => {
+        if (!menu.contains(event.target)) menuOpen(false);
+      });
+      newAgent.addEventListener("click", () => { menuOpen(false); openAgent(); });
+      newProject.addEventListener("click", () => menuOpen(false));
+      document.addEventListener("keydown", event => {
+        if (event.key !== "c" || event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented ||
+            menu.hidden || document.querySelector("dialog:modal") || switcherOpen() ||
+            event.target.closest?.("input, textarea, select, [contenteditable]")) return;
+        event.preventDefault();
+        menuOpen(false);
+        openAgent();
+      });
+
+      return {
+        show(visible) {
+          menu.hidden = !visible;
+          if (!visible) menuOpen(false);
+        },
+        close(restore = false) {
+          if (!menuItems.hidden) menuOpen(false, restore && menuItems.contains(document.activeElement));
+        }
+      };
+    }
+  JS
+
+  SCRIPT = TnextConversationBrowser::SCRIPT + TnextAgentCreationBrowser::SCRIPT + <<~'JS'
+    window.TnextTaskViews = {
+      mount({ request, rawRequest, heading, subtitle, projectHref, refreshShell, activityChanged, agentRead }) {
+        const byId = id => document.getElementById(id);
+        const dialog = byId("task-dialog");
+        const fullEntry = byId("task-full-entry");
+        const form = byId("task-form");
+        const field = name => form.elements.namedItem(name);
+        const prompt = field("prompt");
+        const project = field("project_key");
+        const optionsButton = byId("task-options-button");
+        const options = byId("task-options");
+        const harness = field("agent");
+        const model = field("model");
+        const effort = field("reasoning_effort");
+        const suggestedModel = field("suggested_model");
+        const advanced = byId("task-advanced");
+        const runtimeOptions = byId("task-runtime-options");
+        const workspaceLabel = byId("task-workspace-path");
+        const cancel = byId("task-cancel");
+        const style = field("response_style_mode");
+        const retryOptions = byId("task-options-retry");
+        const help = byId("task-harness-help");
+        const run = byId("task-create-run");
+        const idle = byId("task-create-idle");
+        const menu = byId("task-create");
+        const trigger = menu.firstElementChild;
+        const view = byId("task-agent-view");
+        const fragment = byId("task-agent-fragment");
+        const focusBoard = window.TnextFocusBrowser.mount({ view, request });
+        const panels = window.TnextAgentPanels.mount({ view, fragment, focusBoard });
+        const panelPayloads = new Map();
+        const agentStatus = byId("task-agent-status");
+        const headerActions = byId("task-conversation-actions");
+        const headerTrigger = headerActions.querySelector("summary");
+        const headerAction = selector => headerActions.querySelector(selector);
+        const headerCopy = byId("task-copy-session");
+        const headerFeedback = byId("task-header-feedback");
+        const retryRead = byId("task-agent-retry");
+        const stop = byId("task-stop");
+        const composer = byId("task-composer");
+        const turnPrompt = composer.elements.namedItem("prompt");
+        const send = composer.querySelector('button[type="submit"]');
+        const preparingFiles = new Set();
+        const draftFiles = new Map();
+        const draftFileIds = new WeakMap();
+        const checkingDrafts = new Set();
+        const draftBackups = new Map();
+        const readingDraftBackups = new Map();
+        const draftSaveWarning = "The browser could not save the full draft for reload. Keep this page open to keep your draft.";
+        let draftExpiryTimer;
+        const draftStorage = window.TnextDraftAttachments;
+        const discardDraft = byId("task-discard-draft");
+        const discardConfirmation = byId("task-discard-confirmation");
+        let discardKey;
+        const currentAgentKey = () => agentRoute(current)?.key;
+        const missingFilesStatus = byId("task-missing-files");
+        const stagedFiles = window.mountComposerFiles({
+          form: composer, input: byId("task-upload-input"), button: byId("task-upload"),
+          list: byId("task-upload-list"), group: byId("task-upload-list-group"), count: byId("task-upload-count"),
+          error: byId("task-upload-error"),
+          currentKey: currentAgentKey, beforeChange: key => {
+            if (!expireDraftFiles(key)) return false;
+            saveDraft();
+            showControls();
+            return true;
+          }, changed: count => {
+            const key = currentAgentKey();
+            const previous = draftFiles.get(key);
+            const missing = previous?.missing;
+            const remaining = Math.max(0, (missing?.count || 0) - count);
+            const files = stagedFiles.filesFor(key);
+            const id = files.length ? crypto.randomUUID() : null;
+            const ids = files.map(file => {
+              if (!draftFileIds.has(file)) draftFileIds.set(file, crypto.randomUUID());
+              return draftFileIds.get(file);
+            });
+            const expiresAt = id ? draftStorage.expires() : undefined;
+            const state = { id, ids, expiresAt, count: files.length + remaining,
+              revision: (previous?.revision || 0) + 1,
+              missing: remaining ? { id: missing.id, count: remaining } : null };
+            draftFiles.set(key, state);
+            if (id) {
+              void draftStorage.save(key, files, draftFileFields(state)).then(saved => {
+                if (!saved && currentAgentKey() === key && draftFiles.get(key) === state) {
+                  stagedFiles.showError("The browser could not save all files for reload. Keep this page open to send them.");
+                }
+              });
+            } else void draftStorage.remove(key, draftFileFields(state));
+            changeDraft(false);
+          },
+        });
+        const skills = window.mountComposerSkills({
+          form: composer, input: turnPrompt, request, agentKey: currentAgentKey, changed: () => saveDraft(),
+        });
+        const actionError = byId("task-action-error");
+        const retryAction = byId("task-action-retry");
+        const removeAction = byId("task-action-remove");
+        const editor = byId("task-editor");
+        const editorOpen = byId("task-editor-open");
+        const speech = window.mountComposerSpeech({ form: composer, input: turnPrompt, editor });
+        const editorBody = byId("task-composer-body");
+        const editorAttachments = byId("task-editor-attachments");
+        const editorSlot = byId("task-composer-slot");
+        const panelEditor = matchMedia("(min-width: 900px)");
+        const turnKey = key => draftStorage.metadataKey("tycho-next.pending-turn:", key);
+        const draftKey = key => draftStorage.metadataKey("tycho-next.prompt-draft:", key);
+        const actionPending = new Set();
+        const messageRequests = new Map();
+        const receiptReads = new Set();
+        const outbox = window.TnextPromptOutbox;
+        let turnAttempt = null;
+        let draftStamp = "";
+        let reviewContext = [];
+        let focusDraftKey = "";
+        const reviewContextPanel = byId("task-review-context");
+        let projects = [];
+        let scope = "";
+        let previousFocus;
+        let optionData = null;
+        let projectOptions;
+        let loadingOptions = false;
+        let formGeneration = 0;
+        let profile = null;
+        let profiles = [];
+        let activeOwner = "";
+        let activeProject;
+        let projectScope = "";
+        let fullForm = false;
+        let formHash;
+        let fullDraft = null;
+        let current = "";
+        let displayedHash = "";
+        let headerActionsHash = "";
+        let generation = 0;
+        let readFlight;
+        let retryTimer;
+        let readTimer;
+        let scheduledRead = "";
+        let acknowledged = "";
+        let snapshot = "";
+        let inquiryMarkup = "";
+        let restoreEditor = false;
+        let restoreControls = null;
+        let editorKey = "";
+        const inquiries = window.mountInquiry({ fragment, request, controls: showControls, refresh: reloadAgent });
+        const queue = window.mountPromptQueue({
+          target: byId("task-queue-panel"), request, refresh: reloadAgent,
+          fallbackFocus: () => [byId("task-stop"), turnPrompt]
+            .find(control => !control.disabled && control.getClientRects().length)?.focus()
+        });
+        const creation = window.TnextAgentCreationBrowser.mount({
+          request, heading, subtitle, openDraft: (projectKey, draft) => openForm(projectKey, trigger, Boolean(scopedForm(location.hash)), draft)
+        });
+
+        function setOptions(show) {
+          options.hidden = !show;
+          optionsButton.setAttribute("aria-expanded", String(show));
+          optionsButton.firstElementChild.textContent = show ? "−" : "+";
+        }
+
+        function showProject() {
+          byId("task-project-name").textContent = project.selectedOptions[0]?.textContent || "Project unavailable";
+          byId("task-model-label").textContent =
+            [harness.value || "codex", model.value.trim() || "default", effort.value].filter(Boolean).join(" · ");
+          byId("task-advanced-label").textContent =
+            [style.selectedOptions[0]?.textContent, harness.value, model.value.trim(), effort.value].filter(Boolean).join(" · ");
+        }
+
+        const formDraftKey = key => "tycho-next.new-agent-draft:" + key;
+        const formActive = () => location.hash === formHash && (fullForm ? !fullEntry.hidden : dialog.open);
+        const executionFields = ["agent", "model", "reasoning_effort", "response_style_mode"];
+
+        function readFullDraft(key) {
+          try { return JSON.parse(localStorage.getItem(formDraftKey(key))); } catch { return null; }
+        }
+
+        function saveCreationDraft(changed) {
+          if (!fullForm || !formActive()) return;
+          fullDraft = { ...fullDraft, name: field("name").value, options: !options.hidden, advanced: advanced.open };
+          if (changed === prompt || (optionData && !loadingOptions)) fullDraft.prompt = prompt.value;
+          if (optionData && !loadingOptions) {
+            for (const key of executionFields) fullDraft[key] = field(key).value;
+          }
+          try { localStorage.setItem(formDraftKey(projectScope), JSON.stringify(fullDraft)); } catch {}
+        }
+
+        function clearFullDraft() {
+          fullDraft = null;
+          try { localStorage.removeItem(formDraftKey(projectScope)); } catch {}
+        }
+
+        function showCreateState() {
+          const locked = loadingOptions || !optionData;
+          project.disabled = harness.disabled = model.disabled = suggestedModel.disabled = style.disabled = locked;
+          if (locked) effort.disabled = true;
+          run.disabled = locked || !project.value || !profile?.can_run;
+          idle.disabled = locked || !project.value || !profile;
+          byId("task-form-status").textContent = loadingOptions ? "Loading options…" : "";
+        }
+
+        function preserveChoice(control, value) {
+          if (value && !Array.from(control.options).some(option => option.value === value)) {
+            control.add(new Option(value + " · Saved", value));
+          }
+          control.value = value;
+        }
+
+        function renderEfforts(saved) {
+          const choices = profile?.model_suggestions.find(item => item.value === model.value.trim())?.effort_options;
+          const available = choices?.allowed ?? profile?.reasoning_effort_suggestions ?? [];
+          const next = saved ?? choices?.default ?? "";
+          effort.replaceChildren(new Option("Default", ""), ...available.map(item => new Option(item, item)));
+          preserveChoice(effort, next);
+          effort.disabled = !available.length && !next;
+        }
+
+        function showProfile(next, savedEffort = effort.value) {
+          profile = next;
+          const models = profile?.model_suggestions || [];
+          suggestedModel.replaceChildren(new Option("Choose a model", ""), ...models.map(item => new Option(item.label || item.value, item.value)));
+          suggestedModel.value = models.some(item => item.value === model.value) ? model.value : "";
+          byId("task-model-choices").hidden = !models.length;
+          renderEfforts(savedEffort);
+          help.textContent = profile ? profile.creation_help || "" : "Choose a supported harness.";
+          showCreateState();
+          showProject();
+        }
+
+        const executionDefaults = () => activeProject?.creation_defaults?.[fullForm ? "full" : "quick"];
+
+        async function discover(selected, generation) {
+          if (!selected) return;
+          const prefix = activeOwner ? "/servers/" + activeOwner : "";
+          try {
+            const data = await request(prefix + "/harnesses/" + encodeURIComponent(selected.name) + "/catalog");
+            if (generation === formGeneration && harness.value === selected.name) {
+              showProfile({ ...selected, ...data });
+            }
+          } catch {
+            // Keep the options returned by the selected server.
+          }
+        }
+
+        async function applyProject(draft) {
+          const generation = ++formGeneration;
+          const selected = projectOptions.get(project.value);
+          activeOwner = selected?.server_key || "";
+          profiles = optionData.harnesses;
+          activeProject = selected;
+          if (activeOwner) {
+            loadingOptions = true;
+            showCreateState();
+            try {
+              const data = await request("/servers/" + activeOwner + "/quick-agent/options");
+              if (generation !== formGeneration) return;
+              activeProject = data.projects.find(item => item.key === selected.resource_key);
+              if (!activeProject) throw Error("The peer project is unavailable for creation.");
+              profiles = data.harnesses;
+            } catch (error) {
+              if (generation !== formGeneration) return;
+              profiles = [];
+              byId("task-form-error").textContent = error.message;
+              retryOptions.hidden = false;
+            }
+            loadingOptions = false;
+          }
+
+          const activeTemplate = activeProject?.creation_defaults?.template;
+          const defaults = executionDefaults();
+          if (fullForm) {
+            draft = fullDraft;
+            const styleOptions = activeProject?.creation_defaults?.response_style_options;
+            const choices = (styleOptions?.choices || []).map(([value, label]) => new Option(label, value));
+            style.replaceChildren(...choices);
+            const previous = draft?.response_style_mode;
+            style.value = choices.some(option => option.value === previous) ? previous : styleOptions?.default || "";
+            if (draft?.prompt === undefined) prompt.value = activeTemplate?.prompt ?? "";
+            workspaceLabel.textContent = activeProject?.path || "";
+          }
+          harness.replaceChildren(...profiles.map(item => new Option(item.label || item.name, item.name)));
+          const key = draft?.agent || (defaults?.agent ?? (activeOwner ? "" : optionData.fallback_harness));
+          preserveChoice(harness, key);
+          model.value = draft?.model ?? defaults?.model ?? "";
+          const selectedProfile = profiles.find(item => item.name === key);
+          showProfile(selectedProfile, draft?.reasoning_effort ?? defaults?.reasoning_effort ?? "");
+          void discover(selectedProfile, generation);
+        }
+
+        async function loadOptions(draft = null) {
+          const generation = ++formGeneration;
+          optionData = null;
+          loadingOptions = true;
+          retryOptions.hidden = true;
+          showCreateState();
+          try {
+            const data = await request("/quick-agent/options");
+            if (generation !== formGeneration) return;
+            optionData = data;
+            projectOptions = new Map(data.projects.map(item => [item.key, item]));
+            project.replaceChildren(...data.project_order.map(key => {
+              const item = projectOptions.get(key);
+              return new Option((item.name || key) + " · " + (item.server_name || "Host"), key);
+            }));
+            project.value = (fullForm ? projectScope : draft?.project_key || projectScope || data.quick_agent.effective_project_key) || "";
+            byId("task-form-error").textContent = project.value ? "" : fullForm ? "Project not found." : "Project not found. Choose an active project.";
+            if (!project.value) setOptions(true);
+            loadingOptions = false;
+            void applyProject(draft);
+          } catch (error) {
+            if (generation !== formGeneration) return;
+            byId("task-form-error").textContent = error.message;
+            loadingOptions = false;
+            retryOptions.hidden = false;
+            showCreateState();
+            retryOptions.focus();
+          }
+        }
+
+        function openForm(projectKey, focus, full = false, draft = null) {
+          form.reset();
+          fullForm = full;
+          projectScope = projectKey;
+          previousFocus = focus;
+          formHash = location.hash;
+          fullDraft = full ? draft || readFullDraft(projectKey) : null;
+          const values = full ? fullDraft : draft;
+          advanced.open = values?.advanced ?? Boolean(full && draft);
+          for (const control of [advanced, cancel, byId("task-prompt-label"), workspaceLabel.parentElement]) control.hidden = !full;
+          for (const control of [byId("task-project-picker"), byId("task-model-label"), form.querySelector(".task-form-heading"),
+              form.querySelector(".task-form-body > .task-project"), form.querySelector(".task-form-footer > small")]) control.hidden = full;
+          prompt.rows = full ? 9 : 4;
+          prompt.setAttribute("enterkeyhint", full ? "enter" : "send");
+          if (full) {
+            fullEntry.append(form);
+            advanced.append(runtimeOptions);
+            fullEntry.hidden = false;
+          } else {
+            dialog.append(form);
+            advanced.before(runtimeOptions);
+          }
+          project.replaceChildren();
+          harness.replaceChildren();
+          style.replaceChildren();
+          help.textContent = "";
+          workspaceLabel.textContent = "";
+          byId("task-project-name").textContent = projects.find(item => item.key === projectKey)?.name || "";
+          byId("task-model-label").textContent = "";
+          byId("task-advanced-label").textContent = "";
+          setOptions(values?.options ?? Boolean(draft));
+          prompt.value = values?.prompt ?? "";
+          field("name").value = values?.name ?? "";
+          prompt.removeAttribute("aria-invalid");
+          byId("task-form-error").textContent = "";
+          if (!full && !dialog.open) dialog.showModal();
+          void loadOptions(values);
+          if (!full) prompt.focus();
+        }
+
+        function openQuickAgent() {
+          if (creation.resumeLegacy()) return;
+          openForm(scope, trigger);
+        }
+
+        retryOptions.addEventListener("click", () => void loadOptions(fullForm ? fullDraft : null));
+        project.addEventListener("change", () => {
+          byId("task-form-error").textContent = "";
+          retryOptions.hidden = true;
+          void applyProject(null);
+        });
+        style.addEventListener("change", showProject);
+        harness.addEventListener("change", () => {
+          model.value = effort.value = "";
+          const item = profiles.find(item => item.name === harness.value);
+          showProfile(item);
+          void discover(item, ++formGeneration);
+        });
+        suggestedModel.addEventListener("change", () => {
+          model.value = suggestedModel.value;
+          renderEfforts();
+          showProject();
+        });
+        model.addEventListener("change", () => {
+          suggestedModel.value = Array.from(suggestedModel.options).some(item => item.value === model.value) ? model.value : "";
+          renderEfforts();
+          showProject();
+        });
+        optionsButton.addEventListener("click", () => {
+          setOptions(options.hidden);
+          saveCreationDraft();
+        });
+        advanced.addEventListener("toggle", () => saveCreationDraft());
+        form.addEventListener("change", () => saveCreationDraft());
+        form.addEventListener("input", event => {
+          prompt.removeAttribute("aria-invalid");
+          byId("task-form-error").textContent = "";
+          showProject();
+          saveCreationDraft(event.target);
+        });
+        byId("task-close").addEventListener("click", () => dialog.close());
+        cancel.addEventListener("click", () => {
+          clearFullDraft();
+          location.hash = "#project/" + segment(projectScope);
+        });
+        dialog.addEventListener("close", () => {
+          if (dialog.open || fullForm) return;
+          ++formGeneration;
+          if (location.hash === formHash) previousFocus?.focus();
+        });
+        form.addEventListener("keydown", event => {
+          if (fullForm || event.key !== "Enter" || (event.target !== prompt && event.target !== field("name")) ||
+              event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+          event.preventDefault();
+          if (!event.repeat && !run.disabled) form.requestSubmit(run);
+        });
+
+        form.addEventListener("submit", event => {
+          event.preventDefault();
+          if (!formActive() || !event.submitter || event.submitter.disabled) return;
+          const text = prompt.value.trim();
+          const error = byId("task-form-error");
+          if (!text) {
+            error.textContent = "Prompt is required.";
+            prompt.setAttribute("aria-invalid", "true");
+            prompt.focus();
+            return;
+          }
+          if (!project.value) {
+            error.textContent = fullForm ? "Project not found." : "Choose an active project.";
+            if (!fullForm) {
+              setOptions(true);
+              project.focus();
+            }
+            return;
+          }
+          const payload = {
+            project_key: project.value, prompt: text, agent: field("agent").value, quick_agent: !fullForm,
+            start: event.submitter !== idle, client_request_id: crypto.randomUUID()
+          };
+          const defaults = executionDefaults();
+          if (fullForm) {
+            const activeTemplate = activeProject?.creation_defaults?.template;
+            if (activeTemplate) {
+              payload.template_key = activeTemplate.key;
+              if (activeTemplate.sandbox_mode) payload.sandbox_mode = activeTemplate.sandbox_mode;
+            }
+            payload.response_style_mode = style.value;
+          }
+          for (const key of ["name", "model", "reasoning_effort"]) {
+            const value = field(key).value.trim();
+            if (value || (key !== "name" && defaults?.[key])) payload[key] = value;
+          }
+          if (fullForm) clearFullDraft();
+          else dialog.close();
+          creation.begin(payload, formHash || "#agents");
+        });
+
+        const segment = key => encodeURIComponent(key);
+        const agentHash = key => "#agent/" + segment(key);
+        const summaryHash = (key, id) => agentHash(key) + "/summary" + (id ? "/" + segment(id) : "");
+        const decode = value => { try { return decodeURIComponent(value); } catch { return ""; } };
+        const scopedForm = hash => decode(hash.split("?")[0].match(/^#project\/([^/]+)\/agent\/new\/?$/)?.[1] || "");
+        const attachments = window.TnextAttachmentBrowser.mount({
+          view, panels, request, rawRequest, routeChanged: hash => { location.hash = hash; }, reload: reloadAttachment
+        });
+        const conversation = window.TnextConversationBrowser.mount({ fragment, request, readingChanged: scheduleReading });
+        const agentRoute = hash => {
+          const attachment = attachments.route(hash);
+          if (attachment) return attachment;
+          const parts = hash.match(/^#agent\/([^/]+)(\/summary(?:\/([^/]+))?)?$/);
+          if (!parts) return null;
+          const id = parts[3] || "";
+          return { key: decode(parts[1]), summary: Boolean(parts[2]), id: decode(id) || id };
+        };
+
+        function route(catalog, { agentHash: agentHashOverride }) {
+          const pageHash = location.hash;
+          // A project diff can display Conversation at a different URL.
+          const hash = agentHashOverride || pageHash;
+          const selected = catalog && agentRoute(hash);
+          const formProject = catalog && scopedForm(hash);
+          const creating = creation.show(catalog);
+          projects = catalog || [];
+          scope = decode(hash.split("?")[0].match(/^#project\/([^/]+)\/?$/)?.[1] || "");
+          if (dialog.open && (hash !== formHash || !catalog)) dialog.close();
+          if (!fullEntry.hidden && (hash !== formHash || !catalog)) {
+            fullEntry.hidden = true;
+            ++formGeneration;
+          }
+          if (catalog && !dialog.open && fullEntry.hidden && !creation.restoreForm(hash, formProject) && formProject) {
+            openForm(formProject, null, true);
+          }
+          view.hidden = !selected;
+          const next = selected ? hash : "";
+          const sameAgentRoute = current === next;
+          const samePage = displayedHash === pageHash;
+          displayedHash = pageHash;
+          if (sameAgentRoute && (samePage || !selected)) {
+            if (selected) updateHeader();
+            return Boolean(selected || formProject) || creating;
+          }
+          const previous = agentRoute(current);
+          const oldKey = previous?.key;
+          // The panel click can expose Conversation before its hashchange runs.
+          const keepHeaderActions = previous?.summary && oldKey === selected?.key && pageHash === agentHash(oldKey) &&
+            headerActions.open && headerActionsHash === pageHash;
+          speech.route();
+          if (discardConfirmation.open) discardConfirmation.close("cancel");
+          if (editorKey) closeEditor(false);
+          skills.close(false, false);
+          restoreControls = null;
+          current = next;
+          attachments.resetPreview(selected);
+          byId("task-attachment-status").textContent = "";
+          panels.select(selected, !agentHashOverride && Boolean(selected?.key));
+          focusBoard.select(selected?.key || "");
+          queue.setKey(selected?.attachment ? "" : selected?.key);
+          stagedFiles.resetFeedback();
+          if (oldKey !== selected?.key || previous?.attachment && !selected?.attachment) {
+            turnAttempt = null;
+            let draft;
+            try {
+              if (selected?.key && !selected.attachment) {
+                turnAttempt = JSON.parse(sessionStorage.getItem(turnKey(selected.key)));
+                draft = readDraftMetadata(selected.key);
+              }
+            } catch {}
+            showSavedDraft(draft);
+            actionError.textContent = turnAttempt ? "Action not confirmed." : "";
+            if (selected?.key && !selected.attachment) {
+              const key = selected.key;
+              if (draftBackups.has(key) || draftFiles.has(key)) startDraftRestore(key, draft);
+              else void restoreDraftBackup(key, draftStamp, draft);
+            }
+          }
+          readFlight = null;
+          clearTimeout(retryTimer);
+          clearTimeout(readTimer);
+          readTimer = null;
+          const readGeneration = ++generation;
+          if (!samePage && !keepHeaderActions && headerActions.open) {
+            const focused = document.activeElement;
+            // A hidden menu item can still receive the next key before layout updates.
+            if (headerActions.contains(focused)) focused.blur();
+            headerActions.open = false;
+          }
+          if (!sameAgentRoute) {
+            headerFeedback.textContent = "";
+            headerCopy.hidden = true;
+            if (!keepHeaderActions) headerActions.hidden = true;
+            acknowledged = "";
+            snapshot = "";
+          }
+          if (oldKey !== selected?.key) {
+            conversation.reset(selected?.key ? "/ui/fragments/agents/" + segment(selected.key) : null);
+          }
+          if (!sameAgentRoute && oldKey !== selected?.key) {
+            inquiryMarkup = "";
+            panelPayloads.clear();
+            fragment.replaceChildren();
+            attachments.decorate(fragment);
+          }
+          if (!selected) return Boolean(formProject) || creating;
+          if (!sameAgentRoute) {
+            showControls();
+            agentStatus.textContent = selected.attachment ? "Loading attachment…" : "Loading agent…";
+          }
+          updateHeader();
+          void readAgent(selected, readGeneration);
+          return true;
+        }
+
+        function showSavedDraft(draft) {
+          draftStamp = draft?.stamp || crypto.randomUUID();
+          reviewContext = Array.isArray(draft?.review_context) ? draft.review_context : [];
+          showReviewContext();
+          turnPrompt.value = draft?.text ?? turnAttempt?.body?.prompt ?? "";
+          turnPrompt.setSelectionRange(draft?.start ?? turnPrompt.value.length, draft?.end ?? turnPrompt.value.length, draft?.direction);
+          restoreEditor = Boolean(draft?.open);
+          restoreControls = draft ? { skills: draft.skills, focus: draft.focus } : null;
+        }
+
+        function startDraftRestore(key, draft) {
+          restoreDraft(key, draft, messageAttempt(key) || turnAttempt);
+          if (turnAttempt?.action === "messages") {
+            const legacy = { ...turnAttempt, draft_stamp: draftStamp, missing_files_id: draftFiles.get(key)?.missing?.id };
+            saveDraft(key, restoreEditor);
+            void outbox.adopt(key, legacy).then(() => {
+              saveTurn(null, key);
+              syncOutbox(key);
+            }).catch(() => {});
+          }
+          syncOutbox(key);
+          void outbox.hydrate(key).then(() => syncOutbox(key));
+        }
+
+        async function readDraftBackup(key, session) {
+          const existing = readingDraftBackups.get(key);
+          const read = existing || draftStorage.readMetadata(key, session, revision => clearDraftSession(key, session, revision));
+          if (!existing) readingDraftBackups.set(key, read);
+          const draft = await read;
+          if (readingDraftBackups.get(key) === read) {
+            readingDraftBackups.delete(key);
+            draftBackups.set(key, draft === session ? null : draft);
+          }
+          return draft;
+        }
+
+        async function restoreDraftBackup(key, stamp, session) {
+          const draft = await readDraftBackup(key, session);
+          const route = agentRoute(current);
+          if (route?.key !== key || route.attachment || draftStamp !== stamp) return;
+          if (draft !== session) showSavedDraft(draft);
+          startDraftRestore(key, draft);
+          showControls();
+          showRestoredDraftControls(route);
+        }
+
+        function restoreDraft(key, saved, pending) {
+          if (checkingDrafts.has(key)) return;
+          const hadDraftFiles = draftFiles.has(key);
+          const state = prepareDraftFiles(key, saved, pending);
+          if (!saved?.stamp && !saved?.file_count && !hadDraftFiles) {
+            void draftStorage.tab().then(tab => retryDraftCleanups(key, tab));
+            return;
+          }
+          checkingDrafts.add(key);
+          let finished = false;
+          const ready = () => {
+            if (finished) return;
+            finished = true;
+            checkingDrafts.delete(key);
+            if (state?.restoring && draftFiles.get(key) === state) void restoreDraftFiles(key, state);
+            if (currentAgentKey() === key) showControls();
+          };
+          const timeout = setTimeout(ready, 2000);
+          void draftStorage.tab().then(async tab => {
+            if (!tab) return;
+            const local = outbox.localSettlement(key, tab);
+            const submission = outbox.draftSubmission(key);
+            // The original outcome can be available while an IndexedDB read stalls.
+            const immediate = local && (!submission || local.id === submission.id) ? local : null;
+            if (immediate) settleDraft(key, immediate, tab);
+            const settlement = outbox.settlement(key, tab, submission?.id).then(receipt => {
+              if (receipt && receipt.id !== immediate?.id) settleDraft(key, receipt, tab);
+            });
+            await Promise.all([outbox.restoreSubmission(key, tab), settlement, retryDraftCleanups(key, tab)]);
+          }).finally(() => {
+            clearTimeout(timeout);
+            ready();
+          });
+        }
+
+        function prepareDraftFiles(key, saved, pending) {
+          if (draftFiles.has(key) || !saved) return;
+          if (!saved.file_count) {
+            if (saved.draft_files_revision) draftFiles.set(key, { revision: saved.draft_files_revision });
+            return;
+          }
+          const id = saved.draft_files_id;
+          if (!id && !saved.missing_files_id && (pending?.stored_files || pending?.body?.attachments?.length) &&
+              (!pending.draft_stamp || pending.draft_stamp === saved.stamp)) return;
+          const state = { id, ids: saved.draft_file_ids, expiresAt: saved.draft_files_expiry,
+            revision: saved.draft_files_revision,
+            count: saved.file_count, restoring: Boolean(id),
+            missing: saved.missing_files_id ? { id: saved.missing_files_id, count: saved.missing_files_count || saved.file_count } : null };
+          draftFiles.set(key, state);
+          if (!id) state.missing ||= { id: crypto.randomUUID(), count: state.count };
+          return state;
+        }
+
+        async function restoreDraftFiles(key, state) {
+          const tab = await draftStorage.tab();
+          const unsubmitted = await draftStorage.isUnsubmitted(key, tab, state.id);
+          if (draftFiles.get(key) !== state) return;
+          if (unsubmitted) {
+            await restoreAvailableDraftFiles(key, state);
+            return;
+          }
+          // Let the composer reopen while an older file set still needs verification.
+          const deadline = setTimeout(() => showRestoredDraftFiles(key, state, null), 2000);
+          const accepted = await outbox.acceptedDraftFiles(key, tab, state.id);
+          clearTimeout(deadline);
+          if (draftFiles.get(key) !== state) return;
+          if (accepted) {
+            await readingDraftBackups.get(key);
+            await settleDraft(key, accepted.receipt, tab, accepted.deferred);
+          } else if (accepted === null) await restoreAvailableDraftFiles(key, state);
+          if (state.restoring) showRestoredDraftFiles(key, state, null);
+        }
+
+        async function restoreAvailableDraftFiles(key, state) {
+          let stored = await draftStorage.read(key, state.id, state.ids);
+          if (draftFiles.get(key) !== state) return;
+          const renewed = state.renewal && await state.renewal;
+          if (!stored && renewed) stored = await draftStorage.read(key, state.id, state.ids);
+          showRestoredDraftFiles(key, state, stored);
+        }
+
+        function showRestoredDraftFiles(key, state, stored) {
+          if (draftFiles.get(key) !== state) return;
+          const expiry = Math.max(state.renewedExpiry || 0, stored?.expiresAt || 0);
+          const files = stored && expiry > Date.now() ? stored.files.slice(0, state.count) : [];
+          files.forEach((file, index) => draftFileIds.set(file, stored.ids[index]));
+          stagedFiles.restore(key, files);
+          const missing = state.count - files.length;
+          state.missing = missing ? { id: state.missing?.id || crypto.randomUUID(), count: missing } : null;
+          state.restoring = false;
+          if (files.length) state.expiresAt = expiry;
+          updateDraftFileMetadata(key, state);
+          if (currentAgentKey() === key) showControls();
+        }
+
+        function expireDraftFiles(key) {
+          const state = draftFiles.get(key);
+          const cutoff = Date.now();
+          if (state?.restoring || !state?.expiresAt || state.expiresAt > cutoff) return false;
+          stagedFiles.clear(key);
+          const expired = { id: state.id, ids: [], count: state.count, revision: state.revision,
+            missing: { id: state.missing?.id || crypto.randomUUID(), count: state.count } };
+          draftFiles.set(key, expired);
+          void draftStorage.removeExpired(key, cutoff);
+          updateDraftFileMetadata(key, expired);
+          return true;
+        }
+
+        function updateDraftFileMetadata(key, state) {
+          const saved = readDraftMetadata(key);
+          if (saved && saved.draft_files_id === state.id) {
+            void writeDraftMetadata(key, { ...saved, ...draftFileFields(state) });
+          }
+        }
+
+        function touchDraftFiles(key, state) {
+          const ids = stagedFiles.filesFor(key).map(file => draftFileIds.get(file));
+          if (!ids.length) return;
+          state.expiresAt = draftStorage.expires();
+          void draftStorage.touch(key, state.id, ids, state.expiresAt);
+        }
+
+        function draftFileFields(state) {
+          return { file_count: state?.count || 0, draft_files_id: state?.id, draft_file_ids: state?.ids,
+            draft_files_revision: state?.revision,
+            draft_files_expiry: state?.expiresAt, missing_files_id: state?.missing?.id, missing_files_count: state?.missing?.count };
+        }
+
+        function readDraftMetadata(key) {
+          if (draftBackups.get(key)) return draftBackups.get(key);
+          try { return JSON.parse(sessionStorage.getItem(draftKey(key))); } catch { return null; }
+        }
+
+        function clearDraftSession(key, expected, discardRevision) {
+          try {
+            const storageKey = draftKey(key);
+            if (discardRevision) {
+              const current = sessionStorage.getItem(storageKey);
+              if (!current || (JSON.parse(current)?.draft_files_revision || 0) >= discardRevision) return true;
+              if (!expected || current !== JSON.stringify(expected)) return false;
+            }
+            sessionStorage.removeItem(storageKey);
+            return true;
+          } catch { return false; }
+        }
+
+        function writeDraftMetadata(key, value) {
+          const storageKey = draftKey(key);
+          try {
+            sessionStorage.setItem(storageKey, JSON.stringify(value));
+          } catch {
+            if (!value.file_count && !draftBackups.get(key)) return false;
+            draftBackups.set(key, value);
+            return draftStorage.writeMetadata(key, value.text || value.file_count || value.review_context?.length ? value : null)
+              .then(written => {
+                if (written && draftBackups.get(key) === value) {
+                  try { sessionStorage.removeItem(storageKey); } catch {}
+                }
+                return written;
+              });
+          }
+          if (draftBackups.get(key)) {
+            draftBackups.set(key, null);
+            return draftStorage.writeMetadata(key, null);
+          }
+          return true;
+        }
+
+        function saveDraft(key = currentAgentKey(), open = Boolean(editorKey)) {
+          if (!key || readingDraftBackups.has(key)) return;
+          try {
+            const preview = speech.draft();
+            const [start, end, direction] = preview?.selection || promptSelection();
+            const value = { text: preview?.text ?? turnPrompt.value, start, end, direction, open, stamp: draftStamp,
+              ...draftFileFields(draftFiles.get(key)),
+              skills: skills.snapshot(), review_context: reviewContext, focus: composer.contains(document.activeElement) ? document.activeElement.id : "" };
+            void Promise.resolve(writeDraftMetadata(key, value)).then(saved => {
+              if (currentAgentKey() !== key || draftStamp !== value.stamp) return;
+              if (!saved && value.file_count) stagedFiles.showError(draftSaveWarning);
+              else if (saved && byId("task-upload-error").textContent === draftSaveWarning) stagedFiles.showError("");
+            });
+          } catch {}
+        }
+
+        function stageReviewContext(key, context) {
+          if (!context?.id || !context?.label || !context?.text) throw new Error("The context could not be saved.");
+          const stored = JSON.parse(sessionStorage.getItem(draftKey(key)) || "{}");
+          const attached = Array.isArray(stored.review_context) ? stored.review_context : [];
+          if (attached.some(item => item.id === context.id)) return;
+          const stamp = crypto.randomUUID();
+          const next = [...attached, { ...context, draft_reference_id: crypto.randomUUID() }];
+          sessionStorage.setItem(draftKey(key), JSON.stringify({ ...stored, review_context: next, stamp }));
+          if (agentRoute(current)?.key === key) {
+            reviewContext = next;
+            changeDraft();
+            showReviewContext();
+          }
+        }
+
+        function showReviewContext() {
+          reviewContextPanel.replaceChildren();
+          reviewContextPanel.hidden = !reviewContext.length;
+          for (const context of reviewContext) {
+            const details = document.createElement("details");
+            const summary = document.createElement("summary");
+            summary.textContent = "Pull request context · " + context.label;
+            const preview = document.createElement("pre");
+            preview.textContent = context.text;
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.textContent = "Remove context";
+            remove.addEventListener("click", () => {
+              reviewContext = reviewContext.filter(item => item.id !== context.id);
+              changeDraft();
+              showReviewContext();
+              turnPrompt.focus({ preventScroll: true });
+            });
+            details.append(summary, preview, remove);
+            reviewContextPanel.append(details);
+          }
+        }
+
+        let composerAttachmentMarkup = "";
+
+        function syncComposerAttachments() {
+          const collection = view.querySelector(".task-agent-nav > [data-attachment-collection]");
+          const currentCollection = editorAttachments.querySelector("[data-attachment-collection]");
+          const markup = collection?.outerHTML || "";
+          if (currentCollection?.open && currentCollection.dataset.attachmentCollection === collection?.dataset.attachmentCollection) {
+            return;
+          }
+          if (markup === composerAttachmentMarkup) return;
+          composerAttachmentMarkup = markup;
+          const copy = collection?.cloneNode(true);
+          if (copy) {
+            copy.open = false;
+            const trigger = copy.querySelector("summary");
+            const icon = byId("task-composer-attachment-icon").content.cloneNode(true);
+            trigger.replaceChildren(icon, trigger.querySelector("span"));
+            trigger.setAttribute("aria-label", "Show attachments");
+            trigger.title = "Attachments";
+          }
+          editorAttachments.replaceChildren(...(copy ? [copy] : []));
+          editorAttachments.hidden = !copy;
+          attachments.decorate(editorAttachments);
+        }
+
+        function changeDraft(touchFiles = true) {
+          draftStamp = crypto.randomUUID();
+          const key = currentAgentKey();
+          const state = draftFiles.get(key);
+          if (touchFiles && state?.id && !expireDraftFiles(key)) {
+            if (state.restoring) {
+              state.renewal = draftStorage.renew(key, state.id, state.ids, Date.now()).then(expiry => {
+                if (expiry && draftFiles.get(key) === state) {
+                  state.renewedExpiry = expiry;
+                  state.expiresAt = Math.max(state.expiresAt || 0, expiry);
+                  updateDraftFileMetadata(key, state);
+                  if (currentAgentKey() === key) showControls();
+                }
+                return expiry;
+              });
+            } else touchDraftFiles(key, state);
+          }
+          saveDraft();
+          showControls();
+        }
+
+        discardDraft.addEventListener("click", () => {
+          discardKey = currentAgentKey();
+          discardConfirmation.returnValue = "";
+          if (discardKey) discardConfirmation.showModal();
+        });
+        discardConfirmation.addEventListener("close", () => {
+          const key = discardKey;
+          discardKey = null;
+          if (!key || currentAgentKey() !== key || discardConfirmation.returnValue !== "discard") return;
+          speech.finish({ focus: false });
+          turnPrompt.value = "";
+          reviewContext = [];
+          showReviewContext();
+          const state = { count: 0, revision: (draftFiles.get(key)?.revision || 0) + 1 };
+          draftFiles.set(key, state);
+          stagedFiles.clear(key);
+          // An empty draft can occupy more space than an older session record.
+          const sessionCleared = clearDraftSession(key);
+          draftBackups.set(key, null);
+          void draftStorage.remove(key, draftFileFields(state), { discarded: true, sessionCleared });
+          changeDraft(false);
+          focusPrompt();
+        });
+
+        function promptSelection() {
+          return [turnPrompt.selectionStart, turnPrompt.selectionEnd, turnPrompt.selectionDirection];
+        }
+
+        function focusPrompt(selection = promptSelection()) {
+          turnPrompt.focus({ preventScroll: true });
+          turnPrompt.setSelectionRange(...selection);
+        }
+
+        function syncEditorMode() {
+          const selection = promptSelection();
+          if (!editorKey || panelEditor.matches) {
+            if (editor.open) {
+              attachments.closeEditorPreview();
+              editor.close();
+            }
+            if (editorBody.parentElement !== editorSlot) editorSlot.append(editorBody);
+          } else {
+            if (!editor.open) {
+              editor.querySelector(".task-editor-layout").append(editorBody);
+              editor.showModal();
+            }
+            positionEditor();
+          }
+          syncComposerAttachments();
+          editorSlot.toggleAttribute("data-expanded", Boolean(editorKey) && panelEditor.matches);
+          editorOpen.hidden = editor.open;
+          const label = !panelEditor.matches ? "Open full-screen editor" : editorKey
+            ? "Collapse editor" : "Expand editor to panel height";
+          editorOpen.querySelector("span").textContent = editorOpen.title = label;
+          editorOpen.setAttribute("aria-expanded", String(Boolean(editorKey)));
+          if (editorKey) focusPrompt(selection);
+        }
+
+        function openEditor() {
+          const selected = agentRoute(current);
+          if (!selected || composer.hidden || editorKey) return;
+          editorKey = selected.key;
+          syncEditorMode();
+          saveDraft();
+        }
+
+        function positionEditor() {
+          const viewport = window.visualViewport;
+          if (!editor.open || !viewport) return;
+          for (const [property, value] of Object.entries({
+            height: viewport.height, width: viewport.width, top: viewport.offsetTop, left: viewport.offsetLeft,
+          })) editor.style.setProperty("--editor-" + property, value + "px");
+        }
+
+        function closeEditor(restoreFocus = true) {
+          if (!editorKey) return;
+          const selection = promptSelection();
+          const key = editorKey;
+          editorKey = "";
+          syncEditorMode();
+          saveDraft(key, false);
+          if (restoreFocus && !composer.hidden) focusPrompt(selection);
+        }
+
+        editorOpen.addEventListener("click", () => editorKey ? closeEditor() : openEditor());
+        byId("task-editor-close").addEventListener("click", () => closeEditor());
+        editor.addEventListener("cancel", event => {
+          event.preventDefault();
+          closeEditor();
+        });
+        view.addEventListener("keydown", event => {
+          if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || !editorKey || byId("task-editor-preview").open) return;
+          const modal = event.target.closest("dialog:modal");
+          if (modal && modal !== editor) return;
+          if (event.key === "Escape") {
+            event.preventDefault();
+            closeEditor();
+          } else if (event.key === "Tab" && editor.open) {
+            const controls = [...editor.querySelectorAll("button:not(:disabled), textarea:not(:disabled), input:not(:disabled), select:not(:disabled), summary, a[href], [tabindex='0']")]
+              .filter(control => control.getClientRects().length && control.tabIndex >= 0);
+            const first = controls[0], last = controls.at(-1);
+            if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+              event.preventDefault();
+              (event.shiftKey ? last : first)?.focus();
+            }
+          }
+        });
+        panelEditor.addEventListener("change", syncEditorMode);
+        syncEditorMode();
+        window.visualViewport?.addEventListener("resize", positionEditor);
+        window.visualViewport?.addEventListener("scroll", positionEditor);
+        composer.addEventListener("focusin", () => saveDraft());
+        window.addEventListener("pagehide", () => { if (!composer.hidden) saveDraft(); });
+        turnPrompt.addEventListener("input", () => changeDraft());
+        for (const name of ["select", "keyup", "pointerup"]) turnPrompt.addEventListener(name, () => saveDraft());
+
+        function showRestoredDraftControls(route) {
+          if (composer.hidden) return;
+          if (restoreEditor && !route.summary && !route.attachment) {
+            restoreEditor = false;
+            openEditor();
+          }
+          if (!restoreControls) return;
+          const { focus, skills: openSkills } = restoreControls;
+          restoreControls = null;
+          if (typeof openSkills === "string") skills.restore(openSkills, focus === "task-skill-filter");
+          const control = focus && byId(focus);
+          if (control && composer.contains(control) && control !== turnPrompt && control !== byId("task-skill-filter") &&
+              !control.disabled && control.getClientRects().length) control.focus({ preventScroll: true });
+          if (control === turnPrompt) focusPrompt();
+        }
+
+        function revealReviewDraft() {
+          if (!focusDraftKey || focusDraftKey !== currentAgentKey() || composer.hidden) return;
+          panels.showConversation();
+          if (!turnPrompt.getClientRects().length) return;
+          focusDraftKey = "";
+          focusPrompt();
+        }
+
+        function focusReviewDraft(key) {
+          focusDraftKey = key;
+          requestAnimationFrame(revealReviewDraft);
+        }
+
+        function headerLink(selector, href, disabled = false) {
+          const link = headerAction(selector);
+          link.hidden = !href;
+          if (href && !disabled) link.href = href;
+          else link.removeAttribute("href");
+          if (disabled) link.setAttribute("aria-disabled", "true");
+          else link.removeAttribute("aria-disabled");
+        }
+
+        function conversationSettings() {
+          return panelPayload("conversation")?.body.querySelector("#task-conversation-settings");
+        }
+
+        function updateHeader() {
+          const result = fragment.firstElementChild;
+          heading.textContent = result?.dataset.title || "Agent";
+          subtitle.textContent = result?.dataset.subtitle || "";
+          const active = agentRoute(current);
+          const available = Boolean(result?.hasAttribute("data-agent-result") && active && !active.attachment);
+          headerCopy.hidden = headerActions.hidden = !available;
+          if (!available) {
+            headerActions.open = false;
+            return;
+          }
+          const { archived, originalPeer, projectKey, running, scheduleKey } = result.dataset;
+          const base = archived === "true" ? "" : agentHash(active.key);
+          const peer = active.key.includes("/");
+          const projectLink = action => base && projectKey ? projectHref(projectKey, action, "worktree", active.key) : "";
+          headerLink("[data-conversation-project]", projectLink(""));
+          headerLink("[data-conversation-new-agent]", projectLink("agent/new"));
+          headerLink("[data-conversation-diff]", projectLink("diff"));
+          headerLink("[data-review-menu]", base && !peer ? base + "/pr-diffs" : "");
+          headerLink("[data-conversation-loop]", base && !peer && !scheduleKey ? base + "/loop" : "", running === "true");
+          headerLink("[data-conversation-edit]", base && originalPeer !== "true" ? base + "/edit" : "", running === "true");
+          headerAction("[data-agent-archive]").hidden = !base;
+          headerAction("[data-conversation-settings]").textContent = conversationSettings()?.hidden === false
+            ? "Hide conversation settings" : "Conversation settings";
+          const focused = document.activeElement;
+          if (headerActions.open && focused.matches('[role="menuitem"]') && headerActions.contains(focused) &&
+              (focused.hidden || focused.getAttribute("aria-disabled") === "true")) headerTrigger.focus({ preventScroll: true });
+        }
+
+        function closeHeaderActions() {
+          headerActions.open = false;
+          headerTrigger.focus({ preventScroll: true });
+        }
+
+        headerActions.addEventListener("keydown", event => {
+          if (event.key === "Escape" && headerActions.open) {
+            event.preventDefault();
+            closeHeaderActions();
+            return;
+          }
+          if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+          event.preventDefault();
+          if (!headerActions.open) headerActionsHash = location.hash;
+          headerActions.open = true;
+          const items = [...headerActions.querySelectorAll('[role="menuitem"]:not([hidden], [aria-disabled="true"])')]
+            .filter(item => item.getClientRects().length);
+          const index = items.indexOf(document.activeElement);
+          const last = items.length - 1;
+          const next = event.key === "Home" ? 0 : event.key === "End" ? last :
+            event.key === "ArrowDown" ? (index + 1) % items.length : index <= 0 ? last : index - 1;
+          items[next]?.focus();
+        });
+        headerActions.addEventListener("click", event => {
+          if (!headerActions.open && headerTrigger.contains(event.target)) headerActionsHash = location.hash;
+          if (event.target.closest("a[href]")) closeHeaderActions();
+        });
+        document.addEventListener("click", event => {
+          if (!headerActions.contains(event.target)) headerActions.open = false;
+        });
+        headerAction("[data-conversation-refresh]").addEventListener("click", () => {
+          closeHeaderActions();
+          void refreshShell();
+        });
+        headerAction("[data-conversation-settings]").addEventListener("click", () => {
+          const settings = conversationSettings();
+          closeHeaderActions();
+          if (!settings) return;
+          settings.hidden = !settings.hidden;
+          headerAction("[data-conversation-settings]").textContent = settings.hidden ? "Conversation settings" : "Hide conversation settings";
+          if (!settings.hidden) {
+            panels.showConversation();
+            settings.querySelector("#task-settings-title")?.focus({ preventScroll: true });
+          }
+        });
+        headerCopy.addEventListener("click", async () => {
+          const key = agentRoute(current)?.key;
+          if (!key) return;
+          if (!navigator.clipboard?.writeText) {
+            headerFeedback.textContent = "Copy unavailable in this browser";
+            return;
+          }
+          let text;
+          try { await navigator.clipboard.writeText(key); text = "Session ID copied"; }
+          catch { text = "Copy failed"; }
+          if (agentRoute(current)?.key === key) headerFeedback.textContent = text;
+        });
+
+        let contextPending = false;
+        let contextAttempt = null;
+        async function contextAction(action, signalId) {
+          const key = agentRoute(current)?.key;
+          if (!key || contextPending) return;
+          const source = `/agents/${segment(key)}`;
+          const clone = action === "new" || action === "handoff";
+          const archive = action === "archive";
+          if (archive && !window.confirm("Archive this agent? Its saved conversations and summaries will remain available.")) return;
+          let target = archive ? source : source + "/context-pressure/" + action;
+          let body = action === "acknowledge" ? { signal_id: signalId } : {};
+          if (clone) {
+            target = source + "/clone";
+            if (contextAttempt?.key !== key || contextAttempt?.action !== action) {
+              contextAttempt = { key, action, id: crypto.randomUUID() };
+            }
+            body = { archive_source: true, context_handoff: action === "handoff", start: action === "handoff", client_request_id: contextAttempt.id };
+            const schedule = fragment.firstElementChild?.dataset.scheduleKey;
+            if (schedule) Object.assign(body, { replace_schedule_target: true, expected_schedule_key: schedule });
+          }
+          if (action === "clear" || action === "retry") target = source + "/context-replacement-recovery/" + action;
+          contextPending = true;
+          try {
+            const reply = await request(target, { method: archive ? "DELETE" : "POST", body: JSON.stringify(body) });
+            contextAttempt = null;
+            if (agentRoute(current)?.key !== key) return;
+            if (clone && reply.agent?.key) location.hash = agentHash(reply.agent.key);
+            else {
+              await reloadAgent(key);
+              headerTrigger.focus({ preventScroll: true });
+            }
+          } catch (error) {
+            if (error.status >= 400 && error.status < 500) contextAttempt = null;
+            if (agentRoute(current)?.key === key) {
+              const status = fragment.querySelector("[data-conversation-feedback]");
+              if (status) status.textContent = error.message;
+              else agentStatus.textContent = error.message;
+            }
+          } finally {
+            contextPending = false;
+          }
+        }
+        fragment.addEventListener("click", event => {
+          const button = event.target.closest("[data-context-action]");
+          if (button) void contextAction(button.dataset.contextAction, button.dataset.signalId);
+        });
+        fragment.addEventListener("click", async event => {
+          const button = event.target.closest("[data-summary-refresh]");
+          if (!button || button.getAttribute("aria-busy") === "true") return;
+
+          const hash = location.hash;
+          button.setAttribute("aria-busy", "true");
+          try {
+            await reloadAgent();
+            if (location.hash === hash) fragment.querySelector("[data-summary-latest]")?.click();
+          } finally {
+            button.removeAttribute("aria-busy");
+          }
+        });
+        fragment.addEventListener("keydown", event => {
+          const menu = event.target.closest(".task-context-menu[open]");
+          if (event.key !== "Escape" || !menu) return;
+
+          event.preventDefault();
+          event.stopPropagation();
+          menu.open = false;
+          menu.querySelector("summary").focus({ preventScroll: true });
+        });
+        document.addEventListener("pointerdown", event => {
+          const menu = fragment.querySelector(".task-context-menu[open]");
+          if (menu && !menu.contains(event.target)) menu.open = false;
+        });
+        headerAction("[data-agent-archive]").addEventListener("click", () => {
+          closeHeaderActions();
+          const key = agentRoute(current)?.key;
+          if (key) location.hash = agentHash(key) + "/archive";
+        });
+
+        function readableRun() {
+          if (document.hidden || !document.hasFocus() || location.hash !== current || !conversation.isReadingRecent()) return "";
+          return fragment.firstElementChild?.dataset.unreadRun;
+        }
+
+        function scheduleReading() {
+          const route = agentRoute(current);
+          const runId = route && !route.attachment && !route.summary && readableRun();
+          if (readTimer && scheduledRead === runId) return;
+          clearTimeout(readTimer);
+          readTimer = null;
+          if (!runId || runId === acknowledged) return;
+          scheduledRead = runId;
+          const readGeneration = generation;
+          readTimer = setTimeout(async () => {
+            readTimer = null;
+            if (generation !== readGeneration || readableRun() !== runId) return;
+            try {
+              await request("/agents/" + segment(route.key) + "/reading", {
+                method: "PUT", body: JSON.stringify({ run_id: runId })
+              });
+              if (generation === readGeneration) acknowledged = runId;
+              void agentRead?.();
+            } catch {
+              // The next successful Conversation refresh can retry the same run.
+            }
+          }, 1200);
+        }
+
+        function showControls() {
+          const selected = agentRoute(current);
+          const agent = fragment.firstElementChild?.dataset;
+          const running = agent?.running === "true";
+          const stopping = agent?.stopping === "true";
+          const pending = actionPending.has(selected?.key);
+          const shared = messageAttempt(selected?.key);
+          const sending = messageRequests.has(selected?.key);
+          const submitted = outbox.draftSubmission(selected?.key);
+          const disabled = pending || Boolean(turnAttempt) || Boolean(shared || submitted) || sending || preparingFiles.has(selected?.key);
+          const key = selected?.key;
+          const readingBackup = readingDraftBackups.has(key);
+          const checkingDraft = checkingDrafts.has(key) || readingBackup;
+          turnPrompt.readOnly = readingBackup;
+          expireDraftFiles(key);
+          const files = draftFiles.get(key);
+          clearTimeout(draftExpiryTimer);
+          if (files?.expiresAt && !files.restoring) draftExpiryTimer = setTimeout(showControls, Math.max(0, files.expiresAt - Date.now()));
+          const readOnly = Boolean(selected?.attachment || agent?.archived === "true");
+          stop.hidden = Boolean(selected?.attachment) || (agent?.stoppable !== "true" && !stopping);
+          stop.textContent = stopping ? "Stopping…" : "Stop";
+          stop.disabled = disabled || stopping;
+          composer.hidden = !agent || readOnly || agent.recovery === "true" || inquiries.blocksComposer();
+          const resources = byId("task-dock-resources");
+          if (composer.hidden) {
+            const dock = byId("task-agent-dock");
+            if (resources.parentElement !== dock) dock.insertBefore(resources, byId("task-agent-resource-panel"));
+          } else if (resources.parentElement !== send.parentElement) {
+            byId("task-running-indicator").before(resources);
+          }
+          if (composer.hidden && editorKey) closeEditor(false);
+          send.disabled = disabled || checkingDraft || Boolean(files?.restoring);
+          stagedFiles.render(checkingDraft ? undefined : key, send.disabled);
+          discardDraft.hidden = !files?.count;
+          discardDraft.disabled = disabled || checkingDraft;
+          const missingCount = files?.missing?.count;
+          const warning = files?.restoring ? "Restoring attached files…" : missingCount
+            ? "Reload cleared " + missingCount + " unsent " + (missingCount === 1 ? "file." : "files.") +
+              " Reattach any you still need before sending." : "";
+          if (missingFilesStatus.textContent !== warning) missingFilesStatus.textContent = warning;
+          skills.controls(disabled || composer.hidden);
+          speech.controls(!disabled && !composer.hidden && !["blocked", "awaiting-input"].includes(agent?.status));
+          byId("task-running-indicator").hidden = !running;
+          send.textContent = running ? "Queue" : "Send prompt";
+          turnPrompt.placeholder = running ? "Queue another prompt" : "Send a prompt";
+          retryAction.hidden = removeAction.hidden = Boolean(selected?.attachment) || (!turnAttempt && !shared && !submitted) || pending || sending;
+        }
+
+        function saveTurn(value, key) {
+          try {
+            if (value) sessionStorage.setItem(turnKey(key), JSON.stringify(value));
+            else sessionStorage.removeItem(turnKey(key));
+          } catch {}
+          if (agentRoute(current)?.key === key) turnAttempt = value;
+        }
+
+        async function submitTurn(attempt) {
+          const selected = agentRoute(current);
+          if (!selected || !fragment.firstElementChild || actionPending.has(selected.key)) return;
+          const { key } = selected;
+          saveTurn(attempt, key);
+          actionPending.add(key);
+          actionError.textContent = "";
+          showControls();
+          try {
+            const reply = await request("/agents/" + segment(key) + "/" + attempt.action, {
+              method: "POST", body: JSON.stringify(attempt.body)
+            });
+            if (reply?.agent?.key !== key) throw new Error("The action reply could not be confirmed.");
+            saveTurn(null, key);
+          } catch (error) {
+            if ([400, 404, 409, 422].includes(error.status)) saveTurn(null, key);
+            if (agentRoute(current)?.key === key) actionError.textContent = error.message;
+          } finally {
+            actionPending.delete(key);
+            showControls();
+          }
+
+          if (agentRoute(current)?.key === key) reloadAgent();
+        }
+
+        function messageAttempt(key) {
+          const stored = key && outbox.read(key);
+          return stored?.body ? stored : null;
+        }
+
+        function draftAfterSettlement(draft, receipt, stamp) {
+          if (!draft) return null;
+          const accepted = receipt.outcome === "accepted";
+          const clearText = accepted && draft.stamp === receipt.draft_stamp;
+          const clearFiles = Boolean(receipt.draft_files_id && draft.draft_files_id === receipt.draft_files_id);
+          const warning = draft.missing_files_id ?
+            { id: draft.missing_files_id, count: draft.missing_files_count || draft.file_count } : null;
+          const sentWarning = warning?.id === receipt.missing_files_id;
+          const clearWarning = warning && (accepted && (clearText || sentWarning) || clearFiles && !sentWarning);
+          const previous = draft.review_context || [];
+          const ids = receipt.review_context_ids || [];
+          const remaining = !accepted ? previous : clearText ? [] : previous.filter(item => !ids.includes(item.draft_reference_id));
+          if (!clearText && !clearFiles && !clearWarning && remaining.length === previous.length) return null;
+
+          const next = { ...draft, review_context: remaining };
+          if (clearFiles) {
+            const missing = clearWarning ? null : warning;
+            Object.assign(next, draftFileFields({ count: missing?.count || 0, missing, revision: draft.draft_files_revision }));
+          } else if (clearWarning) {
+            Object.assign(next, { file_count: draft.file_count - warning.count, missing_files_id: undefined, missing_files_count: undefined });
+          }
+          if (clearText) Object.assign(next, { text: "", start: 0, end: 0, stamp });
+          return { next, clearText, clearFiles, clearWarning };
+        }
+
+        async function retryDraftCleanups(key, tab) {
+          if (!tab) return;
+          const pending = await outbox.draftCleanups(key, tab);
+          if (draftStorage.currentTab() !== tab) return;
+          for (const receipt of pending) void settleDraft(key, receipt, tab, true);
+        }
+
+        async function settleDraft(key, receipt, tab, deferred = false) {
+          if (receipt.draft_tab && receipt.draft_tab !== tab) return false;
+          if (readingDraftBackups.has(key)) return false;
+          if (receipt.outcome !== "rejected" && !readDraftMetadata(key) && !draftBackups.has(key)) {
+            await readDraftBackup(key);
+          }
+          const active = agentRoute(current);
+          const visible = active?.key === key && !active.attachment;
+          let cleaned = true;
+          let removedFiles = true;
+          if (receipt.outcome !== "rejected") {
+            const saved = readDraftMetadata(key);
+            const state = draftFiles.get(key);
+            const live = visible ? { ...saved, stamp: draftStamp, review_context: reviewContext } : saved;
+            const draft = state ? { ...live, ...draftFileFields(state) } : live;
+            const stamp = crypto.randomUUID();
+            const disk = draftAfterSettlement(saved, receipt, stamp);
+            const view = draftAfterSettlement(draft, receipt, stamp);
+            // The receipt keeps the submitted set ID after the draft clears it.
+            if (receipt.draft_files_id) {
+              removedFiles = draftStorage.removeSettled(key, receipt.draft_files_id, draft);
+            }
+            if (view?.clearFiles) {
+              stagedFiles.clear(key);
+              const missing = view.next.missing_files_id ? { id: view.next.missing_files_id, count: view.next.missing_files_count } : null;
+              draftFiles.set(key, { count: view.next.file_count, missing, revision: view.next.draft_files_revision });
+            } else if (view?.clearWarning) {
+              if (state) {
+                state.count = view.next.file_count;
+                state.missing = null;
+              }
+              if (!view.next.file_count && !receipt.draft_files_id) removedFiles = draftStorage.remove(key);
+            }
+            if (disk) {
+              cleaned = writeDraftMetadata(key, disk.next);
+              if (!cleaned) {
+                if (!disk.next.text && !disk.next.file_count && !disk.next.review_context.length) {
+                  try {
+                    sessionStorage.removeItem(draftKey(key));
+                    cleaned = true;
+                  } catch {}
+                }
+              }
+            }
+            if (visible && view) {
+              if (view.clearText) {
+                turnPrompt.value = "";
+                draftStamp = stamp;
+              }
+              reviewContext = view.next.review_context;
+              showReviewContext();
+            }
+          }
+
+          // Keep the receipt available until the stored draft and the guard are clear.
+          const metadataCleared = Boolean(await cleaned);
+          const complete = metadataCleared && Boolean(await removedFiles);
+          if (deferred) {
+            if (complete) void outbox.forgetDraftCleanup(key, tab, receipt.id);
+          } else {
+            void outbox.forgetDraftSubmission(key, receipt.id, complete).then(removed => {
+              if (removed) return outbox.forgetSettlement(key, tab, receipt.id);
+            });
+          }
+          if (visible && currentAgentKey() === key) {
+            if (!messageAttempt(key) && actionError.textContent === "Action not confirmed.") actionError.textContent = "";
+            showControls();
+          }
+          return { metadataCleared, complete };
+        }
+
+        function syncOutbox(key, value = outbox.read(key), submittedId) {
+          const active = outbox.read(key);
+          if (value?.draft_stamp && value.outcome) {
+            void draftStorage.tab().then(tab => settleDraft(key, value, tab));
+          }
+          if (value?.id && messageRequests.get(key) === value.id) messageRequests.delete(key);
+          if (agentRoute(current)?.key !== key) return;
+          if (value?.outcome && active?.id === value.id && (!submittedId || value.id === submittedId)) actionError.textContent = "";
+          if ((active?.body || outbox.draftSubmission(key)) && !messageRequests.has(key) && !actionError.textContent) {
+            actionError.textContent = "Action not confirmed.";
+          }
+          showControls();
+        }
+
+        outbox.subscribe((key, value) => {
+          syncOutbox(key, value);
+          if (agentRoute(current)?.key === key) reloadAgent();
+        });
+
+        function validMessageReply(reply, key, id) {
+          return reply?.agent?.key === key && reply.accepted && reply.client_request_id === id &&
+            Boolean(reply.queue_entry?.id || reply.run_id);
+        }
+
+        async function resolveMessage(key, id, outcome) {
+          const resolved = await outbox.resolve(key, id, outcome);
+          if (resolved) {
+            syncOutbox(key, resolved);
+            void draftStorage.tab().then(tab => retryDraftCleanups(key, tab));
+          }
+          return Boolean(resolved);
+        }
+
+        function reconcileMessage(key) {
+          const attempt = messageAttempt(key);
+          const submission = outbox.draftSubmission(key);
+          const pending = attempt?.body?.client_request_id;
+          if (pending) void reconcileReceipt(key, pending);
+          if (submission && submission.id !== pending) void reconcileReceipt(key, submission.id);
+        }
+
+        async function reconcileReceipt(key, id) {
+          if (receiptReads.has(id)) return;
+          receiptReads.add(id);
+          try {
+            const reply = await request("/agents/" + segment(key) + "/message-receipts/" + segment(id));
+            if (!validMessageReply(reply, key, id)) return;
+            if (messageAttempt(key)?.body.client_request_id === id && await resolveMessage(key, id, "accepted")) return;
+            const submission = outbox.draftSubmission(key);
+            if (submission?.id === id) {
+              settleDraft(key, { ...submission, outcome: "accepted" }, await draftStorage.tab());
+            }
+          } catch {
+            // A missing or unavailable receipt keeps the exact action available to retry.
+          } finally {
+            receiptReads.delete(id);
+          }
+        }
+
+        async function submitMessage(key, attempt, retry = false) {
+          if (attempt.stored_files) {
+            attempt = await outbox.hydrate(key);
+            if (!attempt?.body || attempt.stored_files) {
+              actionError.textContent = "The saved attachment could not be read.";
+              return;
+            }
+          }
+
+          if (messageRequests.has(key)) return;
+          const id = attempt.body.client_request_id;
+          const origin = displayedHash;
+          const submittedFrom = document.activeElement;
+          messageRequests.set(key, id);
+          actionError.textContent = "";
+          showControls();
+          try {
+            const sending = await outbox.begin(key, attempt, retry, saved =>
+              request("/agents/" + segment(key) + "/messages", { method: "POST", body: JSON.stringify(saved.body) }),
+              receipt => settleDraft(key, receipt, attempt.draft_tab)
+            );
+            if (!sending) return;
+            const reply = await sending.response;
+            if (!validMessageReply(reply, key, id)) throw new Error("The action reply could not be confirmed.");
+            await resolveMessage(key, id, "accepted");
+          } catch (error) {
+            if ([400, 404, 409, 422].includes(error.status) && messageAttempt(key)?.body.client_request_id === id) {
+              try { await resolveMessage(key, id, "rejected"); }
+              catch (storageError) { error = storageError; }
+            }
+            if (agentRoute(current)?.key === key && (!messageAttempt(key) || messageAttempt(key)?.body.client_request_id === id)) {
+              actionError.textContent = error.message;
+            }
+          } finally {
+            if (messageRequests.get(key) === id) {
+              messageRequests.delete(key);
+              syncOutbox(key, undefined, id);
+            }
+            if (currentAgentKey() === key && !messageRequests.has(key)) {
+              reloadAgent();
+              const active = document.activeElement;
+              if (displayedHash === origin && !composer.hidden &&
+                  (active === submittedFrom || active === document.body)) {
+                if (messageAttempt(key)) retryAction.focus({ preventScroll: true });
+                else focusPrompt();
+              }
+            }
+          }
+        }
+
+        stop.addEventListener("click", () => void submitTurn({
+          action: "stop", body: { run_id: fragment.firstElementChild?.dataset.runId }
+        }));
+        retryAction.addEventListener("click", () => {
+          const key = agentRoute(current)?.key;
+          const pending = messageAttempt(key);
+          if (pending) void submitMessage(key, pending, true);
+          else if (turnAttempt) void submitTurn(turnAttempt);
+          else if (key) void reconcileMessage(key);
+        });
+        removeAction.addEventListener("click", async () => {
+          const selected = agentRoute(current);
+          if (!selected) return;
+          const pending = messageAttempt(selected.key);
+          const submission = outbox.draftSubmission(selected.key);
+          if (!pending && !turnAttempt && !submission) return;
+          if (!window.confirm("Remove this local submission? Check the queue before you send it again.")) return;
+          if (pending) await resolveMessage(selected.key, pending.body.client_request_id, "cancelled");
+          else if (turnAttempt) saveTurn(null, selected.key);
+          else if (submission) settleDraft(selected.key, { ...submission, outcome: "cancelled" }, await draftStorage.tab());
+          actionError.textContent = "";
+          showControls();
+          reloadAgent();
+          turnPrompt.focus();
+        });
+        composer.addEventListener("submit", async event => {
+          event.preventDefault();
+          speech.finish({ focus: false });
+          const key = currentAgentKey();
+          if (expireDraftFiles(key)) {
+            saveDraft();
+            showControls();
+            return;
+          }
+          const prompt = turnPrompt.value;
+          const files = stagedFiles.filesFor(key);
+          if (!key || (!prompt.trim() && !files.length && !reviewContext.length) || send.disabled) return;
+          const introduction = prompt.trim() ? prompt : "Please review the attached pull request context.";
+          const instruction = reviewContext.length ? [introduction, ...reviewContext.map(item => item.text)].join("\n\n") : prompt;
+          if (new TextEncoder().encode(instruction).length > 128 * 1024) {
+            actionError.textContent = "The prompt and its pull request context exceed the size limit.";
+            return;
+          }
+          const running = fragment.firstElementChild?.dataset.running === "true";
+          const stamp = draftStamp;
+          const draftFileSet = draftFiles.get(key);
+          reviewContext = reviewContext.map(item => item.draft_reference_id ? item : { ...item, draft_reference_id: crypto.randomUUID() });
+          const reviewContextIds = reviewContext.map(item => item.draft_reference_id);
+          saveDraft();
+          const body = { prompt: instruction, client_request_id: crypto.randomUUID(), start: !running };
+          const retireId = inquiries.retireId();
+          if (retireId && !running) body.retire_inquiry_id = retireId;
+          try {
+            preparingFiles.add(key);
+            showControls();
+            const tab = await draftStorage.tab();
+            if (files.length) body.attachments = await Promise.all(files.map(stagedFiles.encode));
+            if (currentAgentKey() === key) {
+              skills.close();
+              if (editorKey) closeEditor();
+            }
+            void submitMessage(key, { draft_stamp: stamp, draft_tab: tab, draft_files_id: draftFileSet?.id,
+              missing_files_id: draftFileSet?.missing?.id, review_context_ids: reviewContextIds, body });
+          } catch (error) {
+            if (agentRoute(current)?.key === key) stagedFiles.showError(error.message);
+          } finally {
+            preparingFiles.delete(key);
+            showControls();
+          }
+        });
+        turnPrompt.addEventListener("keydown", event => {
+          if (event.key !== "Enter" || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
+              event.altKey || event.repeat || send.disabled) return;
+          const submitShortcut = event.metaKey || event.ctrlKey;
+          if (!submitShortcut && (event.shiftKey || navigator.maxTouchPoints || matchMedia("(pointer: coarse)").matches)) return;
+          event.preventDefault();
+          composer.requestSubmit(send);
+        });
+
+        const panelScroll = kind => '[data-agent-pane="' + kind + '"] [data-panel-scroll]';
+
+        function panelPayload(kind) {
+          const scroll = fragment.querySelector(panelScroll(kind));
+          if (scroll?.firstElementChild) panelPayloads.set(kind, { scroll, body: scroll.firstElementChild });
+          return panelPayloads.get(kind);
+        }
+
+        function reconcilePanels(source, selection, preserve) {
+          const extras = fragment.querySelector("[data-agent-extra-controls]");
+          const nextExtras = source.querySelector("[data-agent-extra-controls]");
+          if (extras && nextExtras) {
+            refreshChildren(extras, nextExtras, preserve);
+            nextExtras.remove();
+          }
+          for (const kind of ["conversation", "summary"]) {
+            const current = panelPayload(kind);
+            const incoming = source.querySelector(panelScroll(kind));
+            if (!current || !incoming) continue;
+            const { scroll, body } = current;
+            const position = [scroll.scrollLeft, scroll.scrollTop];
+            const updated = kind === "conversation" && conversation.update(body, incoming);
+            if (!updated) refreshChildren(body, incoming, preserve);
+            scroll.scrollTo(...position);
+            // The panels API also renders panes whose payload is not available here yet.
+            incoming.remove();
+          }
+          panels.render(source, selection);
+          for (const kind of ["conversation", "summary"]) panelPayload(kind);
+        }
+
+        async function readAgent(route, readGeneration, check = false, reloadImages = false) {
+          if (generation !== readGeneration || location.hash !== displayedHash) return;
+          clearTimeout(retryTimer);
+          readFlight?.abort();
+          const controller = new AbortController();
+          const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
+          readFlight = controller;
+          const hash = location.hash;
+          const currentRead = () => generation === readGeneration && readFlight === controller && location.hash === hash;
+          const endpoint = "/agents/" + segment(route.key);
+          try {
+            const standalone = route.attachment && !route.key;
+            const summaryId = standalone ? null : panels.summaryId(route);
+            const metadata = fragment.firstElementChild?.dataset;
+            const wasRunning = metadata?.running === "true";
+            if (check && !route.attachment && metadata && !wasRunning) {
+              const { agent } = await request(endpoint, { signal });
+              if (!currentRead()) return;
+              if (String(agent.state_revision) === metadata.revision &&
+                  (agent.unread ? agent.current_run_id : "") === metadata.unreadRun) {
+                void reconcileMessage(route.key);
+                scheduleReading();
+                return;
+              }
+            }
+            const path = standalone ? attachments.path(route) : "/ui/fragments" + endpoint +
+              (summaryId === null ? "" : "?summary=" + segment(summaryId));
+            const html = await request(path, { accept: "text/html", signal });
+            if (!currentRead()) return;
+            const trace = globalThis.TychoNotificationTrace;
+            const click = trace?.destination;
+            const fromNotification = click?.hash === hash && !route.summary && !route.attachment;
+            if (fromNotification) void trace.record("request.completed", { request: "conversation", status: 200 }, click.id);
+            const scroll = document.scrollingElement;
+            const top = scroll.scrollTop;
+            let restoreReadingPosition;
+            if (snapshot !== html) {
+              const template = document.createElement("template");
+              template.innerHTML = html;
+              const source = template.content.firstElementChild;
+              if (!source?.hasAttribute("data-agent-result")) throw new Error("The agent view is unavailable.");
+              if (!standalone && wasRunning && source.dataset.running === "false") {
+                restoreReadingPosition = conversation.holdReadingPosition();
+              }
+              const queueNode = source.querySelector("[data-task-queue]");
+              queueNode?.remove();
+              const inquiry = panelPayload("conversation")?.body.querySelector("[data-inquiry-surface]");
+              const nextInquiry = source.querySelector("[data-inquiry-surface]")?.outerHTML || "";
+              const retainInquiry = Boolean(inquiry && nextInquiry === inquiryMarkup);
+              if (inquiry && !retainInquiry) inquiry.remove();
+              const preserve = (node, next) =>
+                (retainInquiry && node === inquiry) || attachments.preservePreview(node, next);
+              if (standalone) refreshChildren(fragment, template.content, preserve);
+              else reconcilePanels(source, route, preserve);
+              inquiryMarkup = nextInquiry;
+              conversation.ensureMounted();
+              attachments.decorate(fragment, reloadImages);
+              queue.render(queueNode);
+              inquiries.mount(!retainInquiry);
+              updateHeader();
+              if (!byId("task-editor-preview").open) syncComposerAttachments();
+              snapshot = html;
+            } else {
+              if (reloadImages) attachments.decorate(fragment, true);
+              queue.controls();
+            }
+            if (!route.attachment) queue.refreshComplete();
+            if (route.attachment && route.key) attachments.showRoute(route);
+            if (route.attachment && !route.key) attachments.openDirectLink(fragment);
+            if (fromNotification && fragment.querySelector("#agent-pane-conversation")) {
+              void trace.record("conversation.loaded", { count: 1 }, click.id);
+              void trace.record("view.rendered", { view: "conversation" }, click.id);
+              trace.destination = null;
+            }
+            retryRead.hidden = true;
+            agentStatus.textContent = "";
+            if (!route.attachment) void reconcileMessage(route.key);
+            showControls();
+            if (scroll.scrollTop !== top) scroll.scrollTop = top;
+            restoreReadingPosition?.();
+            scheduleReading();
+            if (wasRunning !== (fragment.firstElementChild?.dataset.running === "true")) activityChanged?.();
+            showRestoredDraftControls(route);
+            revealReviewDraft();
+          } catch (error) {
+            const peer = route.key.includes("/");
+            const ownerUnavailable = peer && error.status === 502;
+            if (!currentRead() || (snapshot && check && !ownerUnavailable)) return;
+            clearTimeout(readTimer);
+            readTimer = null;
+            const trace = globalThis.TychoNotificationTrace;
+            const click = trace?.destination;
+            if (click?.hash === hash) void trace.record("request.failed", { request: "conversation", status: error.status }, click.id);
+            if (peer) {
+              conversation.reset("/ui/fragments" + endpoint);
+              // Park the dock and its controls before removing the unavailable pane.
+              panels.detach();
+              panelPayloads.clear();
+              fragment.replaceChildren();
+              attachments.decorate(fragment);
+              queue.render(null);
+              updateHeader();
+              showControls();
+              snapshot = "";
+            }
+            agentStatus.textContent = error.status === 404 && !route.attachment && !peer ? "Agent not found." : error.message;
+            retryRead.hidden = false;
+            if (!document.hidden && document.hasFocus() && (!error.status || error.status >= 500)) {
+              retryTimer = setTimeout(() => {
+                if (!document.hidden && document.hasFocus()) reloadAgent();
+              }, 1000);
+            }
+          } finally {
+            if (readFlight === controller) readFlight = null;
+          }
+        }
+
+        function refresh(replace = false, check = false) {
+          const selected = agentRoute(current);
+          if (!selected) return;
+          const result = !readFlight || replace ? readAgent(selected, generation, check) : undefined;
+          return Promise.all([result, attachments.refreshPreviews()]);
+        }
+
+        function reloadAgent(key) {
+          if (typeof key === "string" && agentRoute(current)?.key !== key) return;
+          return refresh(true);
+        }
+
+        function reloadAttachment() {
+          const selected = agentRoute(current);
+          if (selected?.attachment) return readAgent(selected, generation, false, true);
+          return reloadAgent();
+        }
+
+        retryRead.addEventListener("click", () => {
+          const selected = agentRoute(current);
+          if (!selected) return;
+          agentStatus.textContent = selected.attachment ? "Loading attachment…" : "Loading agent…";
+          reloadAgent();
+        });
+        document.addEventListener("visibilitychange", scheduleReading);
+        window.addEventListener("focus", scheduleReading);
+        window.addEventListener("blur", scheduleReading);
+
+        return {
+          route, panels, openQuickAgent, creationBack: creation.back, refresh, stageReviewContext,
+          focusReviewDraft,
+          running: () => !view.hidden && fragment.firstElementChild?.dataset.running === "true",
+          onPeer: () => !view.hidden && Boolean(currentAgentKey()?.includes("/")),
+          setProjects(catalog) { projects = catalog; }
+        };
+      }
+    };
+  JS
+end

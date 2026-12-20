@@ -2,7 +2,7 @@
 
 Tycho is local-first software. It reads local project checkouts, launches local
 CLI tools, stores logs on disk, and can expose a local JSON API through
-`bin/tycho serve`.
+`bin/tycho-next`.
 
 ## Supported Versions
 
@@ -23,15 +23,8 @@ Please include:
 
 ## Remote UI
 
-`bin/tycho serve` accepts unauthenticated API requests when `TYCHO_REMOTE_TOKEN` is unset.
-That mode is intended for localhost only.
-
-Set `TYCHO_REMOTE_TOKEN` before binding to a non-loopback address or exposing Tycho
-through Tailscale:
-
-```bash
-TYCHO_REMOTE_TOKEN="$(ruby -rsecurerandom -e 'puts SecureRandom.hex(24)')" bundle exec bin/tycho serve
-```
+Keep unauthenticated access on loopback. For remote access, use a private
+token file and an HTTPS proxy. Follow the [host setup](README.md#start-from-source).
 
 Public screenshots should redact MagicDNS URLs, Tailscale IPs, QR codes, local
 paths, project names, PR URLs, and agent transcripts.
@@ -41,10 +34,7 @@ paths, project names, PR URLs, and agent transcripts.
 Do not commit:
 
 - `.env`
-- `HOME/.tycho/config/hq.yml`
-- `HOME/.tycho/config/system_prompts.yml`
-- `HOME/.tycho/config/hooks.yml`
-- `HOME/.tycho/logs/`
+- The state directory, token files and logs
 - `tmp/`
 - Agent raw logs, memory files, status files, or attachments
 - Provider account IDs or model profile ARNs

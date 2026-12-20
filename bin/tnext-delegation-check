@@ -1,0 +1,183 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "json"
+require "optparse"
+
+module DelegationCheck
+  class Invalid < StandardError; end
+  class Halted < StandardError
+    attr_reader :incident
+
+    def initialize(incident)
+      @incident = incident
+      super("Provider usage limit requires an explicit operator resume")
+    end
+  end
+
+  WORKER_SETTINGS = {
+    "code" => %w[gpt-6.2-sol xhigh],
+    "prose" => %w[gpt-6.2-sol xhigh],
+    "judgment" => %w[gpt-6.2-sol xhigh],
+    "trivial" => %w[gpt-6.2-sol high],
+    "review" => %w[gpt-6.2-astra high],
+    "design" => %w[gpt-6.2-astra high]
+  }.freeze
+  CODEX_LIMIT = /\AYou(?:'|’)ve hit your usage limit\b/i
+  CODEX_RESET = /\btry again at (.+)\z/i
+
+  def self.object(value, label)
+    raise Invalid, "#{label} must be a JSON object" unless value.is_a?(Hash)
+
+    value
+  end
+
+  def self.text?(value)
+    value.is_a?(String) && !value.strip.empty?
+  end
+
+  def self.check_worker(status, role, parent_key, creation_receipt: nil)
+    model, effort = WORKER_SETTINGS.fetch(role) { raise Invalid, "Unknown worker role" }
+    worker = object(status, "Worker status")
+    raise Invalid, "Expected an active tycho-next worker" unless worker["project_key"] == "tycho-next" &&
+      worker["archived"] == false && text?(worker["key"]) && worker["key"] != parent_key
+
+    title = worker["name"]
+    unless title.is_a?(String) && title.match?(/\Atnext: \S[^[:cntrl:]]*\z/) && title == title.rstrip
+      raise Invalid, "Worker title must have the form tnext: <task>"
+    end
+    raise Invalid, "Worker must use Codex with #{model}" unless worker["agent"] == "codex" && worker["model"] == model
+    recorded_effort = worker["reasoning_effort"]
+    unless creation_receipt.nil?
+      receipt = object(creation_receipt, "Worker creation receipt")
+      unless receipt.values_at("key", "name", "model", "parent") == [worker["key"], title, model, parent_key]
+        raise Invalid, "Creation receipt does not match the worker status and expected parent"
+      end
+      if !recorded_effort.nil? && recorded_effort != receipt["reasoning_effort"]
+        raise Invalid, "Creation receipt and worker status have different reasoning_effort values"
+      end
+      recorded_effort = receipt["reasoning_effort"]
+    end
+    raise Invalid, "Worker reasoning_effort must be #{effort}" unless recorded_effort == effort
+
+    delegation = object(worker["delegation"], "Worker delegation")
+    parent = object(delegation["parent"], "Worker delegation parent")
+    generation = parent["ownership_generation"]
+    unless parent["agent_key"] == parent_key && parent["owner"] == "parent" && parent["connected"] == true &&
+           generation.is_a?(Integer) && generation.positive?
+      raise Invalid, "Worker needs a connected delegation edge owned by the expected parent"
+    end
+    if delegation.key?("server_id") && delegation["server_id"] != parent["server_id"]
+      raise Invalid, "Worker and parent must use the same Tycho server"
+    end
+  end
+
+  def self.limit(event)
+    incident = event.slice("agent_key", "run_id")
+    unless text?(incident["agent_key"]) && text?(incident["run_id"])
+      raise Invalid, "Provider limit needs an agent_key and run_id"
+    end
+
+    provider = object(event["provider_status"], "Provider status")
+    message = provider["message"]
+    legacy_limit = message.is_a?(String) && message.match?(CODEX_LIMIT)
+    unless provider["code"] == "usage_limit_reached" || legacy_limit
+      raise Invalid, "Expected a provider usage limit"
+    end
+
+    reset = provider["reset_at"]
+    reset = message[CODEX_RESET, 1]&.delete_suffix(".") if reset.nil? && legacy_limit
+    unless reset.nil?
+      raise Invalid, "Provider reset_at must be a time string or Unix timestamp" unless text?(reset) || reset.is_a?(Integer)
+
+      incident["reset_at"] = reset
+    end
+    incident
+  end
+
+  def self.check_audit(input, parent_key)
+    halt = nil
+    seen_limits = {}
+    used_receipts = {}
+    event_count = 0
+    input.each_line.with_index(1) do |line, number|
+      next if line.strip.empty?
+
+      event_count += 1
+      event = object(JSON.parse(line), "Audit event")
+      case event["type"]
+      when "worker"
+        raise Halted, halt if halt
+
+        check_worker(event["status"], event["role"], parent_key, creation_receipt: event["creation_receipt"])
+      when "provider_limit"
+        incident = limit(event)
+        key = incident.values_at("agent_key", "run_id")
+        next if seen_limits[key]
+
+        seen_limits[key] = true
+        halt = incident
+      when "operator_resume"
+        receipt = object(event["receipt"], "Tycho prompt acceptance receipt")
+        id = receipt["client_request_id"]
+        unless halt && event["run_id"] == halt["run_id"] && receipt["agent_key"] == parent_key &&
+               receipt["version"].eql?(1) && receipt["accepted"] == true && receipt["source"] == "user" &&
+               text?(id) && !used_receipts[id]
+          raise Invalid, "Resume needs a new accepted user prompt to the parent for the active limit run"
+        end
+        used_receipts[id] = true
+        halt = nil
+      else
+        raise Invalid, "Unknown audit event type"
+      end
+    rescue JSON::ParserError
+      raise Invalid, "Line #{number}: Invalid JSON"
+    rescue Invalid => e
+      raise Invalid, "Line #{number}: #{e.message}"
+    end
+    raise Invalid, "Audit stream is empty" if event_count.zero?
+    raise Halted, halt if halt
+  end
+
+  def self.run(args)
+    parent_key = role = creation_path = nil
+    parser = OptionParser.new do |options|
+      options.banner = "Usage: tnext-delegation-check --parent KEY [--role ROLE] [FILE|-]"
+      options.on("--parent KEY", "Expected Tycho parent agent key") { |value| parent_key = value }
+      options.on("--role ROLE", "Check one Tycho status. Roles: #{WORKER_SETTINGS.keys.join(', ')}") { |value| role = value }
+      options.on("--creation-receipt FILE", "Supply the matching creation receipt with --role") { |value| creation_path = value }
+      options.separator "Without --role, check a complete, ordered JSONL audit stream."
+      options.separator 'Events use type "worker" with role, status and optional creation_receipt, "provider_limit" with agent_key, run_id'
+      options.separator 'and provider_status, or "operator_resume" with run_id and the user prompt receipt.'
+    end
+    parser.parse!(args)
+    raise Invalid, parser.banner unless text?(parent_key) && args.size <= 1
+    raise Invalid, "--creation-receipt needs --role" if creation_path && !role
+
+    path = args.first
+    result = lambda do |input|
+      if role
+        receipt = object(JSON.parse(File.read(creation_path)), "Worker creation receipt") if creation_path
+        check_worker(JSON.parse(input.read), role, parent_key, creation_receipt: receipt)
+        "verified"
+      else
+        check_audit(input, parent_key)
+        "clear"
+      end
+    end
+    status = path && path != "-" ? File.open(path, "r", &result) : result.call($stdin)
+    puts JSON.generate(status: status)
+    0
+  rescue Halted => e
+    puts JSON.generate(status: "blocked", error: e.message, provider_limit: e.incident)
+    1
+  rescue JSON::ParserError
+    puts JSON.generate(status: "invalid", error: "Invalid JSON")
+    2
+  rescue Invalid, OptionParser::ParseError, SystemCallError => e
+    puts JSON.generate(status: "invalid", error: e.message)
+    2
+  end
+end
+
+exit DelegationCheck.run(ARGV)

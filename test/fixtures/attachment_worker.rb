@@ -1,0 +1,96 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "json"
+
+exit 0 if ARGV == %w[auth status] || ARGV == ["--version"]
+abort "Unexpected harness command" unless ARGV.first == "exec" && ARGV.include?("--output-schema")
+$stdout.sync = true
+prompt = STDIN.read
+initial = prompt.include?("Collect the attachment examples.")
+later = prompt.include?("Collect the later attachment.")
+archive = prompt.include?("Archive attachment fixture.")
+reattach = prompt.include?("Reattach the report.")
+composer = prompt.include?("Inspect composer upload.")
+editor = prompt.include?("Read these composer files.")
+inquiry = prompt.include?("Ask before continuing.")
+blocked = prompt.include?("Report a blocked fixture.")
+abort "Unexpected task" unless initial || later || archive || reattach || composer || editor || inquiry || blocked
+if editor
+  files = prompt.lines.filter_map do |line|
+    next unless line.start_with?("- file ")
+
+    name, path = line.delete_prefix("- file ").strip.split(": ", 2)
+    [name, { "bytes" => File.binread(path).bytes, "path" => path }]
+  end
+  File.write("fixture-composer-files.json", JSON.generate(files.to_h))
+end
+if composer
+  upload = prompt.lines.find { |line| line.start_with?("- file composer-note.txt: ") }
+  abort "Upload path was not provided to the worker" unless upload
+  path = upload.delete_prefix("- file composer-note.txt: ").strip
+  abort "Wrong upload bytes" unless File.binread(path) == "Composer fixture bytes.\n".b
+end
+
+def option(name)
+  ARGV.fetch(ARGV.index(name) + 1)
+end
+
+def file(title, path, mime)
+  { "type" => "file", "title" => title, "path" => File.expand_path(path), "mime_type" => mime,
+    "url" => nil, "description" => nil }
+end
+
+items = [
+  file("Field notes", "reports/notes.md", "text/markdown"),
+  file("Sample data", "data.json", "application/json"),
+  file("HTML card", "card.html", "text/html"),
+  file("Sample image", "pixel.png", "image/png"),
+  file("Binary sample", "packet.bin", "application/octet-stream"),
+  file("Removed source", "transient.txt", "text/plain"),
+  { "type" => "link", "title" => "Example reference", "url" => "https://example.invalid/reference",
+    "path" => nil, "description" => nil, "mime_type" => nil }
+]
+summary = "Collected the attachment examples."
+if later
+  items = [file("Later notes", "later.md", "text/markdown")]
+  summary = "Collected the later attachment."
+elsif archive
+  items = [file("Archive notes", "later.md", "text/markdown")]
+  summary = "Completed the attachment archive fixture."
+elsif reattach
+  items = [items.find { |item| item["title"] == "HTML card" }]
+  summary = "Published the report again."
+elsif editor
+  items = []
+  summary = "Child recorded the composer filenames and bytes."
+elsif composer
+  items = []
+  summary = "Worker read the exact composer upload."
+end
+text = { "type" => "text", "text" => summary, "url" => nil, "attachment" => nil }
+sections = [text]
+sections << { "type" => "attachment", "text" => nil, "url" => nil, "attachment" => items.first } unless items.empty?
+schema = JSON.parse(File.read(option("--output-schema")))
+result = schema.fetch("required").to_h { |key| [key, nil] }
+result.merge!("status" => blocked ? "blocked" : "success", "summary" => text.fetch("text"),
+              "attachments" => items, "summary_sections" => sections)
+if inquiry
+  result.merge!("status" => "input_required", "summary" => "Waiting for the fixture answer.",
+                "inquiry" => { "message" => "Which fixture item should I check?", "fields" => [] })
+end
+File.write("fixture-launch", Process.pid.to_s)
+puts JSON.generate(type: "thread.started", thread_id: "attachment-fixture-session")
+puts JSON.generate(type: "turn.started")
+gate = initial ? "initial" : later ? "later" : nil
+if gate && File.exist?("hold-#{gate}")
+  deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 50
+  until File.exist?("release-#{gate}")
+    abort "Fixture release timed out" if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+
+    sleep 0.025
+  end
+end
+File.write(option("-o"), JSON.generate(result))
+puts JSON.generate(type: "item.completed", item: { type: "agent_message", text: JSON.generate(result) })
+puts JSON.generate(type: "turn.completed", usage: {})

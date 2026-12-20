@@ -1,0 +1,260 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Local CI and signoff for Tycho Next. See docs/LOCAL_CI.md.
+#
+# Tests one exact pushed commit in a clean checkout. Then it posts the
+# signoff/tycho-next-ci status for that commit. Test tools stay under build/.
+
+require "fileutils"
+require "json"
+require "open3"
+require "optparse"
+require "rbconfig"
+
+CONTEXT = "tycho-next-ci"
+REQUIRED_RUBY = "4.0.10"
+REQUIRED_NODE_MAJOR = "26"
+REQUIRED_SIGNOFF = "0.4.1"
+PLAYWRIGHT_VERSION = "1.56.1"
+CHROME_VERSION = "149.0.7827.155"
+BROWSERS_TOOL = "@puppeteer/browsers@3.3.2"
+ROOT = File.realpath(File.join(__dir__, ".."))
+
+# Raised for any setup or checkout failure. No status is posted for these.
+class Stop < StandardError; end
+
+def capture(*command, chdir: ROOT)
+  out, err, status = Open3.capture3(*command, chdir: chdir)
+  raise Stop, "#{command.join(" ")} failed: #{err.strip}" unless status.success?
+
+  out.chomp
+rescue Errno::ENOENT
+  raise Stop, "#{command.first} is not installed or is not on PATH."
+end
+
+def info(message)
+  puts "bin/ci: #{message}"
+end
+
+def require_prerequisites(signoff)
+  ruby = RUBY_VERSION
+  raise Stop, "CRuby #{REQUIRED_RUBY} is required. Found #{ruby}." unless ruby == REQUIRED_RUBY
+
+  node = capture("node", "--version")
+  raise Stop, "Node.js #{REQUIRED_NODE_MAJOR} is required. Found #{node}." unless node.start_with?("v#{REQUIRED_NODE_MAJOR}.")
+
+  capture("npm", "--version")
+  capture("git", "--version")
+  return unless signoff
+
+  capture("gh", "--version")
+  version = begin
+    capture("gh", "signoff", "version")
+  rescue Stop
+    raise Stop, "gh-signoff is missing. Run: gh extension install basecamp/gh-signoff --pin v#{REQUIRED_SIGNOFF}"
+  end
+  return if version == "gh-signoff #{REQUIRED_SIGNOFF}"
+
+  raise Stop, "gh-signoff #{REQUIRED_SIGNOFF} is required. Found \"#{version}\". " \
+              "Run: gh extension install basecamp/gh-signoff --pin v#{REQUIRED_SIGNOFF} --force"
+end
+
+def require_clean_checkout
+  top = File.realpath(capture("git", "rev-parse", "--show-toplevel"))
+  raise Stop, "Run bin/ci from the root of the Tycho Next clone. Found #{top}." unless top == ROOT
+
+  state = capture("git", "status", "--porcelain=v1", "--untracked-files=all")
+  return if state.empty?
+
+  raise Stop, "The checkout is not clean. Commit, stash or remove these changes first:\n#{state.lines.first(10).join}"
+end
+
+def require_exact_checkout(sha)
+  head = capture("git", "rev-parse", "--verify", "HEAD")
+  raise Stop, "Expected HEAD #{sha}, found #{head}." unless head == sha
+
+  require_clean_checkout
+end
+
+def resolve_commit(revision)
+  return revision.downcase if revision.match?(/\A\h{40}\z/)
+
+  capture("git", "rev-parse", "--verify", "#{revision}^{commit}")
+end
+
+def fetch_commit(sha)
+  capture("git", "fetch", "origin", sha)
+rescue Stop => error
+  raise Stop, "Commit #{sha} is not on origin. Push it first. #{error.message}"
+end
+
+def chrome_ok?(path)
+  File.executable?(path) && capture(path, "--version") == "Google Chrome for Testing #{CHROME_VERSION}"
+rescue Stop
+  false
+end
+
+def prepare_playwright(tools)
+  prefix = File.join(tools, "browser-deps")
+  module_path = File.join(prefix, "node_modules", "playwright")
+  manifest = File.join(module_path, "package.json")
+  installed = File.file?(manifest) && JSON.parse(File.read(manifest))["version"] == PLAYWRIGHT_VERSION
+  unless installed
+    info "installing Playwright #{PLAYWRIGHT_VERSION} in build/ci-tools"
+    capture("npm", "install", "--prefix", prefix, "--ignore-scripts", "--no-audit", "--no-fund",
+            "playwright@#{PLAYWRIGHT_VERSION}", chdir: tools)
+  end
+  module_path
+end
+
+def prepare_chrome(tools)
+  prefix = File.join(tools, "chrome")
+  pattern = File.join(prefix, "chrome-headless-shell", "*-#{CHROME_VERSION}", "*", "chrome-headless-shell")
+  existing = Dir.glob(pattern).find { |path| chrome_ok?(path) }
+  return existing if existing
+
+  info "installing chrome-headless-shell #{CHROME_VERSION} in build/ci-tools"
+  path = capture("npx", "--yes", BROWSERS_TOOL, "install", "chrome-headless-shell@#{CHROME_VERSION}",
+                 "--path", prefix, "--format", "{{path}}", chdir: tools)
+  raise Stop, "chrome-headless-shell #{CHROME_VERSION} did not run at #{path}." unless chrome_ok?(path)
+
+  path
+end
+
+def prepare_tools
+  tools = File.join(ROOT, "build", "ci-tools")
+  FileUtils.mkdir_p(tools)
+  [prepare_playwright(tools), prepare_chrome(tools)]
+end
+
+# The browser is pinned. Refuse a different one from the environment instead of
+# using it silently.
+def pin_environment(values)
+  values.each do |name, value|
+    inherited = ENV[name].to_s
+    if !inherited.empty? && inherited != value
+      raise Stop, "#{name} is set to #{inherited}. bin/ci uses the pinned browser tools. Unset #{name} and run again."
+    end
+
+    ENV[name] = value
+  end
+end
+
+def record_run(evidence, sha, browser)
+  lines = ["commit: #{sha}", "ruby: #{RUBY_VERSION}", "node: #{capture("node", "--version")}",
+           "playwright: #{PLAYWRIGHT_VERSION}", "browser: #{browser}"]
+  File.write(File.join(evidence, "ci.txt"), "#{lines.join("\n")}\n")
+  lines.each { |line| info line }
+end
+
+def run_suites(evidence)
+  suites = [
+    ["runtime", ["ruby", "test/runners/verify_host.rb", "--target", "ruby", "--offline", "--group", "runtime"]],
+    ["offline", ["test/runners/offline_checks.sh", File.join(evidence, "offline")]],
+    ["browser", ["test/runners/browser_checks.sh", File.join(evidence, "browser-evidence")]]
+  ]
+  suites.filter_map do |name, command|
+    puts "\n== #{name}: #{command.join(" ")}"
+    $stdout.flush
+    system(*command, chdir: ROOT)
+    status = $?&.exitstatus || 1
+    puts "== #{name}: exit #{status}"
+    [name, status] unless status.zero?
+  end
+end
+
+def post_signoff(sha, failures)
+  if failures.empty?
+    capture("gh", "signoff", "--commit", sha, CONTEXT)
+    info "signed off #{sha} for #{CONTEXT}"
+  else
+    names = failures.map(&:first).join(", ")
+    description = "Local suites failed: #{names}. chrome-headless-shell #{CHROME_VERSION}. See local output."
+    capture("gh", "signoff", "fail", "--commit", sha, CONTEXT, "--description", description)
+    info "reported failure for #{sha}: #{names}"
+  end
+  puts capture("gh", "signoff", "status", "--commit", sha)
+end
+
+options = { commit: nil, signoff: true }
+parser = OptionParser.new do |opts|
+  opts.banner = "Usage: bin/ci [--commit SHA] [--no-signoff]"
+  opts.separator ""
+  opts.separator "Run the local CI suites on one exact pushed commit and post signoff/#{CONTEXT}."
+  opts.on("--commit REV", "Commit to test. Default: HEAD. It must be on origin.") { |value| options[:commit] = value }
+  opts.on("--no-signoff", "Run the suites. Post no status.") { options[:signoff] = false }
+  opts.on("-h", "--help", "Show this help") do
+    puts opts
+    exit 0
+  end
+end
+
+begin
+  parser.parse!(ARGV)
+  raise OptionParser::InvalidArgument, ARGV.join(" ") unless ARGV.empty?
+rescue OptionParser::ParseError => error
+  warn "bin/ci: #{error.message}", parser
+  exit 2
+end
+
+# Clear inherited repository, index, config and host overrides. Only this
+# process and its children see the change.
+ENV.keys.grep(/\AGIT_/).each { |name| ENV.delete(name) }
+%w[GH_REPO GH_HOST].each { |name| ENV.delete(name) }
+
+switched = false
+begin
+  require_clean_checkout
+  sha = resolve_commit(options[:commit] || "HEAD")
+  fetch_commit(sha)
+  head = capture("git", "rev-parse", "--verify", "HEAD")
+  if head != sha
+    capture("git", "switch", "--detach", sha)
+    switched = true
+    require_exact_checkout(sha)
+    runner = File.join(ROOT, "bin", "ci")
+    raise Stop, "Commit #{sha} does not include bin/ci." unless File.file?(runner)
+
+    info "The checkout is detached at #{sha}. Use `git switch -` to return."
+    $stdout.flush
+    arguments = ["--commit", sha]
+    arguments << "--no-signoff" unless options[:signoff]
+    # Use the runner and tool pins from the commit being signed off.
+    exec(RbConfig.ruby, runner, *arguments)
+  end
+  require_exact_checkout(sha)
+  require_prerequisites(options[:signoff])
+
+  playwright, chrome = prepare_tools
+  pin_environment("CHROME_PATH" => chrome, "TASK_CHROME" => chrome, "ENTRY_CHROME" => chrome,
+                  "ENTRY_PLAYWRIGHT" => playwright)
+  evidence = File.join(ROOT, "build", "ci", "#{Time.now.strftime("%Y%m%d-%H%M%S")}-#{sha[0, 7]}")
+  FileUtils.mkdir_p(evidence)
+  info "testing #{sha}"
+  info "evidence: build/ci/#{File.basename(evidence)}"
+  record_run(evidence, sha, capture(chrome, "--version"))
+
+  failures = run_suites(evidence)
+  require_exact_checkout(sha)
+rescue Stop => error
+  warn "bin/ci: #{error.message}"
+  warn "bin/ci: No status was posted."
+  warn "bin/ci: The checkout is detached. Use `git switch -` to return." if switched
+  exit 2
+rescue Interrupt
+  warn "bin/ci: Interrupted. No status was posted."
+  exit 130
+end
+
+if options[:signoff]
+  begin
+    post_signoff(sha, failures)
+  rescue Stop => error
+    warn "bin/ci: #{error.message}"
+    exit 2
+  end
+else
+  info(failures.empty? ? "suites passed. No status was posted (--no-signoff)." : "suites failed: #{failures.map(&:first).join(", ")}. No status was posted (--no-signoff).")
+end
+exit(failures.empty? ? 0 : failures.first.last)

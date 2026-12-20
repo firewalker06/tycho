@@ -1,0 +1,109 @@
+{
+  "startup": {
+    "entry": "test/browser/shell_startup.cjs",
+    "passes": [
+      "1440x1000 passed held setup and route, light first frames, reduced motion, 503 recovery, missing route Retry, offline Retry",
+      "390x844 passed held setup and route, light first frames, reduced motion, 503 recovery, missing route Retry, offline Retry",
+      "320x844 passed held setup and route, light first frames, reduced motion, 503 recovery, missing route Retry, offline Retry"
+    ]
+  },
+  "navigation": {
+    "entry": "test/browser/shell_navigation.cjs",
+    "passes": [
+      "1440x1000 passed navigation, history, settings, detail Back and Close",
+      "390x844 passed navigation, history, settings, detail Back and Close",
+      "320x740 passed navigation, history, settings, detail Back and Close"
+    ]
+  },
+  "project-entry": {
+    "entry": "test/browser/parity_browser_project_entry.cjs",
+    "control": {
+      "flag": "--wrong-project",
+      "code": 1,
+      "failure": "Project selection expected Atlas (#project/atlas), observed Fixture project 01 (#project/fixture-01)"
+    },
+    "passes": [
+      "1440x1000 found Atlas in Agents, opened its project, and retained the deep link on reload",
+      "390x844 found Atlas in Agents, opened its project, and retained the deep link on reload",
+      "1440x1000 returned from the project to the originating agent",
+      "390x844 returned from the project to the originating agent",
+      "1440x1000 opened Create by pointer and arrow keys, chose both forms, and used bare c, Options, and Escape with focus return",
+      "390x844 opened Create by pointer and arrow keys, chose both forms, and used bare c, Options, and Escape with focus return"
+    ]
+  },
+  "welcome": {
+    "entry": "test/browser/onboarding_harnesses.cjs",
+    "passes": [
+      "\"width\":1440,\"height\":1000,\"overflow_px\"",
+      "\"width\":390,\"height\":844,\"overflow_px\"",
+      "\"welcome_statuses\":[400,201,201,201]"
+    ]
+  },
+  "project-creation": {
+    "entry": "test/browser/project_onboarding.cjs",
+    "passes": [
+      "1440x1000: empty catalog, server validation, one write after retry, restart, menu, existing-folder registration, and path rules passed",
+      "390x844: empty catalog, server validation, one write after retry, restart, menu, existing-folder registration, and path rules passed"
+    ]
+  },
+  "visibility": {
+    "entry": "test/browser/project_visibility_browser.cjs",
+    "passes": [
+      "1440x1000 PASS settings entry, legacy reload, group and project counts, filtered Agents and picker API, failed PATCH",
+      "390x844 PASS settings entry, legacy reload, group and project counts, filtered Agents and picker API, failed PATCH"
+    ]
+  },
+  "project-deletion": {
+    "entry": "test/browser/project_deletion_browser.cjs",
+    "passes": [
+      "1440x1000 PASS archive retained",
+      "390x844 PASS purge failed after archive and resumed"
+    ]
+  },
+  "project-diff": {
+    "entry": "test/browser/project_changes_browser.cjs",
+    "input": "server",
+    "passes": [
+      "HTTP Git scopes, status, hunk data, failure codes and unchanged Git index verified",
+      "1440×1000 passed project edit, scopes, refresh, staged diff Back, saved Summary and restart",
+      "390×844 passed project edit, scopes, refresh, staged diff Back, saved Summary and restart"
+    ]
+  },
+  "workspace": {
+    "entry": "test/browser/workspace_browser.cjs",
+    "input": "server",
+    "passes": [
+      "1440x1000 passed: More, paths, search and paging, preview history, editor, save after restart, binary/oversize/image states",
+      "390x844 passed: More, paths, search and paging, preview history, editor, save after restart, binary/oversize/image states",
+      "1440x1000 delete passed: 3 direct authenticated versioned requests; pending states recorded; 409 restored row, preview and error",
+      "390x844 delete passed: 3 direct authenticated versioned requests; pending states recorded; 409 restored row, preview and error"
+    ]
+  },
+  "settings-connection": {
+    "entry": "test/browser/connection_browser.cjs",
+    "passes": [
+      "\"width\":1440,\"height\":1000,\"settings\":\"passed\",\"address\":\"anonymous loopback\"",
+      "\"width\":390,\"height\":844,\"settings\":\"passed\",\"address\":\"anonymous loopback\"",
+      "\"width\":1440,\"height\":1000,\"address\":\"HTTPS\",\"copiedFromLoopback\":true",
+      "\"width\":390,\"height\":844,\"address\":\"HTTPS\",\"copiedFromLoopback\":true"
+    ]
+  },
+  "quick-agent-run": {
+    "entry": "test/browser/agent_titles_browser.cjs",
+    "input": "server",
+    "passes": [
+      "\"label\":\"ruby-1440\",\"width\":1440",
+      "\"label\":\"ruby-390\",\"width\":390",
+      "\"label\":\"ruby-1440-progress\",\"width\":1440",
+      "\"label\":\"ruby-390-progress\",\"width\":390"
+    ]
+  },
+  "switcher": {
+    "entry": "test/browser/switcher_browser.cjs",
+    "input": "server",
+    "passes": [
+      "--ruby 1440x900 passed logo, shortcuts, tree, search, sort, unread, focus, source routes and geometry",
+      "--ruby 390x844 passed logo, shortcuts, tree, search, sort, unread, focus, source routes and geometry"
+    ]
+  }
+}

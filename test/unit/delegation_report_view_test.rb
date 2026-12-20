@@ -1,0 +1,58 @@
+# frozen_string_literal: true
+
+require_relative "../../app/result_views"
+
+agent = { "key" => "fixture-parent", "name" => "Fixture parent", "project_key" => "fixture" }
+block = {
+  "kind" => "delegation_callback",
+  "created_at" => "2026-01-01T00:00:00Z",
+  "metadata" => {
+    "agent_reference" => { "key" => "fixture-child", "name" => "Fixture child", "state" => "active" },
+    "delegation_report" => {
+      "run_number" => 2, "status" => "partial", "summary" => "Synthetic callback result",
+      "summary_sections" => [
+        { "type" => "text", "text" => "## Callback details" },
+        { "type" => "link", "text" => "Inline evidence", "url" => "https://example.test/inline" },
+        { "type" => "link", "text" => "Second inline label", "url" => "https://example.test/inline" },
+        { "type" => "link", "text" => "Removed inline evidence", "url" => "https://example.test/removed" }
+      ],
+      "attachments" => [
+        { "type" => "link", "title" => "Saved evidence", "url" => "https://example.test/saved" },
+        { "type" => "link", "title" => "Saved copy of inline evidence", "url" => "https://example.test/inline" },
+        { "type" => "link", "title" => "Removed saved evidence", "url" => "https://example.test/removed",
+          "id" => "fixture-removed", "agent_key" => "fixture-child", "removed" => true }
+      ]
+    }
+  }
+}
+
+def expect_callback(html, expected)
+  expected.each do |text|
+    abort "Delegation callback omitted #{text.inspect}" unless html.include?(text)
+  end
+end
+
+common = [
+  'data-delegation-event="delegation_callback"',
+  'href="#agent/fixture-child">Fixture child</a>',
+  "partial · Run #2",
+  "Synthetic callback result",
+  'href="https://example.test/saved"'
+]
+render = -> { TnextResultViews.new(agent, [block], "Fixture project", nil, nil).render }
+html = render.call
+expect_callback(html, common + [
+  "<h4>Callback details</h4>",
+  ">Inline evidence</a>",
+  ">Second inline label</a>",
+  "Removed inline evidence (unavailable)"
+])
+abort "Delegation callback linked to removed evidence" if html.include?('href="https://example.test/removed"')
+abort "Delegation callback repeated a rendered target" if
+  html.include?("Saved copy of inline evidence") || html.include?("Removed saved evidence")
+
+block.dig("metadata", "delegation_report").delete("summary_sections")
+html = render.call
+expect_callback(html, common + [">Saved copy of inline evidence</a>", "Removed saved evidence (unavailable)"])
+abort "Delegation callback rendered a section that was absent" if html.include?("Callback details")
+puts "PASS delegation callback with structured sections, removed links or no sections"

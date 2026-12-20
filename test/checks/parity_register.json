@@ -1,0 +1,811 @@
+{
+  "reference_revision": "6375f0e62a3f5a901121e0cd232781de0b2c9854",
+  "requirements": [
+    {
+      "id": "A01",
+      "behavior": "Open `/`, `/ui`, and `/ui/`. Each serves the app shell, stylesheet, scripts, icon assets and manifest. Reload a deep link and retain its destination. Check correct content types, asset versions, and absence of a theme flash. With scripts disabled, show the enable-JavaScript message.",
+      "setup": "Browser and asset server",
+      "checks": [
+        {"group": "runtime", "fixture": "test/http/host_runtime_test.rb"},
+        {"group": "shell", "fixture": "test/browser/browser_delivery.cjs"},
+        {"group": "appearance", "fixture": "test/http/backdrop_http.cjs"}
+      ],
+      "ci_scope": "Three public shell routes, content types, and consistent advertised versions on initial shell assets.",
+      "ci_gap": "Browser deep-link restore, first paint, theme flash, and the no-script message."
+    },
+    {
+      "id": "A02",
+      "behavior": "Launch with setup or route reads held, offline, rejected, or permanently missing. See loading, a usable auth screen when required, or an explicit failure and Retry. Release a transient failure and confirm recovery. Retry a permanent failure after fixing its cause. Preserve the selected route. Honor reduced motion.",
+      "setup": "A01, controlled HTTP failures",
+      "checks": [
+        {"group": "shell", "fixture": "test/browser/shell_startup.cjs"},
+        {"group": "shell", "fixture": "test/browser/browser_delivery.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "First-paint loading, initial-route retries, and reduced motion in the browser."
+    },
+    {
+      "id": "A03",
+      "behavior": "At protected startup, missing or bad bearer credentials show the password field. Save a valid fixture token, reconnect, and reload. The same browser origin retains the credential. A separate context must authenticate. A 401 after startup restores the auth path. A host configured for tokenless local use opens directly.",
+      "setup": "A01, protected and local fixtures",
+      "checks": [
+        {"group": "runtime", "fixture": "test/http/host_runtime_test.rb"},
+        {"group": "access", "fixture": "test/browser/connection_browser.cjs"},
+        {"group": "access", "fixture": "test/browser/original_access.cjs"}
+      ],
+      "ci_scope": "Missing and wrong headers return 401. Valid bearer and bare tokens work. Anonymous loopback returns the catalog.",
+      "ci_gap": "Password field, browser credential persistence and isolation, and reauthentication without losing the route."
+    },
+    {
+      "id": "A04",
+      "behavior": "Open Now, Agents, Schedules, and Settings by click, Tab and Enter, and direct fragment. The active destination has current-page feedback. Check the desktop rail and Settings link. On narrow screens check the three bottom buttons, Settings through More, safe-area padding, hide/show on scroll, and the fixed navigation row in Settings. Test detail Back and Close. Reload and use browser Back or Forward.",
+      "setup": "A01",
+      "checks": [
+        {"group": "shell", "fixture": "test/browser/shell_navigation.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Keyboard and touch navigation, responsive rails, safe areas, and browser history."
+    },
+    {
+      "id": "A05",
+      "behavior": "Start with no visible projects. See onboarding and harness setup guidance. Open New project or Create Welcome Sandbox. Welcome shows and creates its isolated workspace. After success, reach the normal app and the first-agent action. Missing prerequisites and creation errors are visible and recoverable.",
+      "setup": "A02, C01 for manual setup",
+      "checks": [
+        {"group": "automation", "fixture": "test/browser/onboarding_harnesses.cjs"},
+        {"group": "projects", "fixture": "test/browser/hidden_agent_bookmarks.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Empty-catalog onboarding, Welcome Sandbox creation, and recovery controls."
+    },
+    {
+      "id": "A06",
+      "behavior": "On Now, see active and attention items in their sections. Answer next opens the first waiting inquiry. With no attention items, show the original empty illustration and copy. Stale or unavailable peer items cannot be used as ready Now work.",
+      "setup": "A04, A08, B08, D01, E02",
+      "checks": [
+        {"group": "schedules", "fixture": "test/browser/schedule_parity_browser.cjs"},
+        {"group": "shell", "fixture": "test/browser/now_mascot_browser.cjs"},
+        {"group": "inquiries", "fixture": "test/browser/inquiry_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Now attention ordering, Answer next, empty artwork, and unavailable peer rows."
+    },
+    {
+      "id": "A07",
+      "behavior": "In Agents, find and open a project by metadata even if it has zero agents. Press Enter to open the first match. Clear a query to restore the list. Distinguish an empty catalog, no matches, and unavailable data. Select the intended server when project names or keys coincide.",
+      "setup": "A04, E02 for peer case",
+      "checks": [
+        {"group": "agents", "fixture": "test/browser/catalog_browser.cjs"},
+        {"group": "runtime", "fixture": "test/http/host_runtime_test.rb"}
+      ],
+      "ci_scope": "The public catalog includes a visible zero-agent project and omits hidden projects.",
+      "ci_gap": "Metadata search, keyboard activation, clearing filters, and server selection in Agents."
+    },
+    {
+      "id": "A08",
+      "behavior": "Select a project from Agents. Project detail shows identity, workspace, available Git metadata and project agents. Open New agent from that project. Confirm the selected project survives refresh and becomes the actual create target. Return from agent-linked project detail to the originating agent.",
+      "setup": "A07, fixture with a Git project",
+      "checks": [
+        {"group": "projects", "fixture": "test/browser/project_changes_browser.cjs"},
+        {"group": "task-entry", "fixture": "test/browser/full_agent_form_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Project selection and return route, Git metadata, and project persistence in the agent form."
+    },
+    {
+      "id": "A09",
+      "behavior": "Open the Create menu with its button or Arrow Up/Down. Choose New agent or New project. Open Quick Agent directly with the eligible bare `c` shortcut. Expand Options and inspect Project, Name, Harness, Model, and Effort. Change the project while retaining prompt and name. Verify explicit project scope, saved default, fallback to a visible project, and disabled or invalid choices. Retry an options load that failed. Escape closes the dialog and restores focus.",
+      "setup": "A07, harness catalog, E09 for saved-default case",
+      "checks": [
+        {"group": "automation", "fixture": "test/browser/automation_readiness.cjs"},
+        {"group": "peers", "fixture": "test/browser/original_peer_details.cjs"},
+        {"group": "task-entry", "fixture": "test/browser/full_agent_form_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Create-menu keyboard shortcuts, options loading and retry, saved defaults, and focus return."
+    },
+    {
+      "id": "A10",
+      "behavior": "In Quick Agent use Create to leave the agent idle, or Create and run to start it. Enter runs and Shift+Enter inserts a line. With a valid prompt, observe creation in progress, then the canonical agent in the intended project and its actual running or completed state. A supported result can name an unnamed agent. Keep a supplied name. Invalid creation displays recovery, and a lost reply can be resolved without a duplicate.",
+      "setup": "A08 or A09, synthetic adapter, durable request receipt",
+      "checks": [
+        {"group": "task-entry", "fixture": "test/browser/agent_titles_browser.cjs"},
+        {"group": "agents", "fixture": "test/http/agent_runs_http_test.rb"}
+      ],
+      "ci_scope": "Create idle or start in the selected project. A lost response or reordered retry returns one agent and launches one worker.",
+      "ci_gap": "Keyboard submission, progress and recovery controls, and automatic or explicit name rendering."
+    },
+    {
+      "id": "A11",
+      "behavior": "Open a saved idle agent and send a prompt to start it. Check the direct Start API separately for a saved agent with an initial prompt. Show running state and output. Stop only when an active run can be stopped. Confirm stop settles and the stopped state persists. Send a subsequent prompt and resume the same native session where supported. Exercise launch failure and show the actionable error.",
+      "setup": "A10, process supervisor and deterministic adapter",
+      "checks": [
+        {"group": "agents", "fixture": "test/browser/continue_runs_browser.cjs"},
+        {"group": "agents", "fixture": "test/http/agent_runs_http_test.rb"}
+      ],
+      "ci_scope": "A missing provider rejects start. A local fixture launches, receives the exact prompt, and returns a terminal result.",
+      "ci_gap": "Direct start of a saved agent, stop protection and UI, and continuation of a native provider session."
+    },
+    {
+      "id": "A12",
+      "behavior": "Open Conversation. See agent identity, project, harness, run state, times, and the latest user and assistant messages in order. A completion away from the active conversation becomes unread. Opening and reading it clears unread across Now, Agents, and the switcher. Polling cannot change selection or suppress a later unread result.",
+      "setup": "A10, stored conversation and results",
+      "checks": [
+        {"group": "history", "fixture": "test/browser/conversation_history_browser.cjs"},
+        {"group": "schedules", "fixture": "test/browser/schedule_execution_browser.cjs"},
+        {"group": "agents", "fixture": "test/http/agent_runs_http_test.rb"}
+      ],
+      "ci_scope": "Conversation returns the user and assistant turns. The current read acknowledgement and counts survive restart.",
+      "ci_gap": "Visible Conversation metadata and unread cues across surfaces during background polling."
+    },
+    {
+      "id": "A13",
+      "behavior": "Open Summary from a completed run or the Summary control. Show result status, text or ordered rich sections, relevant links and attachments, and a useful empty or loading state. Read the result through a stable run-specific URL. Reload the browser and restart the disposable server, then compare the same run ID, result, and conversation. Complete another run and open both history entries independently.",
+      "setup": "A10, A12, durable results",
+      "checks": [
+        {"group": "history", "fixture": "test/browser/summary_parity_browser.cjs"},
+        {"group": "history", "fixture": "test/browser/delegated_inquiry_summary_browser.cjs"},
+        {"group": "task-entry", "fixture": "test/browser/daily_browser.cjs"},
+        {"group": "providers", "fixture": "test/providers/provider_run_events.rb"},
+        {"group": "agents", "fixture": "test/http/agent_runs_http_test.rb"},
+        {"group": "task-entry", "fixture": "test/browser/task_browser.cjs"}
+      ],
+      "ci_scope": "A completed result ID and its conversation survive restart. The same create receipt reopens that result.",
+      "ci_gap": "The Summary browser fixtures cover rich rendering, historical links, independent run selection and per-run delegated actions outside signoff. Older Tycho Next records without an originating run ID cannot supply delegated action history."
+    },
+    {
+      "id": "A14",
+      "behavior": "From Now, Agents, Schedules, or a detail screen, open the logo switcher or press Cmd/Ctrl+K. Filter by name and project, see unread state, change order or delegated tree disclosure, and open a selected conversation. Test Arrow Up/Down, Enter, Escape to clear then close, and Alt+Right to show linked agents. Check empty matches and focus return.",
+      "setup": "A04, A07, A12, B13",
+      "checks": [
+        {"group": "agents", "fixture": "test/browser/switcher_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Switcher shortcut, filtering, tree disclosure, keyboard navigation, and focus return."
+    },
+    {
+      "id": "A15",
+      "behavior": "Test shell refresh, manual Refresh conversation, eligible touch pull-to-refresh, and automatic quick and idle updates. In a hidden or unfocused window, check each background timer's reduced or paused behavior. On return, catch up without losing selected route, scroll position, focus, open panels, or active form input.",
+      "setup": "A02, A04, A12",
+      "checks": [
+        {"group": "live", "fixture": "test/browser/live_updates_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Manual and touch refresh, hidden-tab timing, and preserving scroll, focus and input."
+    },
+    {
+      "id": "A16",
+      "behavior": "With stream support, the app obtains an authenticated, origin-bound ticket and applies state from `/live`. Observe changes to activity, projects, schedules, or open conversation from another fixture context. Disconnect the stream, confirm polling recovery, then reconnect. Check stale reads against a newer change, and reject invalid credentials or origins at the public boundary.",
+      "setup": "A03, A15, local stream and failure fixture",
+      "checks": [
+        {"group": "live", "fixture": "test/browser/live_updates_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Origin-bound live tickets, streaming reconnect, polling fallback, and stale-read ordering."
+    },
+    {
+      "id": "A17",
+      "behavior": "Use menus, popovers, confirmation dialogs, and form submit/cancel by keyboard and touch. Check arrow and Home/End navigation where implemented, visible focus, Escape and outside dismissal, return focus, and error or pending announcements. At narrow widths and in landscape, exercise horizontal action-strip scrolling, flyout edges, modal stacking, safe areas and no horizontal page overflow. Compare light and dark under both normal and reduced motion.",
+      "setup": "A04, representative populated surfaces",
+      "checks": [
+        {"group": "shell", "fixture": "test/browser/shell_surfaces_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Dialog keyboard behavior, announced errors, responsive overflow and focus under motion and theme variants."
+    },
+    {
+      "id": "B01",
+      "behavior": "In Agents, test each sort option and server filter with named projects, duplicate names, and distinct activity times. Check grouped and flat views, tree disclosure, search relevancy, active and archived filters, archive page loading, no matches, and stable ordering across updates.",
+      "setup": "A07, A16, E02 for peers, archive fixture",
+      "checks": [
+        {"group": "agents", "fixture": "test/browser/catalog_browser.cjs"},
+        {"group": "peers", "fixture": "test/browser/connected_servers_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Agent sort and search order, grouping, scope, archive paging, and updates in the browser."
+    },
+    {
+      "id": "B02",
+      "behavior": "From project New agent, open the full form. Test optional name, required prompt, advanced settings, Custom prompt defaults, configured template compatibility, harness/model/effort, and Global/Prompt template/Disabled response style. Test Create and Run and Create. Cancel returns without saving.",
+      "setup": "A08, A10, E07, E09",
+      "checks": [
+        {"group": "task-entry", "fixture": "test/browser/full_agent_form_browser.cjs"},
+        {"group": "agents", "fixture": "test/browser/lifecycle_template_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Full creation form, saved templates, response styles, and cancel behavior."
+    },
+    {
+      "id": "B03",
+      "behavior": "Conversation More opens edit for eligible agents. Change the name and offered defaults or prompt, save, and verify loaded settings. Changing harness loads model and effort choices from the agent's owner. Keep a custom model if the harness stays the same. Cancel restores prior values. Running sessions show a protected state with a Stop path where offered.",
+      "setup": "A11, B02",
+      "checks": [
+        {"group": "agents", "fixture": "test/browser/agent_lifecycle_browser.cjs"},
+        {"group": "agents", "fixture": "test/browser/lifecycle_template_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Edit and cancel, harness-specific model and effort choices, owner-specific catalogs from current and older peers, and changing settings after stopping a running agent."
+    },
+    {
+      "id": "B04",
+      "behavior": "Open Archive, inspect effects and available choices, and confirm or cancel. Clone agent creates a copy and keeps the source active. Clone and archive creates a new agent with the selected configuration and leaves the source history in the archive. Archived Conversation, Summary, and attachments can be opened read-only. Verify the running-session stop-and-archive confirmation, delegation choices, navigation after completion, and failed-action recovery.",
+      "setup": "A13, B02, B13",
+      "checks": [
+        {"group": "agents", "fixture": "test/browser/agent_lifecycle_browser.cjs"},
+        {"group": "agents", "fixture": "test/browser/lifecycle_template_browser.cjs"},
+        {"group": "peers", "fixture": "test/browser/peer_focus_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Archive confirmation, clone options, stop protection, delegated choices, and archived detail surfaces."
+    },
+    {
+      "id": "B05",
+      "behavior": "Use the Agents bulk menu. Enter or leave selection, select rows or all eligible visible rows, preview the affected agents, choose delegate handling, and confirm or cancel. Unavailable and ineligible targets remain protected. Check what the preview says will happen to active or queued work. The list reflects completed items and retains actionable failures.",
+      "setup": "B01, B04, B13",
+      "checks": [
+        {"group": "agents", "fixture": "test/browser/agent_lifecycle_browser.cjs"},
+        {"group": "peers", "fixture": "test/browser/peer_focus_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Bulk selection and cancellation, owner selection, delegated work handling and partial failures."
+    },
+    {
+      "id": "B06",
+      "behavior": "Use the composer and its full-screen editor. Test desktop Enter to send, Shift+Enter for a new line, and Cmd/Ctrl+Enter to submit. On touch keyboards, Enter can insert a line. Check focus containment, X and Escape, route changes, the mobile visual viewport, keyboard scroll, and reload. Draft text, selection and open controls survive refresh. Next saves unsent attachments by agent and tab for up to 24 hours of inactivity. After reload, Next restores available files and reports how many files need reattaching. The warning stays with the draft after a rejected upload or cancelled send. Acceptance clears the submitted files and warning and preserves newer drafts. Test disabled/composing key events and input restored after a send failure.",
+      "setup": "A12, A15",
+      "checks": [
+        {"group": "composer", "fixture": "test/browser/composer_browser.cjs"},
+        {"group": "composer", "fixture": "test/browser/draft_attachments_browser.cjs"},
+        {"group": "agents", "fixture": "test/browser/prompt_queue_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Desktop and touch composer behavior, draft file restoration, and retry require browser checks."
+    },
+    {
+      "id": "B07",
+      "behavior": "In the composer, open the skills picker and trigger it from supported harness input. Filter and select with keyboard or pointer, confirm insertion, and handle unavailable or empty skills. Attach a file by picker, paste, or drop. See staged attachment or PR context, remove it before sending, handle rejected files, and verify the accepted message shows its attachments once.",
+      "setup": "B06, C07 for file viewing, C12 for PR context, preinstalled test skills",
+      "checks": [
+        {"group": "composer", "fixture": "test/browser/composer_controls.cjs"},
+        {"group": "composer", "fixture": "test/browser/composer_browser.cjs"},
+        {"group": "attachments", "fixture": "test/http/attachment_completion_http.cjs"}
+      ],
+      "ci_scope": "The staged file reaches a fixture worker with its exact bytes. A repeated send keeps the same attachment ID after restart.",
+      "ci_gap": "Skills picker and attachment staging, paste/drop, removal, and visible error handling."
+    },
+    {
+      "id": "B08",
+      "behavior": "Open a waiting agent from Now or Conversation. Render the question, required labels, help, and all seven field types (text, multiline, number, integer, boolean, select, multi-select). Exercise optional feedback, required checks, false and zero, choices, inline and full-screen layout, and small-screen disclosure. Submit an answer and see a single retained answer and resume.",
+      "setup": "A12, B06, structured inquiry fixture",
+      "checks": [
+        {"group": "inquiries", "fixture": "test/browser/inquiry_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Seven inquiry field types, validation, mobile presentation and unchanged answer across resume."
+    },
+    {
+      "id": "B09",
+      "behavior": "From the inquiry menu, dismiss and restore the same unresolved inquiry. Exercise failed or delayed answer delivery, Retry, Remove, and answer correction. Check receipt reconciliation across reload and stale responses, incompatible or corrupt state, and permission or ownership blockers. Lose an accepted answer's reply and retry with the original ID and file. Confirm one answer and one resume.",
+      "setup": "B08, durable receipt fixture",
+      "checks": [
+        {"group": "inquiries", "fixture": "test/browser/inquiry_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Dismiss and restore, answer correction, stale or delayed responses and receipt recovery in the UI."
+    },
+    {
+      "id": "B10",
+      "behavior": "Send to an idle or busy agent. Exercise Send prompt and Queue. Check accepted queue entries with time-based eligibility. Reopen the browser with an uncertain or unsent submission. Retry or remove it, and confirm independent agents or tabs keep the right drafts and accepted receipts. Test no duplicate message on response loss and no older reply overwriting newer state.",
+      "setup": "A11, B06, queue and prompt receipt store",
+      "checks": [
+        {"group": "agents", "fixture": "test/browser/prompt_queue_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Busy and idle composer controls, delay, uncertain writes, and browser draft isolation."
+    },
+    {
+      "id": "B11",
+      "behavior": "Open queued messages. See order, source, delay and eligibility, and protected batches. Edit or delete an eligible entry. Select one or all, Process selected/all, and Remove selected/all with confirmation. A stale selection, uncertain outcome, or delayed response must preserve newer state and offer accurate retry or reconciliation. Show manual, delivered, and processing states.",
+      "setup": "B10, synthetic scheduled entry for source checks",
+      "checks": [
+        {"group": "agents", "fixture": "test/browser/prompt_queue_browser.cjs"},
+        {"group": "agents", "fixture": "test/browser/queue_recovery_browser.cjs"},
+        {"group": "runtime", "fixture": "test/http/queue_cli_test.rb"}
+      ],
+      "ci_scope": "The runtime CLI checks FIFO partial selection, a stale snapshot, an audited removal, an authenticated named target, and process replay without a second worker launch.",
+      "ci_gap": "Protected queue groups, selected and bulk actions, and stale selection recovery."
+    },
+    {
+      "id": "B12",
+      "behavior": "Exercise a failed queue launch or processing failure. Read its recovery state, then Retry or Discard. Protect accepted work and test partial or terminal completion, a settled queue, and a repeated operation after restart. Verify queued and delegated-result notices appear in Conversation in the right order.",
+      "setup": "B10–B11, runner and queue fault fixtures",
+      "checks": [
+        {"group": "agents", "fixture": "test/browser/queue_recovery_browser.cjs"},
+        {"group": "runtime", "fixture": "test/http/queue_cli_test.rb"}
+      ],
+      "ci_scope": "The runtime CLI checks repeated claims, partial and idempotent completion, invalid dispositions, a retained failed batch, and discard with an audited reason while newer work stays pending.",
+      "ci_gap": "Retry or discard of failed queue work, restart, and ordered Conversation notices."
+    },
+    {
+      "id": "B13",
+      "behavior": "Open Linked agents from Conversation and the switcher. Show parent, children, archived references, ownership and stale or unavailable targets. Navigate to a target, disconnect or reconnect where offered, and verify delegated creation, start, callbacks and reports appear in chronological order with readable result fields.",
+      "setup": "A12, E02 for peer case, delegated fixture",
+      "checks": [
+        {"group": "agents", "fixture": "test/browser/agent_lifecycle_browser.cjs"},
+        {"group": "peers", "fixture": "test/browser/peer_focus_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Linked-agent surfaces, ownership transitions, delegated provider callbacks and report order."
+    },
+    {
+      "id": "B14",
+      "behavior": "Use Conversation's scroll controls. Load older blocks without duplicates or a scroll jump. Catch up to new output intentionally. Open or copy tool and message blocks, expand full content, follow result links, and compare Markdown, code, tables, tool groups, system notices, validation retries, and large-conversation behavior.",
+      "setup": "A12, A15, C08 for rich content",
+      "checks": [
+        {"group": "history", "fixture": "test/browser/conversation_history_browser.cjs"},
+        {"group": "live", "fixture": "test/browser/live_updates_browser.cjs"},
+        {"group": "agents", "fixture": "test/http/agent_runs_http_test.rb"}
+      ],
+      "ci_scope": "Conversation tail and older-page endpoints return the correct turns and paging state.",
+      "ci_gap": "Scroll anchoring and render behavior for tool output, large content, copied blocks and rich text."
+    },
+    {
+      "id": "B15",
+      "behavior": "Open Conversation settings and header controls. Verify project, harness/model/effort, response-style source, timing and run/session labels and copy feedback. Verify action availability changes on run, completed, archived, and missing-agent states.",
+      "setup": "A12, B03, E09",
+      "checks": [
+        {"group": "history", "fixture": "test/browser/conversation_history_browser.cjs"},
+        {"group": "focus", "fixture": "test/browser/agent_panels_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Conversation header details, clipboard feedback, and control availability across states."
+    },
+    {
+      "id": "B16",
+      "behavior": "Test context-pressure warnings. Exercise Acknowledge, Dismiss, Start New, Start with Handoff, and Archive for the states that permit them. Verify lifecycle state and access to the old run. Induce a context replacement interruption. Retry or clear the recovery and check the resulting conversation and messages. Show circuit-breaker recovery notices.",
+      "setup": "A11–A13, deterministic context failure fixture",
+      "checks": [
+        {"group": "history", "fixture": "test/browser/conversation_history_browser.cjs"},
+        {"group": "schedules", "fixture": "test/browser/scheduled_context_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Context warnings, replacement actions, interrupted handoffs, and circuit-breaker recovery."
+    },
+    {
+      "id": "B17",
+      "behavior": "Open Focus or open the empty Focus surface through Side Conversations. Refresh Focus, expand or collapse all, open and close groups, add and edit items, edit group title and description, check or reopen one item or a group, delete a group and clear all. Verify Completed, collapse state, limits, save conflict, and persistence through refresh/restart. View and download referenced attachments. Archived Focus is readable.",
+      "setup": "A12, C07 for attachment actions, revisioned Focus fixture",
+      "checks": [
+        {"group": "focus", "fixture": "test/browser/focus_browser.cjs"},
+        {"group": "focus", "fixture": "test/http/focus_http_test.cjs"}
+      ],
+      "ci_scope": "Focus revisions, size and attachment validation, safe repeated saves, stale edits, item identity, restart, and archived read-only access. Preview and download a saved file in active and archived sessions. Retain unavailable references when a registration or its source is removed. Restore file actions when the source returns.",
+      "ci_gap": "Focus layout, collapse state and controls, and keyboard interaction."
+    },
+    {
+      "id": "B18",
+      "behavior": "Use Side Conversations, Conversation, Summary, Focus, attachment and review peers. At widths below 900, 900–1439, and 1440 and above, confirm one, two and three fixed slots. Test entering with Focus, manually closing it, opening several peers, resize, selecting hidden peers again, independent scroll, and current-view persistence when new data arrives.",
+      "setup": "A12–A15, B17 for Focus case",
+      "checks": [
+        {"group": "focus", "fixture": "test/browser/agent_panels_browser.cjs"},
+        {"group": "focus", "fixture": "test/browser/focus_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Slot count across breakpoints, parked views, independent scroll and update persistence."
+    },
+    {
+      "id": "B19",
+      "behavior": "On an eligible idle composer, start Speech with its button or Cmd/Ctrl+Shift+Period. With synthetic recognition, verify transcript preview, stop/apply, Escape cancel, failure feedback, and focus return. Unsupported, blocked, busy, hidden, inquiry or IME contexts leave the shortcut inactive.",
+      "setup": "B06, browser recognition fixture",
+      "checks": [
+        {"group": "composer", "fixture": "test/browser/composer_controls.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Speech preview, apply and cancel, and shortcut guards with synthetic recognition."
+    },
+    {
+      "id": "B20",
+      "behavior": "Show run token/cost data and provider status details when supplied, with model and native subagent breakdowns where available. Distinguish measured values, unpriced/unknown usage, and unavailable historical data. Summary and Conversation identify the same run.",
+      "setup": "A13, deterministic usage fixture",
+      "checks": [
+        {"group": "providers", "fixture": "test/providers/provider_run_events.rb"},
+        {"group": "history", "fixture": "test/browser/conversation_history_browser.cjs"},
+        {"group": "providers", "fixture": "test/providers/provider_parity.rb"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Selected-run usage, costs and native subagent model attribution."
+    },
+    {
+      "id": "C01",
+      "behavior": "From onboarding or Agents, open New project. Enter the name and test Options for key and group. Test automatic key changes, manual override and Use name. The form creates the default workspace. The public create route also accepts a supported folder path and can register an existing folder. Reject conflicting, unsafe or out-of-scope input. After a lost create reply or reload, reconcile one project and show the success dialog and its next actions.",
+      "setup": "A02, disposable user directory, durable receipt",
+      "checks": [
+        {"group": "projects", "fixture": "test/browser/project_onboarding.cjs"},
+        {"group": "runtime", "fixture": "test/http/project_cli_test.rb"}
+      ],
+      "ci_scope": "The project CLI creates and lists disposable projects, rejects duplicate keys and invalid defaults or paths, and routes authenticated commands to a named fixture.",
+      "ci_gap": "Project form defaults, folder registration, and lost-create reconciliation in the browser."
+    },
+    {
+      "id": "C02",
+      "behavior": "From Project → Edit, change project name, group, harness, model and effort. Save, cancel, and re-open after refresh. Use inherited and explicit defaults in a new agent. Check the Project page's Git metadata, commit copy, connectivity, and delayed metadata changes without a lost draft.",
+      "setup": "A08, E07, synthetic Git project",
+      "checks": [
+        {"group": "projects", "fixture": "test/browser/project_changes_browser.cjs"},
+        {"group": "task-entry", "fixture": "test/browser/full_agent_form_browser.cjs"},
+        {"group": "runtime", "fixture": "test/http/project_cli_test.rb"}
+      ],
+      "ci_scope": "The project CLI shows Git metadata, saves supported settings, clears overrides, and retains the previous configuration and workspace after rejected edits.",
+      "ci_gap": "Project settings, inherited agent defaults, Git metadata updates, and draft preservation."
+    },
+    {
+      "id": "C03",
+      "behavior": "In the project Danger zone, type the required confirmation, choose whether to remove identified data, and submit. See impact, loading, progress, completion or retryable failure. Exercise the running-work guard. Verify workspace and unrelated project data stay in place. Test incomplete and resumed deletion with synthetic project and agent state.",
+      "setup": "C02, B04, D06 for schedule case, deletion fault fixture",
+      "checks": [
+        {"group": "projects", "fixture": "test/browser/project_deletion_browser.cjs"},
+        {"group": "runtime", "fixture": "test/http/project_cli_test.rb"}
+      ],
+      "ci_scope": "The project CLI waits for a retention-only archive, retries a failed job, and preserves conversation history after restart, project log bytes, and exact workspace contents.",
+      "ci_gap": "Danger zone confirmation, running guard, purge interruption and restart of deletion."
+    },
+    {
+      "id": "C04",
+      "behavior": "Browse Workspace from project More. Move through directories and breadcrumbs, search and clear results, load more entries, and open a preview. Reload or use Back with path and file in the URL. Check empty folders, hidden-file rules, no matches, inaccessible paths, oversized and binary files, and offline peers.",
+      "setup": "A08, synthetic tree, E02 for peer case",
+      "checks": [
+        {"group": "projects", "fixture": "test/browser/workspace_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Workspace navigation, search, previews, deep links, and peer outage recovery."
+    },
+    {
+      "id": "C05",
+      "behavior": "Open text, Markdown, and supported image previews. For an editable file, enter Edit, expand or close the editor, save or cancel, then verify content after reload. Select Delete file and see the file leave the list while the versioned request runs. A failure restores the row and reports the error. Check stale versions, conflicting operations, search/list updates and navigation during failures. On narrow screens use File actions. Reject traversal and unauthorized image reads through the public endpoint.",
+      "setup": "C04, C08, mutable workspace fixture",
+      "checks": [
+        {"group": "projects", "fixture": "test/browser/workspace_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Workspace edit and delete UI, navigation during a failure, and conflicting file operations."
+    },
+    {
+      "id": "C06",
+      "behavior": "Open See diff from project or agent More. Switch Worktree, Staged and All. Inspect file and hunk rows, Expand all and collapse, and Refresh. Test clean, large, missing and failed diffs and Retry. From an agent, verify the return route.",
+      "setup": "A08, disposable Git repo with staged and unstaged changes",
+      "checks": [
+        {"group": "projects", "fixture": "test/browser/project_changes_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Git tabs and hunks, scope switching, failed diff retry, and return navigation."
+    },
+    {
+      "id": "C07",
+      "behavior": "Find attachments in Conversation, the floating attachment list, Summary and Focus. Open a direct or agent-scoped route, filter by type, switch items, and handle removed or missing items. For links, Open and Copy link. For files, use available Copy image, Copy content, Copy absolute path, Download, Refresh cache, and confirmed Delete. Check auth, source changes, and read-only archived history.",
+      "setup": "A12–A13, typed sample files",
+      "checks": [
+        {"group": "attachments", "fixture": "test/browser/attachment_browser.cjs"},
+        {"group": "attachments", "fixture": "test/browser/attachment_completion_browser.cjs"},
+        {"group": "attachments", "fixture": "test/http/attachment_completion_http.cjs"}
+      ],
+      "ci_scope": "Protected file reads, exact downloads, deleted and reattached file IDs, and stable attachment data after restart.",
+      "ci_gap": "Attachment menu and filter behavior, clipboard actions, live refresh, and read-only archive UI."
+    },
+    {
+      "id": "C08",
+      "behavior": "Render safe Markdown, frontmatter, relative workspace image and URL links, syntax colors and code copy controls, formatted JSON, sandboxed HTML, and Mermaid where allowed. Verify graceful fallbacks, denied unsafe targets, malformed input, and a re-read after content changes. Test click from Summary or Conversation and the document preview's normal scroll owner.",
+      "setup": "C04 or C07, mixed-format fixtures",
+      "checks": [
+        {"group": "attachments", "fixture": "test/browser/attachment_browser.cjs"},
+        {"group": "attachments", "fixture": "test/http/attachment_completion_http.cjs"}
+      ],
+      "ci_scope": "Public text and HTML preview limits, companion assets, and the gzip Mermaid asset with checked bytes.",
+      "ci_gap": "Rendered Markdown, sandboxed HTML, diagram and unsafe-target behavior, scrolling and interactive document controls."
+    },
+    {
+      "id": "C09",
+      "behavior": "In Summary, attachment and review detail headers, use available layout choices Balanced, Widen detail, and Full view. Check the selected icon, immediate content on first entry, saved preference, mobile navigation, bounded independent scroll and restoration after poll. Use Summary previous/next and open or close its attachment and reference menus.",
+      "setup": "A13, B18, C07",
+      "checks": [
+        {"group": "focus", "fixture": "test/browser/agent_panels_browser.cjs"},
+        {"group": "review", "fixture": "test/browser/review_panel_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Responsive detail layouts, navigation controls, and focus or scroll restoration."
+    },
+    {
+      "id": "C10",
+      "behavior": "From agent More → Review, see associated PRs or the no-PR state. Add a valid PR URL, open the provider link, refresh metadata or the diff, and remove the link with confirmation. Observe loading, unavailable provider auth, empty, failed and stale data, and per-request Retry. Verify availability follows the host setup response.",
+      "setup": "A12, synthetic GitHub API, E09",
+      "checks": [
+        {"group": "review", "fixture": "test/browser/review_browser.cjs"},
+        {"group": "review", "fixture": "test/http/review_http.cjs"}
+      ],
+      "ci_scope": "PR routes enforce authorization, add and remove entries, refresh metadata, report provider errors, and recover using a local provider.",
+      "ci_gap": "Review loading, no-PR and provider-auth states, visible Retry, and remove confirmation."
+    },
+    {
+      "id": "C11",
+      "behavior": "Select a PR and a changed file. Check syntax colors on supported source files and the separate added and removed line colors. Use the file picker, review counter, Mark reviewed & advance, and undo review. Switch Code & threads and PR discussion. Navigate selected lines, previous/next thread, thread marker, and comment jumps using pointer and keyboard. For a large diff open the full diff route and return with review state intact. Handle unavailable or changed snapshots.",
+      "setup": "C10, sample small and large diffs",
+      "checks": [
+        {"group": "review", "fixture": "test/browser/review_browser.cjs"},
+        {"group": "review", "fixture": "test/browser/review_syntax_browser.cjs"},
+        {"group": "review", "fixture": "test/browser/review_panel_browser.cjs"},
+        {"group": "review", "fixture": "test/http/review_http.cjs"}
+      ],
+      "ci_scope": "The public diff includes real Git line content, a 421-row full view, and a stable snapshot across stale reads and refresh.",
+      "ci_gap": "File and thread navigation, review marks and undo, and restoring browser state after opening a full diff."
+    },
+    {
+      "id": "C12",
+      "behavior": "In the review queue, compose a private Tycho draft from code or thread references, then open it in Conversation and check its context. Separately create an inline GitHub comment, reply to a thread, and post a discussion comment against a disposable mock. Check draft cancellation, post errors, retry, and lack of duplicate posts on ordinary double activation. Drop the response to an accepted comment, deny the first read-back, and recover the same comment with Check delivery after reload.",
+      "setup": "B06, C11, mock comment API",
+      "checks": [
+        {"group": "review", "fixture": "test/browser/review_browser.cjs"},
+        {"group": "composer", "fixture": "test/browser/composer_review_browser.cjs"},
+        {"group": "review", "fixture": "test/browser/review_confirmation_browser.cjs"},
+        {"group": "review", "fixture": "test/http/review_http.cjs"}
+      ],
+      "ci_scope": "A local provider receives one explicit inline or discussion write. A replay or lost response preserves the existing comment.",
+      "ci_gap": "Private draft creation and restoration, comment UI confirmation, inline reply controls and failure feedback."
+    },
+    {
+      "id": "D01",
+      "behavior": "Open Schedules and see configured entries, statuses, next run, current session, count, and section order. Check Now's schedule attention and the empty Create schedule action. Updates from another client preserve the list and current route.",
+      "setup": "A04, A16, schedule store",
+      "checks": [
+        {"group": "schedules", "fixture": "test/browser/schedule_parity_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Schedule list content, order and state, schedule attention on Now, and updating from another client."
+    },
+    {
+      "id": "D02",
+      "behavior": "Create from Schedules or a project action where offered. Edit an existing schedule with immutable key; test name, project, cron, timezone, end time, session name, harness/model/effort, system prompt and run prompt. Validate required fields and time values. Save or cancel. Reload and verify changes, preserved drafts and ordering between save, poll and navigation.",
+      "setup": "D01, A08, E07",
+      "checks": [
+        {"group": "schedules", "fixture": "test/browser/schedule_browser.cjs"},
+        {"group": "schedules", "fixture": "test/browser/schedule_model_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Schedule form validation, models and defaults, cancel, poll and saved draft ordering."
+    },
+    {
+      "id": "D03",
+      "behavior": "Open the file-backed message editor by direct link or Edit message where exposed. Save or cancel Markdown. Test a missing schedule, the No Markdown file state for inline content, a stale edit, and unavailable file or invalid path feedback. Edit inline content in D02. Confirm a later run reads the intended content once.",
+      "setup": "D02, disposable message source",
+      "checks": [
+        {"group": "schedules", "fixture": "test/browser/schedule_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "File-backed message navigation, stale and missing files, and the next run reading the saved message."
+    },
+    {
+      "id": "D04",
+      "behavior": "From the list and Conversation's schedule menu, run now, pause, resume, and resume-and-run where shown. Open the current session. While its process is running, Run now and Resume and run return HTTP 409, record an overlap, and retain its queue and process count. Check a separate schedule in the same workspace, delivery of pending prompts, automatic overlap, cutoff, paused, stopped, error and retryable states.",
+      "setup": "A11–A13, B11 for pending prompts",
+      "checks": [
+        {"group": "schedules", "fixture": "test/browser/schedule_execution_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Run, pause and resume controls, 409 overlap, queue retention, and scheduled cutoff and retry."
+    },
+    {
+      "id": "D05",
+      "behavior": "Archive one current session or use Archive all sessions, keeping schedules configured. Use Refresh session to archive and run a fresh generation. Verify the next session link, prior history, protection of active runs and behavior during a partial failure.",
+      "setup": "D04, B04",
+      "checks": [
+        {"group": "schedules", "fixture": "test/browser/scheduled_context_browser.cjs"},
+        {"group": "schedules", "fixture": "test/browser/schedule_execution_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Session archive and refresh, partial failure, and earlier session navigation."
+    },
+    {
+      "id": "D06",
+      "behavior": "Remove a schedule from the agent header while retaining Conversation history. Delete from Schedules and check confirmation, remaining list and active-run protections. Confirm archived schedule records do not appear in the active list.",
+      "setup": "D04, B04",
+      "checks": [
+        {"group": "schedules", "fixture": "test/browser/schedule_browser.cjs"},
+        {"group": "schedules", "fixture": "test/browser/schedule_execution_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Removal from Conversation and deletion from Schedules while protecting a running session."
+    },
+    {
+      "id": "D07",
+      "behavior": "From Schedules More, Start, Stop and Restart the daemon when offered. Check confirmation, status transition, healthy/stale/stopped indication, failures and reload. Observe a due run and handling while the daemon is unavailable.",
+      "setup": "D01, D04, disposable daemon and clock",
+      "checks": [
+        {"group": "schedules", "fixture": "test/browser/schedule_execution_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Daemon control and status, due-run dispatch, and unavailable daemon recovery."
+    },
+    {
+      "id": "D08",
+      "behavior": "From an eligible Conversation choose Loop session. Use interval and cutoff defaults, choose a reusable prompt or type one, save and start, then verify the same session becomes scheduled. Observe launch on save, daemon start when required, stop at cutoff, and rejection for a running or already scheduled agent.",
+      "setup": "A11, D02, D04, D07, E09 defaults",
+      "checks": [
+        {"group": "schedules", "fixture": "test/browser/schedule_execution_browser.cjs"},
+        {"group": "automation", "fixture": "test/browser/configuration_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Loop-session setup, launch on save, reuse of a prompt, and cutoff or rejection."
+    },
+    {
+      "id": "E01",
+      "behavior": "Open Settings and each section jump (Connection, Servers, Notifications, Automation, Skills, Configuration). Check active-section feedback and desktop/mobile scroll ownership. In Connection, copy the access URL and inspect connection details and auth state. Open the copied URL from a separate browser. Check an explicit listening address and an advertised proxy URL, including the secure-origin live connection. Inspect built-in safety notices, logs/storage copy controls and refresh facts in Settings. Recheck status in the header menu.",
+      "setup": "A02–A04, service diagnostics fixture",
+      "checks": [
+        {"group": "shell", "fixture": "test/browser/shell_navigation.cjs"},
+        {"group": "access", "fixture": "test/browser/connection_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Settings jumps and scroll, copy controls, separate browser access, and secure proxy live connection."
+    },
+    {
+      "id": "E02",
+      "behavior": "Add a disposable peer through Settings. Check name, URL validation, optional token, cancellation and failure feedback. Confirm local is always present. Observe Online, Offline, Stale or Token required states and scope identical resource keys by owner across list, project, agent, archive, attachment and action requests. The browser talks to the serving host, which brokers the correct peer.",
+      "setup": "A03, independent synthetic local and peer services",
+      "checks": [
+        {"group": "peers", "fixture": "test/browser/connected_servers_browser.cjs"},
+        {"group": "peers", "fixture": "test/http/connected_server_broker_http.cjs"}
+      ],
+      "ci_scope": "The serving host brokers duplicate keys, conversation, archive and attachment data to the correct peer. A peer can fail independently.",
+      "ci_gap": "Settings creation and cancellation, status labels, server selection and owner-scoped browser actions."
+    },
+    {
+      "id": "E03",
+      "behavior": "From Servers menus, Refresh all or one, edit display name and Server/Computer icon, copy URL, replace a token, forget cached data, and remove a peer. Check confirmation and error results. Verify private credential persistence, owner-only overrides and legacy token promotion behavior with isolated state. Distinguish forgetting cached data from removing a server.",
+      "setup": "E02, private synthetic token store",
+      "checks": [
+        {"group": "peers", "fixture": "test/browser/connected_servers_browser.cjs"},
+        {"group": "peers", "fixture": "test/http/connected_server_broker_http.cjs"},
+        {"group": "runtime", "fixture": "test/http/server_cli_test.rb"}
+      ],
+      "ci_scope": "Peer credential precedence, inline token promotion, legacy fallback, and exclusion of fixture tokens from public state. The server CLI checks key selection, login, verification, logout and restart with two disposable protected peers.",
+      "ci_gap": "Refresh, edit, forget and remove menus, user confirmation, and cache behavior in the browser."
+    },
+    {
+      "id": "E04",
+      "behavior": "In host and peer menus, observe version/update availability and Restart/Update controls where supported. Confirm first, report progress and failure, then reconnect and reload the browser after replacement. Verify cache reset and preservation of the destination. Run only with a stub updater and disposable processes.",
+      "setup": "E01–E03, disposable restart/update fixture",
+      "checks": [
+        {"group": "runtime", "fixture": "test/http/runtime_cli_test.rb"},
+        {"group": "peers", "fixture": "test/browser/connected_servers_browser.cjs"},
+        {"group": "peers", "fixture": "test/browser/peer_focus_browser.cjs"}
+      ],
+      "ci_scope": "CLI argument checks are portable. On POSIX, the CLI distinguishes a slow detailed probe from an unreachable host, verifies authentication and lifecycle failures, and reaches the replacement instance.",
+      "ci_gap": "Browser confirmation, progress, cache reset, reconnection, and retained destination."
+    },
+    {
+      "id": "E05",
+      "behavior": "Open Notifications. When supported, enable permission and subscription, check subscribed state, send a test, and disable. Verify denied, unavailable, insecure or unconfigured states. Simulate background and foreground delivery, silent notifications, grouping tags, unread icon badge set/clear and notification clicks into active, archived, or unavailable targets. Verify reopening an existing page and opening a new page.",
+      "setup": "A03, A12, browser permissions, disposable HTTPS or loopback and mock push",
+      "checks": [
+        {"group": "notifications", "fixture": "test/browser/notifications_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Browser push permissions and subscriptions, delivery, native badge, and notification clicks."
+    },
+    {
+      "id": "E06",
+      "behavior": "In Agent notification debugger, choose an agent and event, preview, then send only on explicit action and only to the synthetic subscription for this browser. See eligibility and redacted diagnostics. On click, capture the trace through the service worker and app. Export and clear the trace, then verify private fields remain absent.",
+      "setup": "E05, synthetic notification data",
+      "checks": [
+        {"group": "notifications", "fixture": "test/browser/notifications_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Notification debugger targeting, trace export or clear, and redaction across service worker and app."
+    },
+    {
+      "id": "E07",
+      "behavior": "In Automation, inspect harness readiness, version, schema and safety warnings. Expand healthy checks. Refresh harness status/catalogs and check authentication per harness, with unavailable, unknown, unauthenticated and authenticated examples. Edit displayed model and effort catalogs and verify dependent agent, project, schedule, and Quick Agent options. Include built-in and configured custom profiles.",
+      "setup": "E01, synthetic harness executables and catalog",
+      "checks": [
+        {"group": "automation", "fixture": "test/browser/automation_readiness.cjs"},
+        {"group": "automation", "fixture": "test/browser/onboarding_harnesses.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Automation readiness and harness auth variants, and edited catalogs reaching the dependent forms."
+    },
+    {
+      "id": "E08",
+      "behavior": "In Skills, show missing, installed, outdated, blocked and error cases per profile. Confirm installation and update as separate actions. Verify the reported skill and adapter root and the result in the supported composer picker.",
+      "setup": "E01, B07 for picker checks, isolated skill root",
+      "checks": [
+        {"group": "composer", "fixture": "test/browser/composer_controls.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Separate skills install and update, per-harness state, and installed skill visibility in the composer."
+    },
+    {
+      "id": "E09",
+      "behavior": "In Configuration and Automation, save or clear the global Quick Agent default. Add, edit, cancel and remove response style; distinguish Global, template override and Disabled in an agent run. Change loop defaults and create/edit/remove reusable loop prompts. Reload and check dependent screens preserve the saved configuration.",
+      "setup": "E01, isolated configuration",
+      "checks": [
+        {"group": "automation", "fixture": "test/browser/configuration_browser.cjs"},
+        {"group": "task-entry", "fixture": "test/browser/full_agent_form_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Persisted configuration defaults, response style modes, reusable loop prompts, and dependent forms."
+    },
+    {
+      "id": "E10",
+      "behavior": "Open Hidden projects from Settings and its legacy fragment. Expand groups, hide or show a project or group, and check counts. Verify Agents, creation pickers and the onboarding boundary after refresh. On a save failure, preserve the last committed state and expose the error.",
+      "setup": "E01, visible and hidden project fixtures",
+      "checks": [
+        {"group": "projects", "fixture": "test/browser/project_visibility_browser.cjs"},
+        {"group": "projects", "fixture": "test/browser/hidden_agent_bookmarks.cjs"},
+        {"group": "runtime", "fixture": "test/http/memory_handoff_cli_test.rb"}
+      ],
+      "ci_scope": "The runtime CLI confirms that hiding a project through PATCH /settings/hidden removes its historical agent-run records from the memory handoff export on the next request.",
+      "ci_gap": "Hidden project settings and picker filtering, saved state after refresh, and recovery from a rejected save."
+    },
+    {
+      "id": "E11",
+      "behavior": "Select System, Dark or Light; follow OS changes and restore the choice on reload. Select built-in and custom palettes and gallery themes. Read or copy the theme guide, load/import/save valid JSON, reject invalid JSON, delete an eligible theme, and restore fallback. Change the startup text and exercise motion preferences and status feedback.",
+      "setup": "E01, A01",
+      "checks": [
+        {"group": "appearance", "fixture": "test/browser/appearance_browser.cjs"},
+        {"group": "appearance", "fixture": "test/browser/backdrop_browser.cjs"}
+      ],
+      "ci_scope": null,
+      "ci_gap": "Theme and OS preference changes, palette import and fallback, startup text, and motion preferences."
+    },
+    {
+      "id": "E12",
+      "behavior": "Use theme photo or saved backdrop. Upload, migrate a local image, select it from the server library, adjust strength, vignette and focal position, remove selection or delete an image, download and retry. Observe validation, fallback and permission errors. Test independent dark/light selections and multiple browser contexts against the same disposable host.",
+      "setup": "E11, synthetic PNG/JPEG/WebP, protected image library",
+      "checks": [
+        {"group": "appearance", "fixture": "test/browser/backdrop_browser.cjs"},
+        {"group": "appearance", "fixture": "test/http/backdrop_http.cjs"},
+        {"group": "runtime", "fixture": "test/http/runtime_cli_test.rb"}
+      ],
+      "ci_scope": "Protected image list, publish, read, replace and delete; exact blobs and ETags; invalid PNG rejection and recovery after a failed publish. POSIX runtime CLI list, upload, replace, remove, local and named targets, locale and argument handling, and JSON errors.",
+      "ci_gap": "Theme and backdrop UI, focal controls, local migration, independent themes, and two browser contexts."
+    },
+    {
+      "id": "E13",
+      "behavior": "Run harness list without a web host. List built-ins and custom profiles from local catalogs. Enable discovery and filter by exact harness key and model value. Report catalog source, model and harness reasoning scopes, unavailable probes, and invalid selections in text and JSON.",
+      "setup": "Private disposable state and fixture harness executables. See docs/CLI.md for the comparison with Tycho at 5536794b.",
+      "checks": [
+        {"group": "runtime", "fixture": "test/http/runtime_cli_test.rb"}
+      ],
+      "ci_scope": "CLI argument validation, offline and discovered catalog rows, exact filters across locales, invalid UTF-8, configured ID limits, fallback, reasoning and defaults, and output channels. POSIX fixtures check heading and diagnostic filtering through the CLI and host catalog route.",
+      "ci_gap": "The current Tycho comparison and matched terminal captures use separate fixture runs. The checked-in fixture verifies Tycho Next."
+    },
+    {
+      "id": "E14",
+      "behavior": "Retire the debug claude alias and Claude doctor flags. Use Automation to check Claude authentication and read the saved snapshot with doctor --json.",
+      "setup": "See E07. See docs/CLI.md for the comparison with current Tycho at 39092a6e.",
+      "checks": [
+        {"group": "runtime", "fixture": "test/http/runtime_cli_test.rb"},
+        {"group": "automation", "fixture": "test/browser/automation_readiness.cjs"}
+      ],
+      "ci_scope": "Runtime CLI exit codes, error output channels, and the initial Claude snapshot.",
+      "ci_gap": "The separate browser fixture checks the Claude authentication action and its saved unauthenticated state. The Tycho comparison and the doctor JSON reads after successful and unsuccessful fixture authentication checks use a separate run."
+    },
+    {
+      "id": "E15",
+      "behavior": "Use the runtime CLI on a disposable local or named host to create, list, inspect, start, stop, clone, and archive agents. Send immediate, queued, and delayed messages. Read and replace Focus, reject a stale write while preserving the current document, select Conversation or system log blocks, and add or remove Review links. Check exit statuses and JSON errors.",
+      "setup": "CRuby or macOS Spinel host, disposable project, Codex and GitHub stubs. Use Tycho 62e47f41, with CLI comparison against 405f2bde.",
+      "checks": [
+        {"group": "runtime", "fixture": "test/http/agent_cli_test.rb"}
+      ],
+      "ci_scope": "Agent CLI syntax, local and named host selection, lifecycle, queue receipts, sandboxed local self-send ownership and callbacks on macOS, rejected continuation authority, guarded archive, fresh and handoff clones, Focus conflicts, log pages, and Review link changes.",
+      "ci_gap": "Current Tycho browser evidence, Tycho store recovery, and platform-specific native execution are checked separately. Raw logs and follow, the Tycho backup commands, and a public finalize command are unavailable."
+    },
+    {
+      "id": "E16",
+      "behavior": "Query run usage recorded during managed runs. Filter by time range and time zone, group, project, agent, harness, model and status. Report a summary and a run list in text and JSON. Retire metrics backfill.",
+      "setup": "Private disposable state and the generic fixture provider. See docs/CLI.md for the comparison with Tycho at 39092a6e.",
+      "checks": [
+        {"group": "runtime", "fixture": "test/http/metrics_cli_test.rb"}
+      ],
+      "ci_scope": "CLI argument validation, filtered and unfiltered queries, UTC and local time zone boundaries, cost and token reporting, text and JSON output, a named connected server, and the retired backfill command.",
+      "ci_gap": "The Tycho comparison in docs/CLI.md used the pinned source rather than a live Tycho run."
+    }
+  ]
+}

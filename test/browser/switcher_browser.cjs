@@ -1,0 +1,488 @@
+"use strict";
+
+const { readCatalog, writeCatalog } = require("../support/local_state.cjs");
+
+const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const { randomUUID } = require("node:crypto");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { setTimeout: delay } = require("node:timers/promises");
+const { fixture, pin } = require("../support/attachment_fixture.cjs");
+const { browserContext } = require("./original_access.cjs");
+const { chromium } = require(process.env.ENTRY_PLAYWRIGHT || "playwright");
+
+const [mode, target] = process.argv.slice(2);
+assert(["--original", "--ruby", "--binary"].includes(mode) && target,
+  "Usage: switcher_browser.cjs --original REPO | --ruby SERVER_RB | --binary EXECUTABLE");
+const original = mode === "--original";
+const prompt = "Collect the attachment examples.";
+const resultText = "Collected the attachment examples.";
+const agentHash = key => "#agent/" + encodeURIComponent(key);
+const orderOnly = process.env.SWITCHER_ORDER_ONLY === "1";
+
+async function activity(vm, ids) {
+  const { agents } = await vm.json("/agents");
+  return Object.fromEntries(Object.entries(ids).map(([label, key]) => {
+    const agent = agents.find(item => item.key === key);
+    assert(agent, label + " is present in the public agent list");
+    const { updated_at, finished_at, started_at, created_at, awaiting_input, last_result } = agent;
+    return [label, { updated_at, finished_at, started_at, created_at, awaiting_input, last_result }];
+  }));
+}
+
+async function create(vm, project, name, parent, start = false) {
+  const response = await vm.request("/agents", { method: "POST", data: {
+    project_key: project, agent: "codex", template_key: "custom", name, prompt, start, client_request_id: randomUUID(),
+    ...(parent ? { parent_agent_key: parent } : {}),
+  } });
+  const body = await response.json();
+  assert(response.ok && body.agent?.key, "Create a switcher fixture agent. HTTP " + response.status + " " + JSON.stringify(body));
+  return body.agent.key;
+}
+
+async function seed(vm) {
+  const catalog = path.join(vm.root, "state", "catalog.json");
+  const config = path.join(vm.root, "hq.yml");
+  const birchWorkspace = path.join(vm.root, "birch");
+  fs.mkdirSync(birchWorkspace, { mode: 0o700 });
+  for (const file of [catalog, config]) {
+    const data = JSON.parse(file === catalog ? readCatalog(file) : fs.readFileSync(file, "utf8"));
+    data.projects.push({ key: "birch", name: "Birch", path: birchWorkspace, agent: "codex" });
+    if (file === catalog) writeCatalog(file, JSON.stringify(data));
+    else fs.writeFileSync(file, JSON.stringify(data));
+  }
+  await vm.start();
+  const { projects } = await vm.json("/projects");
+  assert.deepEqual(projects.map(project => project.key).sort(), ["atlas", "birch"]);
+  const parent = await create(vm, "atlas", "Coordinator");
+  const child = await create(vm, "atlas", "Needle child", parent);
+  // A direct Start keeps the tree link and prevents a callback from updating the parent during the sort check.
+  await vm.json("/agents/" + child + "/start", 200, { method: "POST", data: { client_request_id: randomUUID() } });
+  const record = (await vm.json("/agents/" + child)).agent;
+  assert.equal(record.delegation?.parent?.key || record.delegation?.parent?.agent_key, parent,
+    "The public create response produced a child with a parent");
+  assert.equal(record.delegation.parent.owner, "user", "Direct Start keeps report delivery under user control");
+  await vm.completed(child);
+  const reader = await create(vm, "atlas", "Recent report", null, true);
+  const completedReader = await vm.completed(reader);
+  // The pinned server reports activity at whole-second precision.
+  const nextActivity = Date.parse(completedReader.updated_at) + (original ? 1000 : 1);
+  await delay(Math.max(0, nextActivity - Date.now()));
+  const other = await create(vm, "birch", "Latest helper");
+  for (const key of [child, reader]) {
+    const { conversation } = await vm.json("/agents/" + key + "/conversation");
+    assert(conversation.some(block => block.role === "assistant" && block.content.includes(resultText)), "Saved assistant result missing");
+  }
+  const roots = await Promise.all([parent, reader, other].map(async key => (await vm.json("/agents/" + key)).agent));
+  assert.equal(roots[1].unread, true, "The direct saved run starts unread");
+  return { parent, child, reader, other };
+}
+
+async function measure(panel, search) {
+  const geometry = await panel.evaluate(element => {
+    const b = element.getBoundingClientRect();
+    const viewport = visualViewport;
+    return { x: b.x, y: b.y, right: b.right, bottom: b.bottom, width: viewport.width, height: viewport.height,
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+  });
+  assert(geometry.x >= 0 && geometry.y >= 0 && geometry.right <= geometry.width + 1 && geometry.bottom <= geometry.height + 1,
+    JSON.stringify(geometry));
+  assert.equal(geometry.overflow, 0);
+  const focus = await search.evaluate(el => {
+    const style = getComputedStyle(el.closest(".search-box") || el);
+    return { active: document.activeElement === el, width: parseFloat(style.outlineWidth), style: style.outlineStyle };
+  });
+  assert(focus.active && focus.width >= 2 && focus.style !== "none", JSON.stringify(focus));
+  console.log(JSON.stringify({ mode, geometry, focus }));
+}
+
+async function focused(locator) {
+  await locator.evaluate(el => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert(await locator.evaluate(el => document.activeElement === el), "Expected keyboard focus on the visible control");
+}
+
+async function checkCreateMenu(page, navigate, panel, search) {
+  const feature = Promise.withResolvers();
+  const catalog = Promise.withResolvers();
+  const featureArrived = Promise.withResolvers();
+  const catalogArrived = Promise.withResolvers();
+  await page.route("**/ui-feature/lifecycle-*.js", async route => {
+    featureArrived.resolve();
+    await feature.promise;
+    await route.continue();
+  });
+  await page.route(url => url.pathname === "/ui/fragments/catalog" && url.searchParams.get("view") === "agents", async route => {
+    catalogArrived.resolve();
+    await catalog.promise;
+    await route.continue();
+  });
+  const create = page.locator('#task-create > button[aria-controls="task-create-menu"]');
+  const menu = page.getByRole("menu", { name: "Create", exact: true });
+  const newAgent = menu.getByRole("menuitem", { name: "New agent", exact: true });
+  try {
+    await navigate();
+    await Promise.all([
+      featureArrived.promise, catalogArrived.promise,
+      page.locator("#feature-status").waitFor(),
+      page.getByText("Loading agents…", { exact: true }).waitFor()
+    ]);
+    await create.click();
+    await focused(newAgent);
+    feature.resolve();
+    await page.locator("#feature-status").waitFor({ state: "hidden" });
+    assert(await newAgent.isVisible(), "Create stays open while the same Agents route renders");
+    await focused(newAgent);
+
+    await page.keyboard.press("Control+k");
+    await search.waitFor();
+    await focused(search);
+    assert.equal(await create.getAttribute("aria-expanded"), "false");
+    assert.equal(await menu.isVisible(), false);
+
+    catalog.resolve();
+    await page.getByText(/\d+ agents shown/).waitFor();
+    await focused(search);
+    const expand = panel.getByRole("button", { name: /^Expand delegated agents \(/ });
+    await expand.focus();
+    await page.keyboard.press("c");
+    const dialog = page.getByRole("dialog", { name: "New agent" });
+    assert.equal(await dialog.isVisible(), false, "Create shortcut leaves the switcher in control");
+    await focused(expand);
+    await page.keyboard.press("Escape");
+    await panel.waitFor({ state: "hidden" });
+    await focused(create);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await dialog.waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+  } finally {
+    feature.resolve();
+    catalog.resolve();
+  }
+}
+
+async function dismissOverMenu(page, panel, search, menu, returnControl) {
+  await page.keyboard.press("Meta+k");
+  await focused(search);
+  await menu.waitFor({ state: "hidden" });
+  await page.keyboard.type("no matching fixture");
+  await page.keyboard.press("Escape");
+  assert.equal(await search.inputValue(), "");
+  await focused(search);
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "hidden" });
+  await focused(returnControl);
+  await menu.waitFor({ state: "hidden" });
+}
+
+async function checkConversationMenu(page, panel, search, activate) {
+  const trigger = page.locator("#task-conversation-actions > summary");
+  const menu = page.locator("#task-conversation-actions").getByRole("menu");
+  const refresh = menu.getByRole("menuitem", { name: "Refresh conversation", exact: true });
+  for (const openWithPointer of [false, true]) {
+    if (openWithPointer) await activate(trigger);
+    await trigger.press("ArrowDown");
+    await focused(refresh);
+    await dismissOverMenu(page, panel, search, menu, trigger);
+    await page.keyboard.press("Enter");
+    await menu.waitFor();
+    await focused(trigger);
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "hidden" });
+  }
+}
+
+async function checkMobileBulkMenu(page, panel, search, activate) {
+  const trigger = page.getByLabel("Agent list actions", { exact: true });
+  const menu = page.locator("#agent-catalog-actions .lifecycle-menu");
+  const bulk = page.getByRole("button", { name: "Bulk agent actions", exact: true });
+  const select = page.getByRole("button", { name: "Select agents", exact: true }).filter({ visible: true });
+  const row = page.getByRole("checkbox", { name: "Select Coordinator", exact: true });
+  for (const openWithPointer of [false, true]) {
+    const open = openWithPointer ? activate : control => control.press("Enter");
+    await open(trigger);
+    await open(select);
+    if (openWithPointer) await activate(row);
+    else await row.press("Space");
+    assert(await row.isChecked());
+    await open(trigger);
+    await open(bulk);
+    await focused(menu.getByRole("button", { name: "Select all visible agents", exact: true }));
+    assert.equal(await page.locator("#agent-catalog-actions > summary").isVisible(), false);
+    await dismissOverMenu(page, panel, search, menu, trigger);
+    assert(await row.isChecked());
+    await page.getByText("1 selected", { exact: true }).waitFor();
+    await page.keyboard.press("Enter");
+    await bulk.waitFor();
+    await open(bulk);
+    await open(menu.getByRole("button", { name: "Cancel selection", exact: true }));
+    await row.waitFor({ state: "hidden" });
+  }
+}
+
+async function checkPendingNavigation(page, panel, search, navigate, destination) {
+  const responseReady = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const delivered = Promise.withResolvers();
+  const matches = url => url.pathname === "/ui/fragments/catalog" &&
+    url.searchParams.get("view") === "switcher" && url.searchParams.get("q") === "Nothing pending";
+  const hold = async route => {
+    try {
+      const response = await route.fetch();
+      responseReady.resolve(response);
+      await release.promise;
+      await route.fulfill({ response }).catch(() => {}); // The browser can cancel the old request.
+    } catch (error) {
+      responseReady.reject(error);
+    } finally {
+      delivered.resolve();
+    }
+  };
+  await page.route(matches, hold, { times: 1 });
+  try {
+    await page.keyboard.press("Control+k");
+    await Promise.all([
+      page.waitForRequest(request => matches(new URL(request.url()))),
+      search.fill("Nothing pending")
+    ]);
+    assert((await responseReady.promise).ok());
+    await focused(search);
+    await navigate();
+    await page.waitForURL(url => url.hash === "#schedules");
+    await page.getByRole("heading", { name: "Create your first schedule", exact: true }).waitFor();
+    release.resolve();
+    await delivered.promise;
+    await panel.waitFor({ state: "hidden" });
+    await focused(destination);
+    assert.equal(new URL(page.url()).hash, "#schedules");
+  } finally {
+    release.resolve();
+    await page.unroute(matches, hold);
+  }
+}
+
+async function check(browser, vm, ids, width, height) {
+  const context = await browserContext(browser, vm.base, width, height, width < 400 ? { colorScheme: "light", reducedMotion: "no-preference" } : {});
+  try {
+    await context.addInitScript(token => localStorage.setItem("hq.remote.token", token), vm.token);
+    const page = await context.newPage();
+    page.setDefaultTimeout(18000);
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    const trigger = page.locator(original ? "#header-mark" : "#agent-switcher-trigger");
+    const panel = page.locator(original ? "#unread-agents-panel" : "#agent-switcher");
+    const search = panel.getByRole("searchbox");
+    const keyAttr = original ? "data-open-agent" : "data-switcher-agent";
+    const entries = panel.locator(`[${keyAttr}]`);
+    const row = key => panel.locator(`[${keyAttr}="${key}"]`);
+    const unread = key => row(key).locator('.switcher-unread, [aria-label="Unread"]');
+    const roots = () => entries.evaluateAll((elements, attr) => elements.map(el => el.getAttribute(attr)), keyAttr);
+    const activate = control => width < 400 ? control.tap() : control.click();
+    const heading = text => page.getByRole("heading", { name: text, exact: true, level: 1 });
+    const nav = name => page.getByRole("navigation", { name: "Primary navigation" }).getByRole(original ? "button" : "link", { name, exact: true });
+    const goto = hash => page.goto(vm.base + "/ui" + hash);
+    const match = (field, value) => page.waitForFunction(({ attr, key }) => {
+      const row = document.querySelector(`[${attr}="${key}"]`);
+      return row?.getAttribute("aria-current") === "true" || row?.getAttribute("aria-selected") === "true";
+    }, { attr: field, key: value });
+
+    await goto("#now");
+    await heading("Needs attention").waitFor();
+    await nav("Now").focus();
+    await page.keyboard.press("Meta+k");
+    await search.waitFor();
+    await row(ids.parent).waitFor();
+    await focused(search);
+    await measure(panel, search);
+    const initial = await roots();
+    const labels = new Map(Object.entries(ids).map(([label, key]) => [key, label]));
+    console.log(JSON.stringify({ mode, width, order: initial.map(key => labels.get(key)), activity: await activity(vm, ids) }));
+    assert.deepEqual(initial, [ids.other, ids.reader, ids.parent], "The collapsed roots appear in descending activity order");
+    if (orderOnly) return;
+    await unread(ids.reader).waitFor();
+    await page.getByRole("button", { name: /[1-9]\d* unread agents? \/ Open agent switcher/i }).waitFor();
+
+    let group = panel.getByRole("button", { name: /expand delegated agents for Coordinator/i });
+    await activate(group);
+    await row(ids.child).waitFor();
+    assert.equal(await panel.getByRole("button", { name: /collapse delegated agents for Coordinator/i }).getAttribute("aria-expanded"), "true");
+    group = panel.getByRole("button", { name: /collapse delegated agents for Coordinator/i });
+    await activate(group);
+    await row(ids.child).waitFor({ state: "hidden" });
+
+    await search.fill("Birch");
+    await match(keyAttr, ids.other);
+    await row(ids.parent).waitFor({ state: "hidden" });
+    assert.deepEqual(await roots(), [ids.other], "Project search selects Birch's agent");
+    await search.fill("nothing-matches");
+    await panel.getByText("No matching agents", { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    assert.equal(await search.inputValue(), "");
+    await row(ids.other).waitFor();
+    await focused(search);
+    await page.keyboard.press("Tab");
+    assert(await panel.evaluate(el => el.contains(document.activeElement)), "Tab reaches a switcher control");
+    await page.keyboard.press("Escape");
+    await panel.waitFor({ state: "hidden" });
+    await focused(nav("Now"));
+    assert.equal(new URL(page.url()).hash, "#now");
+
+    const openAgents = async () => {
+      await activate(nav("Agents"));
+    };
+    if (original) await openAgents();
+    else {
+      await checkCreateMenu(page, openAgents, panel, search);
+      const sort = page.locator(".project-sort > summary");
+      await activate(sort);
+      await page.locator(".catalog-toolbar-menu").waitFor();
+      await page.keyboard.press("Meta+k");
+      await focused(search);
+      assert.equal(await page.locator(".catalog-toolbar-menu").isVisible(), false);
+      await page.keyboard.press("Escape");
+      await panel.waitFor({ state: "hidden" });
+      await focused(sort);
+      if (width < 400) await checkMobileBulkMenu(page, panel, search, activate);
+    }
+    await heading("Agents").waitFor();
+    await activate(trigger);
+    await search.waitFor();
+    await search.fill("Coordinator");
+    await match(keyAttr, ids.parent);
+    await page.keyboard.press("Alt+ArrowRight");
+    await panel.getByText(/Linked agents/, { exact: false }).first().waitFor();
+    await row(ids.child).waitFor();
+    assert.deepEqual(await roots(), [ids.child]);
+    await activate(panel.getByRole("button", { name: "Show all agents", exact: true }));
+    await search.waitFor();
+    await search.fill("Needle child");
+    await match(keyAttr, ids.child);
+    assert.deepEqual(await roots(), [ids.parent, ids.child]);
+    await page.keyboard.press("ArrowUp");
+    await match(keyAttr, ids.parent);
+    await page.keyboard.press("ArrowDown");
+    await match(keyAttr, ids.child);
+    await page.keyboard.press("Enter");
+    await page.waitForURL(url => url.hash === agentHash(ids.child));
+    await (original ? page.locator("#screen-title").getByText("Needle child", { exact: true }) : heading("Needle child")).waitFor();
+    await page.getByText(resultText, { exact: true }).first().waitFor();
+    await panel.waitFor({ state: "hidden" });
+    if (!original) await checkConversationMenu(page, panel, search, activate);
+
+    const resources = page.getByRole("button", { name: "Agent resources", exact: true });
+    if (!original && width < 400) {
+      await resources.waitFor();
+      await activate(resources);
+      const popover = page.locator("#task-agent-resource-panel:popover-open");
+      await popover.waitFor();
+      await page.keyboard.press("Meta+k");
+      await focused(search);
+      await popover.waitFor({ state: "hidden" });
+      await page.keyboard.press("Escape");
+      await panel.waitFor({ state: "hidden" });
+      await focused(resources);
+    }
+
+    await page.keyboard.press("Control+k");
+    await search.fill("Recent report");
+    await match(keyAttr, ids.reader);
+    await unread(ids.reader).waitFor();
+    await page.keyboard.press("Enter");
+    await page.waitForURL(url => url.hash === agentHash(ids.reader));
+    await page.getByText(resultText, { exact: true }).first().waitFor();
+    await page.waitForFunction(async ({ key, token }) => {
+      const reply = await fetch(`/agents/${encodeURIComponent(key)}`, { headers: { Authorization: `Bearer ${token}` } });
+      return reply.ok && (await reply.json()).agent.unread === false;
+    }, { key: ids.reader, token: vm.token });
+    await page.keyboard.press("Control+k");
+    await search.fill("Recent report");
+    await match(keyAttr, ids.reader);
+    await unread(ids.reader).waitFor({ state: "hidden" });
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await panel.waitFor({ state: "hidden" });
+    assert.equal(new URL(page.url()).hash, agentHash(ids.reader), "Dismissing keeps the source Conversation");
+
+    await goto("#schedules");
+    await heading("Schedules").waitFor();
+    const more = page.locator(original ? "#header-more-button" : "#shell-more > summary");
+    const moreOpen = () => more.evaluate(el => el.localName === "summary" ? el.parentElement.open : el.getAttribute("aria-expanded") === "true");
+    if (width < 400) {
+      await activate(more);
+      assert(await moreOpen());
+    }
+    await page.keyboard.press("Control+k");
+    await search.waitFor();
+    if (width < 400) {
+      assert.equal(await moreOpen(), false, "The switcher closes the earlier popover");
+      await page.setViewportSize({ width: 320, height: 740 });
+      await measure(panel, search);
+      await page.setViewportSize({ width: 740, height: 320 });
+      await measure(panel, search);
+      await page.setViewportSize({ width, height });
+    }
+    await heading("Schedules").click();
+    await panel.waitFor({ state: "hidden" });
+    assert.equal(new URL(page.url()).hash, "#schedules", "Outside dismissal retains the source route");
+    if (!original) {
+      await openAgents();
+      await heading("Agents").waitFor();
+      await checkPendingNavigation(page, panel, search, () => activate(nav("Schedules")), nav("Schedules"));
+    }
+
+    await goto(agentHash(ids.child) + "/summary");
+    await page.getByRole("region", { name: "Summary", exact: true })
+      .getByText("Field notes", { exact: true }).filter({ visible: true }).first().waitFor();
+    await activate(trigger);
+    await search.waitFor();
+    await page.keyboard.press("Escape");
+    await panel.waitFor({ state: "hidden" });
+    await focused(trigger);
+    const close = page.getByRole(original ? "button" : "link", { name: "Close detail view", exact: true });
+    if (width >= 1100) {
+      await close.waitFor();
+      const source = new URL(page.url()).hash;
+      const control = await close.evaluate(el => ({ id: el.id, title: el.getAttribute("title"), href: el.getAttribute("href") }));
+      await close.click();
+      try { await page.waitForURL(url => url.hash === agentHash(ids.child)); }
+      catch (error) {
+        console.log(JSON.stringify({ mode, issue: "Desktop Close detail timeout", source, control,
+          expected: agentHash(ids.child), actual: new URL(page.url()).hash }));
+        if (!original) throw error;
+      }
+    }
+    assert.deepEqual(errors, []);
+    console.log(`${mode} ${width}x${height} passed logo, shortcuts, tree, search, sort, unread, focus, source routes and geometry`);
+  } finally { await context.close(); }
+}
+
+async function main() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tnext-switcher-"));
+  let browser;
+  try {
+    let product = path.resolve(target);
+    if (original) {
+      product = path.join(root, "reference");
+      fs.mkdirSync(product);
+      const archive = path.join(root, "reference.tar");
+      execFileSync("git", ["-C", target, "archive", "-o", archive, pin, "bin", "lib", "config",
+        "test/browser/project_creation_server.rb", "test/support/test_environment.rb", "Gemfile", "Gemfile.lock"]);
+      execFileSync("tar", ["-xf", archive, "-C", product]);
+    }
+    browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" });
+    console.log(`Chrome ${browser.version()} ${os.type()} ${os.arch()}`);
+    const profiles = original ? [[1440, 900], [390, 844]] : [[1440, 900], [390, 844], [320, 568]];
+    for (const [width, height] of profiles) {
+      const vm = await fixture(original ? "--reference" : mode, product);
+      try { await check(browser, vm, await seed(vm), width, height); }
+      finally { try { await vm.stop(); } finally { fs.rmSync(vm.root, { recursive: true, force: true }); } }
+    }
+  } finally {
+    try { await browser?.close(); } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  }
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });

@@ -1,0 +1,26 @@
+{
+  "status": {
+    "name": "tnext: enforce instruction contracts",
+    "project_key": "tycho-next",
+    "agent": "codex",
+    "model": "gpt-6.2-sol",
+    "status": "running",
+    "archived": false,
+    "key": "tycho-next-agent-redacted",
+    "delegation": {
+      "parent": {
+        "owner": "parent",
+        "connected": true,
+        "ownership_generation": 1,
+        "agent_key": "audit-parent-redacted"
+      }
+    }
+  },
+  "creation_receipt": {
+    "name": "tnext: enforce instruction contracts",
+    "model": "gpt-6.2-sol",
+    "reasoning_effort": "xhigh",
+    "key": "tycho-next-agent-redacted",
+    "parent": "audit-parent-redacted"
+  }
+}

@@ -1,0 +1,58 @@
+diff --git a/lib/win32/sp_win32.h b/lib/win32/sp_win32.h
+--- a/lib/win32/sp_win32.h
++++ b/lib/win32/sp_win32.h
+@@ -48,6 +48,8 @@
+ /* An fd that is a socket (sockets are not CRT descriptors on Windows; the
+    shim pairs each with one, see sys/socket.h) */
+ int sp_w32_is_socket(int fd);
++/* Borrow the registered SOCKET, or UINTPTR_MAX if fd is not a socket. */
++uintptr_t sp_w32_socket_handle(int fd);
+
+ /* I/O that must see sockets, pipes and the console */
+ long long sp_w32_read(int fd, void *buf, size_t n);
+diff --git a/lib/win32/sp_win32_net.c b/lib/win32/sp_win32_net.c
+--- a/lib/win32/sp_win32_net.c
++++ b/lib/win32/sp_win32_net.c
+@@ -119,6 +119,8 @@
+   ReleaseSRWLockExclusive(&sp_w32_fds_lock);
+   return s;
+ }
++
++uintptr_t sp_w32_socket_handle(int fd) { return (uintptr_t)sp_w32_sock(fd); }
+
+ int sp_w32_is_socket(int fd) { return sp_w32_sock(fd) != INVALID_SOCKET; }
+
+diff --git a/packages/openssl/sp_openssl.c b/packages/openssl/sp_openssl.c
+--- a/packages/openssl/sp_openssl.c
++++ b/packages/openssl/sp_openssl.c
+@@ -30,6 +30,9 @@
+ #include <openssl/rsa.h>
+ #include <string.h>
+ #include <fcntl.h>
++#ifdef _WIN32
++#include <limits.h>
++#endif
+
+ /* Version floor and the one API that moved. SSL_get1_peer_certificate is
+    OpenSSL 3.0's name for what 1.1 called SSL_get_peer_certificate, and
+@@ -227,7 +230,19 @@
+       }
+     }
+   }
+-  if (!SSL_set_fd(ssl, (int)fd)) {
++  int ssl_fd = (int)fd;
++#ifdef _WIN32
++  /* OpenSSL's Windows socket BIO uses Winsock. Keep the CRT fd for
++     fcntl and Ruby's readiness waits, and give the BIO the SOCKET. */
++  uintptr_t sock = sp_w32_socket_handle(ssl_fd);
++  if (sock > INT_MAX) {
++    sp_ssl_note("Winsock handle unavailable for SSL_set_fd");
++    SSL_free(ssl); SSL_CTX_free(ctx);
++    return -1;
++  }
++  ssl_fd = (int)sock;
++#endif
++  if (!SSL_set_fd(ssl, ssl_fd)) {
+     sp_ssl_note("SSL_set_fd");
+     SSL_free(ssl); SSL_CTX_free(ctx);
+     return -1;

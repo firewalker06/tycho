@@ -1,0 +1,8 @@
+--- a/tools/probe_common.rb
++++ b/tools/probe_common.rb
+@@ -70,4 +70,4 @@
+ require "fileutils"
+-require "pty"
++require "pty" unless RUBY_PLATFORM.match?(/mingw|mswin/)
+ require "rbconfig"
+ require "tmpdir"

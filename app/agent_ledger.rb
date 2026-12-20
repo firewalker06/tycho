@@ -1,0 +1,384 @@
+# frozen_string_literal: true
+
+require "time"
+require "uri"
+require_relative "result_markdown"
+require_relative "server_views"
+
+module TnextCatalogIcons
+  PATHS = {
+    folder: "M3 7V5a1 1 0 0 1 1-1h5l3 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z",
+    plus: "M12 5v14 M5 12h14",
+    check: "m5 12 4 4L19 6",
+    unread: "M21 12v5a2 2 0 0 1-2 2H8l-5 3V5a2 2 0 0 1 2-2h7 M21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+    waiting: "M7 5h10a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3Z M10 10a2 2 0 1 1 3 2l-1 1m0 3h.01",
+    running: "M3 16h17a2 2 0 0 0 2-2v-2l-6-2-3-5-3 1-2 6H4a2 2 0 0 0-2 2v1z M12 10l3-1 M15 12l3-1",
+    blocked: "M12 3 2 21h20L12 3Z M12 9v5m0 3h.01",
+    stopped: "M9 5H6v14h3z M18 5h-3v14h3z",
+    failed: "m6 6 12 12M18 6 6 18",
+    archived: "M3 4h18v4H3z M5 8v12h14V8m-9 4h4",
+    revision: "M2 12h7m6 0h7m-7 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+    changes: "m8 6-6 6 6 6m8-12 6 6-6 6"
+  }.freeze
+
+  def self.draw(name)
+    %(<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="#{PATHS.fetch(name)}"></path></svg>)
+  end
+end
+
+class TnextAgentLedger
+  SORTS = {
+    "relevancy" => "Relevancy",
+    "agent_name_asc" => "Agents A-Z",
+    "agent_name_desc" => "Agents Z-A",
+    "agent_updated_desc" => "Agents latest update",
+    "agent_updated_asc" => "Agents oldest update",
+    "project_asc" => "Projects ascending",
+    "project_desc" => "Projects descending"
+  }.freeze
+  ALIASES = { "alphabetical" => "agent_name_asc", "updated_desc" => "agent_updated_desc", "updated_asc" => "agent_updated_asc" }.freeze
+  NO_MATCH = 4
+
+  def initialize(catalog, sort, query, archived = false, limit = nil, server = nil)
+    @projects = archived ? catalog.archive_projects : catalog.projects
+    @archived = archived
+    @server_count = catalog.respond_to?(:servers) ? catalog.servers.length : 1
+    @limit = [limit.to_i, 25].max
+    @agents = archived ? catalog.archived_agents : catalog.agents
+    @server = server.to_s
+    unless @server.empty?
+      @projects = @projects.select { |project| project["server_key"] == @server }
+      @agents = @agents.select { |agent| agent["server_key"] == @server }
+    end
+    if catalog.respond_to?(:servers)
+      @selected_server = catalog.servers.find { |item| item["key"] == @server }
+      @peer_archive_more = (@selected_server ? [@selected_server] : catalog.servers).any? { |item| item["archive_more"] }
+    end
+    @sort = ALIASES.fetch(sort, sort)
+    @sort = "relevancy" unless SORTS.key?(@sort)
+    @query_text = query.to_s.scrub.strip
+    @query = @query_text.downcase
+    @by_project = @agents.group_by { |agent| agent["project_key"] }
+    @project_by_key = @projects.to_h { |project| [project["key"], project] }
+  end
+
+  def agents_view
+    ordered = matching_agents(@agents)
+    count = ordered.length
+    ordered = ordered.first(@limit) if @archived
+    html, first_href = @sort.start_with?("project_") ? grouped_results(ordered) : flat_results(ordered)
+    if html.empty?
+      html = if @archived && @selected_server && @selected_server["archive_error"]
+               empty("Server archive unavailable", escape(@selected_server["archive_error"]))
+             elsif @selected_server && @selected_server["status"] != "online"
+               empty("Server data unavailable", "Open Settings to check the connection.")
+             elsif @archived && @query.empty?
+               empty("No archived agents", "Archived agents appear here.")
+             elsif @query.empty? && @selected_server
+               empty("No projects configured", "This server has no visible projects.")
+             elsif @query.empty?
+               empty("No projects configured", 'Select <a href="#projects/new">New project</a> to create a folder on this server.')
+             else
+               empty("No matches", "Try an agent name, project name, status, branch, or summary.", "no-matches")
+             end
+    end
+    if @archived && (count > @limit || @peer_archive_more)
+      html += '<button type="button" data-load-archive>Load more archived agents</button>'
+    end
+    count_label = "#{count} #{count == 1 ? 'agent' : 'agents'}"
+    result_label = @query.empty? ? "#{count_label} shown" : "#{count_label} match “#{@query_text}”"
+    {
+      "html" => html, "first_href" => first_href, "results" => result_label, "selectable" => !@agents.empty? && !@archived,
+      "title" => "Agents", "subtitle" => "#{total('agent_count')} managed / #{@projects.length} projects / #{total('unread_agent_count')} unread"
+    }
+  end
+
+  def project_view(key)
+    project = @project_by_key[key]
+    return { "project" => nil, "html" => "" } unless project
+
+    rows = creation_order(@by_project.fetch(key, []))
+    { "project" => project, "html" => agent_list(rows, "Project agents", :project) }
+  end
+
+  private
+
+  def grouped_results(ordered)
+    by_project = ordered.group_by { |agent| agent["project_key"] }
+    matches = sorted_projects.each_with_index.map do |project, index|
+      agents = by_project.fetch(project["key"], [])
+      agents = creation_order(agents) if @query.empty?
+      rank = project_match(project)
+      rank = [rank, agent_match(agents.first)].min unless agents.empty?
+      [rank, index, project, agents]
+    end
+    groups = matches.select { |match| match[0] < NO_MATCH && (!@archived || !match[3].empty?) }.sort_by { |match| [match[0], match[1]] }
+    return ["", nil] if groups.empty?
+
+    _, _, first_project, first_agents = groups.first
+    first_href = first_agents.empty? ? project_href(first_project) : agent_href(first_agents.first)
+    html = project_list(groups.map { |_, _, project, agents| project_group(project, agents) })
+    [html, first_href]
+  end
+
+  def flat_results(ordered)
+    agents = agent_list(ordered, "Agents", :grid)
+    first_agent = ordered.first
+    agent_link = first_agent && agent_href(first_agent)
+    return [agents, agent_link] if @archived || (@query.empty? && first_agent)
+    return [agents, agent_link] if @selected_server && @selected_server["status"] != "online"
+
+    matches = sorted_projects.each_with_index.filter_map do |project, index|
+      next if @by_project.key?(project["key"])
+
+      rank = project_match(project)
+      [rank, index, project] if rank < NO_MATCH
+    end
+    return [agents, agent_link] if matches.empty?
+
+    matches.sort_by! { |rank, index, _| [rank, index] }
+    projects = project_list(matches.map { |_, _, project| project_group(project, []) })
+    rank, _, first_project = matches.first
+    if first_agent && agent_match(first_agent) <= rank
+      [agents + projects, agent_link]
+    else
+      [projects + agents, project_href(first_project)]
+    end
+  end
+
+  def total(field)
+    @projects.sum { |project| project[field] }
+  end
+
+  def sorted_projects
+    ordered = @projects.sort_by { |project| name_key(project) }
+    @sort == "project_desc" ? ordered.reverse : ordered
+  end
+
+  def sorted_agents(agents, order = @sort)
+    return agents.sort_by { |agent| name_key(agent) }.reverse if order == "agent_name_desc"
+
+    agents.sort_by do |agent|
+      name = name_key(agent)
+      case order
+      when "agent_updated_desc" then [-activity(agent), name]
+      when "agent_updated_asc" then [activity(agent), name]
+      when "relevancy"
+        [agent["awaiting_input"] ? 0 : 1, agent["last_result"] == "no action" ? 1 : 0, -activity(agent), name]
+      else name
+      end
+    end
+  end
+
+  def creation_order(agents)
+    agents.sort_by { |agent| [agent["created_at"].to_s, agent["key"]] }
+  end
+
+  def activity(agent)
+    value = agent["archived_at"] || agent["updated_at"] || agent["finished_at"] || agent["started_at"] || agent["created_at"]
+    value ? Time.iso8601(value.to_s).to_f : 0
+  rescue ArgumentError
+    0
+  end
+
+  def name_key(item)
+    [natural_key(item["name"] || item["key"]), natural_key(item["key"]), item["key"]]
+  end
+
+  def natural_key(text)
+    text.to_s.downcase.split(/([0-9]+)/, -1).each_with_index.map { |part, index| index.odd? ? part.to_i : part }
+  end
+
+  def matching_agents(agents)
+    ordered = sorted_agents(agents)
+    return ordered if @query.empty?
+
+    matches = ordered.each_with_index.map { |agent, index| [agent_match(agent), index, agent] }
+    matches.select { |match| match[0] < NO_MATCH }.sort_by { |match| [match[0], match[1]] }.map(&:last)
+  end
+
+  def project_match(project)
+    return 0 if @query.empty?
+    return 1 if includes_query?(project["name"])
+    return 2 if includes_query?(project["group"])
+    return 3 if includes_query?(project["key"])
+
+    NO_MATCH
+  end
+
+  def agent_match(agent)
+    return 0 if @query.empty? || includes_query?(agent["name"])
+
+    project_match(@project_by_key.fetch(agent["project_key"], {}))
+  end
+
+  def includes_query?(value)
+    value.to_s.downcase.include?(@query)
+  end
+
+  def agent_href(agent)
+    "#agent/#{segment(agent['key'])}"
+  end
+
+  def project_href(project)
+    "#project/#{segment(project['key'])}"
+  end
+
+  def segment(value)
+    URI.encode_www_form_component(value).gsub("+", "%20")
+  end
+
+  def escape(value)
+    TnextResultHTML.escape(value)
+  end
+
+  def empty(title, body, id = "catalog-empty")
+    %(<section id="#{id}" class="empty-panel"><strong>#{title}</strong><p>#{body}</p></section>)
+  end
+
+  def project_list(rows)
+    return "" if rows.empty?
+
+    %(<ul id="projects" aria-label="Project list">#{rows.join}</ul>)
+  end
+
+  def project_group(project, agents)
+    href = escape(project_href(project))
+    name = project["name"]
+    owner = @server_count > 1 ? owner_mark(project) : ""
+    create = unless @archived || (project["server_status"] && project["server_status"] != "online")
+               %(<a class="catalog-project-create" href="#{href}/agent/new" aria-label="New agent for #{escape(name)}" title="New agent">#{TnextCatalogIcons.draw(:plus)}</a>)
+             end
+    <<~HTML
+      <li class="catalog-project#{agents.empty? ? ' catalog-project-empty' : ''}" data-refresh-key="#{href}">
+        <div class="catalog-project-heading">
+          <a class="catalog-project-link" href="#{href}">#{TnextCatalogIcons.draw(:folder)}<span>#{highlight(name)}</span>#{owner}</a>#{create}
+        </div>
+        #{agent_list(agents, "Agents in #{name}", :grid)}
+      </li>
+    HTML
+  end
+
+  def agent_list(agents, label, layout = :now)
+    return "" if agents.empty?
+
+    if layout == :grid && @query.empty?
+      keys = agents.to_h { |agent| [agent["key"], true] }
+      descendants = agents.group_by { |agent| agent.dig("delegation", "parent", "key") }
+      rows = agents.reject { |agent| keys[agent.dig("delegation", "parent", "key")] }
+        .map { |agent| agent_tree_row(agent, descendants, []) }
+    else
+      rows = agents.map { |agent| agent_row(agent, layout) }
+    end
+    %(<ul class="catalog-agent-list catalog-agent-#{layout}" data-refresh-key="agent-list" aria-label="#{escape(label)}">#{rows.join}</ul>)
+  end
+
+  def agent_tree_row(agent, descendants, ancestors)
+    key = agent["key"]
+    children = descendants.fetch(key, []).reject { |child| ancestors.include?(child["key"]) }
+    return agent_row(agent, :grid) if children.empty?
+
+    rows = children.map { |child| agent_tree_row(child, descendants, ancestors + [key]) }.join
+    tree = %(<details class="catalog-delegates" data-refresh-key="delegates" data-tree="#{escape(key)}">
+      <summary>#{children.length} delegated #{children.length == 1 ? "agent" : "agents"}</summary>
+      <ul class="catalog-agent-list">#{rows}</ul>
+    </details>)
+    agent_row(agent, :grid, tree)
+  end
+
+  def agent_row(agent, layout, tree = "")
+    project = @project_by_key.fetch(agent["project_key"])
+    name = agent["name"] || agent["key"]
+    unread = agent["unread"] ? '<span class="catalog-unread">Unread</span>' : ""
+    status = agent["archived"] ? "Archived" : agent["last_result"].to_s
+    check = if layout == :grid && !agent["archived"]
+              disabled = [nil, "online"].include?(agent["server_status"]) ? "" : " disabled"
+              %(<input type="checkbox" data-agent-select data-refresh-key="select-agent" value="#{escape(agent['key'])}" aria-label="Select #{escape(name)}" hidden#{disabled}>)
+            else
+              ""
+            end
+    return catalog_row(agent, project, name, check, tree) unless layout == :now
+
+    description = [project["name"], agent["server_name"], status, agent["unread"] ? "Unread" : nil].compact.join(", ")
+    <<~HTML
+      <li class="catalog-agent" data-refresh-key="#{escape(agent_href(agent))}">#{check}<a href="#{escape(agent_href(agent))}" aria-label="#{escape(name)}" aria-description="#{escape(description)}">
+        <span class="catalog-agent-name"><strong>#{escape(name)}</strong><small>#{escape(project["name"])}#{owner_mark(agent)}</small></span>
+        <span class="catalog-agent-state">#{unread}<span>#{escape(status)}</span></span>
+      </a>#{tree}</li>
+    HTML
+  end
+
+  def catalog_row(agent, project, name, check, tree)
+    href = escape(agent_href(agent))
+    icon, status = row_status(agent)
+    meta = []
+    stamp = activity(agent)
+    if stamp.positive?
+      age = [(Time.now.to_f - stamp).to_i, 0].max
+      value = age >= 86_400 ? "#{age / 86_400}d" : age >= 3600 ? "#{age / 3600}h" : age >= 60 ? "#{age / 60}m" : "#{age}s"
+      freshness = age < 900 ? "fresh" : age < 3600 ? "recent" : ""
+      meta << %(<time class="#{freshness}" datetime="#{Time.at(stamp).utc.iso8601}">#{value}</time>)
+    end
+    meta << "Archived · read-only" if agent["archived"]
+    meta << highlight(project["name"])
+    meta << owner_mark(agent) if @server_count > 1
+    harness = agent["agent"]
+    if harness && !harness.empty?
+      logo = harness == "codex" ? '<img src="/harness-logos/openai-blossom-dark.svg" alt="" width="13" height="13">' : ""
+      meta << %(<span class="catalog-harness">#{logo}#{escape(harness)}</span>)
+    end
+    meta.concat([agent["model"], agent["reasoning_effort"]].filter_map { |value| escape(value) if value && !value.empty? })
+    description = "#{project['name']}, #{status}"
+    <<~HTML
+      <li class="catalog-agent" data-refresh-key="#{href}">#{check}<a href="#{href}" aria-label="#{escape(name)}" aria-description="#{escape(description)}">
+        <span class="catalog-row-mark" data-status="#{icon}" role="img" aria-label="#{status}" title="#{status}">#{TnextCatalogIcons.draw(icon)}<span class="sr-only">#{status}</span></span>
+        <span class="catalog-agent-name"><strong><span>#{highlight(name)}</span></strong><small>#{meta.join(' / ')}</small></span>
+      </a>#{tree}</li>
+    HTML
+  end
+
+  def row_status(agent)
+    return [:archived, "Archived"] if agent["archived"]
+    return [:waiting, "Answer required"] if agent["awaiting_input"]
+    return [:running, "Running"] if agent["running"]
+    return [:blocked, "Blocked"] if agent["blocked"]
+    return [:unread, "Unread"] if agent["unread"]
+    return [:stopped, "Stopped"] if %w[stopped paused].include?(agent["status"])
+    return [:failed, "Failed"] if %w[failed error cancelled canceled].include?(agent["status"])
+    return [:check, "No action"] if agent["last_result"] == "no action"
+
+    [:check, agent["run_count"].to_i.zero? ? "Never run" : "Succeeded"]
+  end
+
+  def highlight(value)
+    text = value.to_s
+    return escape(text) if @query.empty?
+
+    result = +""
+    plain_start = offset = 0
+    length = @query_text.length
+    while offset + length <= text.length
+      part = text[offset, length]
+      if part.downcase == @query
+        result << escape(text[plain_start...offset]) << "<mark>" << escape(part) << "</mark>"
+        offset += length
+        plain_start = offset
+      else
+        offset += 1
+      end
+    end
+    result << escape(text[plain_start..-1])
+  end
+
+  def owner_mark(item)
+    return "" unless item["server_key"]
+
+    if item["server_local"]
+      %(<span class="catalog-owner catalog-host" aria-label="Host" title="Host">#{TnextServerIcons.draw("home")}</span>)
+    else
+      status = TnextServerViews.health(item["server_status"])
+      title = "#{item['server_name']} · #{status}"
+      %(<span class="catalog-owner" title="#{escape(title)}">#{TnextServerIcons.draw(item['server_icon'])}#{escape(item['server_name'])}#{item["server_status"] == "online" ? "" : " · #{status}"}</span>)
+    end
+  end
+end
