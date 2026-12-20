@@ -167,8 +167,77 @@ ensure
   Dir.define_singleton_method(:tmpdir, original_tmpdir)
 end
 
+def check_continuation_creation_fallback(root)
+  denied = File.join(root, "directory without create permission")
+  usable = File.join(root, "usable temporary files")
+  runtime = File.join(root, "runtime temporary files")
+  [denied, usable, runtime].each { |directory| Dir.mkdir(directory, 0o700) }
+  assert(File.directory?(denied) && File.writable?(denied), "Predicates must pass in this fixture")
+  original_open = File.method(:open)
+  original_tmpdir = Dir.method(:tmpdir)
+  Dir.define_singleton_method(:tmpdir) { runtime }
+  with_windows do
+    %w[.request .response].product([usable, nil]).each do |suffix, tmp|
+      with_environment("TMPDIR" => nil, "TEMP" => denied, "TMP" => tmp) do
+        opened = []
+        # Windows can report a writable directory even when creation is denied.
+        File.define_singleton_method(:open) do |path, *args, **options, &block|
+          if File.dirname(path.to_s) == denied && File.basename(path.to_s).start_with?("tnext-continuation-")
+            raise Errno::EACCES if path.end_with?(suffix)
+
+            file = original_open.call(path, *args, **options, &block)
+            opened << file
+            file
+          else
+            original_open.call(path, *args, **options, &block)
+          end
+        end
+        channel = TnextWorkerContinuation.new
+        path = channel.environment.fetch(TnextWorkerContinuation::PATH_ENV)
+        expected = tmp || runtime
+        equal(expected, File.dirname(path))
+        assert(File.file?(path + ".request") && File.file?(path + ".response"))
+        equal(suffix == ".response" ? 1 : 0, opened.size)
+        assert(opened.all?(&:closed?), "Failed attempt left a file handle open")
+        assert(Dir.empty?(denied), "Failed attempt left a continuation file")
+        channel.close
+        assert(Dir.empty?(expected), "Successful attempt left a continuation file")
+      ensure
+        channel&.close
+      end
+    end
+  end
+ensure
+  File.define_singleton_method(:open, original_open)
+  Dir.define_singleton_method(:tmpdir, original_tmpdir)
+end
+
+def check_runtime_temporary_directory_fallback(root)
+  runtime = File.join(root, "runtime temporary directory")
+  Dir.mkdir(runtime, 0o700)
+  original_tmpdir = Dir.method(:tmpdir)
+  Dir.define_singleton_method(:tmpdir) { runtime.tr("/", "\\") }
+  with_windows do
+    [nil, File.join(root, "missing directory")].each do |value|
+      with_environment("TMPDIR" => value, "TEMP" => value, "TMP" => value) do
+        channel = TnextWorkerContinuation.new
+        path = channel.environment.fetch(TnextWorkerContinuation::PATH_ENV)
+        equal(runtime, File.dirname(path))
+        assert(File.file?(path + ".request") && File.file?(path + ".response"))
+        channel.close
+        assert(Dir.empty?(runtime), "Runtime directory left a continuation file")
+      ensure
+        channel&.close
+      end
+    end
+  end
+ensure
+  Dir.define_singleton_method(:tmpdir, original_tmpdir)
+end
+
 failures = []
-[method(:check_windows_resolution), method(:check_authentication), method(:check_continuation_directory)].each do |check|
+[method(:check_windows_resolution), method(:check_authentication), method(:check_continuation_directory),
+ method(:check_continuation_creation_fallback), method(:check_runtime_temporary_directory_fallback)].each do |check|
   Dir.mktmpdir("tnext-windows-harness-") do |root|
     check.call(File.realpath(root))
     puts "PASS #{check.name}"

@@ -64,9 +64,11 @@ class TnextWorkerContinuation
 
   def initialize
     @proof = SecureRandom.hex(32)
-    @path = File.join(temporary_directory, "tnext-continuation-#{SecureRandom.hex(16)}")
-    @request = create_file(".request")
-    @response = create_file(".response")
+    if TnextProcessGroup.windows?
+      create_windows_files
+    else
+      create_files(File.expand_path(Dir.tmpdir))
+    end
   rescue SystemCallError, IOError
     close
     raise
@@ -93,8 +95,12 @@ class TnextWorkerContinuation
   end
 
   def close
-    remove_file(@request, ".request") if @request
-    remove_file(@response, ".response") if @response
+    @request = nil if @request && remove_file(@request, ".request")
+    @response = nil if @response && remove_file(@response, ".response")
+    return false if @request
+    return false if @response
+
+    true
   end
 
   def self.frame(kind, proof, payload)
@@ -133,30 +139,56 @@ class TnextWorkerContinuation
 
   private
 
-  def temporary_directory
-    return File.expand_path(Dir.tmpdir) unless TnextProcessGroup.windows?
-
+  def create_windows_files
     %w[TMPDIR TEMP TMP].each do |name|
-      value = ENV[name].to_s.tr("\\", "/")
-      next if value.empty?
-
-      path = File.expand_path(value)
-      return path if File.directory?(path) && File.writable?(path)
+      return if try_temporary_directory(ENV[name].to_s)
     end
+    runtime = begin
+      Dir.tmpdir
+    rescue ArgumentError, SystemCallError, IOError
+      ""
+    end
+    return if try_temporary_directory(runtime)
+
     raise IOError, "No usable Windows temporary directory"
   end
 
+  def try_temporary_directory(value)
+    return false if value.empty?
+
+    path = File.expand_path(value.tr("\\", "/"))
+    return false unless File.directory?(path)
+
+    # Windows file access predicates can succeed even when creation is denied.
+    create_files(path)
+    true
+  rescue ArgumentError, SystemCallError, IOError
+    raise unless close
+
+    false
+  end
+
+  def create_files(directory)
+    @path = File.join(directory, "tnext-continuation-#{SecureRandom.hex(16)}")
+    @request = create_file(".request")
+    @request.close_on_exec = true
+    @request.binmode
+    @response = create_file(".response")
+    @response.close_on_exec = true
+    @response.binmode
+  end
+
   def create_file(suffix)
-    file = File.open(@path + suffix, File::RDWR | File::CREAT | File::EXCL, 0o600)
-    file.close_on_exec = true
-    file.binmode
-    file
+    File.open(@path + suffix, File::RDWR | File::CREAT | File::EXCL, 0o600)
   end
 
   def remove_file(file, suffix)
-    file.close
+    file.close unless file.closed?
     File.unlink(@path + suffix)
+    true
+  rescue Errno::ENOENT
+    true
   rescue SystemCallError, IOError
-    nil
+    false
   end
 end
