@@ -63,6 +63,7 @@ class TnextHarnessDiscovery
     return auth_result("unknown", "Authentication check could not start") if command.empty?
 
     args = case adapter
+    when "codex" then %w[login status]
     when "opencode" then %w[auth list]
     when "pi" then ["--list-models"]
     else %w[auth status]
@@ -73,6 +74,11 @@ class TnextHarnessDiscovery
 
     if status != 0
       case adapter
+      when "codex"
+        if status == 1 && clean_lines("#{output}\n#{errors}").include?("Not logged in")
+          return auth_result("unauthenticated", "Authentication check reported no active account")
+        end
+        return auth_result("unknown", unavailable)
       when "opencode"
         return auth_result("unauthenticated", "Authentication check could not read provider status")
       when "pi"

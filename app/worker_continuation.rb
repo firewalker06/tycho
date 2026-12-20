@@ -4,6 +4,7 @@ require "json"
 require "openssl"
 require "securerandom"
 require "tmpdir"
+require_relative "process_group"
 
 # The host worker keeps both file handles and the signing value for one provider
 # attempt. The sandboxed command needs only its temporary files.
@@ -63,7 +64,7 @@ class TnextWorkerContinuation
 
   def initialize
     @proof = SecureRandom.hex(32)
-    @path = File.join(File.expand_path(Dir.tmpdir), "tnext-continuation-#{SecureRandom.hex(16)}")
+    @path = File.join(temporary_directory, "tnext-continuation-#{SecureRandom.hex(16)}")
     @request = create_file(".request")
     @response = create_file(".response")
   rescue SystemCallError, IOError
@@ -131,6 +132,19 @@ class TnextWorkerContinuation
   end
 
   private
+
+  def temporary_directory
+    return File.expand_path(Dir.tmpdir) unless TnextProcessGroup.windows?
+
+    %w[TMPDIR TEMP TMP].each do |name|
+      value = ENV[name].to_s.tr("\\", "/")
+      next if value.empty?
+
+      path = File.expand_path(value)
+      return path if File.directory?(path) && File.writable?(path)
+    end
+    raise IOError, "No usable Windows temporary directory"
+  end
 
   def create_file(suffix)
     file = File.open(@path + suffix, File::RDWR | File::CREAT | File::EXCL, 0o600)

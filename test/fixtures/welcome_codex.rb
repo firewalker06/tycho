@@ -7,7 +7,7 @@ case ARGV
 when ["--version"]
   puts "codex-cli fixture 1.2.3"
   exit
-when %w[auth status]
+when %w[login status], %w[auth status] # The pinned Tycho reference uses auth status.
   exit
 when %w[debug models]
   puts JSON.generate("models" => [

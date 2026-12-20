@@ -74,6 +74,7 @@ Dir.mktmpdir("tnext-host-ci-") do |root|
   entry = File.join(source, "app/server.rb")
   run.call("parity-register", ruby, "test/checks/parity_register_test.rb")
   run.call("start-retry-identity", ruby, "test/unit/start_retry_identity_test.rb")
+  run.call("windows-harnesses", ruby, "test/unit/windows_harnesses_test.rb")
   run.call("memory-handoff-normalize", ruby, "test/unit/memory_handoff_normalize_test.rb")
   run.call("sqlite-recovery", ruby, "test/unit/sqlite_recovery_test.rb")
   run.call("conversation-search", ruby, "test/unit/conversation_search_test.rb")
