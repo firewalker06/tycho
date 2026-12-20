@@ -214,6 +214,9 @@ class ProviderResultReplay
       system_root = ENV.fetch("SystemRoot")
       env["SystemRoot"] = system_root
       system_paths = [File.join(system_root, "System32"), system_root]
+      env.delete("TMPDIR")
+      env["TEMP"] = @root.tr("/", "\\")
+      env.delete("TMP")
     end
     env["PATH"] = ([File.dirname(RbConfig.ruby)] + system_paths).join(File::PATH_SEPARATOR)
     @host = Process.spawn(env, *@command, chdir: @root, unsetenv_others: true, in: File::NULL, out: @log, err: [:child, :out])

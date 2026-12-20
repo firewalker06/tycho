@@ -255,9 +255,15 @@ class TnextHarnessRegistry
     search_path = ENV["PATH"].to_s
     return [configured, resolve(configured, search_path), "env"] unless configured.empty?
 
-    candidates = [File.join(Dir.home, ".local", "bin", key),
-                  File.join(Dir.home, ".local", "share", "mise", "shims", key),
-                  "/opt/homebrew/bin/#{key}", "/usr/local/bin/#{key}"]
+    if TnextProcessGroup.windows? && %w[codex claude].include?(key)
+      candidates = [File.join(Dir.home.tr("\\", "/"), ".local", "bin", "#{key}.exe")]
+      appdata = ENV["APPDATA"].to_s.tr("\\", "/")
+      candidates.concat(windows_codex_candidates(File.join(appdata, "npm"))) if key == "codex" && !appdata.empty?
+    else
+      candidates = [File.join(Dir.home, ".local", "bin", key),
+                    File.join(Dir.home, ".local", "share", "mise", "shims", key),
+                    "/opt/homebrew/bin/#{key}", "/usr/local/bin/#{key}"]
+    end
     fallback = candidates.find { |candidate| executable?(candidate) }
     return [fallback, fallback, "fallback"] if fallback
 
@@ -279,17 +285,39 @@ class TnextHarnessRegistry
 
   def resolve(name, search_path)
     return nil if name.empty? || name.include?("\0")
-    if name.include?("/") || (File::ALT_SEPARATOR && name.include?(File::ALT_SEPARATOR))
-      return executable?(name) ? File.expand_path(name) : nil
+    windows = TnextProcessGroup.windows?
+    name = name.tr("\\", "/") if windows
+    if name.include?("/")
+      candidates = [name]
+      candidates << "#{name}.exe" if windows && File.extname(name).empty?
+      path = candidates.find { |candidate| executable?(candidate) }
+      return path && File.expand_path(path)
     end
 
-    search_path.split(File::PATH_SEPARATOR).each do |directory|
+    search_path.split(windows ? ";" : File::PATH_SEPARATOR).each do |directory|
+      directory = directory.delete_prefix('"').delete_suffix('"').tr("\\", "/") if windows
       next if directory.empty?
 
       candidate = File.join(directory, name)
-      return File.expand_path(candidate) if executable?(candidate)
+      candidates = [candidate]
+      if windows && File.extname(name).empty?
+        if %w[codex claude].include?(name.downcase)
+          candidates = [candidate + ".exe"]
+          candidates.concat(windows_codex_candidates(directory)) if name.downcase == "codex"
+        else
+          candidates << candidate + ".exe"
+        end
+      end
+      path = candidates.find { |item| executable?(item) }
+      return File.expand_path(path) if path
     end
     nil
+  end
+
+  def windows_codex_candidates(directory)
+    packages = File.join(directory, "node_modules", "@openai")
+    suffix = "codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe"
+    [File.join(packages, "codex", "node_modules", "@openai", suffix), File.join(packages, suffix)]
   end
 
   def executable?(path)
