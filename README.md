@@ -17,16 +17,20 @@ WSL when Ruby and the selected agent CLIs are available.
 
 ## Development status
 
-Active development of Tycho has stopped. Work now focuses on
-[Tycho Next](https://github.com/firewalker06/tycho/tree/next).
+[Tycho Next](https://github.com/firewalker06/tycho/tree/next) is the successor
+to Tycho. Development of the original Tycho has ended, and work now focuses on
+Tycho Next.
 
-Use this version of Tycho for day-to-day work. Tycho Next is still under
-development. We do not recommend Tycho Next for day-to-day work yet.
+Tycho Next aims to make agent management simpler and more portable. It focuses
+on the browser-based interface and removes the terminal user interface (TUI).
+It is designed to compile the Ruby host into a native executable with
+[Spinel](https://github.com/matz/spinel). This design aims to make distribution
+across platforms easier.
 
-Tycho Next has a simpler feature set. It removes the TUI and focuses on the
-browser-based Remote UI. It also uses [Spinel](https://github.com/matz/spinel)
-to compile the host as a native executable for better portability. To see how
-to run Tycho Next from source, read [Start from source](https://github.com/firewalker06/tycho/blob/next/README.md#start-from-source).
+Tycho Next is still in development, so we recommend continuing to use the
+original Tycho for everyday work.
+
+To try Tycho Next, follow the [source setup instructions](https://github.com/firewalker06/tycho/blob/next/README.md#start-from-source).
 
 ## Install
 
