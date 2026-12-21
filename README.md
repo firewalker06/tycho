@@ -15,6 +15,23 @@ Tycho is early, single-operator software. Homebrew installs target macOS;
 source installs also work in Linux-style environments and Windows 11 through
 WSL when Ruby and the selected agent CLIs are available.
 
+## Development status
+
+[Tycho Next](https://github.com/firewalker06/tycho/tree/next) is the successor
+to Tycho. Development of the original Tycho has ended, and work now focuses on
+Tycho Next.
+
+Tycho Next aims to make agent management simpler and more portable. It focuses
+on the browser-based interface and removes the terminal user interface (TUI).
+It is designed to compile the Ruby host into a native executable with
+[Spinel](https://github.com/matz/spinel). This design aims to make distribution
+across platforms easier.
+
+Tycho Next is still in development, so we recommend continuing to use the
+original Tycho for everyday work.
+
+To try Tycho Next, follow the [source setup instructions](https://github.com/firewalker06/tycho/blob/next/README.md#start-from-source).
+
 ## Install
 
 Homebrew is the primary install path:
