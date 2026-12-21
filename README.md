@@ -7,6 +7,19 @@ recurring work. Use it in the terminal or through its optional Remote UI.
 
 ![Tycho terminal dashboard and remote agent control interface](docs/assets/tycho-hero.jpg)
 
+## Development status
+
+Active development of Tycho has stopped. Work now focuses on
+[Tycho Next](https://github.com/firewalker06/tycho/tree/next).
+
+Use this version of Tycho for day-to-day work. Tycho Next is still under
+development. Do not use it for daily activities yet.
+
+Tycho Next has a simpler feature set. It removes the TUI and focuses on the
+browser-based Remote UI. It also uses [Spinel](https://github.com/matz/spinel)
+to compile the host as a native executable for better portability. To see how
+to run Tycho Next from source, read [Start from source](https://github.com/firewalker06/tycho/blob/next/README.md#start-from-source).
+
 Tycho currently supports Codex, Claude, OpenCode, Pi, and custom profiles for
 any of those native harness families. It keeps each agent's conversation,
 status, and artifacts under your local `HOME/.tycho` directory.
