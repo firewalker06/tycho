@@ -32,9 +32,10 @@ module TnextAgentRunMetrics
 
       list.concat(metric_runs(reconcile(saved), groups))
     end
-    matched.select! { |run| metric_selected?(run, filters, from, to) }
-    matched.sort_by! { |run| [run["started_at"].to_s, run["run_id"].to_s] }
-    [200, metric_result(matched, from, to, timezone, filters)]
+    # Spinel has no in-place select! for this array type.
+    selected = matched.select { |run| metric_selected?(run, filters, from, to) }
+      .sort_by { |run| [run["started_at"].to_s, run["run_id"].to_s] }
+    [200, metric_result(selected, from, to, timezone, filters)]
   rescue ArgumentError => error
     [400, { "error" => error.message }]
   end
