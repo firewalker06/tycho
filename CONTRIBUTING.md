@@ -30,16 +30,20 @@ Keep behavior in domain objects. Keep rendering split between
 
 ## Tests
 
-Run the suite before opening a PR:
+Before you open a PR, run the full CI suite locally:
 
 ```bash
 bin/test
 ```
 
-Before merging, push the final PR head, run `bin/test --workers 1` on that pushed SHA, and
-post the required `signoff/tycho-bin-test` status. The exact commands, pinned
-`gh-signoff` version, failure reporting, and cross-clone workflow are in
-[Local CI signoff](docs/LOCAL_CI.md).
+You can open a PR without CI signoff. `bin/test` runs the checks without
+publishing a status to GitHub.
+
+Before merge, a maintainer must run `bin/test --workers 1` on the final
+pushed PR commit and publish a successful `signoff/tycho-bin-test` status
+for that exact commit. If the PR head changes, a maintainer must repeat
+both steps. See [Local CI signoff](docs/LOCAL_CI.md) for the exact commands,
+pinned `gh-signoff` version, failure reporting, and cross-clone workflow.
 
 At minimum, changes should pass:
 

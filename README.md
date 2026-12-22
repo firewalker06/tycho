@@ -178,8 +178,9 @@ Source-checkout users can replace `tycho` with `bin/tycho` in these examples.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Run `bin/test` for local feedback. For
-required signoff on a pushed PR head, run `bin/test --workers 1` through the
-[local CI signoff workflow](docs/LOCAL_CI.md).
+Run `bin/test` locally before opening a PR. You can open the PR without
+CI signoff. Before merge, a maintainer must run `bin/test --workers 1` on
+the final pushed commit and [publish CI signoff](docs/LOCAL_CI.md).
+See the [contribution guide](CONTRIBUTING.md) for details.
 
 Tycho is released under the [MIT License](LICENSE).
