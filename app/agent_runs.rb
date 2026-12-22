@@ -255,9 +255,11 @@ class TnextAgentRuns
   # Successful Second Brain handoffs across visible projects, active or archived.
   def memory_handoffs(projects)
     visible_keys = projects.to_h { |project| [project["key"], true] }
-    runs = records.flat_map do |saved|
-      next [] if saved["clone_pending"] || saved["project_hidden_at_archive"] || !visible_keys[saved["project_key"]]
-
+    # Filter first. Spinel types an early `next []` in flat_map as an integer array.
+    visible = records.select do |saved|
+      visible_keys[saved["project_key"]] && !saved["clone_pending"] && !saved["project_hidden_at_archive"]
+    end
+    runs = visible.flat_map do |saved|
       record = reconcile(saved)
       all_runs(record).filter_map do |run|
         handoff = TnextMemoryHandoff.normalize(run.dig("result_details", "memory_handoff"))
