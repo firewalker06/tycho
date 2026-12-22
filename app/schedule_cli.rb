@@ -142,3 +142,7 @@ module TnextCLI
     end
   end
 end
+
+TnextCLI.register("schedule --help", "Manage schedules and the scheduler daemon") do |args|
+  TnextCLI.schedule(args)
+end

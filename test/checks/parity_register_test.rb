@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "fileutils"
 require "open3"
 require "rbconfig"
 require "tmpdir"
@@ -37,6 +38,23 @@ Dir.mktmpdir("tnext-parity-controls-") do |dir|
     row.fetch("checks").first["group"] = "focus"
   end
   corrupt.call("A01 CI scope must agree with its offline bindings") { |row| row["ci_scope"] = nil }
+
+  # Named additions use the sibling directory of the selected register. They
+  # cannot shadow a numbered ID or skip the usual fixture validation.
+  FileUtils.cp(ParityRegister::DEFAULT, input)
+  entries = File.join(dir, "register")
+  Dir.mkdir(entries)
+  entry = File.join(entries, "cli-example.json")
+  row = JSON.parse(File.read(input)).fetch("requirements").first
+  File.write(entry, JSON.generate(row))
+  expect_rejection("cli-example.json must contain one requirement without an id", RUBY, REGISTER, "--register", input)
+  row.delete("id")
+  row.fetch("checks").first["group"] = "focus"
+  File.write(entry, JSON.generate(row))
+  expect_rejection("cli-example fixture test/http/host_runtime_test.rb is outside host runner group focus",
+                   RUBY, REGISTER, "--register", input)
+  File.rename(entry, File.join(entries, "E17.json"))
+  expect_rejection("Invalid parity filename: E17.json", RUBY, REGISTER, "--register", input)
 
   # Change one response in a disposable process. The suite still starts the
   # real app and makes its normal requests. The source files stay untouched.

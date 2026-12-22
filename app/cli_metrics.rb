@@ -90,3 +90,7 @@ module TnextCliMetrics
     value.nil? ? "unknown" : format("%.1f%%", value * 100)
   end
 end
+
+TnextCLI.register("metrics --help", "Query usage recorded for managed runs") do |args|
+  TnextCliMetrics.run(args)
+end

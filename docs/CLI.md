@@ -2,7 +2,7 @@
 
 Run `bin/tycho-next` or `ruby app/server.rb` from a source checkout. A compiled
 host takes the same arguments. This guide uses `tycho-next` for all three entry
-points.
+points. See the [command guides](commands/) for separately documented commands.
 
 ## Tycho command compatibility
 

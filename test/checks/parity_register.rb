@@ -10,12 +10,28 @@ module ParityRegister
   ROOT = File.realpath(File.expand_path("../..", __dir__))
   DEFAULT = File.join(ROOT, "test/checks/parity_register.json")
   RUNNER = File.join(ROOT, "test/runners/verify_host.rb")
-  IDS = { "A" => 17, "B" => 20, "C" => 12, "D" => 8, "E" => 16 }.flat_map do |prefix, count|
+  # Keep the numbered baseline complete. New IDs come from independent filenames.
+  BASELINE_IDS = { "A" => 17, "B" => 20, "C" => 12, "D" => 8, "E" => 16 }.flat_map do |prefix, count|
     (1..count).map { |number| format("%s%02d", prefix, number) }
   end.freeze
 
   def self.checks(catalog)
     catalog.fetch("checks").group_by { |check| check.values_at("group", "fixture") }
+  end
+
+  def self.entries(path)
+    directory = File.join(File.dirname(path), File.basename(path, ".json"))
+    Dir.glob("*.json", base: directory).map do |file|
+      id = File.basename(file, ".json")
+      raise ArgumentError, "Invalid parity filename: #{file}" unless id.match?(/\A[a-z][a-z0-9]*(?:-[a-z0-9]+)*\z/)
+
+      row = JSON.parse(File.read(File.join(directory, file)))
+      unless row.is_a?(Hash) && !row.key?("id")
+        raise ArgumentError, "#{file} must contain one requirement without an id"
+      end
+
+      row.merge("id" => id)
+    end
   end
 
   def self.read(path)
@@ -35,13 +51,14 @@ module ParityRegister
       raise ArgumentError, "requirements must be an array of records"
     end
     ids = requirements.map { |row| row.fetch("id") }
-    gap = IDS - ids
-    extra = ids - IDS
+    gap = BASELINE_IDS - ids
+    extra = ids - BASELINE_IDS
     duplicates = ids.tally.select { |_id, count| count > 1 }.keys
     unless gap.empty? && extra.empty? && duplicates.empty?
       raise ArgumentError, "Invalid parity IDs (missing #{gap.inspect}, extra #{extra.inspect}, duplicate #{duplicates.inspect})"
     end
 
+    requirements.concat(entries(path))
     linked_offline = Set.new
     requirements.each do |row|
       id = row.fetch("id")

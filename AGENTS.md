@@ -40,7 +40,7 @@ Use the [Tycho design system](https://github.com/firewalker06/tycho/blob/next/do
 
 - For every UI change, verify the affected states at desktop and phone widths. Check the state after refresh or reconnect for missing or repeated actions and data. **Screenshots of Tycho Next are required.**
 - For feature or UI parity work, **also capture screenshots of the current Tycho application**. Run Tycho and Tycho Next with equivalent data, at the same viewport size and in the same state. Label each image with the application, revision, viewport and state.
-- Use `test/checks/parity_register.json` to find related tests. Record any difference between its reference revision, the issue and current Tycho. Historical screenshots do not satisfy the current Tycho requirement.
+- Use `test/checks/parity_register.json` and `test/checks/parity_register/*.json` to find related tests. Record any difference between its reference revision, the issue and current Tycho. Historical screenshots do not satisfy the current Tycho requirement.
 - Attach screenshots directly to the GitHub issue or pull request. Keep local copies under an ignored directory such as `build/`. Do not commit screenshots to Git. This rule also applies to screenshots for design reviews and parity issues. If you cannot capture or attach a required image, report the missing evidence and leave that check open.
 
 ### Native builds

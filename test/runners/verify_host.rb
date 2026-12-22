@@ -48,7 +48,9 @@ HOST_CHECKS = {
     offline_http("Server CLI and connected credentials", "http/server_cli_test.rb", :runtime),
     offline_http("Metrics CLI query and retired backfill", "http/metrics_cli_test.rb", :runtime),
     offline_http("Agent CLI lifecycle and saved state", "http/agent_cli_test.rb", :runtime)
-  ],
+  ] + Dir.glob("http/cli/*_test.rb", base: File.join(ROOT, "test")).map do |fixture|
+    offline_http("CLI: #{File.basename(fixture, '_test.rb')}", fixture, :runtime)
+  end,
   "shell" => [
     ["Shell startup and retry", "browser/shell_startup.cjs", :executable],
     ["Desktop and mobile navigation", "browser/shell_navigation.cjs", :executable],
