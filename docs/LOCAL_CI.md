@@ -1,7 +1,16 @@
 # Local CI signoff
 
-Run `bin/ci` to test one exact pushed commit and post the `signoff/tycho-next-ci`
-commit status for it. The status is the CI evidence in a pull request.
+Before opening a pull request, contributors should push their branch to `origin`
+and run the full CI suite from a clean checkout:
+
+```sh
+bin/ci --no-signoff
+```
+
+You can open a pull request without CI signoff. A trusted maintainer must review
+the code and run `bin/ci` to test the final pushed commit and post the
+`signoff/tycho-next-ci` commit status for it. The status is the CI evidence for
+merge.
 
 For changes to `next`, do not merge a pull request unless `signoff/tycho-next-ci` is
 green on its current head. Do not run `gh signoff install`. This is a
@@ -9,7 +18,7 @@ trusted-maintainer workflow. It does not replace independent review.
 
 ## Run it
 
-Push the final pull request head. Start on the pull request branch at the root
+For maintainer signoff, push the final pull request head. Start on the pull request branch at the root
 of a clean clone. Keep the checkout idle during the run.
 
 Run this block to test the pushed head in a detached checkout. It detaches even
@@ -42,8 +51,8 @@ detaches the checkout, and uses the runner and tool versions from that commit.
 - macOS. `browser_checks.sh` uses `/private/tmp` as `TMPDIR`. This is verified
   on Apple silicon only.
 - CRuby 4.0.10 and Node.js 26.
-- `gh`, signed in with permission to write commit statuses.
-- [basecamp/gh-signoff](https://github.com/basecamp/gh-signoff) **v0.4.1**:
+- For signoff, `gh`, signed in with permission to write commit statuses, and
+  [basecamp/gh-signoff](https://github.com/basecamp/gh-signoff) **v0.4.1**:
 
 ```sh
 gh extension install basecamp/gh-signoff --pin v0.4.1
@@ -57,7 +66,7 @@ wrong version. Use `--force` with the install command to replace another version
 | Option | Meaning |
 | --- | --- |
 | `--commit REV` | Test this commit instead of `HEAD`. Use a full SHA for a commit that is not in your clone. It must be on `origin`. |
-| `--no-signoff` | Run the suites and post no status. Use it to try the script. |
+| `--no-signoff` | Run the suites and post no status. Use it before opening a pull request. |
 | `-h`, `--help` | Show the usage. |
 
 ## What it does
@@ -78,7 +87,7 @@ wrong version. Use `--force` with the install command to replace another version
   - `test/runners/offline_checks.sh`
   - `test/runners/browser_checks.sh`
 - Checks again that `HEAD` and the clean state did not change.
-- Posts the status and prints `gh signoff status`.
+- Posts the status and prints `gh signoff status` when signoff is enabled.
 
 Logs and evidence stay in `build/ci/`. Git ignores `build/`. The native build is
 not part of the signoff.

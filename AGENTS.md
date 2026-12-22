@@ -32,7 +32,7 @@ Omit `--offline` for browser tests. For example, use the [browser setup](https:/
 ENTRY_PLAYWRIGHT="$ci_dir/browser-deps/node_modules/playwright" ruby test/runners/verify_host.rb --target ruby --group history --fixture test/browser/conversation_history_browser.cjs
 ```
 
-For the local suites, follow the [verification instructions](https://github.com/firewalker06/tycho/tree/next#verification). Before merge, push the final head and run `bin/ci`. It tests that exact commit and posts `signoff/tycho-next-ci`. Follow [Local CI signoff](docs/LOCAL_CI.md). The host step in `test/runners/host_checks.rb` exports `app/` and `test/` from `HEAD`. Check that the commit includes your changes before you report results for that revision.
+For the local suites, follow the [verification instructions](https://github.com/firewalker06/tycho/tree/next#verification). Before opening a PR, push your branch to `origin` and run `bin/ci --no-signoff` from a clean checkout. Contributors can open a PR without signoff. Before merge, a trusted maintainer must review the code, run `bin/ci` on the final pushed head and publish a successful `signoff/tycho-next-ci` status for that exact commit. Follow [Local CI signoff](docs/LOCAL_CI.md). The host step in `test/runners/host_checks.rb` exports `app/` and `test/` from `HEAD`. Check that the commit includes your changes before you report results for that revision.
 
 ### UI changes and parity
 
@@ -57,4 +57,4 @@ ruby test/runners/verify_host.rb --target both --offline --group runtime --spine
 
 Use the [pull request template](.github/PULL_REQUEST_TEMPLATE.md). Link the issue in the pull request. State what changed and why. In **How**, give an overview with links to the code at the pushed commit. Do not explain the diff in detail. Put screenshots in **How**, in captioned comparison tables. For parity work, use the columns Tycho, Tycho Next (Before) and Tycho Next (After). Identify remaining gaps. Use a closing keyword only when the change meets all acceptance criteria.
 
-The `signoff/tycho-next-ci` status on the exact head commit is the CI evidence in the pull request. Do not list manual control checks. List only checks outside the signoff, and checks you skipped, each with the command and result. A new commit needs a new signoff: run `bin/ci` again. Follow [Local CI signoff](docs/LOCAL_CI.md).
+The `signoff/tycho-next-ci` status on the exact head commit is the CI evidence for merge. If signoff is pending, report the result of `bin/ci --no-signoff`. Do not list manual control checks. List only checks outside the signoff, and checks you skipped, each with the command and result. For each new head, a trusted maintainer must review the code and run `bin/ci` again. Follow [Local CI signoff](docs/LOCAL_CI.md).

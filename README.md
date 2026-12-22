@@ -85,11 +85,25 @@ check, and returns a nonzero exit status if a check fails.
 
 ### Local CI signoff
 
-Before merge, run `bin/ci` on the exact pushed pull request head. It runs the suites above with a pinned Playwright and `chrome-headless-shell`, then posts the `signoff/tycho-next-ci` status. Follow [Local CI signoff](docs/LOCAL_CI.md) and use the [pull request template](.github/PULL_REQUEST_TEMPLATE.md).
+Before you open a pull request, push your branch to `origin` and run the full
+CI suite from a clean checkout. You can open the pull request without CI signoff.
+
+```sh
+bin/ci --no-signoff
+```
+
+Before merge, a trusted maintainer must review the code, run `bin/ci` on the
+exact final pushed pull request head and publish a successful
+`signoff/tycho-next-ci` status. A new head needs a new review and signoff.
 
 ```sh
 bin/ci
 ```
+
+Both commands run the suites above with pinned Playwright and
+`chrome-headless-shell`. Follow the [contribution guide](CONTRIBUTING.md),
+[Local CI signoff](docs/LOCAL_CI.md) and the
+[pull request template](.github/PULL_REQUEST_TEMPLATE.md).
 
 ### Optional native build
 
