@@ -302,3 +302,7 @@ module TnextAgentCLI
     end
   end
 end
+
+TnextCLI.register("agent", "Manage agents on a running host") do |args|
+  TnextAgentCLI.run(args)
+end

@@ -3,15 +3,9 @@
 require_relative "cli_client"
 require_relative "cli_harness_list"
 require_relative "backdrop_library"
-require_relative "agent_cli"
-require_relative "schedule_cli"
-require_relative "queue_cli"
-require_relative "cli_projects"
-require_relative "cli_servers"
-require_relative "cli_metrics"
 
 module TnextCLI
-  HELP = <<~TEXT
+  HELP_HEADER = <<~TEXT
     Usage: tycho-next [command]
       (no arguments)                         Start the web host in the foreground
       -h, --help                             Show this help
@@ -22,21 +16,7 @@ module TnextCLI
       doctor [--server KEY] [--json]         Check host connectivity and setup
       harness list                          List local harness catalogs. See harness list --help
       appearance images                      Manage shared backdrop images
-      agent                                  Manage agents on a running host
-      schedule --help                        Manage schedules and the scheduler daemon
-      queue AGENT_KEY                        Read or inspect a queue-work batch
-      queue-work --help                      Manage durable queue work
-      project COMMAND [--server KEY] [--json]  Manage project records
-      memory handoffs [--server KEY] [--json]  Export successful Second Brain handoffs
-      server --help                          Manage connected server credentials
-      metrics --help                         Query usage recorded for managed runs
   TEXT
-  MEMORY_HELP = <<~TEXT
-    Usage: tycho-next memory COMMAND
-      handoffs [--server KEY] [--json]       Export successful Second Brain handoffs
-    Use COMMAND --help for options.
-  TEXT
-  MEMORY_HANDOFFS_HELP = "Usage: tycho-next memory handoffs [--server KEY] [--json]"
   SERVE_HELP = <<~TEXT
     Usage: tycho-next serve [--host HOST] [--port PORT]
            tycho-next serve restart [--server KEY] [--json]
@@ -60,42 +40,26 @@ module TnextCLI
 
   class UsageError < StandardError; end
 
+  COMMANDS = {}
+  COMMAND_HELP = []
+
+  def self.register(usage, description, &handler)
+    name = usage.partition(" ").first
+    raise ArgumentError, "Duplicate CLI command: #{name}" if COMMANDS.key?(name)
+
+    COMMANDS[name] = handler
+    COMMAND_HELP << "  #{usage.ljust(37)}  #{description}" if description
+  end
+
   def self.run(args)
     return serve([]) if args.empty?
-    return puts(HELP) if args.length == 1 && HELP_FLAGS.include?(args[0])
+    return puts(HELP_HEADER, COMMAND_HELP) if args.length == 1 && HELP_FLAGS.include?(args[0])
     return puts(TnextRuntimeConfig.version) if args == ["--version"] || args == ["-v"]
 
-    case args[0]
-    when "serve"
-      return request("restart", args.drop(2)) if args[1] == "restart"
+    handler = COMMANDS[args[0]]
+    raise UsageError, "Unknown command or option. Use tycho-next --help." unless handler
 
-      serve(args.drop(1))
-    when "restart"
-      warn "tycho-next restart is deprecated. Use tycho-next serve restart."
-      request("restart", args.drop(1))
-    when "update", "doctor"
-      request(args[0], args.drop(1))
-    when "harness"
-      harness(args.drop(1))
-    when "appearance"
-      appearance(args.drop(1))
-    when "agent"
-      TnextAgentCLI.run(args.drop(1))
-    when "schedule"
-      schedule(args.drop(1))
-    when "queue", "queue-work"
-      queue_command(args[0], args.drop(1))
-    when "project"
-      TnextCliProjects.run(args.drop(1))
-    when "memory"
-      memory(args.drop(1))
-    when "server"
-      TnextCliServers.run(args.drop(1))
-    when "metrics"
-      TnextCliMetrics.run(args.drop(1))
-    else
-      raise UsageError, "Unknown command or option. Use tycho-next --help."
-    end
+    handler.call(args.drop(1))
   rescue UsageError => error
     failure(error, false, 64)
   rescue TnextRuntimeConfig::Error => error
@@ -258,44 +222,6 @@ module TnextCLI
     JSON.generate({ "name" => name, "data" => [bytes].pack("m0") })
   end
 
-  def self.memory(args)
-    return puts(MEMORY_HELP) if args.empty? || (args.length == 1 && HELP_FLAGS.include?(args[0]))
-
-    json = args.include?("--json")
-    raise UsageError, "Unknown memory command. Use tycho-next memory --help." unless args[0] == "handoffs"
-
-    arguments = args.drop(1)
-    return puts(MEMORY_HANDOFFS_HELP) if arguments.length == 1 && HELP_FLAGS.include?(arguments[0])
-
-    options = parse(arguments, %w[--server --json])
-    server = server_key(options)
-    client = TnextCliClient.new(server)
-    payload = client.request("GET", "/memory-handoffs").merge("server" => server)
-    puts(json ? JSON.generate(payload) : memory_handoffs_text(payload))
-    nil
-  rescue UsageError => error
-    failure(error, json, 64)
-  rescue TnextCliClient::Error, TnextRuntimeConfig::Error, TnextConnectedServers::Error, SystemCallError, IOError => error
-    failure(error, json, 1)
-  end
-
-  def self.memory_handoffs_text(payload)
-    lines = ["Server: #{payload['server']}"]
-    runs = payload["runs"]
-    if runs.nil? || runs.empty?
-      lines << "No memory handoffs found."
-      return lines.join("\n")
-    end
-
-    lines << "Run\tFinished\tProject\tOutcome"
-    runs.each do |run|
-      handoff = run["metadata"].is_a?(Hash) ? run["metadata"]["memory_handoff"] : nil
-      outcome = handoff.is_a?(Hash) ? handoff["outcome"] : nil
-      lines << [run["run_id"], run["finished_at"], run["project_key"], outcome || "(none)"].join("\t")
-    end
-    lines.join("\n")
-  end
-
   def self.server_key(options)
     server = options.fetch("--server", "local")
     unless server.ascii_only? && server.match?(TnextConnectedServers::KEY)
@@ -351,3 +277,18 @@ module TnextCLI
     status
   end
 end
+
+# Startup, compatibility aliases and built-ins have custom help in HELP_HEADER.
+TnextCLI.register("serve", nil) do |args|
+  args[0] == "restart" ? TnextCLI.request("restart", args.drop(1)) : TnextCLI.serve(args)
+end
+TnextCLI.register("restart", nil) do |args|
+  warn "tycho-next restart is deprecated. Use tycho-next serve restart."
+  TnextCLI.request("restart", args)
+end
+TnextCLI.register("update", nil) { |args| TnextCLI.request("update", args) }
+TnextCLI.register("doctor", nil) { |args| TnextCLI.request("doctor", args) }
+TnextCLI.register("harness", nil) { |args| TnextCLI.harness(args) }
+TnextCLI.register("appearance", nil) { |args| TnextCLI.appearance(args) }
+
+require_relative "cli_commands"

@@ -233,3 +233,7 @@ module TnextCliProjects
     job
   end
 end
+
+TnextCLI.register("project COMMAND [--server KEY] [--json]", "Manage project records") do |args|
+  TnextCliProjects.run(args)
+end

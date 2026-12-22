@@ -1,0 +1,2 @@
+# Only this append-only list of independent literal imports is order-insensitive.
+/cli_commands.rb merge=union

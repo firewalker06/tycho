@@ -105,3 +105,7 @@ module TnextCliServers
     raise TnextCliClient::Error, "The host did not return credential metadata."
   end
 end
+
+TnextCLI.register("server --help", "Manage connected server credentials") do |args|
+  TnextCliServers.run(args)
+end

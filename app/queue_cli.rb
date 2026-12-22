@@ -209,3 +209,11 @@ module TnextCLI
     nil
   end
 end
+
+TnextCLI.register("queue AGENT_KEY", "Read or inspect a queue-work batch") do |args|
+  TnextCLI.queue_command("queue", args)
+end
+
+TnextCLI.register("queue-work --help", "Manage durable queue work") do |args|
+  TnextCLI.queue_command("queue-work", args)
+end
