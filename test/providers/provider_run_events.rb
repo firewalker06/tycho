@@ -26,6 +26,20 @@ def check_correction(host)
   equal(200, usage.dig("tokens", "input_tokens"))
   equal(16, usage.dig("tokens", "reasoning_output_tokens"))
   close_amount(usage["cost_usd"], 0.000648)
+  check_follow_up_order(host, agent)
+end
+
+# Conversation shows each follow-up above the output of the run that it starts.
+def check_follow_up_order(host, agent)
+  path = "/agents/#{agent['key']}/messages"
+  [["message", {start: true}], ["queue_read", {delay: 0}]].each_with_index do |(kind, options), index|
+    prompt = "correct-me follow-up #{index}"
+    host.request(path, {prompt: prompt, client_request_id: SecureRandom.uuid, **options})
+    agent = host.terminal(agent, index + 2)
+    rows = host.conversation(agent).fetch("conversation").slice_after { |row| row["kind"] == "agent_usage" }.to_a.last
+    equal([kind, "First attempt output"], [rows[0]["kind"], rows[1]["content"]])
+    assert(rows[0]["content"].include?(prompt), rows[0])
+  end
   agent
 end
 

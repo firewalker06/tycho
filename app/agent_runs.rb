@@ -1145,6 +1145,8 @@ class TnextAgentRuns
             "circuit_breaker_recovery", recovery["instruction"], recovery.merge("resumed_at" => timestamp)
           )
         end
+        # Conversation sorts by time. The output must follow the prompt or notice delivered above.
+        current["output_started_at"] = current["attempt_output_started_at"] = timestamp
       end
       advance(current)
     end
