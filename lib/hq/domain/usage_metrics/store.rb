@@ -224,11 +224,18 @@ module HQ
           session_runs.sort_by { |run| [run["started_at"].to_s, run["run_id"].to_s] }.each do |run|
             snapshot = run["cumulative_tokens"]
             delta, reason = codex_delta(snapshot, previous, baseline_known: run["codex_baseline_known"] == true)
-            run["tokens"] = delta
-            update_codex_cost!(run, delta, reason)
+            unless saved_codex_cost?(run, delta)
+              run["tokens"] = delta
+              update_codex_cost!(run, delta, reason)
+            end
             previous = snapshot if valid_tokens?(snapshot)
           end
         end
+      end
+
+      # Keep the price a run was saved at. A new record, or a changed delta, uses the current price.
+      def saved_codex_cost?(run, delta)
+        !delta.nil? && run["tokens"] == delta && !run.dig("estimated_cost", "amount_usd").nil?
       end
 
       def codex_delta(current, previous, baseline_known:)
