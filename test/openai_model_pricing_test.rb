@@ -11,6 +11,7 @@ module OpenAIModelPricingTest
     assert_prices_uncached_cached_and_output_tokens
     assert_prices_gpt_6_astra_cache_writes
     assert_prices_current_gpt_6_catalog
+    assert_prices_gpt_5_6_luna_and_terra
     assert_ignores_reasoning_token_breakdown
     assert_resolves_aliases_and_snapshots
     assert_rejects_unknown_models_and_invalid_usage
@@ -179,6 +180,37 @@ module OpenAIModelPricingTest
 
     assert(HQ::OpenAIModelPricing.price_model_for("gpt-reserve").nil?,
            "expected a catalog-only model without an official API price to remain unpriced")
+  end
+
+  def assert_prices_gpt_5_6_luna_and_terra
+    {
+      "gpt-5.6-luna" => [0.2, 0.02, 1.2],
+      "gpt-5.6-terra" => [2.0, 0.2, 12.0]
+    }.each do |model, (input_rate, cached_rate, output_rate)|
+      # One million tokens of a single kind, so each amount is that rate alone.
+      {
+        "uncached input" => [1_000_000, 0, 0, input_rate],
+        "cached input" => [1_000_000, 1_000_000, 0, cached_rate],
+        "output" => [0, 0, 1_000_000, output_rate]
+      }.each do |kind, (input, cached, output, amount)|
+        estimate = HQ::OpenAIModelPricing.estimate(
+          model:,
+          tokens: { "input_tokens" => input, "cached_input_tokens" => cached, "output_tokens" => output }
+        )
+        assert((estimate["amount_usd"] - amount).abs < 0.000_000_001,
+               "expected the published #{model} #{kind} price")
+        assert(estimate.dig("pricing", "source") == "https://developers.openai.com/api/docs/models/#{model}",
+               "expected #{model}'s model-specific pricing provenance")
+        assert(estimate.dig("pricing", "as_of") == "2026-12-23", "expected #{model}'s pricing date")
+      end
+    end
+
+    sol = HQ::OpenAIModelPricing.estimate(
+      model: "gpt-5.6-sol",
+      tokens: { "input_tokens" => 1_000_000, "cached_input_tokens" => 0, "output_tokens" => 0 }
+    )
+    assert(sol["amount_usd"] == 5.0 && sol.dig("pricing", "as_of") == HQ::OpenAIModelPricing::PRICE_DATE,
+           "expected GPT-5.6 Sol to keep its recorded price and date")
   end
 
   def assert_prices_uncached_cached_and_output_tokens
