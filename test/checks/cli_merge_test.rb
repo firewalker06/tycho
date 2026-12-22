@@ -45,7 +45,16 @@ Dir.mktmpdir("tnext-cli-merge-") do |root|
     File.open(File.join(root, "app/cli_commands.rb"), "a") { |file| file.puts %(require_relative "cli_#{name}") }
     FileUtils.mkdir_p(File.join(root, "test/http/cli"))
     fixture = "test/http/cli/#{name}_test.rb"
-    File.write(File.join(root, fixture), "# frozen_string_literal: true\n\nputs 'Checked #{name}'\n")
+    File.write(File.join(root, fixture), <<~CODE)
+      # frozen_string_literal: true
+
+      require "open3"
+      require "rbconfig"
+
+      output, status = Open3.capture2e(RbConfig.ruby, "app/server.rb", "#{name}", "one", "two")
+      abort output unless status.success? && output == "#{name}: one two\\n"
+      puts "Checked #{name}"
+    CODE
     entry = { "behavior" => "Run #{name}", "setup" => "CLI", "ci_scope" => "Dispatch", "ci_gap" => "None",
               "checks" => [{ "group" => "runtime", "fixture" => fixture }] }
     folder = File.join(root, "test/checks/parity_register")
@@ -61,7 +70,7 @@ Dir.mktmpdir("tnext-cli-merge-") do |root|
   ruby = RbConfig.ruby
   help = run.call(ruby, "app/server.rb", "--help")
   commands.each do |name|
-    equal(1, help.lines.count { |line| line.include?("Test #{name}") })
+    equal(1, help.lines.count { |line| line.match?(/\A\s+#{name} ARG\s+Test #{name}$/) })
     equal("#{name}: one two\n", run.call(ruby, "app/server.rb", name, "one", "two"))
     output = run.call(ruby, "test/checks/parity_register.rb", "--run", "cli-#{name}", "--offline")
     assert(output.include?("Checked #{name}"), output)

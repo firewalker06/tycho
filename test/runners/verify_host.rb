@@ -48,9 +48,7 @@ HOST_CHECKS = {
     offline_http("Server CLI and connected credentials", "http/server_cli_test.rb", :runtime),
     offline_http("Metrics CLI query and retired backfill", "http/metrics_cli_test.rb", :runtime),
     offline_http("Agent CLI lifecycle and saved state", "http/agent_cli_test.rb", :runtime)
-  ] + Dir.glob("http/cli/*_test.rb", base: File.join(ROOT, "test")).map do |fixture|
-    offline_http("CLI: #{File.basename(fixture, '_test.rb')}", fixture, :runtime)
-  end,
+  ],
   "shell" => [
     ["Shell startup and retry", "browser/shell_startup.cjs", :executable],
     ["Desktop and mobile navigation", "browser/shell_navigation.cjs", :executable],
@@ -322,8 +320,16 @@ def fixture_command(source, fixture, args)
   [FIXTURE_PROGRAMS.fetch(File.extname(fixture)), File.join(source, fixture_path(fixture)), *args]
 end
 
-def host_catalog
-  HOST_CHECKS.flat_map do |group, rows|
+# CLI fixtures join the runtime group from the selected source tree.
+def host_checks(source)
+  fixtures = Dir.glob("http/cli/*_test.rb", base: File.join(source, "test")).map do |fixture|
+    offline_http("CLI: #{File.basename(fixture, '_test.rb')}", fixture, :runtime)
+  end
+  HOST_CHECKS.merge("runtime" => HOST_CHECKS.fetch("runtime") + fixtures)
+end
+
+def host_catalog(checks)
+  checks.flat_map do |group, rows|
     rows.map do |label, fixture, interface, args, _variables, offline|
       FIXTURE_PROGRAMS.fetch(File.extname(fixture))
       { group: group, fixture: fixture_path(fixture), label: label, interface: interface,
@@ -389,15 +395,16 @@ if list_groups
   puts GROUPS
   exit
 end
+checks = host_checks(source)
 if list_checks
-  puts JSON.generate(reference_revision: REFERENCE_COMMIT, checks: host_catalog)
+  puts JSON.generate(reference_revision: REFERENCE_COMMIT, checks: host_catalog(checks))
   exit
 end
 
 unknown = groups - GROUPS
 abort "Unknown check group: #{unknown.join(', ')}. Use --list-groups." unless unknown.empty?
 if offline
-  unavailable = groups - host_catalog.select { |row| row.fetch(:offline) }.map { |row| row.fetch(:group) }
+  unavailable = groups - host_catalog(checks).select { |row| row.fetch(:offline) }.map { |row| row.fetch(:group) }
   abort "No offline HTTP checks in group: #{unavailable.join(', ')}" unless unavailable.empty?
 end
 groups = groups.empty? ? GROUPS - ["firefox"] : groups.uniq
@@ -416,7 +423,7 @@ abort "--target reference requires --reference REPOSITORY." if target == "refere
 end
 
 host_rows = modes.empty? ? [] : groups.flat_map do |group|
-  HOST_CHECKS.fetch(group).filter_map do |label, fixture, interface, args, variables, available_offline|
+  checks.fetch(group).filter_map do |label, fixture, interface, args, variables, available_offline|
     next if (offline && !available_offline) || (interface == :codex_command && !codex)
     next unless selected_fixtures.empty? || selected_fixtures.include?(fixture_path(fixture))
 
