@@ -161,6 +161,103 @@ class WorkerHost < ProviderHost
     evidence[:independent_agents] = {workers: simultaneous, providers: providers}
   end
 
+  # Connects first, then waits for the shared barrier to close before it sends one request.
+  CALLER = <<~'RUBY'
+    require "json"
+    require "net/http"
+    uri = URI(ARGV.fetch(0))
+    http = Net::HTTP.new(uri.host, uri.port, nil)
+    http.read_timeout = 6
+    http.start
+    $stdout.sync = true
+    puts "ready"
+    $stdin.read
+    headers = {"Content-Type" => "application/json", "Authorization" => "Bearer #{ENV.fetch("CALLER_TOKEN")}"}
+    reply = http.post(uri.path, ARGV.fetch(1), headers)
+    puts JSON.generate([reply.code.to_i, JSON.parse(reply.body)])
+  RUBY
+
+  def race(route, bodies)
+    barrier, release = IO.pipe
+    callers = bodies.map do |body|
+      output, writer = IO.pipe
+      pid = Process.spawn({"CALLER_TOKEN" => @token}, RbConfig.ruby, "-e", CALLER, "--", @origin + route, body.to_json,
+        in: barrier, out: writer, release => :close)
+      writer.close
+      [pid, output]
+    end
+    barrier.close
+    callers.each { |_pid, output| equal("ready\n", output.gets) }
+    release.close
+    callers.map { |_pid, output| JSON.parse(output.gets || raise("A caller exited without a response")) }
+  ensure
+    release.close unless release.closed?
+    callers&.each do |pid, output|
+      Process.wait(pid)
+      output.close
+    end
+  end
+
+  # Two callers start one idle agent. Start returns the active run to the later caller.
+  # Send queues the later message for the next run.
+  def check_same_agent(evidence)
+    evidence[:same_agent] = %w[start messages].to_h do |action|
+      count = launches.size
+      [@root / "release-workers", @workspace / "release-provider"].each { |gate| gate.unlink if gate.exist? }
+      agent = create(prompt: "Hold provider after claim: contested #{action}", start: false)
+      equal("idle", record(agent)["phase"])
+      bodies = %w[A B].map { |label| {client_request_id: "client-#{action}-#{label}"} }
+      bodies.each { |body| body.update(start: true, prompt: "Hold provider after claim: #{body[:client_request_id]}") } if action == "messages"
+      replies = race("/agents/#{agent['key']}/#{action}", bodies)
+
+      equal([], replies.filter_map { |_status, reply| reply["error"] })
+      # Both callers have their response, and the first worker is still behind its claim gate.
+      active = record(agent)
+      id = active["current_run_id"]
+      equal(["pending", 1], active.values_at("phase", "run_count"))
+      if action == "start"
+        equal([[200, id], [200, id]], replies.map { |status, reply| [status, reply["run_id"]] })
+        prompts = [active["prompt"]]
+      else
+        started, queued = replies.partition { |_status, reply| reply["started"] }
+        equal([[200, id, false]], started.map { |status, reply| [status, reply["run_id"], reply["queued"]] })
+        equal([[202, nil, true]], queued.map { |status, reply| [status, reply["run_id"], reply["queued"]] })
+        prompts = (started + queued).map { |_status, reply| reply.dig("queue_entry", "prompt") }
+        equal(bodies.map { |body| body[:prompt] }.sort, prompts.sort)
+      end
+
+      FileUtils.touch(@root / "release-workers")
+      provider = await("contested provider") { launches[count] }
+      other = terminal(create(prompt: "Other agent during contested #{action}"))
+      equal("succeeded", other["status"])
+      equal(["running", id], record(agent).values_at("phase", "current_run_id"))
+      equal([prompts.first, "Other agent during contested #{action}"], prompts_since(count))
+      equal([provider["parent"]], workers(id).map { |row| row["pid"] })
+
+      FileUtils.touch(@workspace / "release-provider")
+      done = terminal(agent, prompts.size)
+      equal("succeeded", done["status"])
+      equal(prompts, prompts_since(count).reject { |prompt| prompt.start_with?("Other agent") })
+      saved = record(agent)
+      runs = saved.fetch("history", []) + [saved]
+      equal(id, runs.first["current_run_id"])
+      runs.each do |run|
+        equal(1, workers(run["current_run_id"]).size)
+        equal(1, rows(@root / "host-spawns.jsonl").count { |row| row["run_id"] == run["current_run_id"] })
+      end
+      equal(runs.size, history(agent, "run_summary").size)
+      equal([], request("/agents/#{agent['key']}").dig("agent", "prompt_queue", "entries"))
+      check_lock(agent)
+      [action, {responses: replies.map { |status, reply| [status, reply["run_id"]] }, runs: runs.map { |run| run["current_run_id"] }}]
+    end
+    (@workspace / "release-provider").unlink
+  end
+
+  # The fixture prompt is part of the full provider input. Compare only the first line of the instruction.
+  def prompts_since(count)
+    launches.drop(count).map { |row| row["prompt"][/^(?:Hold provider after claim|Other agent)[^\n]*/] }
+  end
+
   def check_recovery(evidence)
     # A worker that exits before it claims the run must be replaced on restart.
     count = launches.size
@@ -222,6 +319,7 @@ begin
       host.check_pending(evidence)
       host.check_failures(evidence)
       host.check_independent(evidence)
+      host.check_same_agent(evidence)
       host.check_recovery(evidence)
     end
   ensure
