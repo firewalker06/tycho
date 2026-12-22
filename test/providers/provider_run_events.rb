@@ -60,6 +60,56 @@ def check_claude(host)
   agent
 end
 
+def saved_recoveries(host, agent)
+  TnextStateFixture.open(host.state).read("agent", agent["key"]).fetch("queue_entries")
+    .select { |entry| entry["source"] == "sleep_circuit_breaker_recovery" }
+end
+
+# A parent creates the agent and its run stops with one pending recovery. A user message then takes over.
+def change_owner(host)
+  parent = host.terminal(host.create(prompt: "Delegating parent"))
+  child = host.request("/agents", {project_key: "fixture", agent: "codex", name: "Contested recovery", start: true,
+    model: "fixture-model", sandbox_mode: "read-only", prompt: "wait-recovery", parent_agent_key: parent["key"],
+    client_request_id: SecureRandom.uuid}).fetch("agent")
+  child = host.terminal(child)
+  equal("stopped", child["status"])
+  equal([["queued", 1]], saved_recoveries(host, child).map { |row| [row["state"], row.dig("wait_recovery", "ownership_generation")] })
+  # The delay keeps this message out of the queue. Only the recovery can start a run.
+  host.request("/agents/#{child['key']}/messages", {prompt: "The user takes over", delay: 3600, client_request_id: SecureRandom.uuid})
+  owner = host.request("/agents/#{child['key']}").dig("agent", "delegation", "parent")
+  equal([parent["key"], "user", 2], owner.values_at("key", "owner", "ownership_generation"))
+  equal(["queued"], saved_recoveries(host, child).map { |row| row["state"] })
+  child
+end
+
+# Call this while the host is stopped.
+def make_recovery_due(host, agent)
+  state = TnextStateFixture.open(host.state)
+  record = state.read("agent", agent["key"])
+  recovery = record["queue_entries"].find { |entry| entry["source"] == "sleep_circuit_breaker_recovery" }
+  recovery["not_before"] = (Time.now.utc - 60).iso8601(6)
+  state.save_agent(record)
+end
+
+# The host takes due agents in due order. A later message on another agent marks the end of each pass.
+def process_queue(host, marker, count)
+  host.request("/agents/#{marker['key']}/messages", {prompt: "Queue pass #{count}", delay: 0, client_request_id: SecureRandom.uuid})
+  host.terminal(marker, count + 1)
+end
+
+def check_cancelled_recovery(host, agent)
+  equal(["discarded"], saved_recoveries(host, agent).map { |row| row["state"] })
+  notices = host.history(agent, "system_notice").map { |row| row["content"] }
+  equal(1, notices.count("Automatic recovery was cancelled because agent ownership changed."))
+  current = host.request("/agents/#{agent['key']}").fetch("agent")
+  equal([1, agent["current_run_id"], false], current.values_at("run_count", "current_run_id", "running"))
+  equal(["The user takes over"], current.dig("prompt_queue", "entries").map { |row| row["prompt"] })
+  equal([], host.history(agent, "circuit_breaker_recovery"))
+  equal(1, host.launches.count { |row| row["session"] == agent["session_id"] })
+  workers = (host.state / "agent-runs" / agent["key"]).children.select(&:directory?).map { |path| path.basename.to_s }
+  equal([agent["current_run_id"]], workers)
+end
+
 def exercise(host, rendered)
   host.start
   recovery = host.terminal(host.create(prompt: "wait-recovery"))
@@ -70,6 +120,8 @@ def exercise(host, rendered)
   equal(60, queued.first.dig("wait_recovery", "delay_seconds"))
   equal(1, host.launches.size)
 
+  contested = change_owner(host)
+  marker = host.terminal(host.create(prompt: "Queue pass marker"))
   corrected = check_correction(host)
   (host.workspace / "case").write("unfixed")
   failed = host.terminal(host.create(prompt: "unfixed"))
@@ -100,8 +152,13 @@ def exercise(host, rendered)
     [agent, %w[agent_usage validation_retry run_summary].to_h { |kind| [kind, host.history(agent, kind)] }]
   end
   host.stop
+  make_recovery_due(host, contested)
   host.start
   before.each { |agent, saved| saved.each { |kind, blocks| equal(blocks, host.history(agent, kind)) } }
+  2.times do |pass|
+    process_queue(host, marker, pass + 1)
+    check_cancelled_recovery(host, contested)
+  end
 
   again = host.terminal(recovery, 2, timeout: 70)
   equal(["Recovered run", recovery["session_id"]], again.values_at("summary", "session_id"))
@@ -110,6 +167,7 @@ def exercise(host, rendered)
   %w[accepted_at not_before resumed_at stopped_at].each { |key| recoveries.first.fetch("metadata").fetch(key) }
   equal(2, host.launches.count { |row| row["session"] == recovery["session_id"] })
   check_order(host, recovery, "Wait output", recoveries.first["content"], "Recovery output")
+  check_cancelled_recovery(host, contested)
   if rendered
     {corrected => ["Retrying 1 of 2", "Agent usage metrics"], recovery => ["Recovered from circuit breaker", "60 second recovery"],
       unpriced => ["Unpriced"], measured => ["claude-sonnet-4-6", "toolu_child"]}.each do |agent, phrases|
@@ -123,7 +181,7 @@ def exercise(host, rendered)
   end
   {retry_attempts: 2, exhausted_exit: 65, automatic_recovery_delay: 60, adapters: expected.keys + %w[claude codex],
     same_session_and_no_duplicate_launch: true, saved_cost_and_history_after_restart: true,
-    retry_and_breaker_transcript_order: true, rendered: rendered}
+    retry_and_breaker_transcript_order: true, recovery_cancelled_after_owner_change: true, rendered: rendered}
 end
 
 def exercise_native(host, codex)
