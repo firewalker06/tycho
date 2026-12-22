@@ -46,11 +46,13 @@ Each image alt text gives the application, revision, viewport and state.
 ## Verification
 
 <!--
-The signoff status on the exact head commit is the CI evidence.
+The signoff status on the exact head commit is the CI evidence for merge.
+Contributors can open a PR without signoff. If signoff is pending, report the result of bin/ci --no-signoff.
 Do not list the checks that the signoff suite runs. Do not add manual control checks.
-A new commit needs a new signoff: run bin/ci again.
+A trusted maintainer must review each new head and run bin/ci again before merge.
 -->
 
 - CI: `bin/ci` posted `signoff/tycho-next-ci`, which is green on `COMMIT_SHA`. See [Local CI signoff](https://github.com/firewalker06/tycho/blob/next/docs/LOCAL_CI.md).
+- If signoff is pending, replace the CI line above with the result of `bin/ci --no-signoff` and the commit tested.
 - Checks that are not in the signoff, with the command and the result.
 - Checks that were skipped, and why.
