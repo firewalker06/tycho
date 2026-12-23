@@ -254,6 +254,7 @@
       "setup": "A12, A15",
       "checks": [
         {"group": "composer", "fixture": "test/browser/composer_browser.cjs"},
+        {"group": "composer", "fixture": "test/browser/composer_controls.cjs"},
         {"group": "composer", "fixture": "test/browser/draft_attachments_browser.cjs"},
         {"group": "agents", "fixture": "test/browser/prompt_queue_browser.cjs"}
       ],
