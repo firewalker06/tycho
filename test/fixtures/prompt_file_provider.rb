@@ -13,8 +13,8 @@ if ARGV.first == "--reader"
     File.open("#{run}.signal", "w") do |signal|
       signal.puts JSON.generate(reader: Process.pid, wrapper: Process.ppid, worker: Process.getpgrp, path: path)
       signal.flush
-      # Longer than all bounded waits in the test. It ends the process if the test is killed.
-      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 120
+      # Longer than the total of the waits in the test. It ends the process if the test is killed.
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 180
       until File.exist?("#{run}.release")
         abort "Fixture release timed out" if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
 
