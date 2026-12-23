@@ -48,6 +48,11 @@ module TnextFocusBrowser
     .focus-edit textarea { box-sizing: border-box; width: 100%; min-width: 0; padding: 6px; font: inherit; }
     .focus-form-actions { justify-content: end; }
     .focus-attachments li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; overflow-wrap: anywhere; }
+    /* Align with the item title: checkbox track, row gap and text button inset. */
+    .focus-attachments .focus-link { margin: 0 0 0 57px; padding: 0; }
+    .focus-item:has(div.focus-entry-copy) .focus-link { margin-left: 52px; }
+    .focus-attachments .focus-link + .focus-link { margin-top: 8px; }
+    .focus-link a { flex: 1; min-width: 0; padding: 12px; }
     .focus-completed { margin-top: 12px; }
     [data-focus-menu] { position: relative; flex: none; }
     [data-focus-menu] summary { display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; }

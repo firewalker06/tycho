@@ -18,6 +18,38 @@ const sections = () => [
 ];
 const button = (root, name) => root.getByRole("button", { name, exact: true });
 const item = (root, name) => root.getByRole("checkbox", { name: "Complete item: " + name, exact: true });
+// Compare the link card with its item text, the vertical guide and the panel.
+async function checkLinkCard(page, focus, sizes, state) {
+  const viewport = page.viewportSize();
+  const evidence = process.env.FOCUS_LINK_EVIDENCE;
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    const link = focus.getByRole("link", { name: "Report guide", exact: true });
+    await link.scrollIntoViewIfNeeded();
+    const box = await link.evaluate(anchor => {
+      const edges = node => { const { left, right, top, bottom } = node.getBoundingClientRect(); return { left, right, top, bottom }; };
+      const row = anchor.closest(".focus-item");
+      const group = anchor.closest(".focus-group");
+      const guide = getComputedStyle(group, "::before");
+      return { card: edges(anchor.closest("li")), link: edges(anchor), title: edges(row.querySelector(".focus-entry-copy strong")),
+        subtitle: edges(row.querySelector(".focus-entry-copy span")), panel: edges(group),
+        guide: group.getBoundingClientRect().left + parseFloat(guide.left) + parseFloat(guide.width) };
+    });
+    console.log(JSON.stringify({ state, width, height, ...box }));
+    if (evidence) {
+      const group = focus.locator(".focus-group").first();
+      await group.screenshot({ path: resolve(evidence, `focus-${state}-${width}x${height}.png`) });
+    }
+    if (process.env.FOCUS_LINK_MEASURE) continue;
+    assert(Math.abs(box.card.left - box.title.left) <= 2, "The card must align with the item title");
+    assert(box.card.left > box.guide && box.link.left > box.guide, "The card must stay clear of the guide");
+    assert(box.card.top >= box.subtitle.bottom, "The card must be below the item subtitle");
+    assert(box.card.right <= box.panel.right && box.link.right <= box.panel.right, "The card must stay inside the panel");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  }
+  await page.setViewportSize(viewport);
+}
+
 async function main(browser, fixture, original, width) {
   const { base, token, restart } = fixture;
   const viewport = [width, width < 900 ? 844 : 900];
@@ -494,6 +526,13 @@ async function main(browser, fixture, original, width) {
     const guide = focus(page).getByRole("link", { name: /Report guide/ });
     assert.equal(await guide.getAttribute("href"), "https://example.test/atlas-guide");
     assert.equal(await guide.getAttribute("target"), "_blank");
+    const linkSizes = width < 900 ? [[390, 844], [320, 740]] : [[1440, 1000]];
+    if (!original) {
+      await checkLinkCard(page, focus(page), linkSizes, "editable");
+      await button(focus(page), "Delete item: Inspect the export").focus();
+      await page.keyboard.press("Tab");
+      assert.equal(await guide.evaluate(link => link === document.activeElement), true, "Tab must reach the link");
+    }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
     await action(page, "Collapse all");
@@ -658,6 +697,7 @@ async function main(browser, fixture, original, width) {
     await focus(page).getByText("Inspect the export", { exact: true }).waitFor();
     if (!original) {
       assert.equal(await button(focus(page), "Edit item: Inspect the export").count(), 0);
+      await checkLinkCard(page, focus(page), width < 900 ? [[390, 844], [320, 740]] : [[1440, 1000]], "archived");
       await verifyProtectedFile(reportResource);
       await api(reportResource, "DELETE", undefined, 403);
       await verifyUnavailable("Missing report");
