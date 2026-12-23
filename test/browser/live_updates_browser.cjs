@@ -491,6 +491,31 @@ async function exercise(base, workspace, browser) {
   sample("browser-errors", desktop.traffic.errors.length + phone.traffic.errors.length, 0);
 }
 
+// Count active reads in the page. Playwright can report a new read before the cancellation of the read it replaces.
+function trackReads() {
+  const active = {}, peaks = window.readPeaks = {};
+  const load = window.fetch;
+  window.fetch = async (input, init) => {
+    const id = (init?.method || "GET") + " " + new URL(input.url || input, location.href).pathname;
+    let open = true;
+    const settle = () => {
+      if (open) active[id]--;
+      open = false;
+    };
+    active[id] = (active[id] || 0) + 1;
+    peaks[id] = Math.max(peaks[id] || 0, active[id]);
+    init?.signal?.addEventListener("abort", settle);
+    try {
+      const response = await load(input, init);
+      response.clone().arrayBuffer().then(settle, settle);
+      return response;
+    } catch (error) {
+      settle();
+      throw error;
+    }
+  };
+}
+
 // Hold one automatic read of the selected agent while another refresh asks for the same resource.
 async function heldReads(base, browser) {
   const view = await context(browser, base, false);
@@ -506,27 +531,34 @@ async function heldReads(base, browser) {
   const other = await create("Independent fixture");
   const endpoint = "/agents/" + selected.key;
 
-  const active = new Map(), peak = {}, starts = {}, finished = {};
+  // Every page read in start order. A read is loaded after its whole successful response has arrived.
+  const reads = [], active = new Map();
   let changedAt = Date.now();
   const name = request => request.method() + " " + new URL(request.url()).pathname;
-  const settle = (request, done) => {
-    if (!active.delete(request)) return;
-    changedAt = Date.now();
-    if (done) finished[name(request)] = (finished[name(request)] || 0) + 1;
-  };
   page.on("request", request => {
     if (request.resourceType() !== "fetch") return;
-    const id = name(request);
-    active.set(request, id);
+    const read = { id: name(request), ok: false, loaded: false };
+    reads.push(read);
+    active.set(request, read);
     changedAt = Date.now();
-    starts[id] = (starts[id] || 0) + 1;
-    peak[id] = Math.max(peak[id] || 0, Array.from(active.values()).filter(value => value === id).length);
   });
+  page.on("response", response => {
+    const read = active.get(response.request());
+    if (read) read.ok = response.ok();
+  });
+  const settle = (request, complete) => {
+    const read = active.get(request);
+    if (!read) return;
+    active.delete(request);
+    read.loaded = complete && read.ok;
+    changedAt = Date.now();
+  };
   page.on("requestfinished", request => settle(request, true));
   page.on("requestfailed", request => settle(request, false));
-  const quiet = () => until("initial reads to finish", () => active.size === 0 && Date.now() - changedAt > 1500);
+  const quiet = (label, open, time) => until(label, () => active.size === open && Date.now() - changedAt > time);
 
   const title = value => page.getByRole("heading", { name: value, exact: true }).filter({ visible: true }).first();
+  await view.context.addInitScript(trackReads);
   await view.open("#agent/" + selected.key);
   await title("Held read fixture").waitFor();
 
@@ -539,32 +571,38 @@ async function heldReads(base, browser) {
   });
   let edit = 0;
   const change = () => submit("/agents/" + other.key, "PATCH", { name: "Independent fixture " + ++edit });
-  const projects = "GET /projects";
-  for (const [label, path, trigger] of [
-    ["foreground", endpoint, foreground], ["stream", "/ui/fragments" + endpoint, change],
+  // A foreground check waits for the held read. A stream update cancels it and starts a replacement.
+  for (const [label, path, trigger, expected] of [
+    ["foreground", endpoint, foreground, 1], ["stream", "/ui/fragments" + endpoint, change, 2],
   ]) {
-    await quiet();
+    await quiet("initial reads to finish", 0, 1500);
     const read = "GET " + path;
-    const held = Promise.withResolvers(), release = Promise.withResolvers();
-    await page.route(url => url.pathname === path, async route => {
-      held.resolve();
+    const release = Promise.withResolvers();
+    // A one-time page route can clash with the context route when Playwright removes it.
+    await view.context.route(url => url.pathname === path, async route => {
       await release.promise;
       await route.continue().catch(() => {}); // A newer read may have cancelled this one.
     }, { times: 1 });
-    peak[read] = 0;
-    const before = starts[read] || 0;
-    await trigger();
-    await held.promise;
-    const loaded = finished[projects] || 0;
-    await trigger();
-    await until("independent project read during " + label, () => (finished[projects] || 0) > loaded);
-    await delay(300);
-    report["held-" + label] = { read, starts: starts[read] - before };
-    release.resolve();
+    await page.evaluate(id => { window.readPeaks[id] = 0; }, read);
+    const before = reads.length;
+    const started = () => reads.slice(before).filter(({ id }) => id === read).length;
+    try {
+      await Promise.all([page.waitForRequest(request => name(request) === read), trigger()]);
+      await quiet("other reads of the first " + label + " refresh", 1, 300);
+      const second = reads.length;
+      await trigger();
+      await until("project read after the second " + label + " refresh",
+        () => reads.slice(second).some(({ id, loaded }) => id === "GET /projects" && loaded));
+      await until("expected " + label + " agent reads", () => started() >= expected);
+      await delay(300);
+      report["held-" + label] = { read, starts: started() };
+    } finally {
+      release.resolve(); // A failure above must not leave the reply held.
+    }
     const renamed = "Update after " + label;
     await submit(endpoint, "PATCH", { name: renamed });
     await title(renamed).waitFor();
-    sample("held-" + label + "-peak-reads", peak[read], 1);
+    sample("held-" + label + "-peak-reads", await page.evaluate(id => window.readPeaks[id], read), 1);
     sample("held-" + label + "-later-update", await title(renamed).isVisible());
   }
   sample("held-read-browser-errors", view.traffic.errors.length, 0);
