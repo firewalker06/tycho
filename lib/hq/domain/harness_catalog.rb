@@ -11,11 +11,11 @@ module HQ
   module HarnessCatalog
     REASONING_EFFORT_ORDER = %w[minimal low medium high xhigh max].freeze
     CLAUDE_MODEL_SUGGESTIONS = %w[
-      claude-fable-5-1
+      claude-fable-5-2
+      claude-opus-5-6
       claude-opus-5-5
-      claude-opus-5
-      claude-sonnet-5
-      claude-haiku-4-5
+      claude-sonnet-5-6
+      claude-haiku-5-5
     ].freeze
     CLAUDE_REASONING_EFFORTS = %w[low medium high xhigh max].freeze
     COMMAND_TIMEOUT = 2
