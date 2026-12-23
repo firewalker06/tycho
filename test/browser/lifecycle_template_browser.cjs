@@ -298,9 +298,7 @@ async function trial(browser, reference, root, width, height) {
 
     const catalog = origin + "/harnesses/codex/catalog";
     const release = Promise.withResolvers();
-    const held = Promise.withResolvers();
     await page.route(catalog, async route => {
-      held.resolve();
       await release.promise;
       await route.continue();
     }, { times: 1 });
@@ -309,18 +307,22 @@ async function trial(browser, reference, root, width, height) {
       if (request.url().startsWith(origin + apiPath(agent)) && request.method() !== "GET") writes.push(request);
     };
     page.on("request", record);
-    await page.goto(agentURL(agent, "/edit"));
     const form = page.locator("form[data-agent-settings=edit]");
     const name = form.getByRole("textbox", { name: "Name", exact: true });
     const values = () => form.evaluate(node => Object.fromEntries(new FormData(node)));
-    await held.promise;
-    const opened = await values();
-    assert.deepEqual([opened.agent, opened.model, opened.reasoning_effort], ["codex", "fixture/late-catalog", "medium"]);
-    await name.fill("");
-    await name.pressSequentially("Typed before the");
-    const reply = page.waitForResponse(catalog);
-    release.resolve();
-    await (await reply).finished();
+    let opened;
+    try {
+      await Promise.all([page.waitForRequest(catalog), page.goto(agentURL(agent, "/edit"))]);
+      opened = await values();
+      assert.deepEqual([opened.agent, opened.model, opened.reasoning_effort], ["codex", "fixture/late-catalog", "medium"]);
+      await name.fill("");
+      await name.pressSequentially("Typed before the");
+      const reply = page.waitForResponse(catalog);
+      release.resolve();
+      await (await reply).finished();
+    } finally {
+      release.resolve(); // A failure above must not leave the reply held.
+    }
     await form.locator('[data-lifecycle-model-suggestion] option[value="fixture-model"]').waitFor({ state: "attached" });
     assert.equal(await name.inputValue(), "Typed before the");
     assert.equal(await name.evaluate(node => node === document.activeElement), true, "The name field lost focus");
