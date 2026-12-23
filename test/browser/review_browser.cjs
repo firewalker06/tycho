@@ -588,6 +588,60 @@ async function trial(browser, width, height) {
   }
 }
 
+// Review shows up to 300 selectable rows inline. Both files belong to one snapshot in one session.
+async function rowLimit(browser, width, height) {
+  const sizes = [300, 301];
+  const name = count => "rows-" + count + ".txt";
+  const row = (count, number) => "limit " + count + " row " + number;
+  const after = Object.fromEntries(sizes.map(count =>
+    [name(count), Array.from({ length: count }, (_, index) => row(count, index + 1) + "\n").join("")]));
+  const vm = await fixture(target, path.resolve(product), { after });
+  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce", serviceWorkers: "block" });
+  try {
+    await vm.start();
+    const agent = await vm.create("Review row limit fixture");
+    const api = "/agents/" + agent + "/pull-requests";
+    const { catalog_revision } = await vm.json(api);
+    const { pull_request_id: id } = await vm.json(api, 201, { method: "POST", data: { url: vm.pullUrl, catalog_revision } });
+    const { diff } = await vm.json(api + "/" + id + "/refresh", 200, { method: "POST", data: {} });
+    const patchRows = sizes.map(count => {
+      const lines = diff.files.find(file => file.path === name(count)).hunks.flatMap(hunk => hunk.lines);
+      return lines.filter(line => ["added", "removed", "context"].includes(line.kind)).length;
+    });
+    assert.deepEqual(patchRows, sizes);
+
+    await context.addInitScript(token => localStorage.setItem("hq.remote.token", token), vm.token);
+    const page = await context.newPage();
+    page.setDefaultTimeout(14000);
+    await page.goto(vm.origin + "/ui#agent/" + agent + "/pr-diffs/" + id);
+    const view = primary(page);
+    const inline = view.locator("[data-review-row]");
+    const open = page.getByRole("link", { name: "Open full diff", exact: true });
+    const [last, over] = sizes;
+    await pickFile(view, name(last));
+    await inline.filter({ hasText: row(last, last) }).waitFor();
+    const atLimit = { inline: await inline.count(), selectable: await view.locator("[data-review-line]").count(), open: await open.count() };
+    assert.deepEqual(atLimit, { inline: 300, selectable: 300, open: 0 });
+
+    await pickFile(view, name(over));
+    await open.waitFor();
+    const overLimit = { inline: await inline.count(), selectable: await view.locator("[data-review-line]").count(), open: await open.count() };
+    assert.deepEqual(overLimit, { inline: 0, selectable: 0, open: 1 });
+    await open.click();
+    const full = page.locator("[data-review-queue][data-full=true] [data-review-row]");
+    await full.first().waitFor();
+    assert.equal(await full.count(), 301);
+    assert.equal((await full.last().locator("code").textContent()).trim(), "+ " + row(over, over));
+    return { target, width, check: "row-limit", patchRows, atLimit, overLimit, full: await full.count() };
+  } catch (error) {
+    console.error(vm.diagnostics());
+    throw error;
+  } finally {
+    await context.close();
+    await vm.dispose();
+  }
+}
+
 (async () => {
   if (evidence) fs.mkdirSync(evidence, { recursive: true });
   const browser = await chromium.launch(process.env.CHROME_PATH ?
@@ -597,6 +651,7 @@ async function trial(browser, width, height) {
       const result = await trial(browser, width, height);
       observe.push(result);
       console.log(JSON.stringify(result));
+      if (!original) console.log(JSON.stringify(await rowLimit(browser, width, height)));
     }
     if (evidence) fs.writeFileSync(path.join(evidence, target.slice(2) + ".json"), JSON.stringify(observe, null, 2) + "\n");
   } finally { await browser.close(); }
