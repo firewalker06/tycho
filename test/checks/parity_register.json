@@ -585,9 +585,10 @@
       "behavior": "From the list and Conversation's schedule menu, run now, pause, resume, and resume-and-run where shown. Open the current session. While its process is running, Run now and Resume and run return HTTP 409, record an overlap, and retain its queue and process count. Check a separate schedule in the same workspace, delivery of pending prompts, automatic overlap, cutoff, paused, stopped, error and retryable states.",
       "setup": "A11–A13, B11 for pending prompts",
       "checks": [
-        {"group": "schedules", "fixture": "test/browser/schedule_execution_browser.cjs"}
+        {"group": "schedules", "fixture": "test/browser/schedule_execution_browser.cjs"},
+        {"group": "schedules", "fixture": "test/http/schedule_queue_test.rb"}
       ],
-      "ci_scope": null,
+      "ci_scope": "Processing one queued message runs only that message. The rest stay queued and the schedule keeps its paused or stopped state.",
       "ci_gap": "Run, pause and resume controls, 409 overlap, queue retention, and scheduled cutoff and retry."
     },
     {
