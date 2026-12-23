@@ -265,6 +265,87 @@ async function trial(browser, reference, root, width, height) {
     console.log(width + "x" + height + " lifecycle model suggestions passed");
   }
 
+  // The catalog reply arrives while the operator types a new name. It lists neither the saved model nor its effort.
+  async function renameDuringCatalogLoad() {
+    const { agent } = await api("/agents", "POST", {
+      project_key: "atlas", template_key: "audit", name: "Before late catalog", agent: "codex",
+      prompt: "Lifecycle inquiry task", model: "fixture/late-catalog", reasoning_effort: "medium",
+      sandbox_mode: "read-only", start: true, client_request_id: randomUUID(),
+    }, 201);
+    await until("open inquiry", async () => {
+      const current = await detail(agent);
+      return !current.running && current.latest_inquiry;
+    });
+    for (const name of ["First child", "Second child"]) {
+      await api("/agents", "POST", { project_key: "atlas", name, prompt: name + " prompt", agent: "codex",
+        parent_agent_key: agent.key, start: false, client_request_id: randomUUID() }, 201);
+    }
+    for (const prompt of ["First waiting message", "Second waiting message"]) {
+      await api(apiPath(agent) + "/messages", "POST", { prompt, start: false, client_request_id: randomUUID() }, 202);
+    }
+    const linked = async () => {
+      const current = await detail(agent);
+      return {
+        settings: snapshot(current), style: current.response_style_mode, runs: current.run_count,
+        inquiry: current.latest_inquiry,
+        children: current.delegation.children.map(child => [child.key, child.relationship_id]),
+        queue: (await api(apiPath(agent) + "/prompt-queue")).prompt_queue.entries.map(entry => [entry.id, entry.prompt]),
+      };
+    };
+    const before = await linked();
+    assert.deepEqual([before.settings.model, before.settings.reasoning_effort], ["fixture/late-catalog", "medium"]);
+    assert.deepEqual([before.children.length, before.queue.length, typeof before.inquiry.id], [2, 2, "string"]);
+
+    const catalog = origin + "/harnesses/codex/catalog";
+    const release = Promise.withResolvers();
+    await page.route(catalog, async route => {
+      await release.promise;
+      await route.continue();
+    }, { times: 1 });
+    const writes = [];
+    const record = request => {
+      if (request.url().startsWith(origin + apiPath(agent)) && request.method() !== "GET") writes.push(request);
+    };
+    page.on("request", record);
+    const form = page.locator("form[data-agent-settings=edit]");
+    const name = form.getByRole("textbox", { name: "Name", exact: true });
+    const values = () => form.evaluate(node => Object.fromEntries(new FormData(node)));
+    let opened;
+    try {
+      await Promise.all([page.waitForRequest(catalog), page.goto(agentURL(agent, "/edit"))]);
+      opened = await values();
+      assert.deepEqual([opened.agent, opened.model, opened.reasoning_effort], ["codex", "fixture/late-catalog", "medium"]);
+      await name.fill("");
+      await name.pressSequentially("Typed before the");
+      const reply = page.waitForResponse(catalog);
+      release.resolve();
+      await (await reply).finished();
+    } finally {
+      release.resolve(); // A failure above must not leave the reply held.
+    }
+    await form.locator('[data-lifecycle-model-suggestion] option[value="fixture-model"]').waitFor({ state: "attached" });
+    assert.equal(await name.inputValue(), "Typed before the");
+    assert.equal(await name.evaluate(node => node === document.activeElement), true, "The name field lost focus");
+    await page.keyboard.type(" late catalog");
+    const renamed = "Typed before the late catalog";
+    assert.deepEqual(await values(), { ...opened, name: renamed });
+
+    await form.getByRole("button", { name: "Save agent", exact: true }).click();
+    await page.waitForURL(agentURL(agent));
+    await page.reload();
+    await page.getByText(renamed, { exact: true }).filter({ visible: true }).first().waitFor();
+    page.off("request", record);
+    assert.deepEqual(writes.map(request => request.method()), ["PATCH"]);
+    const sent = writes[0].postDataJSON();
+    assert.deepEqual(sent, { ...opened, name: renamed });
+    const saved = await detail(agent);
+    assert.equal(saved.name, renamed);
+    assert.deepEqual(await linked(), before);
+    assert.deepEqual([saved.agent, saved.model, saved.reasoning_effort, saved.prompt],
+      [sent.agent, sent.model, sent.reasoning_effort, sent.prompt]);
+    console.log(width + "x" + height + " name-only edit survives a delayed model catalog");
+  }
+
   async function switchPeerHarness(legacyServer) {
     const { fixture } = require("./connected_servers_browser.cjs");
     const peerMode = legacyServer ? "--ruby" : mode;
@@ -415,6 +496,7 @@ async function trial(browser, reference, root, width, height) {
     }
     if (!original) {
       await switchHarness();
+      await renameDuringCatalogLoad();
       await switchPeerHarness();
       if (legacyPeer) await switchPeerHarness(legacyPeer);
     }
