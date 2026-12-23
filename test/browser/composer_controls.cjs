@@ -419,7 +419,8 @@ async function check(browser) {
   }
 }
 
-// Record each distinct composer layout, before and after paint, from the start of the document.
+// Record each distinct composer layout from the start of the document. Sample in each animation frame
+// and again in a task posted from it, which normally runs after paint.
 function recordComposerFrames() {
   const frames = window.composerFrames = [];
   const box = node => {
@@ -484,6 +485,8 @@ async function checkFirstFrame(browser) {
               await page.locator("#task-send-prompt:enabled").waitFor();
               await page.goto("about:blank");
             }
+            const pageErrors = [];
+            page.on("pageerror", error => pageErrors.push(error.message));
             await page.goto(url);
             await page.locator("#task-send-prompt" + (restored ? ":enabled" : "")).waitFor();
             if (restored) await pending.waitFor({ state: "attached" });
@@ -498,11 +501,20 @@ async function checkFirstFrame(browser) {
             }), inset);
 
             const frames = (await page.evaluate(() => window.composerFrames)).map(({ at, text }) => ({ at, ...JSON.parse(text) }));
-            const shown = frames.filter(frame => frame.composer);
+            if (evidence) {
+              fs.mkdirSync(evidence, { recursive: true });
+              const name = `next-${width}x${height}-inset-${inset}-${restored ? "draft" : "empty"}`;
+              await page.screenshot({ path: path.join(evidence, name + ".png") });
+              fs.writeFileSync(path.join(evidence, name + ".json"), JSON.stringify({ inset, frames }, null, 2) + "\n");
+            }
+            // The cover lifts before the conversation loads. Once the composer shows, it must stay.
+            const firstShown = frames.findIndex(frame => frame.composer);
+            const shown = firstShown < 0 ? [] : frames.slice(firstShown);
             const id = `${width}x${height} inset ${inset} ${restored ? "restored draft" : "empty"}`;
             assert(shown.length > 0, id + " never showed the composer");
             for (const frame of shown) {
               const detail = id + " " + JSON.stringify(frame);
+              assert(frame.composer, "Composer disappeared: " + detail);
               const limit = frame.viewport.height - inset;
               const inside = rect => rect.left >= 0 && rect.top >= 0 && rect.right <= frame.viewport.width && rect.bottom <= limit;
               assert.deepEqual(frame.viewport, { width, height }, detail);
@@ -514,15 +526,13 @@ async function checkFirstFrame(browser) {
               assert(frame.controls.every(({ rect, hit }) => hit && rect.top >= 0 && rect.bottom <= limit), "Unreachable control: " + detail);
             }
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+            for (const name of ["task-send-prompt", "task-upload"]) {
+              assert(shown.at(-1).controls.find(control => control.name === name).enabled, name + " stayed disabled: " + id);
+            }
+            assert.deepEqual(pageErrors, [], id);
             const send = shown.at(-1).controls.find(control => control.name === "task-send-prompt").rect;
             results.push({ id, revealAt: frames[0].at, composerAt: shown[0].at, layouts: shown.length,
               first: shown[0].composer, settled: shown.at(-1).composer, sendPastEdge: Math.max(0, Math.round(send.right - width)) });
-            if (evidence) {
-              fs.mkdirSync(evidence, { recursive: true });
-              const name = `next-${width}x${height}-inset-${inset}-${restored ? "draft" : "empty"}`;
-              await page.screenshot({ path: path.join(evidence, name + ".png") });
-              fs.writeFileSync(path.join(evidence, name + ".json"), JSON.stringify(frames, null, 2) + "\n");
-            }
           } finally {
             await context.close();
           }
