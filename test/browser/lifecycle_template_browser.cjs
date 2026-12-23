@@ -129,10 +129,11 @@ async function trial(browser, reference, root, width, height) {
   const apiPath = item => "/agents/" + encoded(item);
   const agentURL = (item, suffix = "") => origin + "/ui#agent/" + encoded(item) + suffix;
   const detail = async item => (await api(apiPath(item))).agent;
-  const make = async key => (await api("/agents", "POST", {
+  const make = async (key, overrides = {}) => (await api("/agents", "POST", {
     project_key: "atlas", template_key: key, name: "Initial " + key, agent: "codex",
     prompt: "Saved prompt for " + key + ".", model: "fixture/" + key + "-saved",
     reasoning_effort: "medium", sandbox_mode: "read-only", start: false, client_request_id: randomUUID(),
+    ...overrides,
   }, 201)).agent;
 
   async function guardedStop() {
@@ -202,6 +203,92 @@ async function trial(browser, reference, root, width, height) {
     assert.equal(await form.locator("[name=reasoning_effort]").inputValue(), item.reasoning_effort);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "form has horizontal overflow");
     return { form, values: { options, styleMode, styleLabel: await value.locator("option:checked").innerText() } };
+  }
+
+  async function delayedCatalogEdit() {
+    const parent = await make("audit", { name: "Parent with pending work", prompt: "Lifecycle inquiry task", start: true });
+    await until("unanswered inquiry", async () => {
+      const current = await detail(parent);
+      return !current.running && current.awaiting_input && current.latest_inquiry?.id;
+    });
+    const children = [];
+    for (const name of ["First linked child", "Second linked child"]) {
+      children.push(await make("custom", { name, parent_agent_key: parent.key }));
+    }
+    const prompts = ["First pending prompt", "Second pending prompt"];
+    for (const prompt of prompts) {
+      await api(apiPath(parent) + "/messages", "POST", { prompt, start: true, client_request_id: randomUUID() }, 202);
+    }
+    const before = await detail(parent);
+    assert.deepEqual([before.agent, before.model, before.reasoning_effort], ["codex", "fixture/audit-saved", "medium"]);
+    assert.deepEqual(before.delegation.children.map(child => child.key).sort(), children.map(child => child.key).sort());
+    assert(before.delegation.children.every(child => child.relationship_id));
+    assert.equal(before.prompt_queue.pending_count, prompts.length);
+    assert.deepEqual(before.prompt_queue.entries.map(entry => entry.prompt), prompts);
+    assert(before.prompt_queue.entries.every(entry => entry.id));
+    assert(before.awaiting_input && before.latest_inquiry?.id);
+
+    const catalogURL = origin + "/harnesses/codex/catalog";
+    const gate = Promise.withResolvers();
+    await page.route(catalogURL, async route => {
+      const response = await route.fetch();
+      await gate.promise;
+      await route.fulfill({ response });
+    }, { times: 1 });
+    const requested = page.waitForRequest(catalogURL);
+    const renamed = "Renamed parent with pending work";
+    const form = page.locator('form[data-agent-settings="edit"]');
+    const name = form.getByRole("textbox", { name: "Name", exact: true });
+    const suggestion = form.locator('[data-lifecycle-model-suggestion] option[value="fixture-model"]');
+    try {
+      await page.goto(agentURL(parent, "/edit"));
+      await requested;
+      assert.equal(await name.inputValue(), before.name);
+      await name.fill(renamed);
+      assert(await name.evaluate(element => element === document.activeElement));
+      assert.equal(await suggestion.count(), 0, "Catalog options arrived before release");
+      gate.resolve();
+      await suggestion.waitFor({ state: "attached" });
+      assert.equal(await name.inputValue(), renamed);
+      assert(await name.evaluate(element => element === document.activeElement), "Late catalog must preserve name focus");
+      assert.equal(await form.locator("[name=agent]").inputValue(), before.agent);
+      assert.equal(await form.locator("[name=model]").inputValue(), before.model);
+      assert.equal(await form.locator("[name=reasoning_effort]").inputValue(), before.reasoning_effort);
+    } finally {
+      gate.resolve();
+    }
+
+    const endpoint = origin + apiPath(parent);
+    const isEdit = request => request.url() === endpoint && request.method() === "PATCH";
+    const edits = [];
+    const recordEdit = request => { if (isEdit(request)) edits.push(request.postDataJSON()); };
+    page.on("request", recordEdit);
+    try {
+      const [saved] = await Promise.all([
+        page.waitForResponse(response => isEdit(response.request())),
+        form.getByRole("button", { name: "Save agent", exact: true }).click(),
+      ]);
+      assert(saved.ok(), await saved.text());
+      await page.waitForURL(agentURL(parent));
+      await page.reload();
+      await page.getByRole("heading", { name: renamed, exact: true }).waitFor();
+      const after = await detail(parent);
+      const editable = ["name", ...keys.filter(key => key !== "response_style"), "response_style_mode"];
+      const expected = Object.fromEntries(editable.map(key => [key, key === "name" ? renamed : before[key]]));
+      assert.deepEqual(edits, [expected], "Submit the name change once with the saved configuration");
+      assert.deepEqual(Object.fromEntries(editable.map(key => [key, after[key]])), expected);
+      assert.deepEqual(snapshot(after), snapshot(before));
+      assert.deepEqual(after.delegation, before.delegation);
+      assert.deepEqual(after.prompt_queue.entries, before.prompt_queue.entries);
+      assert.equal(after.prompt_queue.pending_count, before.prompt_queue.pending_count);
+      assert.equal(after.awaiting_input, true);
+      assert.deepEqual(after.latest_inquiry, before.latest_inquiry);
+      assert.equal(after.run_count, before.run_count);
+      assert.equal(after.current_run_id, before.current_run_id);
+    } finally {
+      page.off("request", recordEdit);
+    }
+    console.log(width + "x" + height + " delayed catalog name-only edit preserves focus and pending work");
   }
 
   async function switchHarness() {
@@ -414,6 +501,7 @@ async function trial(browser, reference, root, width, height) {
       return;
     }
     if (!original) {
+      await delayedCatalogEdit();
       await switchHarness();
       await switchPeerHarness();
       if (legacyPeer) await switchPeerHarness(legacyPeer);
