@@ -845,6 +845,8 @@ class TnextAgentRuns
     }
     record = build_agent_record(settings, project, request_id, fingerprint, start)
     record["auto_name_default"] = default_name if default_name
+    # A saved agent keeps this choice only until its first run starts.
+    record["run_minimal"] = true if lifecycle_flag?(body["minimal"])
     if context_options
       record["context_options"] = context_options
       record["context_pending_at"] = record["created_at"] if context_options[1] || context_options[4]
@@ -1052,6 +1054,7 @@ class TnextAgentRuns
       system_message = record["context_schedule_prompt"].to_s
     end
     title_guidance = record["run_count"] == 1 ? FIRST_TITLE_GUIDANCE : LATER_TITLE_GUIDANCE
+    title_guidance = "" if record["run_minimal"]
     prompt = [system_message, prompt, title_guidance].reject(&:empty?).join("\n\n")
     override = TnextResponseStyle.saved_override(record)
     styled_prompt, style_source = @response_style.apply(prompt, override)
