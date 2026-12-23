@@ -32,7 +32,7 @@ instead of explaining it line by line. Screenshots belong here.
 Required for every UI change. For a change without UI, replace this section with one line:
 Screenshots: not applicable, no UI change.
 Use one captioned table for each state and viewport. Each column is one application or revision.
-Upload the images as GitHub attachments. Do not commit them.
+Upload the images as GitHub attachments, in the browser or with gh --attach. Do not commit them.
 For parity work, use the three columns below. For other UI changes, remove the Tycho column.
 Each image alt text gives the application, revision, viewport and state.
 -->

@@ -42,6 +42,13 @@ Use the [Tycho design system](https://github.com/firewalker06/tycho/blob/next/do
 - For feature or UI parity work, **also capture screenshots of the current Tycho application**. Run Tycho and Tycho Next with equivalent data, at the same viewport size and in the same state. Label each image with the application, revision, viewport and state.
 - Use `test/checks/parity_register.json` and `test/checks/parity_register/*.json` to find related tests. Record any difference between its reference revision, the issue and current Tycho. Historical screenshots do not satisfy the current Tycho requirement.
 - Attach screenshots directly to the GitHub issue or pull request. Keep local copies under an ignored directory such as `build/`. Do not commit screenshots to Git. This rule also applies to screenshots for design reviews and parity issues. If you cannot capture or attach a required image, report the missing evidence and leave that check open.
+- With write access to the repository, attach images from the command line with [`gh --attach`](https://docs.github.com/en/github-cli/github-cli/attaching-files-with-github-cli). Check your access with `gh repo view firewalker06/tycho --json viewerPermission`. Reference each local file in the Markdown body, for example in a comparison table. GitHub CLI replaces the path with the uploaded URL. Paths are relative to the body file.
+
+  ```sh
+  gh pr edit PR_NUMBER --repo firewalker06/tycho --body-file build/pr.md --attach build/before.png --attach build/after.png
+  ```
+
+  Without write access, GitHub CLI rejects the upload. Give the local image paths to the PR author, who can add the images in the browser.
 
 ### Native builds
 
