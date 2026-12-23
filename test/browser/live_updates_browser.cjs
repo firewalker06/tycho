@@ -484,6 +484,53 @@ async function exercise(base, workspace, browser) {
   const initialReads = agentReads();
   await delay(5400);
   sample("settled-live-conversation-fragment-reads", agentReads() - initialReads, 0);
+  await checkUnchangedHistory();
+
+  // Count every response that carries saved history, whatever its endpoint.
+  async function checkUnchangedHistory() {
+    const marker = "Fixture output line 50.";
+    const saved = async () => (await submit(endpoint + "/conversation", "GET")).conversation;
+    assert((await saved()).some(block => block.content?.includes(marker)), "The saved history must contain the marker");
+    const downloads = [], checks = [], bodies = [];
+    const record = response => {
+      if (response.request().resourceType() !== "fetch") return;
+      const path = new URL(response.url()).pathname;
+      bodies.push(response.text().then(body => {
+        if (body.includes(marker)) downloads.push(path);
+        else if (path === endpoint) checks.push(path);
+      }, () => {})); // A newer read can cancel this one.
+    };
+    page.on("response", record);
+    const unsent = "Keep this draft while the history is unchanged";
+    await draft.fill(unsent);
+    for (let count = 1; count <= 3; count++) {
+      await page.evaluate(() => {
+        for (const hidden of [true, false]) {
+          Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
+          document.dispatchEvent(new Event("visibilitychange"));
+        }
+        delete document.hidden;
+      });
+      await until("background check " + count, () => checks.length >= count);
+      await delay(400);
+    }
+    await Promise.all(bodies);
+    sample("unchanged-revision-background-checks", checks.length, 3, "ge");
+    sample("unchanged-revision-history-downloads", downloads.length, 0);
+
+    await submit(endpoint + "/messages", "POST", { prompt: "Third turn", client_request_id: randomUUID(), start: true });
+    const message = page.locator('[data-agent-pane="conversation"]').getByText("Third turn", { exact: true });
+    await message.first().waitFor({ state: "attached" });
+    await until("third result", async () => !(await submit(endpoint, "GET")).agent.running);
+    await page.locator('[data-agent-result][data-running="false"]').waitFor();
+    await Promise.all(bodies);
+    sample("advanced-revision-history-downloads", downloads.length, 1, "ge");
+    sample("advanced-revision-message-count", await message.count(), 1);
+    sample("advanced-revision-saved-message-count",
+      (await saved()).filter(block => block.role === "user" && block.content === "Third turn").length, 1);
+    sample("advanced-revision-draft", await draft.inputValue(), unsent);
+    page.off("response", record);
+  }
 
   const expireAt = Number(expiring.split(".")[0]);
   await delay(Math.max(0, (expireAt + 1) * 1000 - Date.now() + 25));
@@ -497,9 +544,9 @@ require "json"
 $stdout.sync = true
 exit 0 if ARGV == %w[auth status] || ARGV == ["--version"]
 input = STDIN.read
-prompt = ["First turn", "Second turn"].find { |turn| input.include?(turn) }
-abort "Wrong fixture command" unless ARGV[0] == "exec" && ["First turn", "Second turn"].include?(prompt)
-abort "Wrong fixture session" if prompt == "Second turn" && (ARGV[1] != "resume" || ARGV[-3] != "live-fixture")
+prompt = ["First turn", "Second turn", "Third turn"].find { |turn| input.include?(turn) }
+abort "Wrong fixture command" unless ARGV[0] == "exec" && prompt
+abort "Wrong fixture session" if prompt != "First turn" && (ARGV[1] != "resume" || ARGV[-3] != "live-fixture")
 puts JSON.generate(type: "thread.started", thread_id: "live-fixture")
 output = (["Worker output for #{prompt}."] + Array.new(100) { |index| "Fixture output line #{index + 1}." }).join("\\n\\n")
 puts JSON.generate(type: "item.completed", item: { type: "agent_message", id: "fixture-output", text: output })
