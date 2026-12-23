@@ -493,7 +493,7 @@ async function exercise(base, workspace, browser) {
     const current = async () => (await submit(endpoint, "GET")).agent;
     const { key: agentKey, state_revision: revision } = await current();
     const pending = new Set();
-    let downloads = [], checks = [], changedAt = Date.now();
+    let downloads = [], checks = [], unread = [], changedAt = Date.now();
     const revisions = value => {
       if (!value || typeof value !== "object") return [];
       const nested = Object.values(value).flatMap(revisions);
@@ -517,6 +517,8 @@ async function exercise(base, workspace, browser) {
       try {
         const response = await request.response();
         inspect(new URL(request.url()).pathname, await response.text(), response.ok());
+      } catch (error) {
+        unread.push(error.message); // A reload can discard a body before it is read.
       } finally { settle(request); }
     };
     page.on("request", start);
@@ -531,6 +533,7 @@ async function exercise(base, workspace, browser) {
     sample("initial-history-downloads", downloads.length, 1, "ge"); // The counter recognizes a real download.
     downloads = [];
     checks = [];
+    unread = [];
     const unsent = "Keep this draft while the history is unchanged";
     await draft.fill(unsent);
     for (let count = 1; count <= 3; count++) {
@@ -547,6 +550,7 @@ async function exercise(base, workspace, browser) {
     sample("unchanged-revision-background-checks", checks.filter(value => value === revision).length, 3, "ge");
     sample("unchanged-revision-other-revisions", checks.filter(value => value !== revision).length, 0);
     sample("unchanged-revision-history-downloads", downloads.length, 0);
+    sample("unchanged-revision-unread-responses", unread.length, 0);
 
     assert.equal((await current()).state_revision, revision, "The open conversation must keep its revision");
 
