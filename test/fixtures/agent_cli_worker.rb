@@ -8,7 +8,7 @@ exit 0 if ARGV == %w[auth status] || ARGV == ["--version"]
 abort "Expected Codex exec" unless ARGV.first == "exec" && ARGV.include?("-o")
 
 $stdout.sync = true
-prompt = STDIN.read
+prompt = STDIN.read.force_encoding(Encoding::UTF_8)
 schema = JSON.parse(File.read(ARGV.fetch(ARGV.index("--output-schema") + 1)))
 File.open("worker-inputs.jsonl", "a") do |file|
   file.puts JSON.generate("agent_key" => ENV.fetch("TYCHO_AGENT_KEY"), "prompt" => prompt, "result_fields" => schema.fetch("required"))
