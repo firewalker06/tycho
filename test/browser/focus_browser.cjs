@@ -31,8 +31,10 @@ async function checkLinkCard(page, focus, sizes, state) {
       const row = anchor.closest(".focus-item");
       const group = anchor.closest(".focus-group");
       const guide = getComputedStyle(group, "::before");
-      const next = anchor.closest("li").nextElementSibling;
-      return { card: edges(anchor.closest("li")), next: next && edges(next), link: edges(anchor), title: edges(row.querySelector(".focus-entry-copy strong")),
+      const attachments = [...row.querySelectorAll(".focus-attachments > li")];
+      const gaps = attachments.slice(1).flatMap((entry, index) => [entry, attachments[index]].some(node => node.matches(".focus-link"))
+        ? [edges(entry).top - edges(attachments[index]).bottom] : []);
+      return { card: edges(anchor.closest("li")), gaps, link: edges(anchor), title: edges(row.querySelector(".focus-entry-copy strong")),
         subtitle: edges(row.querySelector(".focus-entry-copy span")), panel: edges(group),
         guide: group.getBoundingClientRect().left + parseFloat(guide.left) + parseFloat(guide.width) };
     });
@@ -44,7 +46,8 @@ async function checkLinkCard(page, focus, sizes, state) {
     assert(Math.abs(box.card.left - box.title.left) <= 2, "The card must align with the item title");
     assert(box.card.left > box.guide && box.link.left > box.guide, "The card must stay clear of the guide");
     assert(box.card.top >= box.subtitle.bottom, "The card must be below the item subtitle");
-    if (box.next) assert(box.next.top - box.card.bottom >= 8, "The card must not touch the next attachment");
+    assert.equal(box.gaps.length, state === "archived" ? 2 : 0);
+    assert(box.gaps.every(gap => gap >= 8), "Link cards must not touch other attachments");
     assert(box.card.right <= box.panel.right && box.link.right <= box.panel.right, "The card must stay inside the panel");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   }
@@ -442,7 +445,8 @@ async function main(browser, fixture, original, width) {
     const reportRefs = board[0].items[0].attachments;
     reportRefs.push({ type: "file", title: "Atlas report", path: report.path },
       { type: "file", title: "Retired report", path: retired.path },
-      { type: "file", title: "Missing report", path: missing.path });
+      { type: "file", title: "Missing report", path: missing.path },
+      { type: "link", title: "Release notes", url: "https://example.test/atlas-notes" });
     const before = await write(board);
     await page.reload();
     await reveal(page);
