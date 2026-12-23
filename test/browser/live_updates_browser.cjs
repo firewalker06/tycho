@@ -491,6 +491,86 @@ async function exercise(base, workspace, browser) {
   sample("browser-errors", desktop.traffic.errors.length + phone.traffic.errors.length, 0);
 }
 
+// Hold one automatic read of the selected agent while another refresh asks for the same resource.
+async function heldReads(base, browser) {
+  const view = await context(browser, base, false);
+  const { page } = view;
+  const submit = async (path, method, data) => {
+    const response = await view.context.request.fetch(base + path, { method, headers, data });
+    assert(response.ok(), path + " " + response.status());
+    return response.json();
+  };
+  const create = async name =>
+    (await submit("/agents", "POST", { project_key: key, name, prompt: "Wait", start: false })).agent;
+  const selected = await create("Held read fixture");
+  const other = await create("Independent fixture");
+  const endpoint = "/agents/" + selected.key;
+
+  const active = new Map(), peak = {}, starts = {}, finished = {};
+  let changedAt = Date.now();
+  const name = request => request.method() + " " + new URL(request.url()).pathname;
+  const settle = (request, done) => {
+    if (!active.delete(request)) return;
+    changedAt = Date.now();
+    if (done) finished[name(request)] = (finished[name(request)] || 0) + 1;
+  };
+  page.on("request", request => {
+    if (request.resourceType() !== "fetch") return;
+    const id = name(request);
+    active.set(request, id);
+    changedAt = Date.now();
+    starts[id] = (starts[id] || 0) + 1;
+    peak[id] = Math.max(peak[id] || 0, Array.from(active.values()).filter(value => value === id).length);
+  });
+  page.on("requestfinished", request => settle(request, true));
+  page.on("requestfailed", request => settle(request, false));
+  const quiet = () => until("initial reads to finish", () => active.size === 0 && Date.now() - changedAt > 1500);
+
+  const title = value => page.getByRole("heading", { name: value, exact: true }).filter({ visible: true }).first();
+  await view.open("#agent/" + selected.key);
+  await title("Held read fixture").waitFor();
+
+  const foreground = () => page.evaluate(() => {
+    for (const hidden of [true, false]) {
+      Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }
+    delete document.hidden;
+  });
+  let edit = 0;
+  const change = () => submit("/agents/" + other.key, "PATCH", { name: "Independent fixture " + ++edit });
+  const projects = "GET /projects";
+  for (const [label, path, trigger] of [
+    ["foreground", endpoint, foreground], ["stream", "/ui/fragments" + endpoint, change],
+  ]) {
+    await quiet();
+    const read = "GET " + path;
+    const held = Promise.withResolvers(), release = Promise.withResolvers();
+    await page.route(url => url.pathname === path, async route => {
+      held.resolve();
+      await release.promise;
+      await route.continue().catch(() => {}); // A newer read may have cancelled this one.
+    }, { times: 1 });
+    peak[read] = 0;
+    const before = starts[read] || 0;
+    await trigger();
+    await held.promise;
+    const loaded = finished[projects] || 0;
+    await trigger();
+    await until("independent project read during " + label, () => (finished[projects] || 0) > loaded);
+    await delay(300);
+    report["held-" + label] = { read, starts: starts[read] - before };
+    release.resolve();
+    const renamed = "Update after " + label;
+    await submit(endpoint, "PATCH", { name: renamed });
+    await title(renamed).waitFor();
+    sample("held-" + label + "-peak-reads", peak[read], 1);
+    sample("held-" + label + "-later-update", await title(renamed).isVisible());
+  }
+  sample("held-read-browser-errors", view.traffic.errors.length, 0);
+  await view.context.close();
+}
+
 async function installWorker(codex) {
   await fs.writeFile(codex, `#!/usr/bin/env ruby
 require "json"
@@ -590,6 +670,7 @@ async function exerciseOriginal(codex) {
     browser = await chromium.launch({ executablePath: chrome, env: { PATH: process.env.PATH, HOME: root, TMPDIR: root } });
     console.log("Chrome " + browser.version() + " / desktop 1440x900 / phone 390x844");
     await exercise(base, workspace, browser);
+    await heldReads(base, browser);
   } finally {
     console.log(JSON.stringify(report, null, 2));
     if (process.env.LIVE_EVIDENCE) {
