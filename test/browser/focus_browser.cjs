@@ -31,7 +31,8 @@ async function checkLinkCard(page, focus, sizes, state) {
       const row = anchor.closest(".focus-item");
       const group = anchor.closest(".focus-group");
       const guide = getComputedStyle(group, "::before");
-      return { card: edges(anchor.closest("li")), link: edges(anchor), title: edges(row.querySelector(".focus-entry-copy strong")),
+      const next = anchor.closest("li").nextElementSibling;
+      return { card: edges(anchor.closest("li")), next: next && edges(next), link: edges(anchor), title: edges(row.querySelector(".focus-entry-copy strong")),
         subtitle: edges(row.querySelector(".focus-entry-copy span")), panel: edges(group),
         guide: group.getBoundingClientRect().left + parseFloat(guide.left) + parseFloat(guide.width) };
     });
@@ -44,6 +45,7 @@ async function checkLinkCard(page, focus, sizes, state) {
     assert(Math.abs(box.card.left - box.title.left) <= 2, "The card must align with the item title");
     assert(box.card.left > box.guide && box.link.left > box.guide, "The card must stay clear of the guide");
     assert(box.card.top >= box.subtitle.bottom, "The card must be below the item subtitle");
+    if (box.next) assert(box.next.top - box.card.bottom >= 8, "The card must not touch the next attachment");
     assert(box.card.right <= box.panel.right && box.link.right <= box.panel.right, "The card must stay inside the panel");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   }

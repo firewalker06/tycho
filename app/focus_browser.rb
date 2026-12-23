@@ -51,7 +51,7 @@ module TnextFocusBrowser
     /* Align with the item title: checkbox track, row gap and text button inset. */
     .focus-attachments .focus-link { margin: 0 0 0 57px; padding: 0; }
     .focus-item:has(div.focus-entry-copy) .focus-link { margin-left: 52px; }
-    .focus-attachments .focus-link + .focus-link { margin-top: 8px; }
+    .focus-attachments li + .focus-link, .focus-attachments .focus-link + li { margin-top: 8px; }
     .focus-link a { flex: 1; min-width: 0; padding: 12px; }
     .focus-completed { margin-top: 12px; }
     [data-focus-menu] { position: relative; flex: none; }
