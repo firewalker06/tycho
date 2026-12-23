@@ -41,7 +41,6 @@ async function checkLinkCard(page, focus, sizes, state) {
       const group = focus.locator(".focus-group").first();
       await group.screenshot({ path: resolve(evidence, `focus-${state}-${width}x${height}.png`) });
     }
-    if (process.env.FOCUS_LINK_MEASURE) continue;
     assert(Math.abs(box.card.left - box.title.left) <= 2, "The card must align with the item title");
     assert(box.card.left > box.guide && box.link.left > box.guide, "The card must stay clear of the guide");
     assert(box.card.top >= box.subtitle.bottom, "The card must be below the item subtitle");
@@ -55,6 +54,7 @@ async function checkLinkCard(page, focus, sizes, state) {
 async function main(browser, fixture, original, width) {
   const { base, token, restart } = fixture;
   const viewport = [width, width < 900 ? 844 : 900];
+  const linkSizes = width < 900 ? [[390, 844], [320, 740]] : [[1440, 1000]];
   const first = await browserContext(browser, base, ...viewport);
   const second = await browserContext(browser, base, ...viewport);
   const headers = token ? { Authorization: "Bearer " + token } : {};
@@ -528,7 +528,6 @@ async function main(browser, fixture, original, width) {
     const guide = focus(page).getByRole("link", { name: /Report guide/ });
     assert.equal(await guide.getAttribute("href"), "https://example.test/atlas-guide");
     assert.equal(await guide.getAttribute("target"), "_blank");
-    const linkSizes = width < 900 ? [[390, 844], [320, 740]] : [[1440, 1000]];
     if (!original) {
       await checkLinkCard(page, focus(page), linkSizes, "editable");
       await button(focus(page), "Delete item: Inspect the export").focus();
@@ -699,7 +698,7 @@ async function main(browser, fixture, original, width) {
     await focus(page).getByText("Inspect the export", { exact: true }).waitFor();
     if (!original) {
       assert.equal(await button(focus(page), "Edit item: Inspect the export").count(), 0);
-      await checkLinkCard(page, focus(page), width < 900 ? [[390, 844], [320, 740]] : [[1440, 1000]], "archived");
+      await checkLinkCard(page, focus(page), linkSizes, "archived");
       await verifyProtectedFile(reportResource);
       await api(reportResource, "DELETE", undefined, 403);
       await verifyUnavailable("Missing report");
