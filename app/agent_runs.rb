@@ -1082,7 +1082,7 @@ class TnextAgentRuns
       end
       events = read_events(events_path, adapter)
       if adapter != "codex" && exit_code != 0 && File.file?(errors)
-        TnextHarnessAdapters.authentication(events, File.read(errors, 8192).scrub)
+        TnextHarnessAdapters.authentication(events, File.read(errors, 8192).to_s.scrub)
       end
       @logs.capture(events_path, finished: true)
       @logs.capture(errors, finished: true)
