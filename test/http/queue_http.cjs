@@ -1,6 +1,6 @@
 "use strict";
 
-const { writeCatalog } = require("../support/local_state.cjs");
+const { readDocument, writeCatalog } = require("../support/local_state.cjs");
 
 const assert = require("node:assert/strict");
 const { spawn } = require("node:child_process");
@@ -11,6 +11,83 @@ const path = require("node:path");
 const { createInterface } = require("node:readline");
 const { setTimeout: delay } = require("node:timers/promises");
 
+// A client that loses the reply to an accepted prompt retries with the same request ID.
+async function checkArchivedReplay({ root, workspace, request, accepted, send }) {
+  const launches = async prompt => (await fs.readFile(path.join(workspace, "launches"), "utf8").catch(error => {
+    if (error.code !== "ENOENT") throw error;
+    return "";
+  })).split("\n").filter(line => line && JSON.parse(line).includes(prompt)).length;
+  async function until(label, check) {
+    for (let i = 0; i < 330; i++) {
+      if (await check()) return;
+      await delay(30);
+    }
+    assert.fail("Timed out waiting for " + label);
+  }
+  // Accept one prompt, drop the reply unread, and read the original delivery from its receipt.
+  async function loseReply(name) {
+    const { agent } = await accepted("/agents", "POST", {
+      name, project_key: "archive-replay", prompt: "Saved initial instruction", start: false,
+    }, 201);
+    const agentPath = "/agents/" + agent.key;
+    const body = { prompt: name + " instruction", client_request_id: "client-" + agent.key, start: true };
+    const lost = await send(agentPath + "/messages", "POST", body);
+    assert.equal(lost.status, 200);
+    await lost.body.cancel();
+    const receipt = await accepted(agentPath + "/message-receipts/" + body.client_request_id);
+    assert(receipt.run_id && receipt.queue_entry.id, "Expected the original delivery and run IDs");
+    await until("the provider launch", () => launches(body.prompt));
+    return { key: agent.key, agentPath, body, delivery: receipt.queue_entry.id, runId: receipt.run_id,
+      retry: () => request(agentPath + "/messages", "POST", body) };
+  }
+  async function readBack({ key, agentPath, body }) {
+    const { agent } = await accepted(agentPath);
+    const conversation = await accepted(agentPath + "/conversation");
+    const record = readDocument(root, "agent", key);
+    return {
+      archived: agent.archived, running: agent.running, runCount: agent.run_count,
+      prompts: conversation.conversation.filter(item => item.content === body.prompt).length,
+      runs: conversation.run_summaries.map(item => item.metadata.run_id),
+      deliveries: record.queue_entries.map(item => item.id),
+      pending: agent.prompt_queue.entries.length, launches: await launches(body.prompt),
+    };
+  }
+  const finish = item => until("the first run", async () => (await accepted(item.agentPath)).agent.summary === "Fixture done");
+  const replayOf = (item, reply) => ({
+    status: reply.status, replayed: reply.data.replayed, archived: reply.data.agent?.archived,
+    sameDelivery: reply.data.queue_entry?.id === item.delivery, sameRun: reply.data.run_id === item.runId,
+  });
+
+  const active = await loseReply("Active control");
+  assert.equal((await accepted(active.agentPath)).agent.running, true);
+  assert.deepEqual(replayOf(active, await active.retry()),
+    { status: 200, replayed: true, archived: false, sameDelivery: true, sameRun: true });
+  await fs.writeFile(path.join(workspace, "release"), "");
+  await finish(active);
+
+  const archived = await loseReply("Archived replay");
+  await finish(archived);
+  await accepted(archived.agentPath + "/archive", "POST", {});
+  const before = await readBack(archived);
+  assert.deepEqual(before, {
+    archived: true, running: false, runCount: 1, prompts: 1, runs: [archived.runId],
+    deliveries: [archived.delivery], pending: 0, launches: 1,
+  });
+  // Tycho rejects this retry with 409. Next returns the receipt of the original delivery.
+  // The archived flag in that receipt tells the client that no more work will start.
+  assert.deepEqual(replayOf(archived, await archived.retry()),
+    { status: 200, replayed: true, archived: true, sameDelivery: true, sameRun: true });
+  const unsent = await request(archived.agentPath + "/messages", "POST",
+    { ...archived.body, client_request_id: archived.body.client_request_id + "-new" });
+  assert.equal(unsent.status, 409);
+  assert.match(unsent.data.error, /archived/);
+
+  // A later prompt completes on another agent, so the host has had time to start queued work.
+  await finish(await loseReply("Later control"));
+  assert.deepEqual(await readBack(archived), before);
+  assert.equal((await readBack(active)).launches, 1);
+}
+
 async function run(ruby, entry) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "tnext-predicate-queue-"));
   let host, exited, lines;
@@ -20,14 +97,20 @@ async function run(ruby, entry) {
   try {
     const workspace = path.join(root, "workspace");
     await fs.mkdir(workspace);
+    const archiveWorkspace = path.join(root, "archive-workspace");
+    await fs.mkdir(archiveWorkspace);
     writeCatalog(path.join(root, "catalog.json"), JSON.stringify({
-      projects: [{ key: "atlas", name: "Atlas", path: workspace }],
+      projects: [
+        { key: "atlas", name: "Atlas", path: workspace },
+        { key: "archive-replay", name: "Archive replay", path: archiveWorkspace },
+      ],
     }));
     await fs.writeFile(path.join(root, "remote-token"), token, { mode: 0o600 });
     const worker = path.join(root, "codex");
     await fs.writeFile(worker, `#!${ruby}
 require "json"
-STDIN.read
+prompt = STDIN.read
+File.open("launches", "a") { |file| file.puts(JSON.generate(prompt)) }
 File.write("launch", "started")
 puts JSON.generate(type: "thread.started", thread_id: "predicate-queue-session")
 puts JSON.generate(type: "turn.started")
@@ -45,11 +128,12 @@ puts JSON.generate(type: "turn.completed")
     const origin = line.match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
     assert(origin, "Expected the fixture loopback origin");
 
+    const send = (route, method, body) => fetch(origin + route, { method, body: JSON.stringify(body),
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(8000),
+    });
     async function request(route, method, body) {
-      const response = await fetch(origin + route, { method, body: JSON.stringify(body),
-        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(8000),
-      });
+      const response = await send(route, method, body);
       return { status: response.status, data: await response.json() };
     }
     async function accepted(route, method, body, expected = 200) {
@@ -144,8 +228,12 @@ puts JSON.generate(type: "turn.completed")
       },
     });
     console.log("Queue delivery, replay and completion passed");
+    await checkArchivedReplay({ root, workspace: archiveWorkspace, request, accepted, send });
+    console.log("Prompt replay before and after archive passed");
   } finally {
-    await fs.writeFile(path.join(root, "workspace", "release"), "").catch(() => {});
+    for (const folder of ["workspace", "archive-workspace"]) {
+      await fs.writeFile(path.join(root, folder, "release"), "").catch(() => {});
+    }
     if (lines) lines.close();
     if (host && host.exitCode == null && host.signalCode == null) {
       host.kill();
