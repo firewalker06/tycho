@@ -30,6 +30,14 @@ module HQ
       "gpt-6-luna" => {
         "source" => "https://developers.openai.com/api/docs/models/gpt-6-luna",
         "as_of" => "2026-10-11"
+      }.freeze,
+      "gpt-5.6-terra" => {
+        "source" => "https://developers.openai.com/api/docs/models/gpt-5.6-terra",
+        "as_of" => "2026-12-23"
+      }.freeze,
+      "gpt-5.6-luna" => {
+        "source" => "https://developers.openai.com/api/docs/models/gpt-5.6-luna",
+        "as_of" => "2026-12-23"
       }.freeze
     }.freeze
     CURRENT_MODELS = %w[gpt-6.3-astra gpt-6.2-sol gpt-6.2-astra gpt-6.1-terra].freeze
@@ -46,8 +54,8 @@ module HQ
       "gpt-6.1-sol" => [2.0, 0.1, 10.0],
       "gpt-6-luna" => [0.1, 0.01, 0.5],
       "gpt-5.6-sol" => [5.0, 0.5, 30.0],
-      "gpt-5.6-terra" => [2.5, 0.25, 15.0],
-      "gpt-5.6-luna" => [1.0, 0.1, 6.0],
+      "gpt-5.6-terra" => [2.0, 0.2, 12.0],
+      "gpt-5.6-luna" => [0.2, 0.02, 1.2],
       "gpt-5.5" => [5.0, 0.5, 30.0],
       "gpt-5.4" => [2.5, 0.25, 15.0],
       "gpt-5.4-mini" => [0.75, 0.075, 4.5],

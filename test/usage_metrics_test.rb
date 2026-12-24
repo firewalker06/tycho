@@ -18,6 +18,7 @@ module UsageMetricsTest
   def run!
     assert_current_model_pricing_context_survives_metrics
     assert_codex_cumulative_usage_is_normalized_and_idempotent
+    assert_resume_keeps_codex_costs_saved_at_an_older_price
     assert_managed_run_finalization_persists_once
     assert_claude_model_usage_preserves_mixed_model_attribution
     assert_pi_usage_and_cost_are_summed_without_estimation
@@ -85,6 +86,33 @@ module UsageMetricsTest
       assert_close(session["estimated_cost_usd"], 0.00143)
       assert(session.dig("completeness", "overall") == "partial",
              "expected pricing completeness to remain distinct from missing model metadata")
+    end
+  end
+
+  def assert_resume_keeps_codex_costs_saved_at_an_older_price
+    with_store do |store|
+      usage = lambda do |input|
+        usage_entries([{ "type" => "turn.completed",
+                         "usage" => { "input_tokens" => input, "cached_input_tokens" => 0, "output_tokens" => 0 } }.to_json], "codex")
+      end
+      first = run("older-price", 10, session_id: "luna-session", model: "gpt-5.6-luna")
+      second = run("current-price", 11, session_id: "luna-session", model: "gpt-5.6-luna")
+      fixture_agent = agent("codex", "gpt-5.6-luna", [first], session_id: "luna-session")
+      store.upsert(normalize(fixture_agent, first, usage.call(1_000_000)))
+
+      # v0.17.0 saved this run at $1.00 per million input tokens.
+      document = JSON.parse(File.read(store.path))
+      saved = document.fetch("runs").values.fetch(0).fetch("estimated_cost")
+      saved["amount_usd"] = 1.0
+      saved["pricing"].merge!("input_usd_per_million" => 1.0, "as_of" => "2026-07-22", "version" => "2026-07-22")
+      File.write(store.path, JSON.generate(document))
+
+      fixture_agent.runs << second
+      store.upsert(normalize(fixture_agent, second, usage.call(2_000_000)))
+      costs = store.runs.sort_by { |record| record["started_at"] }.map { |record| record["estimated_cost"] }
+      assert(costs.fetch(0) == saved, "expected a resume to keep the saved cost and its pricing record")
+      assert_close(costs.fetch(1)["amount_usd"], 0.2)
+      assert_close(store.sessions.fetch(0)["estimated_cost_usd"], 1.2)
     end
   end
 

@@ -17,6 +17,7 @@ module AgentCostSnapshotTest
 
   def run!
     assert_card_926_tier_and_historical_snapshot
+    assert_resume_keeps_estimate_saved_at_an_older_price
     assert_claude_cost_accumulates_per_session
     assert_session_change_resets_cost
     assert_opencode_sums_step_costs
@@ -50,6 +51,29 @@ module AgentCostSnapshotTest
     assert((second["run_amount_usd"] - 0.00281).abs < 1e-12, "expected resumed delta at current tier")
     assert((second["amount_usd"] - 0.00843).abs < 1e-12, "expected saved amount plus new delta")
     assert(first == saved, "expected prior amount, rates, assumptions and date to stay unchanged")
+  end
+
+  def assert_resume_keeps_estimate_saved_at_an_older_price
+    # Saved by v0.17.0, when Luna was recorded at $1.00 input and $6.00 output.
+    saved = {
+      "currency" => "USD", "amount_usd" => 7.0, "run_amount_usd" => 7.0, "run_cost_scope" => "run",
+      "basis" => "api_list_price_estimate", "coverage" => "complete", "source" => "codex_token_estimate",
+      "session_id" => "luna-session", "through_run_count" => 1, "tracked_run_count" => 1, "missing_run_count" => 0,
+      "model" => "gpt-5.6-luna",
+      "pricing" => { "model" => "gpt-5.6-luna", "input_usd_per_million" => 1.0,
+                     "cached_input_usd_per_million" => 0.1, "output_usd_per_million" => 6.0, "as_of" => "2026-07-22" },
+      "token_snapshot" => { "input_tokens" => 1_000_000, "cached_input_tokens" => 0, "output_tokens" => 1_000_000 }
+    }
+    before = Marshal.load(Marshal.dump(saved))
+    second_run = run("luna-session", 2)
+    current = agent("codex", [run("luna-session", 1), second_run], saved, model: "gpt-5.6-luna")
+    resumed = advance(current, second_run, [usage("turn.completed", "usage" => {
+      "input_tokens" => 2_000_000, "cached_input_tokens" => 0, "output_tokens" => 2_000_000
+    })])
+
+    assert((resumed["run_amount_usd"] - 1.4).abs < 0.000_000_001, "expected the resumed delta at the current price")
+    assert((resumed["amount_usd"] - 8.4).abs < 0.000_000_001, "expected the saved amount plus the new delta")
+    assert(saved == before, "expected the saved estimate to stay unchanged")
   end
 
   def assert_codex_prices_gpt_6_astra_cache_writes
