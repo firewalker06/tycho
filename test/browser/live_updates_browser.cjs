@@ -113,6 +113,7 @@ async function context(browser, base, phone, fixtureToken = token) {
   });
   const socketUrl = base.replace(/^http/, "ws") + "/live";
   const countFrame = data => {
+    traffic.received?.(String(data));
     if (String(data).includes('action="tycho_state"')) traffic.frames++;
   };
   if (phone || original) {
@@ -484,6 +485,93 @@ async function exercise(base, workspace, browser) {
   const initialReads = agentReads();
   await delay(5400);
   sample("settled-live-conversation-fragment-reads", agentReads() - initialReads, 0);
+  await checkUnchangedHistory();
+
+  // Count every response or stream message that carries the old history, whatever its endpoint or transport.
+  async function checkUnchangedHistory() {
+    const marker = "Worker output for First turn."; // Later turns do not repeat this line.
+    const current = async () => (await submit(endpoint, "GET")).agent;
+    const { key: agentKey, state_revision: revision } = await current();
+    const pending = new Set();
+    let downloads = [], checks = [], unread = [], changedAt = Date.now();
+    const revisions = value => {
+      if (!value || typeof value !== "object") return [];
+      const nested = Object.values(value).flatMap(revisions);
+      return value.key === agentKey && value.state_revision !== undefined ? [value.state_revision, ...nested] : nested;
+    };
+    const inspect = (source, body, ok) => {
+      if (body.includes(marker)) downloads.push(source);
+      else if (ok) {
+        try { checks.push(...revisions(JSON.parse(body))); } catch {} // Not a JSON state reply.
+      }
+    };
+    const start = request => {
+      pending.add(request);
+      changedAt = Date.now();
+    };
+    const settle = request => {
+      pending.delete(request);
+      changedAt = Date.now();
+    };
+    const finish = async request => {
+      try {
+        const response = await request.response();
+        inspect(new URL(request.url()).pathname, await response.text(), response.ok());
+      } catch (error) {
+        unread.push(error.message); // A reload can discard a body before it is read.
+      } finally { settle(request); }
+    };
+    page.on("request", start);
+    page.on("requestfinished", finish);
+    page.on("requestfailed", settle); // A newer read can cancel this one.
+    desktop.traffic.received = data => inspect("stream", data, true);
+    const quiet = (time = 500) => until("page reads to settle", () => pending.size === 0 && Date.now() - changedAt > time);
+
+    await page.reload();
+    await page.getByRole("link", { name: "Open full summary", exact: true }).first().waitFor();
+    await quiet(2000);
+    sample("initial-history-downloads", downloads.length, 1, "ge"); // The counter recognizes a real download.
+    downloads = [];
+    checks = [];
+    unread = [];
+    const unsent = "Keep this draft while the history is unchanged";
+    await draft.fill(unsent);
+    for (let count = 1; count <= 3; count++) {
+      await page.evaluate(() => {
+        for (const hidden of [true, false]) {
+          Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
+          document.dispatchEvent(new Event("visibilitychange"));
+        }
+        delete document.hidden;
+      });
+      await until("successful background check " + count, () => checks.length >= count);
+      await quiet();
+    }
+    sample("unchanged-revision-background-checks", checks.filter(value => value === revision).length, 3, "ge");
+    sample("unchanged-revision-other-revisions", checks.filter(value => value !== revision).length, 0);
+    sample("unchanged-revision-history-downloads", downloads.length, 0);
+    sample("unchanged-revision-unread-responses", unread.length, 0);
+
+    assert.equal((await current()).state_revision, revision, "The open conversation must keep its revision");
+
+    downloads = [];
+    await submit(endpoint + "/messages", "POST", { prompt: "Third turn", client_request_id: randomUUID(), start: true });
+    const message = page.locator('[data-agent-pane="conversation"]').getByText("Third turn", { exact: true });
+    await message.first().waitFor({ state: "attached" });
+    await until("third result", async () => !(await current()).running);
+    await page.locator('[data-agent-result][data-running="false"]').waitFor();
+    await quiet();
+    report["advanced-revision-history-downloads"] = downloads.length; // An incremental update may need none.
+    sample("advanced-revision-message-count", await message.count(), 1);
+    const { conversation } = await submit(endpoint + "/conversation", "GET");
+    sample("advanced-revision-saved-message-count",
+      conversation.filter(block => block.role === "user" && block.content === "Third turn").length, 1);
+    sample("advanced-revision-draft", await draft.inputValue(), unsent);
+    page.off("request", start);
+    page.off("requestfinished", finish);
+    page.off("requestfailed", settle);
+    desktop.traffic.received = null;
+  }
 
   const expireAt = Number(expiring.split(".")[0]);
   await delay(Math.max(0, (expireAt + 1) * 1000 - Date.now() + 25));
@@ -615,9 +703,9 @@ require "json"
 $stdout.sync = true
 exit 0 if ARGV == %w[auth status] || ARGV == ["--version"]
 input = STDIN.read
-prompt = ["First turn", "Second turn"].find { |turn| input.include?(turn) }
-abort "Wrong fixture command" unless ARGV[0] == "exec" && ["First turn", "Second turn"].include?(prompt)
-abort "Wrong fixture session" if prompt == "Second turn" && (ARGV[1] != "resume" || ARGV[-3] != "live-fixture")
+prompt = ["First turn", "Second turn", "Third turn"].find { |turn| input.include?(turn) }
+abort "Wrong fixture command" unless ARGV[0] == "exec" && prompt
+abort "Wrong fixture session" if prompt != "First turn" && (ARGV[1] != "resume" || ARGV[-3] != "live-fixture")
 puts JSON.generate(type: "thread.started", thread_id: "live-fixture")
 output = (["Worker output for #{prompt}."] + Array.new(100) { |index| "Fixture output line #{index + 1}." }).join("\\n\\n")
 puts JSON.generate(type: "item.completed", item: { type: "agent_message", id: "fixture-output", text: output })
