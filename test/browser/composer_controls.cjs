@@ -419,10 +419,140 @@ async function check(browser) {
   }
 }
 
+// Record each distinct composer layout from the start of the document. Sample in each animation frame
+// and again in a task posted from it, which normally runs after paint.
+function recordComposerFrames() {
+  const frames = window.composerFrames = [];
+  const box = node => {
+    const { left, top, right, bottom } = node.getBoundingClientRect();
+    return { left, top, right, bottom };
+  };
+  const read = () => {
+    const boot = document.getElementById("boot");
+    if (!boot?.hidden) return;
+    const form = document.getElementById("task-composer");
+    const visible = Boolean(form?.getClientRects().length);
+    const controls = visible ? Array.from(form.querySelectorAll("button, summary, textarea"))
+      .filter(node => node.getClientRects().length).map(node => {
+        const rect = box(node);
+        const target = document.elementFromPoint((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2);
+        return { name: node.id || node.getAttribute("aria-label"), enabled: !node.disabled, rect, hit: node.contains(target) };
+      }) : [];
+    const frame = { viewport: { width: innerWidth, height: innerHeight }, composer: visible ? box(form) : null, controls };
+    const text = JSON.stringify(frame);
+    if (frames.at(-1)?.text !== text) frames.push({ at: Math.round(performance.now()), text });
+  };
+  const painted = new MessageChannel();
+  painted.port1.onmessage = read;
+  const tick = () => {
+    read();
+    painted.port2.postMessage(0);
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+async function checkFirstFrame(browser) {
+  const evidence = process.env.COMPOSER_FRAME_EVIDENCE;
+  const vm = await fixture(target, path.resolve(source));
+  const results = [];
+  try {
+    await vm.start();
+    const key = await vm.create("Cold phone composer");
+    await vm.completed(key);
+    const url = vm.base + "/ui#agent/" + key;
+    for (const [width, height] of [[390, 844], [320, 740]]) {
+      for (const inset of [0, 34]) {
+        for (const restored of [false, true]) {
+          const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true,
+            colorScheme: "dark", reducedMotion: "reduce", serviceWorkers: "block" });
+          try {
+            await context.addInitScript(token => localStorage.setItem("hq.remote.token", token), vm.token);
+            await context.addInitScript(recordComposerFrames);
+            const page = await context.newPage();
+            page.setDefaultTimeout(16000);
+            const session = await context.newCDPSession(page);
+            await session.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: inset } });
+            const prompt = page.locator("#task-turn-prompt");
+            const pending = page.locator("#task-composer").getByText("pending.txt", { exact: true }).first();
+            if (restored) {
+              // A draft belongs to its tab. Save it here, leave the app, then load the conversation again.
+              await page.goto(url);
+              await prompt.fill("Restored phone draft");
+              await page.locator("#task-composer input[type=file]")
+                .setInputFiles({ name: "pending.txt", mimeType: "text/plain", buffer: Buffer.from("Pending file") });
+              await pending.waitFor({ state: "attached" });
+              await page.locator("#task-send-prompt:enabled").waitFor();
+              await page.goto("about:blank");
+            }
+            const pageErrors = [];
+            page.on("pageerror", error => pageErrors.push(error.message));
+            await page.goto(url);
+            await page.locator("#task-send-prompt:enabled").waitFor();
+            if (restored) await pending.waitFor({ state: "attached" });
+            await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 500)));
+            assert.equal(await prompt.inputValue(), restored ? "Restored phone draft" : "");
+            assert.equal(await page.evaluate(() => {
+              const probe = document.body.appendChild(document.createElement("div"));
+              probe.style.height = "env(safe-area-inset-bottom)";
+              const value = probe.getBoundingClientRect().height;
+              probe.remove();
+              return value;
+            }), inset);
+
+            const frames = (await page.evaluate(() => window.composerFrames)).map(({ at, text }) => ({ at, ...JSON.parse(text) }));
+            if (evidence) {
+              fs.mkdirSync(evidence, { recursive: true });
+              const name = `next-${width}x${height}-inset-${inset}-${restored ? "draft" : "empty"}`;
+              await page.screenshot({ path: path.join(evidence, name + ".png") });
+              fs.writeFileSync(path.join(evidence, name + ".json"), JSON.stringify({ inset, frames }, null, 2) + "\n");
+            }
+            // The cover lifts before the conversation loads. Once the composer shows, it must stay.
+            const firstShown = frames.findIndex(frame => frame.composer);
+            const shown = firstShown < 0 ? [] : frames.slice(firstShown);
+            const id = `${width}x${height} inset ${inset} ${restored ? "restored draft" : "empty"}`;
+            assert(shown.length > 0, id + " never showed the composer");
+            for (const frame of shown) {
+              const detail = id + " " + JSON.stringify(frame);
+              assert(frame.composer, "Composer disappeared: " + detail);
+              const limit = frame.viewport.height - inset;
+              const inside = rect => rect.left >= 0 && rect.top >= 0 && rect.right <= frame.viewport.width && rect.bottom <= limit;
+              assert.deepEqual(frame.viewport, { width, height }, detail);
+              assert(inside(frame.composer), "Composer outside the safe viewport: " + detail);
+              for (const name of ["task-send-prompt", "task-upload"]) {
+                assert(frame.controls.some(control => control.name === name), "Missing " + name + ": " + detail);
+              }
+              // The action row scrolls sideways at 320 px, so its last control can cross the right edge.
+              assert(frame.controls.every(({ rect, hit }) => hit && rect.top >= 0 && rect.bottom <= limit), "Unreachable control: " + detail);
+            }
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+            for (const name of ["task-send-prompt", "task-upload"]) {
+              assert(shown.at(-1).controls.find(control => control.name === name).enabled, name + " stayed disabled: " + id);
+            }
+            assert.deepEqual(pageErrors, [], id);
+            const send = shown.at(-1).controls.find(control => control.name === "task-send-prompt").rect;
+            results.push({ id, revealAt: frames[0].at, composerAt: shown[0].at, layouts: shown.length,
+              first: shown[0].composer, settled: shown.at(-1).composer, sendPastEdge: Math.max(0, Math.round(send.right - width)) });
+          } finally {
+            await context.close();
+          }
+        }
+      }
+    }
+  } finally {
+    await vm.stop();
+    fs.rmSync(vm.root, { recursive: true, force: true });
+  }
+  for (const result of results) console.log(JSON.stringify(result));
+}
+
 (async () => {
   const browser = await chromium.launch({
     executablePath: process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   });
-  try { await check(browser); }
+  try {
+    if (!original) await checkFirstFrame(browser);
+    await check(browser);
+  }
   finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

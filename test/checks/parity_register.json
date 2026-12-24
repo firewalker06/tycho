@@ -251,10 +251,11 @@
     },
     {
       "id": "B06",
-      "behavior": "Use the composer and its full-screen editor. Test desktop Enter to send, Shift+Enter for a new line, and Cmd/Ctrl+Enter to submit. On touch keyboards, Enter can insert a line. Check focus containment, X and Escape, route changes, the mobile visual viewport, keyboard scroll, and reload. Draft text, selection and open controls survive refresh. Next saves unsent attachments by agent and tab for up to 24 hours of inactivity. After reload, Next restores available files and reports how many files need reattaching. The warning stays with the draft after a rejected upload or cancelled send. Acceptance clears the submitted files and warning and preserves newer drafts. Test disabled/composing key events and input restored after a send failure.",
+      "behavior": "Use the composer and its full-screen editor. Test desktop Enter to send, Shift+Enter for a new line, and Cmd/Ctrl+Enter to submit. On touch keyboards, Enter can insert a line. Check focus containment, X and Escape, route changes, the mobile visual viewport, the first visible phone frame above the safe area, keyboard scroll, and reload. Draft text, selection and open controls survive refresh. Next saves unsent attachments by agent and tab for up to 24 hours of inactivity. After reload, Next restores available files and reports how many files need reattaching. The warning stays with the draft after a rejected upload or cancelled send. Acceptance clears the submitted files and warning and preserves newer drafts. Test disabled/composing key events and input restored after a send failure.",
       "setup": "A12, A15",
       "checks": [
         {"group": "composer", "fixture": "test/browser/composer_browser.cjs"},
+        {"group": "composer", "fixture": "test/browser/composer_controls.cjs"},
         {"group": "composer", "fixture": "test/browser/draft_attachments_browser.cjs"},
         {"group": "agents", "fixture": "test/browser/prompt_queue_browser.cjs"}
       ],

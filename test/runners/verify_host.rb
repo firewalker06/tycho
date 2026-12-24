@@ -134,7 +134,7 @@ HOST_CHECKS = {
   "composer" => [
     ["Composer, drafts and attachments", "browser/composer_browser.cjs", :entry],
     ["Draft attachment storage and prompt retry", "browser/draft_attachments_browser.cjs", :entry],
-    ["Composer skills and speech controls", "browser/composer_controls.cjs", :entry],
+    ["Composer skills, speech and phone first frame", "browser/composer_controls.cjs", :entry],
     ["Review draft through the composer", "browser/composer_review_browser.cjs", :entry]
   ],
   "firefox" => [
