@@ -136,7 +136,8 @@ module TnextPromptQueueBatches
     prompt = single_instruction ? entries.first["prompt"] : queue_contract(batch, entries, acknowledged)
     prompt = "#{input['prompt']}\n\n#{prompt}" if input
     origin = input || entries.last
-    begin_turn(record, prompt, nil, nil, (input || entries.first)["id"], minimal: origin["minimal"])
+    minimal_origin = input && input["source"] == "inquiry_answer" ? entries.last : origin
+    begin_turn(record, prompt, nil, nil, (input || entries.first)["id"], minimal: minimal_origin["minimal"])
     if !origin["first_run_id"] && record.dig("delegation_edge", "owner") == "parent"
       record["delegation_start_run_id"] = origin["delegation_action_run_id"]
     end

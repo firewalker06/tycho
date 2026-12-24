@@ -131,7 +131,8 @@ module TnextProviderCircuitRecovery
         "id" => "sleep-recovery:#{incident['id']}", "source" => "sleep_circuit_breaker_recovery",
         "source_key" => incident["id"], "prompt" => prompt, "state" => "queued", "accepted_queued" => true,
         "accepted_at" => recovery["accepted_at"], "updated_at" => recovery["accepted_at"],
-        "not_before" => recovery["not_before"], "wait_recovery" => recovery
+        "not_before" => recovery["not_before"], "wait_recovery" => recovery,
+        "minimal" => record["run_minimal"]
       }
       bump_queue_revision(record)
       notice = "Stopped due to overusing sleep-like commands. Recovery is queued for 60 seconds."
