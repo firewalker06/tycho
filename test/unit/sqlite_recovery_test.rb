@@ -8,6 +8,7 @@ require "tmpdir"
 require_relative "../../app/agent_runs"
 require_relative "../../app/schedule_daemon"
 require_relative "../support/assertions"
+require_relative "../support/isolated_host"
 require_relative "../support/local_state"
 
 include Assertions
@@ -69,6 +70,8 @@ end
 
 # The inquiry fixture asks a question on the first run and accepts the answer when it resumes.
 class InquiryStore
+  include TestWait
+
   attr_reader :key, :runs
 
   def initialize(root)
@@ -126,12 +129,10 @@ class InquiryStore
 
   # The worker holds the run lock until it has saved the result and its log.
   def settle(count)
-    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 20
     lock = File.join(@root, "agent-runs", @key, "run.lock")
-    until agent.values_at("run_count", "running") == [count, false] &&
-          TnextAgentRunPlatform.lock(lock, File::LOCK_EX | File::LOCK_NB) { true }
-      assert(Process.clock_gettime(Process::CLOCK_MONOTONIC) < deadline, "Run #{count} did not finish")
-      sleep 0.05
+    wait_for("run #{count} to finish") do
+      agent.values_at("run_count", "running") == [count, false] &&
+        TnextAgentRunPlatform.lock(lock, File::LOCK_EX | File::LOCK_NB) { true }
     end
   end
 end
