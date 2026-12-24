@@ -338,14 +338,14 @@ before the `--` that ends option parsing. For example, use
 
 | Tycho entry | Tycho Next contract |
 | --- | --- |
-| `agent create PROJECT_KEY PROMPT` | Create a saved agent. Use `--model MODEL`, `--harness HARNESS`, `--name NAME`, or `--template KEY` to override the host defaults. Use `--run` to start it. Use `--parent-agent KEY` to delegate on the selected server. With `--root` or no parent option, the agent has no parent. |
+| `agent create PROJECT_KEY PROMPT` | Create a saved agent. Use `--model MODEL`, `--harness HARNESS`, `--name NAME`, or `--template KEY` to override the host defaults. Use `--run` to start it. Use `--minimal` to leave the routine output instructions out of its first run. Use `--parent-agent KEY` to delegate on the selected server. With `--root` or no parent option, the agent has no parent. |
 | `agent list [PROJECT_KEY]` | List active agents on the selected server. Use `--archived` for archived agents, or `--include-archived` for both. The project filter matches the complete key. |
 | `agent status AGENT_KEY` | Read host status and metadata for an active or archived agent. |
 | `agent focus AGENT_KEY [--file PATH --revision N]` | Read or replace the Focus sections. `--file -` reads stdin. Archived Focus supports reads. |
 | `agent run AGENT_KEY [--parent-agent KEY]` | Start the unused saved prompt, or resume a saved inquiry answer when the host allows it. For a later turn, use `agent send AGENT_KEY MESSAGE` with the instruction for that turn. |
 | `agent stop AGENT_KEY` | Request a stop for the current run. Use `agent status` to confirm the run has stopped. |
 | `agent logs AGENT_KEY [--type conversation\|system]` | Read saved Conversation blocks for an active or archived agent. The default `conversation` selects user and assistant messages. `system` selects the other blocks, such as project context, tool events, and delegation records. Raw provider logs and `--follow` are unavailable. Open Conversation for live activity. |
-| `agent send AGENT_KEY MESSAGE [--parent-agent KEY] [--delay SECONDS]` | Send a message to an idle agent or queue it behind current work. A non-negative delay in whole seconds sets `not_before`. The receipt identifies the saved queue entry. |
+| `agent send AGENT_KEY MESSAGE [--minimal] [--parent-agent KEY] [--delay SECONDS]` | Send a message to an idle agent or queue it behind current work. `--minimal` leaves the routine output instructions out of this request only. If one run takes several queued messages, the newest message decides. A non-negative delay in whole seconds sets `not_before`. The receipt identifies the saved queue entry. |
 | `agent archive AGENT_KEY` | Archive the agent and retain its history. Resolve running work, ordinary queued prompts and open inquiries first. The receipt counts archived delegation callbacks. |
 | `agent finalize AGENT_KEY` | Retired command. The host records completion and delivers eligible delegation callbacks automatically. |
 | `agent clone AGENT_KEY [--run] [--handoff]` | Create a new agent from saved settings. Use `--handoff` to start with the host's source context summary, and `--run` to start the new agent now. The new agent has empty Focus and fresh run history. The source stays active. |

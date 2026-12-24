@@ -35,7 +35,7 @@ module TnextCLI
                     "--type" => "TYPE", "--delay" => "SECONDS", "--interval" => "SECONDS",
                     "--path" => "PATH" }.freeze
   FLAG_OPTIONS = %w[--json --daemon --run --root --archived --include-archived --handoff --dry-run
-                    --discover].freeze
+                    --discover --minimal].freeze
   BACKGROUND_UNAVAILABLE = "Background startup is unavailable. Run tycho-next serve under a service manager."
 
   class UsageError < StandardError; end

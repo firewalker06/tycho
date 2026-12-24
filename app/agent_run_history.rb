@@ -4,7 +4,7 @@ module TnextAgentRunHistory
   ACTIVE_PHASES = %w[pending claimed running].freeze
   RUN_FIELDS = %w[
     current_run_id run_count run_usage cost_snapshot provider_status provider_baseline provider_notices native_subagents_detected started_at output_started_at finished_at last_exit_code result summary assistant transcript
-    run_prompt run_request_id run_request_fingerprint result_details summary_sections attachments run_queue_id run_queue_batch_id run_system_message run_delegation delegation_start_run_id inquiry inquiry_response response_style_source provider_turn_completed
+    run_prompt run_request_id run_request_fingerprint result_details summary_sections attachments run_queue_id run_queue_batch_id run_system_message run_minimal run_delegation delegation_start_run_id inquiry inquiry_response response_style_source provider_turn_completed
   ].freeze
   PRIVATE_FIELDS = %w[
     retry_transcript attempt_output_started_at provider_codex_home run_attempt provider_resumed provider_baseline provider_notices retry_usage retry_pricing_context retry_claude_session_total retry_subagents wait_incident run_wait_recovery
@@ -12,7 +12,7 @@ module TnextAgentRunHistory
     context_schedule_prompt context_schedule_result context_handoff_prompt
     run_prompt run_request_id run_adapter session_adapter auto_name_default
     run_request_fingerprint stop_requested_at result_details summary_sections
-    stop_escalated_at queue_entries queue_batches queue_operations queue_only_ids queue_hold run_queue_id run_queue_batch_id run_system_message archive_requested_at archive_receipt archive_intent archive_replacement
+    stop_escalated_at queue_entries queue_batches queue_operations queue_only_ids queue_hold run_queue_id run_queue_batch_id run_system_message run_minimal archive_requested_at archive_receipt archive_intent archive_replacement
     clone_pending clone_source clone_request_id clone_fingerprint project_hidden_at_archive
     delegation_edge delegation_outbox delegation_reports run_delegation delegation_creation_run_id delegation_start_run_id archived_queue
     inquiry inquiry_response inquiry_receipts pending_inquiry_answer_id
@@ -83,13 +83,13 @@ module TnextAgentRunHistory
     ensure_executable(agent, harness_execution(agent))
 
     apply_delegation_actor(record, body, projects)
-    begin_turn(record, prompt, request_id, fingerprint)
+    begin_turn(record, prompt, request_id, fingerprint, minimal: record["run_minimal"])
     record["delegation_start_run_id"] = delegated_action_run(body["parent_agent_key"].to_s.strip)
     advance(record)
     record["current_run_id"]
   end
 
-  def begin_turn(record, prompt, request_id, fingerprint, queue_id = nil, system_message = nil)
+  def begin_turn(record, prompt, request_id, fingerprint, queue_id = nil, system_message = nil, minimal: nil)
     entry = queue_entries(record).find { |item| item["id"] == queue_id } if queue_id
     recovery = entry if entry && entry["wait_recovery"]
     cancel_wait_recovery(record, "Automatic recovery was cancelled when a new run started.") unless recovery
@@ -106,7 +106,7 @@ module TnextAgentRunHistory
     record.merge!(
       "phase" => "pending", "current_run_id" => SecureRandom.uuid, "run_count" => record["run_count"].to_i + 1,
       "run_prompt" => prompt, "run_request_id" => request_id, "run_request_fingerprint" => fingerprint, "run_queue_id" => queue_id, "run_queue_batch_id" => nil,
-      "run_system_message" => system_message, "run_delegation" => delegated_run_stamp(record), "response_style_source" => nil,
+      "run_system_message" => system_message, "run_minimal" => minimal, "run_delegation" => delegated_run_stamp(record), "response_style_source" => nil,
       "delegation_start_run_id" => nil,
       "started_at" => timestamp, "output_started_at" => nil, "transcript" => nil, "finished_at" => nil, "last_exit_code" => nil, "pid" => nil,
       "summary" => "Run in progress", "assistant" => nil, "result" => nil, "stop_requested_at" => nil,

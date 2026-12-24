@@ -8,7 +8,11 @@ exit 0 if ARGV == %w[auth status] || ARGV == ["--version"]
 abort "Expected Codex exec" unless ARGV.first == "exec" && ARGV.include?("-o")
 
 $stdout.sync = true
-prompt = STDIN.read
+prompt = STDIN.read.force_encoding(Encoding::UTF_8)
+schema = JSON.parse(File.read(ARGV.fetch(ARGV.index("--output-schema") + 1)))
+File.open("worker-inputs.jsonl", "a") do |file|
+  file.puts JSON.generate("agent_key" => ENV.fetch("TYCHO_AGENT_KEY"), "prompt" => prompt, "result_fields" => schema.fetch("required"))
+end
 puts JSON.generate(type: "thread.started", thread_id: "fixture-agent-cli")
 puts JSON.generate(type: "turn.started")
 if prompt.start_with?("Hold child for self-send")
@@ -32,9 +36,9 @@ if prompt.start_with?("Hold child for self-send")
     abort "The sandbox can write the host lock" if status.success? || !err.match?(/Operation not permitted|Permission denied/)
   end
 
-  send_prompt = lambda do |env, target, delay, expected_status|
+  send_prompt = lambda do |env, target, delay, expected_status, *flags|
     out, err, status = Open3.capture3(env, *sandbox, *command, "agent", "send", target, "Worker continuation",
-                                     "--delay", delay, "--server=local", "--json")
+                                     "--delay", delay, *flags, "--server=local", "--json")
     abort "#{out}#{err}" unless status.exitstatus == expected_status
 
     JSON.parse(out)
@@ -48,7 +52,7 @@ if prompt.start_with?("Hold child for self-send")
   File.rename("worker-self-queue.tmp", "worker-self-queue")
   sleep 0.05 until File.exist?("worker-self-release")
 
-  File.write("worker-self-due", JSON.generate(send_prompt.call({}, key, "0", 0)))
+  File.write("worker-self-due", JSON.generate(send_prompt.call({}, key, "0", 0, "--minimal")))
 elsif prompt.start_with?("Hold ")
   File.write("worker-started", "")
   sleep 0.05 until File.exist?("worker-release")
@@ -59,6 +63,7 @@ if prompt.lines.any? { |line| line.strip == "--json" }
   end
   puts JSON.generate(type: "item.completed", item: { id: "command", type: "command_execution", command: "fixture command", aggregated_output: "fixture output" })
 end
-result = { "status" => "success", "summary" => "Fixture run finished" }
+summary = prompt[/\[reply ([^\]]+)\]/, 1] || "Fixture run finished"
+result = { "status" => "success", "summary" => summary }
 File.write(ARGV.fetch(ARGV.index("-o") + 1), JSON.generate(result))
 puts JSON.generate(type: "turn.completed", usage: {})

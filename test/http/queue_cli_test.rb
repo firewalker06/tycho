@@ -33,6 +33,7 @@ class QueueCliFixture
         verify_claim_and_complete
         verify_selection
         verify_discard
+        verify_minimal_requests
       end
     end
     puts "Queue CLI claim, completion, selection, replay and discard passed"
@@ -119,9 +120,10 @@ class QueueCliFixture
     @queue = "#{@agent}/prompt-queue"
   end
 
-  def enqueue(prompt, delay: nil)
+  def enqueue(prompt, delay: nil, minimal: false)
     body = { "prompt" => prompt, "start" => false }
     body["delay"] = delay if delay
+    body["minimal"] = true if minimal
     request("#{@agent}/messages", body, status: 202).dig("queue_entry", "id")
   end
 
@@ -288,6 +290,41 @@ class QueueCliFixture
     equal([keep], visible_ids)
     equal(1, request(@agent).dig("agent", "run_count"))
     equal(1, (@workspace / "launches").read.lines.length)
+  end
+
+  # A saved message keeps its own reporting mode until the operator processes it.
+  def verify_minimal_requests
+    new_agent
+    launches = @workspace / "schedule-prompts.jsonl"
+    process = lambda do |ids, expected, count|
+      select("process", ids, expected)
+      @host.wait_for("deferred run #{count}") do
+        agent = request(@agent).fetch("agent")
+        agent["run_count"] == count && agent["status"] == "succeeded"
+      end
+      JSON.parse(launches.read.lines.last)
+    end
+    flagged = enqueue("Deferred short request", minimal: true)
+    plain = enqueue("Deferred ordinary request")
+    ids = [flagged, plain, enqueue("Earlier ordinary request"), enqueue("Newest short request", minimal: true)]
+    modes = -> { snapshot.fetch("entries").map { |entry| entry["minimal"] } }
+    equal([true, nil, nil, true], modes.call)
+    @host.stop
+    start_host
+    equal([true, nil, nil, true], modes.call)
+
+    input = process.call([flagged], ids, 1)
+    assert(input.include?("Deferred short request") && !input.include?("agent_title_suggestion"), input)
+    input = process.call([plain], ids.drop(1), 2)
+    assert(input.include?("Deferred ordinary request") && input.include?("agent_title_suggestion"), input)
+    input = process.call(ids.last(2), ids.last(2), 3)
+    assert(input.include?("Earlier ordinary request") && input.include?("Newest short request"), input)
+    assert(!input.include?("agent_title_suggestion"), input)
+
+    message = { "prompt" => "Replayed request", "start" => false, "minimal" => true, "client_request_id" => SecureRandom.uuid }
+    entry = request("#{@agent}/messages", message, status: 202).fetch("queue_entry")
+    equal(entry["id"], request("#{@agent}/messages", message, status: 202).dig("queue_entry", "id"))
+    request("#{@agent}/messages", message.reject { |field, _| field == "minimal" }, status: 409)
   end
 
   def verify_discard

@@ -6,15 +6,15 @@ require_relative "worker_continuation"
 
 module TnextAgentCLI
   OPTIONS = {
-    "create" => ["PROJECT_KEY PROMPT [--model MODEL] [--harness HARNESS] [--name NAME] [--template KEY] [--run] [--parent-agent KEY|--root]",
-                 2, 2, %w[--model --harness --name --template --run --parent-agent --root]],
+    "create" => ["PROJECT_KEY PROMPT [--model MODEL] [--harness HARNESS] [--name NAME] [--template KEY] [--run] [--minimal] [--parent-agent KEY|--root]",
+                 2, 2, %w[--model --harness --name --template --run --minimal --parent-agent --root]],
     "list" => ["[PROJECT_KEY] [--archived|--include-archived]", 0, 1, %w[--archived --include-archived]],
     "status" => ["AGENT_KEY", 1, 1, []],
     "focus" => ["AGENT_KEY [--file PATH --revision N]", 1, 1, %w[--file --revision]],
     "run" => ["AGENT_KEY [--parent-agent KEY]", 1, 1, %w[--parent-agent]],
     "stop" => ["AGENT_KEY", 1, 1, []],
     "logs" => ["AGENT_KEY [--type conversation|system]", 1, 1, %w[--type]],
-    "send" => ["AGENT_KEY MESSAGE [--delay SECONDS] [--parent-agent KEY]", 2, 2, %w[--delay --parent-agent]],
+    "send" => ["AGENT_KEY MESSAGE [--minimal] [--delay SECONDS] [--parent-agent KEY]", 2, 2, %w[--minimal --delay --parent-agent]],
     "archive" => ["AGENT_KEY", 1, 1, []],
     "clone" => ["AGENT_KEY [--run] [--handoff]", 1, 1, %w[--run --handoff]],
     "pr-diff add" => ["AGENT_KEY URL", 2, 2, []],
@@ -105,6 +105,7 @@ module TnextAgentCLI
     body = {}
     parent = options["--parent-agent"]
     body["parent_agent_key"] = agent_key(parent) if parent
+    body["minimal"] = true if options.key?("--minimal")
     case action
     when "create"
       raise TnextCLI::UsageError, "Use either --parent-agent or --root." if parent && options.key?("--root")
