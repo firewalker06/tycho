@@ -125,7 +125,8 @@ class TnextOriginalPeerViews
         raise TnextConnectedServers::Error.new(409, "Conversation history changed. Refresh and try again.")
       end
     end
-    TnextResultViews.new(record, blocks, project ? project["name"] : raw["project_key"], params["summary"], nil, params["before"]).render
+    TnextResultViews.new(record, blocks, project ? project["name"] : raw["project_key"], params["summary"], nil, params["before"])
+      .render(known_history_version: params["history_version"])
   end
 
   def agent_data(key)
