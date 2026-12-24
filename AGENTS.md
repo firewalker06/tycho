@@ -42,6 +42,15 @@ Use the [Tycho design system](https://github.com/firewalker06/tycho/blob/next/do
 - For feature or UI parity work, **also capture screenshots of the current Tycho application**. Run Tycho and Tycho Next with equivalent data, at the same viewport size and in the same state. Label each image with the application, revision, viewport and state.
 - Use `test/checks/parity_register.json` and `test/checks/parity_register/*.json` to find related tests. Record any difference between its reference revision, the issue and current Tycho. Historical screenshots do not satisfy the current Tycho requirement.
 - Attach screenshots directly to the GitHub issue or pull request. Keep local copies under an ignored directory such as `build/`. Do not commit screenshots to Git. This rule also applies to screenshots for design reviews and parity issues. If you cannot capture or attach a required image, report the missing evidence and leave that check open.
+- With write access to the repository, attach images from the command line with [`gh --attach`](https://docs.github.com/en/github-cli/github-cli/attaching-files-with-github-cli). Use GitHub CLI 2.103.0 or later. Check your access with `gh repo view firewalker06/tycho --json viewerPermission`. You need `WRITE`, `MAINTAIN` or `ADMIN`. Reference each local file in the Markdown body, for example in a comparison table. GitHub CLI replaces the path with the uploaded URL. Image paths in the body are relative to the body file. `--attach` paths are relative to the current directory. In this example, `build/pr.md` references `before.png` and `after.png`.
+
+  ```sh
+  gh pr edit PR_NUMBER --repo firewalker06/tycho --body-file build/pr.md --attach build/before.png --attach build/after.png
+  ```
+
+  `--body-file` replaces the whole description, so start from the current one. To append images only, omit `--body-file` and put the alt text after `#`, for example `--attach 'build/after.png#Tycho Next REV, WxH, STATE'`.
+
+  Without write access, GitHub CLI rejects the upload. Add the images in the browser. If you cannot use a browser, give the local image paths to someone who can.
 
 ### Native builds
 
