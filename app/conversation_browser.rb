@@ -318,15 +318,18 @@ module TnextConversationBrowser
           const following = pane.isConnected && atRecent(pane) && canFollow(pane);
           const list = messages(pane);
           const next = messages(nextPane);
-          restoreGroupStart(list, next);
-          const changed = differs(list, next);
-          if (changed && (!following || Number(next.dataset.first) > Number(list.dataset.end))) {
-            if (!catching || !pending || differs(pending, next)) pending = next;
-          }
-          if (!changed) pending = null;
-          if (changed && following) {
-            if (pending) void catchUp(false);
-            else updateMessages(list, next);
+          let changed = false;
+          if (!next.hasAttribute("data-history-unchanged")) {
+            restoreGroupStart(list, next);
+            changed = differs(list, next);
+            if (changed && (!following || Number(next.dataset.first) > Number(list.dataset.end))) {
+              if (!catching || !pending || differs(pending, next)) pending = next;
+            }
+            if (!changed) pending = null;
+            if (changed && following) {
+              if (pending) void catchUp(false);
+              else updateMessages(list, next);
+            }
           }
 
           for (const selector of ["[data-context-actions]", "[data-conversation-links]", "[data-inquiry-surface]"]) {

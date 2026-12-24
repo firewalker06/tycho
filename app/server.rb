@@ -395,7 +395,8 @@ module TnextHost
       rescue TnextScheduleStore::Error
         schedule = nil
       end
-      html = TnextResultViews.new(payload[0], payload[1], payload[2], summary_id, schedule, params["before"]).render
+      html = TnextResultViews.new(payload[0], payload[1], payload[2], summary_id, schedule, params["before"])
+        .render(known_history_version: params["history_version"])
       write_response(client, status, HTML, html, false, "Cache-Control: no-store\r\n")
     else
       write_json(client, status, payload)

@@ -2109,7 +2109,7 @@ module TnextTaskViews
           for (const kind of ["conversation", "summary"]) panelPayload(kind);
         }
 
-        async function readAgent(route, readGeneration, check = false, reloadImages = false) {
+        async function readAgent(route, readGeneration, check = false, reloadImages = false, reuseHistory = false) {
           if (generation !== readGeneration || location.hash !== displayedHash) return;
           clearTimeout(retryTimer);
           readFlight?.abort();
@@ -2134,8 +2134,13 @@ module TnextTaskViews
                 return;
               }
             }
+            const query = new URLSearchParams();
+            if (summaryId !== null) query.set("summary", summaryId);
+            if (reuseHistory && snapshot && !route.attachment && metadata?.historyVersion) {
+              query.set("history_version", metadata.historyVersion);
+            }
             const path = standalone ? attachments.path(route) : "/ui/fragments" + endpoint +
-              (summaryId === null ? "" : "?summary=" + segment(summaryId));
+              (query.size ? "?" + query : "");
             const html = await request(path, { accept: "text/html", signal });
             if (!currentRead()) return;
             const trace = globalThis.TychoNotificationTrace;
@@ -2226,10 +2231,10 @@ module TnextTaskViews
           }
         }
 
-        function refresh(replace = false, check = false) {
+        function refresh(replace = false, check = false, reuseHistory = false) {
           const selected = agentRoute(current);
           if (!selected) return;
-          const result = !readFlight || replace ? readAgent(selected, generation, check) : undefined;
+          const result = !readFlight || replace ? readAgent(selected, generation, check, false, reuseHistory) : undefined;
           return Promise.all([result, attachments.refreshPreviews()]);
         }
 

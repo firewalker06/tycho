@@ -200,6 +200,18 @@ async function httpCheck(base, api, north, south) {
     assert.equal(response.headers.get("X-Tycho-Owner-Scoped"), "1");
     const content = await response.text();
     assert.ok(content.includes(peer.name + " peer transcript"));
+    const historyVersion = /data-history-version="([a-f0-9]+)"/.exec(content)?.[1];
+    assert.ok(historyVersion);
+    for (let count = 0; count < 3; count++) {
+      const unchanged = await api(fragments(peer) + "?history_version=" + historyVersion);
+      assert.equal(unchanged.status, 200);
+      const html = await unchanged.text();
+      assert.match(html, /data-history-unchanged><\/ol>/, "Classic peer should omit unchanged history");
+      assert.ok(!html.includes(peer.name + " peer transcript"));
+    }
+    const stale = await api(fragments(peer) + "?history_version=stale");
+    assert.equal(stale.status, 200);
+    assert.ok((await stale.text()).includes(peer.name + " peer transcript"));
     assert.ok(content.includes(projectHash(peer)));
     assert.ok(content.includes("data-project-key=\"" + peer.owner + "/" + projectKey + "\""));
     assert.match(await (await api(fragments(peer) + "?attachment=" + attachmentId)).text(), new RegExp(peer.name + " attachment contents"));

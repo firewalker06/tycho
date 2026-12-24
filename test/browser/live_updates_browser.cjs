@@ -552,13 +552,36 @@ async function exercise(base, workspace, browser) {
     sample("unchanged-revision-history-downloads", downloads.length, 0);
     sample("unchanged-revision-unread-responses", unread.length, 0);
 
+    for (const [label, change] of [
+      ["other-agent", count => submit("/agents", "POST", {
+        project_key: key, name: "Other agent " + count, prompt: "Wait", start: false
+      })],
+      ["schedule", count => submit("/schedules/check", "PATCH", { name: "Schedule update " + count })]
+    ]) {
+      downloads = [];
+      unread = [];
+      for (let count = 1; count <= 3; count++) {
+        const frames = desktop.traffic.frames;
+        await change(count);
+        await until(label + " live update " + count, () => desktop.traffic.frames > frames);
+        await quiet();
+        assert.equal((await current()).state_revision, revision, label + " must keep the open conversation revision");
+      }
+      sample(label + "-unchanged-history-downloads", downloads.length, 0);
+      sample(label + "-unread-responses", unread.length, 0);
+    }
+    await page.locator("#task-messages").getByText(marker, { exact: true }).waitFor({ state: "attached" });
+
     assert.equal((await current()).state_revision, revision, "The open conversation must keep its revision");
 
     downloads = [];
     await submit(endpoint + "/messages", "POST", { prompt: "Third turn", client_request_id: randomUUID(), start: true });
     const message = page.locator('[data-agent-pane="conversation"]').getByText("Third turn", { exact: true });
     await message.first().waitFor({ state: "attached" });
-    await until("third result", async () => !(await current()).running);
+    await until("third result at a new revision", async () => {
+      const agent = await current();
+      return !agent.running && agent.state_revision !== revision;
+    });
     await page.locator('[data-agent-result][data-running="false"]').waitFor();
     await quiet();
     report["advanced-revision-history-downloads"] = downloads.length; // An incremental update may need none.
