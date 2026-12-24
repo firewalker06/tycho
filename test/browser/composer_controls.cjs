@@ -488,7 +488,7 @@ async function checkFirstFrame(browser) {
             const pageErrors = [];
             page.on("pageerror", error => pageErrors.push(error.message));
             await page.goto(url);
-            await page.locator("#task-send-prompt" + (restored ? ":enabled" : "")).waitFor();
+            await page.locator("#task-send-prompt:enabled").waitFor();
             if (restored) await pending.waitFor({ state: "attached" });
             await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 500)));
             assert.equal(await prompt.inputValue(), restored ? "Restored phone draft" : "");
