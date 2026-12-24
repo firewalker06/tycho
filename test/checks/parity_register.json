@@ -797,7 +797,7 @@
       "checks": [
         {"group": "runtime", "fixture": "test/http/agent_cli_test.rb"}
       ],
-      "ci_scope": "Agent CLI syntax, local and named host selection, lifecycle, queue receipts, sandboxed local self-send ownership and callbacks on macOS, rejected continuation authority, guarded archive, fresh and handoff clones, Focus conflicts, log pages, and Review link changes.",
+      "ci_scope": "Agent CLI syntax, local and named host selection, lifecycle, queue receipts, per-request --minimal provider input and replies, sandboxed local self-send ownership and callbacks on macOS, rejected continuation authority, guarded archive, fresh and handoff clones, Focus conflicts, log pages, and Review link changes.",
       "ci_gap": "Current Tycho browser evidence, Tycho store recovery, and platform-specific native execution are checked separately. Raw logs and follow, the Tycho backup commands, and a public finalize command are unavailable."
     },
     {

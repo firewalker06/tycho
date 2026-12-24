@@ -1054,8 +1054,8 @@ class TnextAgentRuns
       system_message = record["context_schedule_prompt"].to_s
     end
     title_guidance = record["run_count"] == 1 ? FIRST_TITLE_GUIDANCE : LATER_TITLE_GUIDANCE
-    title_guidance = "" if record["run_minimal"]
-    prompt = [system_message, prompt, title_guidance].reject(&:empty?).join("\n\n")
+    output_guidance = record["run_minimal"] ? "Keep the reply brief." : ""
+    prompt = [system_message, prompt, title_guidance, output_guidance].reject(&:empty?).join("\n\n")
     override = TnextResponseStyle.saved_override(record)
     styled_prompt, style_source = @response_style.apply(prompt, override)
     File.write(schema, JSON.generate(@result_schema.read))

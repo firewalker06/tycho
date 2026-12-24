@@ -15,7 +15,8 @@ class AgentCliFixture
   ROOT = File.expand_path("../..", __dir__)
   MISSING_AGENT = "fixture-agent-#{'0' * 24}"
   PR = "https://github.com/fixture/project/pull/12"
-  OUTPUT_GUIDANCE = "agent_title_suggestion"
+  TITLE_GUIDANCE = "agent_title_suggestion"
+  MINIMAL_GUIDANCE = "Keep the reply brief."
 
   def initialize(command, host = nil)
     @command = command
@@ -308,7 +309,7 @@ class AgentCliFixture
     equal([child.fetch("current_run_id")], reports.map { |block| block.dig("metadata", "delegation_report", "run_id") })
     delivered = inputs(parent).map { |input| input.fetch("prompt") }
     equal(1, delivered.length)
-    assert(delivered.first.include?("Short report.") && delivered.first.include?(OUTPUT_GUIDANCE), delivered.first)
+    assert(delivered.first.include?("Short report.") && delivered.first.include?(TITLE_GUIDANCE), delivered.first)
   end
 
   def check_reply(key, count, reply, minimal:)
@@ -326,8 +327,9 @@ class AgentCliFixture
     input = inputs(key).last
     prompt = input.fetch("prompt")
     assert(prompt.include?(text), prompt)
-    assert(prompt.include?(OUTPUT_GUIDANCE) == !minimal, "Expected minimal=#{minimal}: #{prompt}")
-    assert((%w[status summary inquiry attachments] - input.fetch("result_fields")).empty?, input.inspect)
+    assert(prompt.include?(TITLE_GUIDANCE), prompt)
+    assert(prompt.include?(MINIMAL_GUIDANCE) == minimal, "Expected minimal=#{minimal}: #{prompt}")
+    assert((%w[status summary inquiry attachments agent_title_suggestion] - input.fetch("result_fields")).empty?, input.inspect)
   end
 
   def inputs(key)

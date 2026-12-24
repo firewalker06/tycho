@@ -115,7 +115,7 @@ module TnextPromptQueue
         parts = [false, prompt]
         parts << body["retire_inquiry_id"] if body["retire_inquiry_id"]
         old_fingerprint = Digest::SHA256.hexdigest(JSON.generate(parts))
-        if body.key?("delay") || body["attachments"] || body["minimal"] || legacy["run_request_fingerprint"] != old_fingerprint
+        if body.key?("delay") || body["attachments"] || lifecycle_flag?(body["minimal"]) || legacy["run_request_fingerprint"] != old_fingerprint
           queue_conflict("This run request was already used with different options")
         end
         replayed = true
