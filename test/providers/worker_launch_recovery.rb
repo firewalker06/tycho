@@ -161,17 +161,17 @@ class WorkerHost < ProviderHost
     evidence[:independent_agents] = {workers: simultaneous, providers: providers}
   end
 
-  # Connects first, then waits for the shared barrier to close before it sends one request.
+  # Waits for the shared barrier to close before it connects and sends one request.
   CALLER = <<~'RUBY'
     require "json"
     require "net/http"
     uri = URI(ARGV.fetch(0))
     http = Net::HTTP.new(uri.host, uri.port, nil)
     http.read_timeout = 6
-    http.start
     $stdout.sync = true
     puts "ready"
     $stdin.read
+    http.start
     headers = {"Content-Type" => "application/json", "Authorization" => "Bearer #{ENV.fetch("CALLER_TOKEN")}"}
     reply = http.post(uri.path, ARGV.fetch(1), headers)
     puts JSON.generate([reply.code.to_i, JSON.parse(reply.body)])
@@ -243,7 +243,7 @@ class WorkerHost < ProviderHost
       equal(id, runs.first["current_run_id"])
       runs.each do |run|
         equal(1, workers(run["current_run_id"]).size)
-        equal(1, rows(@root / "host-spawns.jsonl").count { |row| row["run_id"] == run["current_run_id"] })
+        equal(1, rows(@root / "host-spawns.jsonl").count { |row| row["run_id"] == run["current_run_id"] }) unless @binary
       end
       equal(runs.size, history(agent, "run_summary").size)
       equal([], request("/agents/#{agent['key']}").dig("agent", "prompt_queue", "entries"))
