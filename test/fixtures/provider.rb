@@ -76,6 +76,9 @@ when "codex"
   end
   if prompt.include?("unknown-cost")
     emit(type: "turn.completed")
+  elsif prompt.include?("tiered-cost")
+    emit(type: "turn.completed", service_tier: "fast", prompt_cache_retention: "12h",
+      usage: {input_tokens: 1_000, cached_input_tokens: 100, cache_write_tokens: 200, output_tokens: 100})
   else
     units = resume ? 2 : 1
     emit(type: "turn.completed", usage: {input_tokens: 100 * units, cached_input_tokens: 40 * units,

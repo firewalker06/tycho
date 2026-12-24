@@ -8,8 +8,9 @@ module TnextProviderUsage
     "cache_creation_input_tokens" => "cacheCreationInputTokens", "cache_read_input_tokens" => "cacheReadInputTokens"
   }.freeze
   # Standard short-context USD per million input, cached input, output and cache write tokens.
-  # The reference pricing table is pinned at Tycho 6375f0e.
+  # The reference pricing table is pinned at Tycho 6375f0e. GPT-6.3 Astra is from Tycho 99334e9.
   OPENAI_PRICES = {
+    "gpt-6.3-astra" => [8.0, 0.4, 40.0, 10.0],
     "gpt-6.2-sol" => [2.0, 0.1, 10.0, 2.5], "gpt-6.2-astra" => [8.0, 0.4, 40.0, 10.0],
     "gpt-6.1-terra" => [1.0, 0.05, 5.0, 1.25], "gpt-6.1-sol" => [2.0, 0.1, 10.0, 2.5],
     "gpt-6-astra" => [10.0, 1.0, 50.0, 12.5], "gpt-6-sol" => [2.0, 0.2, 10.0, 2.5],
@@ -280,6 +281,6 @@ module TnextProviderUsage
   end
 
   def current_openai_model?(model)
-    %w[gpt-6.2-sol gpt-6.2-astra gpt-6.1-terra].include?(model)
+    %w[gpt-6.3-astra gpt-6.2-sol gpt-6.2-astra gpt-6.1-terra].include?(model)
   end
 end

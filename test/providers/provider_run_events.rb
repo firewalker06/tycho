@@ -78,6 +78,9 @@ def exercise(host, rendered)
       unpriced = agent
     end
   end
+  tiered = host.terminal(host.create(prompt: "tiered-cost", model: "gpt-6.3-astra"))
+  close_amount(host.history(tiered, "agent_usage").first.dig("metadata", "usage", "cost_usd"), 0.02728)
+  close_amount(host.history(tiered, "run_summary").first.dig("metadata", "cost_snapshot", "amount_usd"), 0.02728)
   unknown = host.terminal(host.create(prompt: "unknown-cost"))
   equal([], host.history(unknown, "agent_usage"))
   assert(!host.history(unknown, "run_summary").first.fetch("metadata").key?("cost_snapshot"))
