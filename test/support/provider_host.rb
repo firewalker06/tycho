@@ -28,9 +28,9 @@ class ProviderHost < IsolatedHost
     data
   end
 
-  def create(adapter = "codex", prompt: "Run once", model: "fixture-model")
+  def create(adapter = "codex", prompt: "Run once", model: "fixture-model", start: true)
     name = adapter == "pi" ? "pi-fixture" : adapter
-    request("/agents", {project_key: "fixture", agent: name, name: prompt, start: true, model: model,
+    request("/agents", {project_key: "fixture", agent: name, name: prompt, start: start, model: model,
       sandbox_mode: "read-only", prompt: prompt, client_request_id: SecureRandom.uuid}).fetch("agent")
   end
 
