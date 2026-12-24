@@ -206,7 +206,7 @@ class TnextFocusViews
   def attachment(entry)
     title = escape(entry["title"])
     if entry["type"] == "link"
-      return "<li>#{TnextResultHTML.external_link(title, entry["url"])}</li>"
+      return %(<li class="task-attachment focus-link">#{TnextResultHTML.external_link(title, entry["url"])}</li>)
     end
 
     file = @attachments.find { |candidate| candidate["type"] == "file" && candidate["path"] == entry["path"] }
