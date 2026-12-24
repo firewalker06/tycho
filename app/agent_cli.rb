@@ -39,7 +39,11 @@ module TnextAgentCLI
     end
     spec = OPTIONS[action]
     raise TnextCLI::UsageError, "Unknown agent command. Use tycho-next agent --help." unless spec
-    return puts("Usage: #{usage(action, spec)}") if arguments.length == 1 && TnextCLI::HELP_FLAGS.include?(arguments[0])
+    if arguments.length == 1 && TnextCLI::HELP_FLAGS.include?(arguments[0])
+      puts "Usage: #{usage(action, spec)}"
+      puts "  --minimal  Request a brief reply for this prompt." if spec[3].include?("--minimal")
+      return
+    end
 
     positional = []
     if action == "logs" && arguments.take_while { |arg| arg != "--" }.any? { |arg| arg == "--follow" || arg.start_with?("--follow=") }
