@@ -56,7 +56,7 @@ class TnextResultViews
     @summaries = blocks.select { |block| block["kind"] == "run_summary" && present?(metadata(block)["summary_id"]) }
   end
 
-  def render
+  def render(known_history_version: nil)
     title = present?(@agent["name"]) ? @agent["name"] : @agent["key"]
     status = @agent["awaiting_input"] ? "Answer required" : @agent["status"]
     status = status.to_s.tr("_-", " ").split.map(&:capitalize).join(" ")
@@ -69,12 +69,13 @@ class TnextResultViews
     collection = TnextAttachmentViews.collection(@attachments, @agent["key"], trigger_label: "Browse agent attachments")
     actions = agent_more(@summary_route) + collection
     controls = TnextAgentPanelViews.side_controls(escape(agent_hash), summary_href, project_link, actions)
-    panels = TnextAgentPanelViews.workspace(context_actions + conversation_settings + conversation, summary(latest))
+    panels = TnextAgentPanelViews.workspace(context_actions + conversation_settings + conversation(known_history_version), summary(latest))
     <<~HTML
       <div data-agent-result data-running="#{@agent["running"] == true}" data-title="#{escape(title)}" data-subtitle="#{escape(subtitle)}"
            data-archived="#{@agent["archived"] == true}" data-original-peer="#{@agent["original_peer"] == true}" data-recovery="#{@agent["context_replacement_pending"] || !@agent["context_replacement_recovery"].nil?}"
            data-project-key="#{escape(@agent["project_key"])}" data-schedule-key="#{escape(@schedule && @schedule["key"])}" data-status="#{escape(@agent["status"])}"
            data-revision="#{escape(@agent["state_revision"])}" data-run-id="#{escape(@agent["current_run_id"])}" data-unread-run="#{escape(unread_run)}"
+           data-history-version="#{@history_version}"
            data-stoppable="#{@agent["stoppable"] == true}" data-stopping="#{@agent["stopping"] == true}">
         #{controls}
         <div data-agent-schedule>#{agent_schedule_control(@summary_route)}</div>
@@ -115,11 +116,15 @@ class TnextResultViews
     HTML
   end
 
-  def conversation
+  def conversation(known_history_version)
     ending = @before ? @before.to_i.clamp(0, @blocks.length) : @blocks.length
     first = [ending - PAGE_SIZE, 0].max
     messages = @blocks[first...ending]
     version = messages.empty? ? "" : TnextResultViews.block_version(messages.first)
+    history = conversation_messages(messages, first)
+    # Rendered messages can change when another record changes, even at the same agent revision.
+    @history_version = Digest::SHA256.hexdigest("#{first}:#{ending}:#{version}:#{history}")
+    unchanged = !@before && known_history_version == @history_version
     state = if @agent["running"]
               run_progress
             elsif @agent["archived"]
@@ -136,7 +141,7 @@ class TnextResultViews
         <div data-conversation-links>#{linked_agents}</div>
         <div class="task-conversation-scroll" tabindex="0" aria-label="Conversation messages">
           <button type="button" data-older-messages #{first.zero? ? 'hidden' : ''}>Load older messages</button>
-          <ol id="task-messages" data-first="#{first}" data-end="#{ending}" data-first-version="#{version}">#{conversation_messages(messages, first)}</ol>
+          <ol id="task-messages" data-first="#{first}" data-end="#{ending}" data-first-version="#{version}"#{unchanged ? ' data-history-unchanged' : ''}>#{history unless unchanged}</ol>
           <div data-conversation-state>#{state}</div>
         </div>
         <button type="button" data-catch-up hidden>Go to recent</button>

@@ -937,7 +937,7 @@ class TnextUI
           jobs.push(schedules?.refresh(replace));
         }
         if (force || (focused && (catalog || scheduleChanged || catchUp || poll))) {
-          jobs.push(tasks?.refresh(replace, !force && !catalog && !scheduleChanged));
+          jobs.push(tasks?.refresh(replace, !force && !catalog && !scheduleChanged, !force));
           jobs.push(changes?.refresh(Boolean(force)));
         }
         if (force || (poll && !connected)) jobs.push(checkAccess());
