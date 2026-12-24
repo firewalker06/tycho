@@ -314,17 +314,24 @@ class QueueCliFixture
     equal([true, nil, nil, true], modes.call)
 
     input = process.call([flagged], ids, 1)
-    assert(input.include?("Deferred short request") && !input.include?("agent_title_suggestion"), input)
+    assert(input.include?("Deferred short request"), input)
+    check_output_guidance(input, minimal: true)
     input = process.call([plain], ids.drop(1), 2)
-    assert(input.include?("Deferred ordinary request") && input.include?("agent_title_suggestion"), input)
+    assert(input.include?("Deferred ordinary request"), input)
+    check_output_guidance(input, minimal: false)
     input = process.call(ids.last(2), ids.last(2), 3)
     assert(input.include?("Earlier ordinary request") && input.include?("Newest short request"), input)
-    assert(!input.include?("agent_title_suggestion"), input)
+    check_output_guidance(input, minimal: true)
 
     message = { "prompt" => "Replayed request", "start" => false, "minimal" => true, "client_request_id" => SecureRandom.uuid }
     entry = request("#{@agent}/messages", message, status: 202).fetch("queue_entry")
     equal(entry["id"], request("#{@agent}/messages", message, status: 202).dig("queue_entry", "id"))
     request("#{@agent}/messages", message.reject { |field, _| field == "minimal" }, status: 409)
+  end
+
+  def check_output_guidance(input, minimal:)
+    assert(input.include?("agent_title_suggestion"), input)
+    assert(input.include?("Keep the reply brief.") == minimal, input)
   end
 
   def verify_discard
