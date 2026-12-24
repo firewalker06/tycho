@@ -491,6 +491,124 @@ async function exercise(base, workspace, browser) {
   sample("browser-errors", desktop.traffic.errors.length + phone.traffic.errors.length, 0);
 }
 
+// Count active reads in the page. Playwright can report a new read before the cancellation of the read it replaces.
+function trackReads() {
+  const active = {}, peaks = window.readPeaks = {};
+  const load = window.fetch;
+  window.fetch = async (input, init) => {
+    const id = (init?.method || "GET") + " " + new URL(input.url || input, location.href).pathname;
+    let open = true;
+    const settle = () => {
+      if (open) active[id]--;
+      open = false;
+    };
+    active[id] = (active[id] || 0) + 1;
+    peaks[id] = Math.max(peaks[id] || 0, active[id]);
+    init?.signal?.addEventListener("abort", settle);
+    try {
+      const response = await load(input, init);
+      response.clone().arrayBuffer().then(settle, settle);
+      return response;
+    } catch (error) {
+      settle();
+      throw error;
+    }
+  };
+}
+
+// Hold one automatic read of the selected agent while another refresh asks for the same resource.
+async function heldReads(base, browser) {
+  const view = await context(browser, base, false);
+  const { page } = view;
+  const submit = async (path, method, data) => {
+    const response = await view.context.request.fetch(base + path, { method, headers, data });
+    assert(response.ok(), path + " " + response.status());
+    return response.json();
+  };
+  const create = async name =>
+    (await submit("/agents", "POST", { project_key: key, name, prompt: "Wait", start: false })).agent;
+  const selected = await create("Held read fixture");
+  const other = await create("Independent fixture");
+  const endpoint = "/agents/" + selected.key;
+
+  // Every page read in start order. A read is loaded after its whole successful response has arrived.
+  const reads = [], active = new Map();
+  let changedAt = Date.now();
+  const name = request => request.method() + " " + new URL(request.url()).pathname;
+  page.on("request", request => {
+    if (request.resourceType() !== "fetch") return;
+    const read = { id: name(request), ok: false, loaded: false };
+    reads.push(read);
+    active.set(request, read);
+    changedAt = Date.now();
+  });
+  page.on("response", response => {
+    const read = active.get(response.request());
+    if (read) read.ok = response.ok();
+  });
+  const settle = (request, complete) => {
+    const read = active.get(request);
+    if (!read) return;
+    active.delete(request);
+    read.loaded = complete && read.ok;
+    changedAt = Date.now();
+  };
+  page.on("requestfinished", request => settle(request, true));
+  page.on("requestfailed", request => settle(request, false));
+  const quiet = (label, open, time) => until(label, () => active.size === open && Date.now() - changedAt > time);
+
+  const title = value => page.getByRole("heading", { name: value, exact: true }).filter({ visible: true }).first();
+  await view.context.addInitScript(trackReads);
+  await view.open("#agent/" + selected.key);
+  await title("Held read fixture").waitFor();
+
+  const foreground = () => page.evaluate(() => {
+    for (const hidden of [true, false]) {
+      Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }
+    delete document.hidden;
+  });
+  let edit = 0;
+  const change = () => submit("/agents/" + other.key, "PATCH", { name: "Independent fixture " + ++edit });
+  // A foreground check waits for the held read. A stream update cancels it and starts a replacement.
+  for (const [label, path, trigger, expected] of [
+    ["foreground", endpoint, foreground, 1], ["stream", "/ui/fragments" + endpoint, change, 2],
+  ]) {
+    await quiet("initial reads to finish", 0, 1500);
+    const read = "GET " + path;
+    const release = Promise.withResolvers();
+    // A one-time page route can clash with the context route when Playwright removes it.
+    await view.context.route(url => url.pathname === path, async route => {
+      await release.promise;
+      await route.continue().catch(() => {}); // A newer read may have cancelled this one.
+    }, { times: 1 });
+    await page.evaluate(id => { window.readPeaks[id] = 0; }, read);
+    const before = reads.length;
+    const started = () => reads.slice(before).filter(({ id }) => id === read).length;
+    try {
+      await Promise.all([page.waitForRequest(request => name(request) === read), trigger()]);
+      await quiet("other reads of the first " + label + " refresh", 1, 300);
+      const second = reads.length;
+      await trigger();
+      await until("project read after the second " + label + " refresh",
+        () => reads.slice(second).some(({ id, loaded }) => id === "GET /projects" && loaded));
+      await until("expected " + label + " agent reads", () => started() >= expected);
+      await delay(300);
+      report["held-" + label] = { read, starts: started() };
+    } finally {
+      release.resolve(); // A failure above must not leave the reply held.
+    }
+    const renamed = "Update after " + label;
+    await submit(endpoint, "PATCH", { name: renamed });
+    await title(renamed).waitFor();
+    sample("held-" + label + "-peak-reads", await page.evaluate(id => window.readPeaks[id], read), 1);
+    sample("held-" + label + "-later-update", await title(renamed).isVisible());
+  }
+  sample("held-read-browser-errors", view.traffic.errors.length, 0);
+  await view.context.close();
+}
+
 async function installWorker(codex) {
   await fs.writeFile(codex, `#!/usr/bin/env ruby
 require "json"
@@ -590,6 +708,7 @@ async function exerciseOriginal(codex) {
     browser = await chromium.launch({ executablePath: chrome, env: { PATH: process.env.PATH, HOME: root, TMPDIR: root } });
     console.log("Chrome " + browser.version() + " / desktop 1440x900 / phone 390x844");
     await exercise(base, workspace, browser);
+    await heldReads(base, browser);
   } finally {
     console.log(JSON.stringify(report, null, 2));
     if (process.env.LIVE_EVIDENCE) {
