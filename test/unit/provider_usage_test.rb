@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require "json"
 require_relative "../../app/provider_usage"
 require_relative "../support/assertions"
 
@@ -14,7 +13,7 @@ NOW = Time.utc(2026, 12, 11)
 # Follow the path of a Codex event: parse the usage and tier, then price the tokens.
 def astra_cost(tier, retention, usage = USAGE)
   events = {}
-  event = { "type" => "turn.completed", "service_tier" => tier, "prompt_cache_retention" => retention, "usage" => usage }.compact
+  event = { "type" => "turn.completed", "service_tier" => tier, "prompt_cache_retention" => retention, "usage" => usage }
   TnextProviderUsage.consume("codex", event, events)
   TnextProviderUsage.estimate(events.fetch("usage").fetch("tokens"), events.fetch("pricing_context"), MODEL, NOW)
 end
