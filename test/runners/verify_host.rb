@@ -187,7 +187,8 @@ HOST_CHECKS = {
     ["Scheduling, overlap and session loops", "browser/schedule_execution_browser.cjs", :command],
     ["Schedule controls, missing files and daemon recovery", "browser/schedule_parity_browser.cjs", :executable],
     ["Schedule-owned context cutover and recovery", "browser/scheduled_context_browser.cjs", :command, [],
-      { "TNEXT_SCHEDULED_CONTEXT_LIVE" => "1", "TNEXT_SCHEDULED_CONTEXT_CASE" => nil }]
+      { "TNEXT_SCHEDULED_CONTEXT_LIVE" => "1", "TNEXT_SCHEDULED_CONTEXT_CASE" => nil }],
+    offline_http("Manual queue processing on held schedules", "http/schedule_queue_test.rb", :command, ["--"])
   ],
   "appearance" => [
     ["Appearance, palettes and gallery", "browser/appearance_browser.cjs", :executable],
