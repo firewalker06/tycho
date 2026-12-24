@@ -120,9 +120,10 @@
       "setup": "A10, process supervisor and deterministic adapter",
       "checks": [
         {"group": "agents", "fixture": "test/browser/continue_runs_browser.cjs"},
-        {"group": "agents", "fixture": "test/http/agent_runs_http_test.rb"}
+        {"group": "agents", "fixture": "test/http/agent_runs_http_test.rb"},
+        {"group": "agents", "fixture": "test/http/prompt_file_stop_test.rb"}
       ],
-      "ci_scope": "A missing provider rejects start. A local fixture launches, receives the exact prompt, and returns a terminal result.",
+      "ci_scope": "A missing provider rejects start. A local fixture launches, receives the exact prompt, and returns a terminal result. A stop ends the provider's child and removes its temporary prompt file.",
       "ci_gap": "Direct start of a saved agent, stop protection and UI, and continuation of a native provider session."
     },
     {

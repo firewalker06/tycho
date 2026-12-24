@@ -80,6 +80,7 @@ HOST_CHECKS = {
   ],
   "agents" => [
     offline_http("Worker, result and restart", "http/agent_runs_http_test.rb", :command, ["--"]),
+    offline_http("Prompt file cleanup after a stop", "http/prompt_file_stop_test.rb", :command, ["--"]),
     ["Agent catalog and read state", "browser/catalog_browser.cjs", :entry],
     ["Agent lifecycle and delegation", "browser/agent_lifecycle_browser.cjs", :entry],
     ["Saved templates and guarded Edit or Clone", "browser/lifecycle_template_browser.cjs", :entry],
