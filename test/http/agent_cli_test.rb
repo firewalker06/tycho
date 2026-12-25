@@ -15,6 +15,8 @@ class AgentCliFixture
   ROOT = File.expand_path("../..", __dir__)
   MISSING_AGENT = "fixture-agent-#{'0' * 24}"
   PR = "https://github.com/fixture/project/pull/12"
+  TITLE_GUIDANCE = "agent_title_suggestion"
+  MINIMAL_GUIDANCE = "Keep the reply brief."
 
   def initialize(command, host = nil)
     @command = command
@@ -43,7 +45,10 @@ class AgentCliFixture
       assert(out.start_with?("Usage:"))
       equal("", err)
     end
+    %w[create send].each { |name| assert(invoke(name, "--help").first.include?(" [--minimal] ")) }
+    assert(!invoke("run", "--help").first.include?("--minimal"))
     invalid = [
+      ["run", MISSING_AGENT, "--minimal"], ["send", MISSING_AGENT, "hi", "--minimal=true"],
       ["create", "fixture"], ["create", "fixture", "prompt", "--harness"],
       ["create", "fixture", "prompt", "--root", "--parent-agent", MISSING_AGENT],
       ["create", "fixture", "prompt", "--run=true"], ["list", "a", "b"],
@@ -221,6 +226,7 @@ class AgentCliFixture
       next_run.fetch("current_run_id") if next_run["run_count"] == 2 && next_run["status"] == "succeeded"
     end
     callback.call(next_id)
+    check_input(child, "Worker continuation", minimal: true)
     equal(["parent", 1], ownership.call(child))
 
     explicit = json("send", child, "Parent send", "--delay=3600", "--parent-agent", parent, "--json", env: child_env)
@@ -251,6 +257,84 @@ class AgentCliFixture
     equal(202, code)
     equal("user", api.dig("queue_entry", "source"))
     equal(["user", 2], ownership.call(other))
+  end
+
+  def minimal_requests
+    [->(*args) { json(*args, "--json") }, ->(*args) { remote(*args) }].each do |command|
+      key = command.call("create", "fixture", "Saved [reply Saved.]", "--minimal").dig("agent", "key")
+      focus = json("focus", key, "--file=-", "--revision=0", input: '[{"title":"Keep this Focus","items":[]}]')
+      assert(command.call("run", key).fetch("run_id"))
+      check_reply(key, 1, "Saved.", minimal: true)
+
+      # Each request sets its own mode, so a flagged one never changes the next.
+      requests = [[], ["--minimal"], ["--delay=0"], ["--minimal", "--delay=0"], []]
+      requests.each_with_index do |flags, index|
+        reply = "Reply #{index + 1}."
+        entry = command.call("send", key, "Next [reply #{reply}]", *flags).fetch("queue_entry")
+        minimal = flags.include?("--minimal")
+        equal(minimal ? true : nil, entry["minimal"])
+        check_reply(key, index + 2, reply, minimal: minimal)
+      end
+      equal(focus, command.call("focus", key))
+      queued_modes(command)
+      delegated_reply(command)
+    end
+  end
+
+  # The newest message sets the mode when one run takes several messages.
+  def queued_modes(command)
+    [true, false].each do |minimal|
+      %w[worker-started worker-release].each { |name| (@workspace / name).delete if (@workspace / name).exist? }
+      key = command.call("create", "fixture", "Hold minimal queue", "--minimal", "--run").dig("agent", "key")
+      @host.wait_for("stub running") { (@workspace / "worker-started").exist? }
+      check_input(key, "Hold minimal queue", minimal: true)
+      [!minimal, minimal].each do |flagged|
+        queued = command.call("send", key, "Queued [reply Queued.]", *(flagged ? ["--minimal"] : []))
+        equal(true, queued.fetch("queued"))
+      end
+      (@workspace / "worker-release").write("")
+      check_reply(key, 2, "Queued.", minimal: minimal)
+    end
+  end
+
+  def delegated_reply(command)
+    parent = command.call("create", "fixture", "Receive short report").dig("agent", "key")
+    child = command.call("create", "fixture", "Child [reply Short report.]", "--minimal", "--parent-agent", parent, "--run").fetch("agent")
+    check_reply(child.fetch("key"), 1, "Short report.", minimal: true)
+    current = command.call("status", child.fetch("key")).dig("agent", "delegation", "parent")
+    equal([parent, "parent", 1], current.values_at("key", "owner", "ownership_generation"))
+    wait_agent(parent, "status", "succeeded")
+    _, result = @host.response("/agents/#{parent}/conversation")
+    reports = result.fetch("conversation").select { |block| block["kind"] == "delegation_callback" }
+    equal([child.fetch("current_run_id")], reports.map { |block| block.dig("metadata", "delegation_report", "run_id") })
+    delivered = inputs(parent).map { |input| input.fetch("prompt") }
+    equal(1, delivered.length)
+    assert(delivered.first.include?("Short report.") && delivered.first.include?(TITLE_GUIDANCE), delivered.first)
+  end
+
+  def check_reply(key, count, reply, minimal:)
+    agent = @host.wait_for("#{key} run #{count}", timeout: 12) do
+      _, body = @host.response("/agents/#{key}")
+      agent = body.fetch("agent")
+      agent if agent["run_count"] == count && agent["status"] == "succeeded"
+    end
+    equal(reply, agent.fetch("summary"))
+    equal(count, inputs(key).length)
+    check_input(key, "[reply #{reply}]", minimal: minimal)
+  end
+
+  def check_input(key, text, minimal:)
+    input = inputs(key).last
+    prompt = input.fetch("prompt")
+    assert(prompt.include?(text), prompt)
+    assert(prompt.include?(TITLE_GUIDANCE), prompt)
+    assert(prompt.include?(MINIMAL_GUIDANCE) == minimal, "Expected minimal=#{minimal}: #{prompt}")
+    assert((%w[status summary inquiry attachments agent_title_suggestion] - input.fetch("result_fields")).empty?, input.inspect)
+  end
+
+  def inputs(key)
+    rows = (@workspace / "worker-inputs.jsonl").read.lines.map { |line| JSON.parse(line) }
+    rows.select { |row| row.fetch("agent_key") == key }
   end
 
   def focus(key)
@@ -338,6 +422,7 @@ unless Gem.win_platform?
       fixture.lifecycle
       fixture.local_continuation
       fixture.queue_and_finalize
+      fixture.minimal_requests
     end
   end
 end

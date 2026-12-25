@@ -121,7 +121,7 @@ module TnextPromptQueueBatches
     if batch
       begin_batch_turn(record, batch, input)
     else
-      begin_turn(record, input["prompt"], nil, nil, input["id"])
+      begin_turn(record, input["prompt"], nil, nil, input["id"], minimal: input["minimal"])
       record["delegation_start_run_id"] = input["delegation_action_run_id"]
     end
     input["first_run_id"] = input["run_id"] = record["current_run_id"]
@@ -135,8 +135,9 @@ module TnextPromptQueueBatches
     single_instruction = !input && entries.length == 1 && entries.first["source"] != "delegation_callback"
     prompt = single_instruction ? entries.first["prompt"] : queue_contract(batch, entries, acknowledged)
     prompt = "#{input['prompt']}\n\n#{prompt}" if input
-    begin_turn(record, prompt, nil, nil, (input || entries.first)["id"])
     origin = input || entries.last
+    minimal_origin = input && input["source"] == "inquiry_answer" ? entries.last : origin
+    begin_turn(record, prompt, nil, nil, (input || entries.first)["id"], minimal: minimal_origin["minimal"])
     if !origin["first_run_id"] && record.dig("delegation_edge", "owner") == "parent"
       record["delegation_start_run_id"] = origin["delegation_action_run_id"]
     end

@@ -64,7 +64,7 @@ module TnextPromptQueue
       raise TnextAgentRuns::RequestError.new(403, "The managed continuation must target its own agent with a delay.")
     end
 
-    body = request.slice("prompt", "delay", "client_request_id").merge("start" => true)
+    body = request.slice("prompt", "delay", "minimal", "client_request_id").merge("start" => true)
     with_lifecycle_lock do
       projects = TnextProjectCatalog.work_projects(@catalog_path)
       accessible_record!(key, projects, :write)
@@ -115,7 +115,7 @@ module TnextPromptQueue
         parts = [false, prompt]
         parts << body["retire_inquiry_id"] if body["retire_inquiry_id"]
         old_fingerprint = Digest::SHA256.hexdigest(JSON.generate(parts))
-        if body.key?("delay") || body["attachments"] || legacy["run_request_fingerprint"] != old_fingerprint
+        if body.key?("delay") || body["attachments"] || lifecycle_flag?(body["minimal"]) || legacy["run_request_fingerprint"] != old_fingerprint
           queue_conflict("This run request was already used with different options")
         end
         replayed = true
@@ -148,6 +148,7 @@ module TnextPromptQueue
           "not_before" => delay.nil? ? nil : (now + delay).iso8601(6),
           "accepted_queued" => !can_send, "request_payload" => retained_payload
         }
+        entry["minimal"] = true if lifecycle_flag?(body["minimal"])
         if source == "delegation_callback" && body.key?("structured_payload")
           entry["structured_payload"] = entry["request_payload"]["structured_payload"]
         end
@@ -165,7 +166,7 @@ module TnextPromptQueue
           if queue_delivery?(entry)
             begin_batch_turn(record, open_queue_batch(record, [entry]))
           else
-            begin_turn(record, entry["prompt"], nil, nil, entry["id"])
+            begin_turn(record, entry["prompt"], nil, nil, entry["id"], minimal: entry["minimal"])
             record["delegation_start_run_id"] = entry["delegation_action_run_id"]
             entry["first_run_id"] = entry["run_id"] = record["current_run_id"]
             entry["state"] = "dispatching"

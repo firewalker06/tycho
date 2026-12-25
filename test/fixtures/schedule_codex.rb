@@ -14,9 +14,10 @@ if ARGV[0, 2] == %w[debug models]
 end
 exit(puts("codex-fixture 1.0")) if ARGV.include?("--version")
 abort unless ARGV.first == "exec"
-prompt = STDIN.read
+prompt = STDIN.read.force_encoding(Encoding::UTF_8)
 File.open("launches", "a") { |log| log.puts Process.pid }
 File.open("schedule-arguments.jsonl", "a") { |log| log.puts JSON.generate(ARGV) }
+File.open("schedule-prompts.jsonl", "a") { |log| log.puts JSON.generate(prompt) }
 $stdout.sync = true
 session = ARGV[1] == "resume" ? ARGV[-3] : "schedule-fixture-#{Process.pid}"
 puts JSON.generate(type: "thread.started", thread_id: session)
