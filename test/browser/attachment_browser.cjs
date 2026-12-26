@@ -245,7 +245,10 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
     await page.waitForURL("**" + agent);
   }
   await transcript.getByLabel("Choose summary attachment", { exact: true }).press("Enter");
-  await transcript.getByRole("region", { name: "Summary attachments" }).getByRole("link", { name: "Field notes", exact: true }).click();
+  const saved = transcript.getByRole("region", { name: "Summary attachments" });
+  assert.equal(await saved.getByRole("link", { name: "View Example reference link", exact: true }).getAttribute("href"),
+    agent + "/attachment/" + items["Example reference"].id);
+  await saved.getByRole("link", { name: "Field notes", exact: true }).click();
   await page.getByRole("link", { name: "Open attachment", exact: true }).click();
   await page.waitForURL("**" + scoped);
   const heading = name => page.getByRole("heading", { name, exact: true });

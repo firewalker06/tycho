@@ -57,6 +57,8 @@ module TnextAttachmentViews
     actions = +""
     if number
       actions << %(<a class="attachment-tool" href="#{scoped}" data-preview-attachment="#{item['id']}" aria-label="Preview #{title}" title="Preview">#{icon("preview")}</a>)
+    elsif link && current.nil?
+      actions << %(<a class="attachment-tool" href="#{scoped}" aria-label="View #{title} link" title="View link">#{icon("preview")}</a>)
     end
     actions << download(item, "Download #{title}", compact: true) unless link
     if current && !item["read_only"] && !item["archived"]
