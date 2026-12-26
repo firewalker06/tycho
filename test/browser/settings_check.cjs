@@ -487,9 +487,10 @@ async function settingsMenu(page, vm) {
     await route.fulfill({ response, json });
   });
   await page.route("**/server/restart", route => route.fulfill({ status: 409, json: { error: "Fixture restart" } }));
-  await page.reload();
-  await page.locator(".settings-section-nav").waitFor();
+  await use("Recheck status", "/ui/fragments/settings");
   await more.click();
+  await restart.getByText("Reload Remote UI").waitFor();
+  assert(await restart.isEnabled());
   await restart.click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -501,7 +502,12 @@ async function settingsMenu(page, vm) {
   assert.equal(requests.filter(path => path === "/server/restart").length, 1);
   await page.unroute("**/setup/summary");
   await page.unroute("**/server/restart");
-  await page.reload();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await use("Recheck status", "/ui/fragments/settings");
+  await more.click();
+  await restart.getByText("Unavailable on this host").waitFor();
+  assert(await restart.isDisabled());
+  await page.keyboard.press("Escape");
 }
 
 async function automation(page, vm, results) {

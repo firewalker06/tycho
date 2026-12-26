@@ -615,7 +615,7 @@ class TnextUI
       let bootRetryTimer;
       let bootFailures = 0;
       const backdrop = mountBackdropSettings(byId("settings-view"), requestTask);
-      const shell = mountShellNavigation(requestTask, "/ui/fragments/settings", () => live.manual(), backdrop);
+      const shell = mountShellNavigation(requestTask, "/ui/fragments/settings", () => live.manual(), backdrop, checkAccess);
       const badge = mountUnreadBadge(byId("agent-switcher-trigger"));
       const createMenu = mountCreateMenu(() => runFeatureAction("agent", () => tasks.openQuickAgent()),
         () => !byId("agent-switcher").hidden);
@@ -948,7 +948,7 @@ class TnextUI
           jobs.push(tasks?.refresh(replace, !force && !catalog && !scheduleChanged, !force));
           jobs.push(changes?.refresh(Boolean(force)));
         }
-        if (force || (poll && !connected)) jobs.push(checkAccess());
+        if (force || catchUp || (poll && !connected && !checkingAccess)) jobs.push(checkAccess());
         if (force) jobs.push(shell.refreshSettings());
         await Promise.all(jobs);
         live.reschedule();
@@ -1354,15 +1354,22 @@ class TnextUI
         shell.setHost(readiness?.setup?.server);
       }
       let checkingAccess = false;
+      let accessRevision = 0;
       async function checkAccess() {
-        if (!projects || pending || checkingAccess) return;
+        if (!projects || pending) return;
+        const revision = ++accessRevision;
+        const authorization = credentialVersion;
         checkingAccess = true;
         try {
           const response = await request("/setup/summary");
-          if (response.ok) setSetupCapabilities(await response.json());
+          if (!response.ok) return;
+          const readiness = await response.json();
+          if (revision === accessRevision && authorization === credentialVersion && projects) {
+            setSetupCapabilities(readiness);
+          }
         }
         catch { /* A connection fault can recover at the next check. */ }
-        finally { checkingAccess = false; }
+        finally { if (revision === accessRevision) checkingAccess = false; }
       }
       addEventListener("storage", event => {
         if (event.key !== tokenKey && event.key !== null) return;

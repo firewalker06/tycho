@@ -160,7 +160,7 @@ module TnextShellNavigation
         error.status === 408 || error.status === 429;
     }
 
-    function mountShellNavigation(request, settingsPath, refresh, backdrop) {
+    function mountShellNavigation(request, settingsPath, refresh, backdrop, checkAccess) {
       const byId = id => document.getElementById(id);
       const app = byId("app");
       const header = app.querySelector("header");
@@ -459,7 +459,11 @@ module TnextShellNavigation
         settings.querySelector('[data-settings-jump="automation"]').click();
         refreshCatalogs();
       });
-      recheck.addEventListener("click", () => { closeMore(true); void readSettings(true); });
+      recheck.addEventListener("click", () => {
+        closeMore(true);
+        void checkAccess();
+        void readSettings(true);
+      });
       moreSettings.addEventListener("click", () => closeMore(true));
       hostActions.querySelectorAll("button").forEach(button => {
         button.addEventListener("click", () => {
