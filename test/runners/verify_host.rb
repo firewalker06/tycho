@@ -65,6 +65,7 @@ HOST_CHECKS = {
     ["Project creation", "browser/project_onboarding.cjs", :executable],
     ["Project starter prompt and clipboard controls", "browser/project_actions_browser.cjs", :entry],
     ["Project editing and Git changes", "browser/project_changes_browser.cjs", :entry],
+    ["Conversation actions and idle context", "browser/project_changes_browser.cjs", :entry, ["--conversation-menu"]],
     ["Git conflict paths and timeout recovery", "browser/project_changes_browser.cjs", :entry, ["--edge-cases"]],
     ["Project visibility and default selection", "browser/project_visibility_browser.cjs", :executable],
     ["Hidden bookmarks, saved runs and restored project visibility", "browser/hidden_agent_bookmarks.cjs", :executable, ["--extended"]],

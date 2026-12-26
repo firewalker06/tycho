@@ -28,8 +28,26 @@ module TnextConversationBrowser
     .task-settings-grid button { margin-inline-start: 4px; }
     #task-conversation-settings { margin-block-end: 12px; }
     #task-conversation-actions .workspace-menu {
-      z-index: 6; overflow: auto;
+      z-index: 6; overflow: auto; width: min(308px, calc(100vw - 32px - var(--left) - var(--right)));
       max-height: calc(100dvh - max(85px + var(--top), var(--shell-header-height, 65px) + 8px) - var(--bottom));
+    }
+    #task-conversation-actions { --archive-color: var(--danger, #ff777d); }
+    [data-appearance="light"] #task-conversation-actions { --archive-color: var(--danger, #a73747); }
+    #task-conversation-actions [role="menuitem"]:not([hidden]) {
+      display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: center; gap: 10px;
+      padding: 7px 10px; white-space: normal; line-height: 1.3;
+    }
+    #task-conversation-actions strong { font-weight: 600; }
+    #task-conversation-actions small {
+      display: block; color: var(--muted); font-size: 13px; overflow: hidden;
+      white-space: nowrap; text-overflow: ellipsis;
+    }
+    #task-conversation-actions [data-agent-archive] {
+      color: var(--archive-color); border-top: 1px solid var(--border);
+      background: color-mix(in srgb, var(--archive-color) 8%, transparent);
+    }
+    #task-conversation-actions [data-agent-archive]:is(:hover, :focus-visible) {
+      background: color-mix(in srgb, var(--archive-color) 16%, transparent);
     }
     #task-conversation-actions [aria-disabled="true"] { color: var(--muted); background: transparent; }
     #task-conversation-actions [role="menuitem"]:focus-visible { outline-offset: -2px; }

@@ -193,7 +193,12 @@ module TnextAgentRunHistory
     runs = all_runs(record)
     children = projects ? delegated_children(record, snapshot || records) : []
     actions = delegated_summary_actions(children, runs, projects)
-    blocks << project_context_block(record, projects) unless runs.empty?
+    if !runs.empty? || record["project_context"]
+      blocks << project_context_block(record, projects)
+    end
+    if runs.empty? && !record["run_system_message"].to_s.empty?
+      blocks << message("system", record["run_system_message"], record["created_at"])
+    end
     runs.each do |run|
       instruction = run["run_system_message"].to_s
       blocks << message("system", instruction, run["started_at"]) unless instruction.empty?
