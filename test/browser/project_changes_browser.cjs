@@ -135,9 +135,10 @@ exec /usr/bin/git "$@"
   else Object.assign(env, { TYCHO_STATE_DIR: state, TYCHO_PORT: String(port), TYCHO_CODEX: worker });
 
   if (conversationMenu && !reference) {
-    const gh = path.join(wrapperDir, "gh");
+    // Keep the fake CLI off PATH so this fixture exercises the configured override.
+    const gh = path.join(root, "fixture-gh");
     fs.writeFileSync(gh, '#!/bin/sh\n[ "$1 $2" = "auth token" ] && echo fixture-token\n', { mode: 0o700 });
-    env.TNEXT_GH_BIN = gh;
+    env.TYCHO_GH_BIN = gh;
   }
 
   let child, stopped, diagnostic = "";
