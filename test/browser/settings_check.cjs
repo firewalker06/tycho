@@ -505,7 +505,7 @@ async function automation(page, vm, results) {
   const formValues = [];
   const modelOptions = [];
   for (const [hash, selector, modelName] of [
-    ["project/atlas/agent/new", "#task-form", "suggested_model"], ["schedule/new", "#schedule-form", "model"],
+    ["project/atlas/agent/new", "#task-form", "model"], ["schedule/new", "#schedule-form", "model"],
   ]) {
     await page.goto(vm.base + "/ui#" + hash);
     const form = page.locator(selector);

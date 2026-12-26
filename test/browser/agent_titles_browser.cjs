@@ -294,8 +294,11 @@ async function trial(browser, reference, root, width, height, progressOnly) {
     const form = await quickForm();
     const submittedPrompt = "Keep the rejected prompt.";
     await form.getByRole("textbox", { name: "Prompt" }).fill(submittedPrompt);
-    const model = form.getByRole("textbox", { name: "Model" });
-    if (!original) await model.fill("bad model");
+    const model = form.getByRole("combobox", { name: "Model", exact: true });
+    if (!original) {
+      await model.selectOption({ label: "Custom ID…" });
+      await form.getByRole("textbox", { name: "Custom model ID" }).fill("bad model");
+    }
     const reason = original ? "The fixture rejected the request." : "Invalid Codex model";
     const before = await agentCount();
     if (original) await page.route(createEndpoint, route => {
@@ -327,7 +330,7 @@ async function trial(browser, reference, root, width, height, progressOnly) {
     await prompt.waitFor();
     check(label, "rejected:draft-restored", await prompt.inputValue(), submittedPrompt);
     await prompt.fill("Corrected request.");
-    if (!original) await model.fill("");
+    if (!original) await model.selectOption({ label: "Default" });
     const submit = original ? page.locator("#agent-form button[value=create]") : form.getByRole("button", { name: "Create", exact: true });
     const [reply] = await Promise.all([
       page.waitForResponse(response => response.url() === createEndpoint && response.request().method() === "POST"),

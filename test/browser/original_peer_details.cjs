@@ -310,10 +310,10 @@ async function browserCheck(browser, browserContext, width, height, base, api, n
       assert.equal(await project.inputValue(), peer.owner + "/" + projectKey);
       assert.deepEqual(await project.locator("option").evaluateAll(items => items.map(item => item.value)), projectOrder);
       await form.locator("#task-advanced > summary").click();
-      const models = form.locator('select[name="suggested_model"]');
+      const models = form.locator('select[name="model"]');
       await models.locator(`option[value="${peer.model}"]`).waitFor({ state: "attached" });
       assert.equal(await form.locator('select[name="agent"]').inputValue(), peer.harness);
-      assert.deepEqual(await models.locator("option").evaluateAll(items => items.map(item => item.value)), ["", peer.model]);
+      assert.deepEqual(await models.locator("option").evaluateAll(items => items.map(item => item.text)), ["Default", peer.model, "Custom ID…"]);
       await models.selectOption(peer.model);
       const effort = form.getByRole("combobox", { name: "Effort" });
       assert.equal(await effort.inputValue(), ownerModel.effort_options.default);

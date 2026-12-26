@@ -254,7 +254,7 @@ async function check(browser, width, height) {
       await form.locator("#task-advanced > summary").click();
     }
     await form.locator('select[name="agent"]').selectOption("wrapper");
-    const model = form.locator(original ? 'select[name="model"]' : 'select[name="suggested_model"]');
+    const model = form.locator('select[name="model"]');
     await model.locator('option[value="fixture-model"]').waitFor({ state: "attached" });
     await model.selectOption("fixture-model");
     const effort = form.locator('select[name="reasoning_effort"]');
@@ -354,7 +354,7 @@ async function check(browser, width, height) {
       const project = dialog.getByRole("combobox", { name: "Project" });
       await project.locator('option[value="second"]').waitFor({ state: "attached" });
       assert.equal(await project.inputValue(), "second");
-      assert.equal(await dialog.getByRole("textbox", { name: "Model" }).inputValue(), "from-settings");
+      assert.equal(await dialog.getByRole("combobox", { name: "Model", exact: true }).inputValue(), "from-settings");
       assert.equal(await dialog.getByRole("combobox", { name: "Effort" }).inputValue(), "high");
       await dialog.getByRole("textbox", { name: "Name (optional)" }).fill("Draft name");
       await dialog.getByRole("textbox", { name: "Prompt" }).fill("Draft prompt");
