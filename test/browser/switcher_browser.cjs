@@ -513,7 +513,9 @@ async function check(browser, vm, ids, width, height) {
         key: "daily", name: "Daily", project_key: "atlas", agent_key: ids.parent,
         agent: "codex", cron: "0 9 * * *", timezone: "UTC", message: prompt,
       } });
-      await page.keyboard.press("Control+k");
+      await goto("#now");
+      await heading("Needs attention").waitFor();
+      await activate(trigger);
       const coordinator = row(ids.parent);
       await coordinator.getByRole("img", { name: "Scheduled agent" }).waitFor();
       await coordinator.getByRole("img", { name: "Orchestrator" }).waitFor();
