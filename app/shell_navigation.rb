@@ -131,7 +131,7 @@ module TnextShellNavigation
     #app[data-main-tab] #more-settings, #app[data-main-tab] #shell-host-actions button { min-height: 50px; }
     #shell-more-items small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; font-weight: 400; }
     #shell-host-actions { border-top: 1px solid var(--border); padding-top: 4px; margin-top: 4px; }
-    #shell-host-actions button:disabled { opacity: 1; color: var(--muted); cursor: default; }
+    #shell-more-items button:disabled { opacity: 1; color: var(--muted); cursor: default; }
     #shell-host-dialog {
       width: min(420px, calc(100% - 24px)); padding: 18px; border: 1px solid var(--border);
       border-radius: 10px; color: var(--ink); background: var(--panel); box-shadow: var(--shadow);
@@ -178,6 +178,11 @@ module TnextShellNavigation
       const notifications = byId("more-notifications");
       const catalogs = byId("more-catalogs");
       const moreHiddenProjects = byId("more-hidden-projects");
+      const hiddenCount = byId("hidden-project-count");
+      const shortcuts = [notifications, catalogs].map(button => {
+        const note = button.querySelector("small");
+        return { button, note, description: note.textContent };
+      });
       const recheck = byId("recheck-settings");
       const refreshButton = byId("shell-refresh");
       const settings = byId("settings-view");
@@ -190,6 +195,7 @@ module TnextShellNavigation
       let lastScroll = 0;
       let activeSettings = false;
       let requestId = 0;
+      let countRevision = 0;
       let retryTimer;
       let failures = 0;
       let selectedScroll;
@@ -222,6 +228,18 @@ module TnextShellNavigation
         hostActions.hidden = !host || (app.dataset.view !== "settings" && !app.hasAttribute("data-main-tab"));
       }
 
+      function setHiddenCount(count) {
+        countRevision++;
+        hiddenCount.textContent = count == null ? "Manage visibility" : count + " hidden";
+      }
+
+      function setShortcutReason(reason) {
+        for (const { button, note, description } of shortcuts) {
+          button.disabled = Boolean(reason);
+          note.textContent = reason || description;
+        }
+      }
+
       function update(tab, { detail, empty, ready }) {
         const inSettings = tab === "settings";
         app.toggleAttribute("data-detail", detail);
@@ -251,7 +269,7 @@ module TnextShellNavigation
         });
         recheck.hidden = !inSettings;
         notifications.hidden = catalogs.hidden = !inSettings;
-        notifications.disabled = catalogs.disabled = settings.hidden;
+        if (inSettings && !activeSettings) setShortcutReason("Loading Settings…");
         moreHiddenProjects.hidden = !inSettings;
         nav.querySelectorAll("a").forEach(link => current(link, link.hash === "#" + tab, "page"));
         current(railSettings, inSettings, "page");
@@ -263,18 +281,20 @@ module TnextShellNavigation
       async function readSettings(retain = false) {
         clearTimeout(retryTimer);
         const id = ++requestId;
+        const countAtStart = countRevision;
         if (!retain || settings.hidden) settingsStatus.hidden = false;
         settingsRetry.hidden = true;
         settingsStatus.querySelector("p").textContent = "Loading Settings…";
+        if (settings.hidden) setShortcutReason("Loading Settings…");
         try {
           const html = await request(settingsPath, { accept: "text/html" });
           if (id !== requestId) return;
           const template = document.createElement("template");
           template.innerHTML = html;
           if (!template.content.querySelector("#settings-connection")) throw new Error("Settings response is unavailable.");
-          const count = template.content.querySelector(".settings-section-nav")?.dataset.hiddenProjects;
-          moreHiddenProjects.querySelector("small").textContent = count == null ? "Manage visibility" : count + " hidden";
-          notifications.disabled = catalogs.disabled = false;
+          if (countAtStart === countRevision) {
+            setHiddenCount(template.content.querySelector(".settings-section-nav")?.dataset.hiddenProjects);
+          }
           const selected = settings.querySelector('[aria-current="location"]')?.dataset.settingsJump;
           const appearance = settings.querySelector("#settings-appearance");
           // These panels maintain browser state between Settings reads.
@@ -287,6 +307,7 @@ module TnextShellNavigation
           }
           if (selected) markSection(selected);
           settings.hidden = false;
+          setShortcutReason("");
           settingsStatus.hidden = true;
           failures = 0;
           byId("connection-text").textContent = "Host / Connected / refreshed just now";
@@ -296,6 +317,7 @@ module TnextShellNavigation
           settingsStatus.querySelector("p").textContent = "Could not load Settings. " + error.message;
           settingsStatus.hidden = false;
           settingsRetry.hidden = false;
+          if (settings.hidden) setShortcutReason("Settings unavailable. Select Retry.");
           if (canRetryShellRead(error)) byId("connection-text").textContent = "Host / Offline";
           if (canRetryShellRead(error)) {
             const delay = Math.min(30000, 2000 * 2 ** Math.min(failures++, 4));
@@ -315,8 +337,8 @@ module TnextShellNavigation
         selectedScroll = undefined;
         failures = 0;
         settings.hidden = settingsStatus.hidden = true;
-        notifications.disabled = catalogs.disabled = true;
-        moreHiddenProjects.querySelector("small").textContent = "Manage visibility";
+        setShortcutReason("Loading Settings…");
+        setHiddenCount(null);
         settings.replaceChildren();
       }
 
@@ -502,7 +524,7 @@ module TnextShellNavigation
       mobile.addEventListener("change", () => { syncMore(); syncSection(); });
       new ResizeObserver(() => app.style.setProperty("--shell-header-height", header.offsetHeight + "px")).observe(header);
       return {
-        update, setHost, showSettings,
+        update, setHost, setHiddenCount, showSettings,
         setSettingsSync(sync, refreshNotifications, refreshHarnesses) {
           syncSettings = sync;
           refreshNotificationSettings = refreshNotifications;

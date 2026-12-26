@@ -156,9 +156,9 @@ class TnextUI
                   <div id="schedule-header-items"></div>
                   <a id="more-settings" href="#settings" aria-label="Settings">#{icon(SETTINGS)}<span>Settings<small>Open app settings</small></span></a>
                   <button id="shell-refresh" type="button" data-refresh aria-label="Refresh">#{icon("M3 11a9 9 0 0 1 15-6l3 3 M21 2v6h-6 M21 13a9 9 0 0 1-15 6l-3-3 M3 22v-6h6")}<span>Refresh<small>Reload app data</small></span></button>
-                  <button id="more-notifications" type="button" aria-label="Push notifications" hidden>#{icon("M5 10a7 7 0 0 1 14 0c0 5 2 6 2 7H3c0-1 2-2 2-7 M10 20a2 2 0 0 0 4 0")}<span>Push notifications<small>Jump to browser alerts</small></span></button>
-                  <a id="more-hidden-projects" href="#settings/hidden" aria-label="Hidden projects" hidden>#{icon("M2 2l20 20 M9 5a11 11 0 0 1 13 7l-3 4 M5 7l-3 5a11 11 0 0 0 14 6 M9 9a4 4 0 0 0 6 6")}<span>Hidden projects<small>Manage visibility</small></span></a>
-                  <button id="more-catalogs" type="button" aria-label="Refresh harness catalogs" hidden>#{icon("M3 10a9 9 0 1 1 1 8 M3 4v6h6")}<span>Refresh harness catalogs<small>Reload models and efforts</small></span></button>
+                  <button id="more-notifications" type="button" aria-describedby="more-notifications-note" aria-label="Push notifications" hidden>#{icon("M5 10a7 7 0 0 1 14 0c0 5 2 6 2 7H3c0-1 2-2 2-7 M10 20a2 2 0 0 0 4 0")}<span>Push notifications<small id="more-notifications-note">Jump to browser alerts</small></span></button>
+                  <a id="more-hidden-projects" href="#settings/hidden" aria-label="Hidden projects" aria-describedby="hidden-project-count" hidden>#{icon("M2 2l20 20 M9 5a11 11 0 0 1 13 7l-3 4 M5 7l-3 5a11 11 0 0 0 14 6 M9 9a4 4 0 0 0 6 6")}<span>Hidden projects<small id="hidden-project-count">Manage visibility</small></span></a>
+                  <button id="more-catalogs" type="button" aria-describedby="more-catalogs-note" aria-label="Refresh harness catalogs" hidden>#{icon("M3 10a9 9 0 1 1 1 8 M3 4v6h6")}<span>Refresh harness catalogs<small id="more-catalogs-note">Reload models and efforts</small></span></button>
                   <button id="recheck-settings" type="button" aria-label="Recheck status" hidden>#{icon("M22 12h-4l-3 9L9 3l-3 9H2")}<span>Recheck status<small>Refresh readiness</small></span></button>
                   <div id="shell-host-actions" hidden>
                     <button type="button" data-shell-host="update" hidden>#{icon("M12 3v12 M6 10l6 6 6-6 M4 17v4h16v-4")}<span>Update Tycho<small>Homebrew installation</small></span></button>
@@ -913,13 +913,16 @@ class TnextUI
         const key = projectRoute()?.key;
         const owned = /%2f/i.test(hash) || projects?.some(project => project.server_local === false);
         try {
-          const data = await requestTask(owned ? "/ui/fragments/catalog?view=projects" : "/projects");
+          let path = owned ? "/ui/fragments/catalog?view=projects" : "/projects";
+          if (app.dataset.view === "settings") path += (owned ? "&" : "?") + "include=hidden_count";
+          const data = await requestTask(path);
           if (revision !== projectRefresh || authorization !== credentialVersion || hash !== location.hash ||
               !projects || !Array.isArray(data.projects)) return;
           const gainedProjects = projects.length === 0 && data.projects.length > 0;
           const changedProject = key && projects.some(project => project.key === key) !==
             data.projects.some(project => project.key === key);
           projects = data.projects;
+          if (Number.isSafeInteger(data.hidden_count)) shell.setHiddenCount(data.hidden_count);
           tasks?.setProjects(projects.filter(project => !project.server_status || project.server_status === "online"));
           if (changedProject || (gainedProjects && app.dataset.view === "empty")) render();
         } catch { /* Retain the last successful catalog during transport recovery. */ }

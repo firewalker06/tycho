@@ -3,11 +3,12 @@
 require_relative "project_catalog"
 
 class TnextAgentCatalog
-  attr_reader :projects, :agents, :archived_agents, :archive_projects
+  attr_reader :projects, :agents, :archived_agents, :archive_projects, :hidden_count
 
   def initialize(path, runs)
     state = TnextProjectCatalog.read_state(path)
     visible = TnextProjectCatalog.visible_projects(state)
+    @hidden_count = state.fetch("projects").length - visible.length
     @agents = runs.catalog_agents(visible)
     @archive_projects = (visible + TnextProjectCatalog.retained_archive_projects(state)).uniq { |project| project["key"] }
     @archived_agents = runs.catalog_agents(@archive_projects, true)

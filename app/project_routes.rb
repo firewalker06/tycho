@@ -27,7 +27,9 @@ module TnextProjectRoutes
         TnextHost.write_json(client, 200, { "project_creation" => TnextProjects.creation_options })
       elsif ["/projects", "/projects/"].include?(request.path)
         catalog = TnextAgentCatalog.new(catalog_path, runs)
-        TnextHost.write_json(client, 200, { "projects" => catalog.projects })
+        payload = { "projects" => catalog.projects }
+        payload["hidden_count"] = catalog.hidden_count if TnextHost.query_params(request.query)["include"] == "hidden_count"
+        TnextHost.write_json(client, 200, payload)
       elsif (match = PROJECT_ROUTE.match(request.path))
         key = decode(match[1])
         catalog = TnextAgentCatalog.new(catalog_path, runs)

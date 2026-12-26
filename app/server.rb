@@ -320,7 +320,9 @@ module TnextHost
     end
     catalog = TnextOwnedCatalog.new(owned)
     if query["view"] == "projects"
-      write_json(client, 200, { "projects" => catalog.projects })
+      payload = { "projects" => catalog.projects }
+      payload["hidden_count"] = local.hidden_count if query["include"] == "hidden_count"
+      write_json(client, 200, payload)
       return
     end
     if query["view"] == "switcher"

@@ -9,6 +9,66 @@ const keys = records => records.map(item => item.key).sort();
 const change = (vm, scope, key, hidden, status = 200) => vm.json(path, "PATCH", { scope, key, hidden }, status);
 const plan = [], observations = {};
 
+async function checkSettingsMenu(page, vm) {
+  const more = page.locator("#shell-more summary");
+  const shortcuts = page.locator("#more-notifications, #more-catalogs");
+  const checkDisabled = async reason => {
+    assert.deepEqual(await shortcuts.evaluateAll(rows => rows.map(row => row.disabled)), [true, true]);
+    assert.deepEqual(await shortcuts.locator("small").allTextContents(), [reason, reason]);
+  };
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route("**/ui/fragments/settings", async route => {
+    await pending;
+    await route.fulfill({ status: 500, body: "Fixture unavailable" });
+  }, { times: 1 });
+  await page.goto(vm.base + "/ui#settings");
+  await page.locator("#settings-status").waitFor();
+  await more.click();
+  try {
+    await checkDisabled("Loading Settings…");
+  } finally {
+    release();
+  }
+  await page.locator("#retry-settings").waitFor();
+  await checkDisabled("Settings unavailable. Select Retry.");
+  await page.keyboard.press("Escape");
+  await page.locator("#retry-settings").click();
+  await page.locator(".settings-section-nav").waitFor();
+  await more.click();
+  assert.deepEqual(await shortcuts.evaluateAll(rows => rows.map(row => row.disabled)), [false, false]);
+  assert.deepEqual(await shortcuts.locator("small").allTextContents(), ["Jump to browser alerts", "Reload models and efforts"]);
+  const hidden = page.locator("#more-hidden-projects");
+  const count = hidden.locator("small");
+  assert.equal(await count.innerText(), "0 hidden");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Servers", exact: true }).click();
+  await page.getByLabel("Server actions", { exact: true }).click();
+  await page.getByRole("button", { name: "Add server", exact: true }).click();
+  const draft = page.locator('[data-server-form="add"]').getByLabel("Name", { exact: true });
+  await draft.fill("Unsent server");
+  await more.click();
+  const waitForCount = text => hidden.getByText(text, { exact: true }).waitFor({ timeout: 8000 });
+  await change(vm, "project", "alpha", true);
+  await waitForCount("1 hidden");
+  const context = page.context();
+  await context.setOffline(true);
+  await change(vm, "project", "neighbor", true);
+  await vm.stop();
+  await vm.start();
+  const reconnected = page.waitForEvent("websocket");
+  await context.setOffline(false);
+  await reconnected;
+  await waitForCount("2 hidden");
+  assert.equal(await draft.inputValue(), "Unsent server");
+  assert.equal(await hidden.getAttribute("aria-describedby"), "hidden-project-count");
+  assert.equal(await (await vm.json("/ui/fragments/catalog?view=projects&include=hidden_count")).hidden_count, 2);
+  await change(vm, "project", "alpha", null);
+  await change(vm, "project", "neighbor", null);
+  await waitForCount("0 hidden");
+  await page.keyboard.press("Escape");
+}
+
 async function check(browser, vm, width, height) {
   const [alpha, neighbor] = await vm.agents();
   const { context, page } = await vm.pageFor(browser, width, height);
@@ -36,6 +96,7 @@ async function check(browser, vm, width, height) {
   const agentKeys = async () => keys((await vm.json("/agents")).agents);
   const selectedProjects = async () => keys((await vm.json("/quick-agent/options")).projects);
   try {
+    if (!reference) await checkSettingsMenu(page, vm);
     await go("settings");
     await heading("Settings").waitFor();
     await page.locator(reference ? "#header-more-button" : "#shell-more summary").click();
