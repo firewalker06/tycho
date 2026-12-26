@@ -319,6 +319,30 @@ async function check(browser, vm, ids, width, height) {
       assert.equal(await panel.locator("#switcher-shortcut").innerText(), shortcut);
       assert((await trigger.getAttribute("title")).includes(shortcut));
       const idle = row(ids.other);
+      const layout = await idle.evaluate(el => {
+        const panel = el.closest("#agent-switcher");
+        const bounds = node => node.getBoundingClientRect();
+        const row = bounds(el.closest("li"));
+        const mark = bounds(el.querySelector(".switcher-status-icon"));
+        const name = bounds(el.querySelector("strong"));
+        return {
+          inset: mark.left - row.left, slot: mark.width, gap: name.left - mark.right,
+          nameOffset: name.left - row.left, header: bounds(panel.querySelector(".switcher-header")).height,
+          listOffset: row.top - bounds(panel).top, height: row.height,
+          searchInset: parseFloat(getComputedStyle(panel.querySelector("input")).paddingLeft) + 1,
+        };
+      });
+      assert.equal(layout.inset, 13);
+      assert.equal(layout.slot, 42);
+      assert.equal(layout.gap, 10);
+      assert.equal(layout.nameOffset, 65);
+      assert.equal(layout.header, 44);
+      assert.equal(layout.searchInset, 35);
+      assert(Math.abs(layout.listOffset - 146) <= 1, JSON.stringify(layout));
+      if (width >= 390) {
+        assert.equal(layout.height, 64);
+        assert.equal(await row(ids.parent).evaluate(el => el.closest("li").getBoundingClientRect().height), 64);
+      }
       const coordinator = row(ids.parent);
       const report = row(ids.reader);
       const statusIcon = item => item.locator(".switcher-status-icon svg");
