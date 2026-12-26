@@ -1225,6 +1225,7 @@ class TnextUI
         const promptWasHidden = auth.hidden || app.hidden;
         clearTimeout(bootRetryTimer);
         live.stop();
+        setSetupCapabilities(null);
         projects = null;
         failedFeatures.clear();
         catalogSubtitle = "";

@@ -257,7 +257,12 @@ module TnextShellNavigation
         if (restart.querySelector("small").textContent !== note) restart.querySelector("small").textContent = note;
         hostActions.querySelector('[data-shell-host="update"]').hidden = !host?.update?.available;
         hostActions.hidden = (!host && !hostFailure) || (app.dataset.view !== "settings" && !app.hasAttribute("data-main-tab"));
-        if (hostDialog.open) updateHostConfirmation();
+        if (!host && !hostFailure) {
+          hostConfirm.disabled = true;
+          hostDialog.close();
+        } else if (hostDialog.open) {
+          updateHostConfirmation();
+        }
       }
 
       function setHiddenCount(count) {

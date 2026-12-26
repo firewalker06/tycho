@@ -97,6 +97,47 @@ async function checkSettingsMenu(page, vm) {
   await change(vm, "project", "neighbor", null);
   await waitForCount("0 hidden");
   await page.keyboard.press("Escape");
+  await checkRestartAuthorization(page, vm);
+}
+
+async function checkRestartAuthorization(page, vm) {
+  const more = page.locator("#shell-more summary");
+  const restart = page.locator('[data-shell-host="restart"]');
+  const dialog = page.locator("#shell-host-dialog");
+  const confirm = page.locator("#shell-host-confirm");
+  const token = page.locator("#auth").getByLabel("Remote token", { exact: true });
+  const reconnect = async restartable => {
+    await page.context().setOffline(true);
+    await vm.stop();
+    await vm.start({ restartable });
+    const connected = page.waitForEvent("websocket");
+    await page.context().setOffline(false);
+    await connected;
+  };
+  await reconnect(true);
+  await more.click();
+  await restart.getByText("Reload Remote UI").waitFor();
+  await restart.click();
+  assert(await confirm.isEnabled());
+  let restartRequests = 0;
+  await page.route("**/server/restart", route => {
+    restartRequests++;
+    return route.fulfill({ status: 409 });
+  });
+  await page.route("**/setup/summary", route => route.fulfill({ status: 401 }), { times: 1 });
+  await reconnect(false);
+  await token.waitFor();
+  assert.equal(await dialog.isVisible(), false);
+  assert(await confirm.isDisabled());
+  assert(await token.evaluate(input => document.activeElement === input));
+  await confirm.evaluate(button => button.click());
+  await token.press("Enter");
+  await page.locator(".settings-section-nav").waitFor();
+  await more.click();
+  await restart.getByText("This host does not support restart").waitFor();
+  assert(await restart.isDisabled());
+  assert.equal(restartRequests, 0);
+  await page.keyboard.press("Escape");
 }
 
 async function checkHarnessBusy(page, more) {
