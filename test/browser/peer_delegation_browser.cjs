@@ -43,6 +43,23 @@ async function checkPeerDelegation({ page, base, api, peers, local, original, wi
   await panel.getByRole("searchbox").fill("North archive child");
   const source = row(qualification(north, north.childKey));
   await source.waitFor();
+  if (!original) {
+    const status = source.locator(".switcher-status-icon");
+    await status.locator("svg").waitFor();
+    assert.equal(await status.getAttribute("data-status"), "unknown");
+    assert.match(await source.innerText(), /Unknown status/);
+    assert.equal(await source.locator(".catalog-harness").count(), 0);
+    await source.getByRole("img", { name: "Subagent" }).waitFor();
+    const before = await status.innerHTML();
+    await source.focus();
+    north.publishChildActivity({ status: "running", running: true, unread: true, scheduled: true });
+    await api(ownerPath(north) + "/resources/refresh", "POST", { force: true }, [202]);
+    await source.getByRole("img", { name: "Scheduled agent" }).waitFor();
+    assert.equal(await status.getAttribute("data-status"), "running");
+    assert.notEqual(await status.innerHTML(), before);
+    assert.match(await source.innerText(), /Running\s+Unread/);
+    assert(await source.evaluate(el => el === document.activeElement));
+  }
   const showLinks = original ? source.locator("[data-show-linked-agents]") :
     panel.getByRole("button", { name: "Show linked agents for North archive child", exact: true });
   assert.equal(await showLinks.count(), 1, "The North child must expose its historical relationship in the switcher");
@@ -52,6 +69,10 @@ async function checkPeerDelegation({ page, base, api, peers, local, original, wi
   assert.deepEqual(await rows.evaluateAll((nodes, attr) => nodes.map(node => node.getAttribute(attr)), keyAttr),
     [qualification(north, local.key)]);
   assert.match(await target.innerText(), /North agent/);
+  if (!original) {
+    assert.equal(await target.locator(".switcher-status-icon").getAttribute("data-status"), "archived");
+    assert.match(await target.innerText(), /Archived/);
+  }
   report("The linked list contains only North's owner-qualified parent.");
   const detailPath = ownerPath(north) + (original ? detail : "/ui/fragments" + detail);
   const [response] = await Promise.all([

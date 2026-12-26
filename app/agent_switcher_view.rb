@@ -1,13 +1,17 @@
 # frozen_string_literal: true
 
 require_relative "agent_ledger"
+require_relative "agent_roles"
 
 class TnextAgentSwitcherView < TnextAgentLedger
+  include TnextAgentRoles
+
   LINK_ICON = '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 13a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-2 2 M14 11a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l2-2"></path></svg>'
   GROUP_ICON = '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"></path></svg>'
 
-  def initialize(catalog, params)
+  def initialize(catalog, params, schedules = [])
     super(catalog, nil, params["q"])
+    index_schedules(schedules)
     @params = params
     @ordered = sorted_agents(@agents)
     @agents_by_key = @ordered.to_h { |agent| [agent["key"], agent] }
@@ -146,13 +150,11 @@ class TnextAgentSwitcherView < TnextAgentLedger
     name = escape(agent_name(agent))
     project = @project_by_key.fetch(agent["project_key"], {})
     subtitle = agent_metadata(agent, project["name"] || agent["project_key"] || agent["server_name"])
-    status = if agent["archived"]
-               "<small>Archived</small>"
-             elsif agent["unread"]
-               '<small class="switcher-unread">Unread</small>'
-             else
-               "<small>#{escape(agent['last_result'])}</small>"
-             end
+    children = delegation(agent)["children"]
+    orchestrator = @children.key?(agent["key"]) || (children.is_a?(Array) && children.any? { |child| reference_key(agent, child) })
+    identity = roles(agent, orchestrator)
+    icon, label = row_status(agent)
+    status = status_text(agent, icon, label)
     linked = unless links(agent).empty?
                %(<button type="button" data-switcher-link="#{key}" aria-label="Show linked agents for #{name}" title="Show linked agents (Alt+Right)">#{LINK_ICON}</button>)
              end
@@ -162,9 +164,22 @@ class TnextAgentSwitcherView < TnextAgentLedger
                  end
     <<~HTML.chomp
       <li class="switcher-row" style="--switcher-depth:#{[depth, 4].min}">
-        <a href="#{escape(agent_href(agent))}" data-switcher-agent="#{key}"><span><strong>#{name}</strong><small>#{subtitle}</small></span>#{status}</a>
+        <a href="#{escape(agent_href(agent))}" data-switcher-agent="#{key}">
+          <span class="switcher-status-icon" data-status="#{icon}">#{TnextCatalogIcons.draw(icon)}</span>
+          <span class="switcher-label"><strong>#{identity}<span>#{name}</span></strong><small>#{subtitle}</small></span>
+          <span class="switcher-status">#{status}</span>
+        </a>
         #{linked}#{disclosure}
       </li>
     HTML
+  end
+
+  def status_text(agent, icon, label)
+    unread = '<small class="switcher-unread">Unread</small>' if agent["unread"] && !agent["archived"]
+    return unread if icon == :unread
+
+    result = agent["last_result"]
+    label = result if icon == :check && result.is_a?(String) && !result.empty?
+    "<small>#{escape(label)}</small>#{unread}"
   end
 end

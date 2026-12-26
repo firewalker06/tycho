@@ -61,6 +61,17 @@ class TnextScheduleStore
     end
   end
 
+  def agent_roles
+    synchronize do
+      now = schedule_now
+      read_definitions.fetch("schedules").filter_map do |record|
+        next if record["archived"] || target_key(record).empty?
+
+        { "agent_key" => target_key(record), "status" => schedule_status(record, now) }
+      end
+    end
+  end
+
   def daemon_control(action, attrs)
     unless action == "stop"
       synchronize do
@@ -226,6 +237,13 @@ class TnextScheduleStore
     version(record.select { |field, _| field == "key" || FIELDS.include?(field) })
   end
 
+  def schedule_status(record, now)
+    return "archived" if record["archived"] == true
+    return "stopped" if expired?(record, now)
+
+    record["status"] || (record["paused"] ? "paused" : record["stopped"] ? "stopped" : "scheduled")
+  end
+
   def payload(record, now = schedule_now)
     row = record.reject do |field, _|
       field == TnextScheduledContext::PENDING || %w[pending_dispatch manual_receipts active_dispatches last_occurrence_id archiving_target archiving_refresh
@@ -236,12 +254,8 @@ class TnextScheduleStore
     row["agent_name"] = row["name"] if row["agent_name"].to_s.empty?
     row["timezone"] = "local" if row["timezone"].to_s.empty?
     row["message_source"] ||= row["message_file"].to_s.empty? ? "inline" : "file"
-    row["status"] ||= row["paused"] ? "paused" : row["stopped"] ? "stopped" : "scheduled"
-    if expired?(row, now)
-      row["status"] = "stopped"
-      row["next_due_at"] = nil
-    end
-    row["status"] = "archived" if row["archived"] == true
+    row["status"] = schedule_status(row, now)
+    row["next_due_at"] = nil if expired?(row, now)
     row["enabled"] = row["archived"] != true
     row["paused"] = row["status"] == "paused"
     row["stopped"] = row["status"] == "stopped"

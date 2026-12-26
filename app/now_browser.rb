@@ -84,8 +84,8 @@ module TnextNowBrowser
       mask: var(--now-harness-url) center / contain no-repeat;
     }
     #now-agents .now-harness-mark[data-harness="opencode"] { mask-mode: luminance; }
-    #now-agents .now-role { display: inline-flex; flex: none; }
-    #now-agents .now-role > .icon { width: 14px; height: 14px; }
+    #now-agents .agent-role { display: inline-flex; flex: none; }
+    #now-agents .agent-role > .icon { width: 14px; height: 14px; }
     #now-agents [data-intent="warning"], #now-agents time[data-age="recent"] { color: var(--now-warning); }
     #now-agents [data-intent="danger"] { color: var(--now-danger); }
     #now-agents [data-intent="active"] { color: var(--accent); }
