@@ -491,6 +491,17 @@ async function settingsMenu(page, vm) {
   await more.click();
   await restart.getByText("Reload Remote UI").waitFor();
   assert(await restart.isEnabled());
+  await page.keyboard.press("Escape");
+  await page.route("**/setup/summary", route => route.fulfill({ status: 503 }), { times: 1 });
+  await use("Recheck status", "/ui/fragments/settings");
+  await more.click();
+  await restart.getByText("Cannot check restart permission. Recheck status.").waitFor({ timeout: 5000 });
+  assert(await restart.isDisabled());
+  await page.keyboard.press("Escape");
+  await use("Recheck status", "/ui/fragments/settings");
+  await more.click();
+  await restart.getByText("Reload Remote UI").waitFor();
+  assert(await restart.isEnabled());
   assert(await restart.evaluate(button => {
     const color = getComputedStyle(button).color;
     return color === getComputedStyle(button.querySelector(".icon")).color

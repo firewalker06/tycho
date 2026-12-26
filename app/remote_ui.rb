@@ -1376,16 +1376,12 @@ class TnextUI
         const revision = ++accessRevision;
         const authorization = credentialVersion;
         checkingAccess = true;
-        try {
-          const response = await request("/setup/summary");
-          if (!response.ok) return;
-          const readiness = await response.json();
-          if (revision === accessRevision && authorization === credentialVersion && projects) {
-            setSetupCapabilities(readiness);
-          }
-        }
-        catch { /* A connection fault can recover at the next check. */ }
-        finally { if (revision === accessRevision) checkingAccess = false; }
+        const readiness = await requestTask("/setup/summary").catch(() => null);
+        if (revision !== accessRevision) return;
+        checkingAccess = false;
+        if (authorization !== credentialVersion || !projects) return;
+        if (readiness?.setup) setSetupCapabilities(readiness);
+        else shell.setHost(null, "Cannot check restart permission. Recheck status.");
       }
       addEventListener("storage", event => {
         if (event.key !== tokenKey && event.key !== null) return;

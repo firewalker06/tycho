@@ -179,7 +179,10 @@ module TnextShellNavigation
       const hostActions = byId("shell-host-actions");
       const hostDialog = byId("shell-host-dialog");
       const hostConfirm = byId("shell-host-confirm");
+      const hostMessage = byId("shell-host-message");
       let host;
+      let hostFailure = "";
+      let hostChangePending = false;
       const moreSettings = byId("more-settings");
       const notifications = byId("more-notifications");
       const catalogs = byId("more-catalogs");
@@ -227,14 +230,34 @@ module TnextShellNavigation
         if (more.hidden) closeMore();
       }
 
-      function setHost(value) {
+      function hostBlocker(action) {
+        if (hostFailure) return hostFailure;
+        if (!host?.restartable) return "This host does not support restart";
+        if (action === "update" && !host.update?.available) return "Update unavailable on this host";
+        return "";
+      }
+
+      function updateHostConfirmation() {
+        if (hostChangePending) return;
+        const restart = hostConfirm.dataset.action === "restart";
+        const reason = hostBlocker(hostConfirm.dataset.action);
+        hostConfirm.disabled = Boolean(reason);
+        hostMessage.textContent = reason || (restart
+          ? "The Remote UI will disconnect briefly, reconnect when the server is ready, and preserve persisted agent state."
+          : "Update the host and reconnect to the Remote UI.");
+      }
+
+      function setHost(value, failure = "") {
         host = value;
+        hostFailure = failure;
         const restart = hostActions.querySelector('[data-shell-host="restart"]');
-        restart.disabled = !host?.restartable;
-        const note = host?.restartable ? "Reload Remote UI" : "This host does not support restart";
+        const reason = hostBlocker("restart");
+        restart.disabled = Boolean(reason);
+        const note = reason || "Reload Remote UI";
         if (restart.querySelector("small").textContent !== note) restart.querySelector("small").textContent = note;
         hostActions.querySelector('[data-shell-host="update"]').hidden = !host?.update?.available;
-        hostActions.hidden = !host || (app.dataset.view !== "settings" && !app.hasAttribute("data-main-tab"));
+        hostActions.hidden = (!host && !hostFailure) || (app.dataset.view !== "settings" && !app.hasAttribute("data-main-tab"));
+        if (hostDialog.open) updateHostConfirmation();
       }
 
       function setHiddenCount(count) {
@@ -266,7 +289,7 @@ module TnextShellNavigation
         const mainTab = headerNavVisible && !inSettings;
         if (mainTab) app.dataset.mainTab = tab;
         else delete app.dataset.mainTab;
-        hostActions.hidden = !host || (!mainTab && !inSettings);
+        hostActions.hidden = (!host && !hostFailure) || (!mainTab && !inSettings);
         moreSettings.querySelector("small").textContent = inSettings ? "Current view" : "Open app settings";
         refreshButton.hidden = mainTab;
         const menuLabel = mainTab ? tab === "schedules" ? "Schedules actions" : "Settings actions" : "More actions";
@@ -478,20 +501,22 @@ module TnextShellNavigation
           hostConfirm.dataset.action = button.dataset.shellHost;
           hostConfirm.textContent = restart ? "Restart server" : "Update Tycho";
           byId("shell-host-title").textContent = restart ? "Restart Tycho Remote?" : "Update Tycho?";
-          byId("shell-host-message").textContent = restart
-            ? "The Remote UI will disconnect briefly, reconnect when the server is ready, and preserve persisted agent state."
-            : "Update the host and reconnect to the Remote UI.";
+          updateHostConfirmation();
           hostDialog.showModal();
         });
       });
       hostConfirm.addEventListener("click", async () => {
         const action = hostConfirm.dataset.action;
-        if (hostConfirm.disabled || !host?.restartable || (action === "update" && !host.update?.available)) return;
-        hostConfirm.disabled = true;
-        byId("shell-host-message").textContent = action === "restart" ? "Restarting Remote…" : "Updating Tycho…";
+        if (hostConfirm.disabled || hostBlocker(action)) return;
+        hostChangePending = hostConfirm.disabled = true;
+        hostMessage.textContent = action === "restart" ? "Restarting Remote…" : "Updating Tycho…";
         try { await applyHostChange(request, action, host.instance); }
-        catch (error) { byId("shell-host-message").textContent = error.message; }
-        finally { hostConfirm.disabled = false; }
+        catch (error) { hostMessage.textContent = error.message; }
+        finally {
+          hostChangePending = false;
+          if (hostBlocker(action)) updateHostConfirmation();
+          else hostConfirm.disabled = false;
+        }
       });
       const enabledItems = () => [...menu.querySelectorAll("a, button:not(:disabled)")].filter(el => el.checkVisibility());
       more.addEventListener("toggle", () => {
