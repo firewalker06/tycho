@@ -326,7 +326,13 @@ module TnextHost
       return
     end
     if query["view"] == "switcher"
-      write_json(client, 200, TnextAgentSwitcherView.new(catalog, query).render)
+      schedule_rows = []
+      begin
+        schedule_rows = schedules.agent_roles unless query["summary"] == "1"
+      rescue TnextScheduleStore::Error
+        schedule_rows = []
+      end
+      write_json(client, 200, TnextAgentSwitcherView.new(catalog, query, schedule_rows).render)
       return
     end
     ledger = TnextAgentLedger.new(catalog, query["sort"], query["q"], archived, query["limit"], query["server"])

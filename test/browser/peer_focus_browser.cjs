@@ -52,6 +52,7 @@ async function startPeer(name, local, localFile, archiveUI, tls) {
   const inquiryId = "shared-inquiry";
   const identity = name.toLowerCase() + "-fixture-server";
   const historicalLink = archiveUI === "delegation" && name === "North";
+  let childActivity = historicalLink ? { status: undefined, agent: undefined } : {};
   const reference = (key, label, isArchived) => ({ agent_key: key, project_key: project.key,
     server_id: identity, relationship_id: "north-parent-child", name: label, status: "idle",
     state: isArchived ? "archived" : "active", archived: isArchived, connected: true,
@@ -69,6 +70,7 @@ async function startPeer(name, local, localFile, archiveUI, tls) {
     ? { agent_key: local.key, project_key: project.key, state: "active", name: "North agent" }
     : { key: local.key };
   const child = key => ({ ...record(), key, name: key === childKey ? "North archive child" : "North delegate to keep",
+    ...childActivity,
     archived: archivedChildren.has(key), archive_work_token: identity + "-" + key,
     parent_agent_key: local.key, delegation: { server_id: identity,
       parent: historicalLink ? reference(local.key, "North agent", archived) : archiveParent } });
@@ -237,6 +239,7 @@ async function startPeer(name, local, localFile, archiveUI, tls) {
     rotateToken() { activeToken = randomUUID(); return activeToken; },
     openInquiry() { inquiryOpen = true; },
     publishName() { refreshedName = true; },
+    publishChildActivity(activity) { childActivity = activity; },
     publishSummary() { refreshedSummary = true; },
     async restart() {
       if (updating) {

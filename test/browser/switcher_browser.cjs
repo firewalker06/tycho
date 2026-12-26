@@ -81,6 +81,33 @@ async function seed(vm, longLabels) {
   return { parent, child, reader, other };
 }
 
+async function checkDelegatedLayout(vm, panel, trigger) {
+  const chain = [await create(vm, "atlas", "Chain coordinator")];
+  for (let depth = 1; depth <= 5; depth++) {
+    chain.push(await create(vm, "atlas", "Delegate " + depth, chain.at(-1)));
+  }
+  await trigger.click();
+  const expand = panel.getByRole("button", { name: /^Expand delegated agents \(/ });
+  await expand.click();
+  await panel.locator(`[data-switcher-agent="${chain.at(-1)}"]`).waitFor();
+  for (const key of chain.slice(1, -1)) {
+    const link = panel.locator(`[data-switcher-agent="${key}"]`);
+    const row = link.locator("..");
+    assert.equal(await row.locator("button").count(), 2);
+    const layout = await link.evaluate(el => {
+      const name = el.querySelector("strong > span:last-child").getBoundingClientRect();
+      const status = el.querySelector(".switcher-status").getBoundingClientRect();
+      const mark = el.querySelector(".switcher-status-icon").getBoundingClientRect();
+      const title = el.querySelector("strong").getBoundingClientRect();
+      return { nameWidth: name.width, separated: name.right <= status.left || name.bottom <= status.top,
+        inset: mark.left - el.closest("li").getBoundingClientRect().left,
+        gap: title.left - mark.right, slot: mark.width, overflow: el.scrollWidth - el.clientWidth };
+    });
+    assert(layout.nameWidth >= 40 && layout.separated && layout.overflow <= 0, JSON.stringify(layout));
+    assert.deepEqual([layout.inset, layout.gap, layout.slot], [13, 10, 42]);
+  }
+}
+
 async function measure(panel, search) {
   const geometry = await panel.evaluate(element => {
     const b = element.getBoundingClientRect();
@@ -319,6 +346,43 @@ async function check(browser, vm, ids, width, height) {
       assert.equal(await panel.locator("#switcher-shortcut").innerText(), shortcut);
       assert((await trigger.getAttribute("title")).includes(shortcut));
       const idle = row(ids.other);
+      const layout = await idle.evaluate(el => {
+        const panel = el.closest("#agent-switcher");
+        const bounds = node => node.getBoundingClientRect();
+        const row = bounds(el.closest("li"));
+        const mark = bounds(el.querySelector(".switcher-status-icon"));
+        const name = bounds(el.querySelector("strong"));
+        return {
+          inset: mark.left - row.left, slot: mark.width, gap: name.left - mark.right,
+          nameOffset: name.left - row.left, header: bounds(panel.querySelector(".switcher-header")).height,
+          listOffset: row.top - bounds(panel).top, height: row.height,
+          searchInset: parseFloat(getComputedStyle(panel.querySelector("input")).paddingLeft) + 1,
+        };
+      });
+      assert.equal(layout.inset, 13);
+      assert.equal(layout.slot, 42);
+      assert.equal(layout.gap, 10);
+      assert.equal(layout.nameOffset, 65);
+      assert.equal(layout.header, 44);
+      assert.equal(layout.searchInset, 35);
+      assert(Math.abs(layout.listOffset - 146) <= 1, JSON.stringify(layout));
+      if (width >= 390) {
+        assert.equal(layout.height, 64);
+        assert.equal(await row(ids.parent).evaluate(el => el.closest("li").getBoundingClientRect().height), 64);
+      }
+      const coordinator = row(ids.parent);
+      const report = row(ids.reader);
+      const statusIcon = item => item.locator(".switcher-status-icon svg");
+      const role = item => item.getByRole("img", { name: "Orchestrator" });
+      await statusIcon(idle).waitFor();
+      assert.equal(await role(idle).count(), 0);
+      await role(coordinator).waitFor();
+      assert.equal(await statusIcon(idle).innerHTML(), await statusIcon(coordinator).innerHTML());
+      assert.notEqual(await statusIcon(idle).innerHTML(), await statusIcon(report).innerHTML());
+      assert.equal(await statusIcon(report).getAttribute("aria-hidden"), "true");
+      const linkName = (await report.ariaSnapshot()).split("\n")[0];
+      assert.match(linkName, /link "Recent report .*Unread"/);
+      assert.equal(linkName.match(/Unread/g).length, 1);
       assert.match(await idle.innerText(), /\d+s \/ Birch(?:Project)* \/ codex\s+never run/i);
       assert(await idle.evaluate(el => el.scrollWidth <= el.clientWidth && el.closest("section").scrollWidth <= el.closest("section").clientWidth),
         "The name, metadata and status fit inside the switcher");
@@ -336,9 +400,21 @@ async function check(browser, vm, ids, width, height) {
     let group = panel.getByRole("button", { name: /expand delegated agents for Coordinator/i });
     await activate(group);
     await row(ids.child).waitFor();
-    if (!original) assert.match(await row(ids.child).innerText(), /\d+s \/ Atlas \/ codex/);
+    if (!original) {
+      assert.match(await row(ids.child).innerText(), /\d+s \/ Atlas \/ codex/);
+      await row(ids.child).getByRole("img", { name: "Taken-over subagent" }).waitFor();
+    }
     assert.equal(await panel.getByRole("button", { name: /collapse delegated agents for Coordinator/i }).getAttribute("aria-expanded"), "true");
     group = panel.getByRole("button", { name: /collapse delegated agents for Coordinator/i });
+    if (!original) {
+      await group.focus();
+      const age = await row(ids.child).locator("time").innerText();
+      await page.waitForFunction(({ key, age }) =>
+        document.querySelector(`[data-switcher-agent="${key}"] time`)?.textContent !== age, { key: ids.child, age });
+      await focused(group);
+      assert.equal(await group.getAttribute("aria-expanded"), "true");
+      assert.equal(await row(ids.child).count(), 1);
+    }
     await activate(group);
     await row(ids.child).waitFor({ state: "hidden" });
 
@@ -482,6 +558,21 @@ async function check(browser, vm, ids, width, height) {
           expected: agentHash(ids.child), actual: new URL(page.url()).hash }));
         if (!original) throw error;
       }
+    }
+    if (!original) {
+      await vm.json("/schedules", 201, { method: "POST", data: {
+        key: "daily", name: "Daily", project_key: "atlas", agent_key: ids.parent,
+        agent: "codex", cron: "0 9 * * *", timezone: "UTC", message: prompt,
+      } });
+      await goto("#now");
+      await heading("Needs attention").waitFor();
+      await activate(trigger);
+      const coordinator = row(ids.parent);
+      await coordinator.getByRole("img", { name: "Scheduled agent" }).waitFor();
+      await coordinator.getByRole("img", { name: "Orchestrator" }).waitFor();
+      await page.keyboard.press("Escape");
+      await panel.waitFor({ state: "hidden" });
+      if (width < 400) await checkDelegatedLayout(vm, panel, trigger);
     }
     assert.deepEqual(errors, []);
     console.log(`${mode} ${width}x${height} passed logo, shortcuts, tree, search, sort, unread, focus, source routes and geometry`);

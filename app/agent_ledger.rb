@@ -9,6 +9,7 @@ module TnextCatalogIcons
   PATHS = {
     folder: "M3 7V5a1 1 0 0 1 1-1h5l3 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z",
     plus: "M12 5v14 M5 12h14",
+    unknown: "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18 M9 12h6",
     check: "m5 12 4 4L19 6",
     unread: "M21 12v5a2 2 0 0 1-2 2H8l-5 3V5a2 2 0 0 1 2-2h7 M21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
     waiting: "M7 5h10a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3Z M10 10a2 2 0 1 1 3 2l-1 1m0 3h.01",
@@ -346,15 +347,20 @@ class TnextAgentLedger
 
   def row_status(agent)
     return [:archived, "Archived"] if agent["archived"]
-    return [:waiting, "Answer required"] if agent["awaiting_input"]
-    return [:running, "Running"] if agent["running"]
-    return [:blocked, "Blocked"] if agent["blocked"]
+    return [:waiting, "Answer required"] if agent["awaiting_input"] || agent["status"] == "awaiting-input"
+    return [:running, "Running"] if agent["running"] || agent["status"] == "running"
+    return [:blocked, "Blocked"] if agent["blocked"] || agent["status"] == "blocked"
     return [:unread, "Unread"] if agent["unread"]
     return [:stopped, "Stopped"] if %w[stopped paused].include?(agent["status"])
     return [:failed, "Failed"] if %w[failed error cancelled canceled].include?(agent["status"])
     return [:check, "No action"] if agent["last_result"] == "no action"
 
-    [:check, agent["run_count"].to_i.zero? ? "Never run" : "Succeeded"]
+    return [:check, "Never run"] if agent["status"] == "idle" || agent["last_result"] == "never run"
+    return [:check, "Succeeded"] if agent["status"] == "succeeded" || agent["last_result"] == "success"
+    return [:check, "Partial"] if agent["status"] == "partial"
+    return [:stopped, "Inquiry dismissed"] if agent["status"] == "inquiry-dismissed"
+
+    [:unknown, "Unknown status"]
   end
 
   def highlight(value)

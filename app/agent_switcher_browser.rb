@@ -7,9 +7,12 @@ module TnextAgentSwitcherBrowser
         <button id="switcher-back" type="button" hidden>Show all agents</button>
         <strong id="switcher-title">Agents</strong>
         <kbd id="switcher-shortcut"></kbd>
-        <button id="switcher-expand" type="button" aria-expanded="false">Expand delegated agents</button>
+        <button id="switcher-expand" type="button" aria-expanded="false" aria-label="Expand delegated agents">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m7 8 5-5 5 5 M5 12h14 M7 16l5 5 5-5"></path></svg>
+        </button>
       </div>
       <form id="switcher-search" role="search">
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><path d="m17 17 4 4"></path></svg>
         <input id="switcher-search-input" type="search" aria-label="Search agents" placeholder="Search agents" autocomplete="off" aria-controls="switcher-results">
         <button id="switcher-clear" type="button" aria-label="Clear agent search" title="Clear agent search" hidden>×</button>
       </form>
@@ -43,7 +46,7 @@ module TnextAgentSwitcherBrowser
     #agent-switcher {
       position: absolute; top: calc(100% + 8px); z-index: 6; display: grid;
       left: max(12px, calc(var(--left) + 4px)); right: max(12px, calc(var(--right) + 4px));
-      gap: 8px; max-height: min(70dvh, 460px, calc(100dvh - var(--shell-header-height, 65px) - 16px - var(--bottom)));
+      gap: 10px; max-height: min(70dvh, 460px, calc(100dvh - var(--shell-header-height, 65px) - 16px - var(--bottom)));
       overflow: auto; overscroll-behavior: contain; padding: 10px; border-radius: 8px;
       border: 1px solid var(--accent); background: var(--panel); box-shadow: 0 0 0 4px var(--selected), var(--shadow);
     }
@@ -52,26 +55,74 @@ module TnextAgentSwitcherBrowser
     .switcher-header { flex-wrap: wrap; }
     #switcher-title { min-width: 0; overflow-wrap: anywhere; }
     #agent-switcher kbd { padding: 2px 5px; border: 1px solid var(--border); border-radius: 5px; font: inherit; }
-    #switcher-expand { margin-inline-start: auto; }
-    #switcher-search-input { flex: 1; width: 0; min-height: 44px; padding: 8px; background: var(--canvas); }
+    #agent-switcher #switcher-shortcut { font-size: 11px; font-weight: 750; padding: 0 7px; line-height: 22px; }
+    #switcher-expand {
+      margin-inline-start: auto; width: 44px; height: 44px; padding: 0; display: grid; place-items: center;
+      border: 0; background: transparent;
+    }
+    #switcher-search { position: relative; }
+    #switcher-search > .icon { position: absolute; inset-inline-start: 11px; pointer-events: none; }
+    #switcher-search-input { flex: 1; width: 0; min-height: 44px; padding: 8px 10px 8px 34px; background: var(--canvas); }
     #switcher-clear { width: 44px; padding: 0; }
     .switcher-hint, .switcher-empty, #switcher-status, .switcher-row small { color: var(--muted); font-size: 13px; }
+    .switcher-hint { font-size: 12px; }
+    #agent-switcher .switcher-hint kbd { border: 0; padding: 0; }
     #switcher-status:empty { display: none; }
-    .switcher-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+    .switcher-rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
     .switcher-row {
-      display: flex; gap: 4px; align-items: stretch; margin-inline-start: calc(12px * var(--switcher-depth));
-      min-width: 0; border: 1px solid var(--border); border-radius: 8px;
+      display: flex; align-items: stretch; margin-inline-start: calc(var(--switcher-indent) * var(--switcher-depth));
+      min-width: 0; border: 1px solid var(--border); border-inline-start-width: 3px; border-radius: 8px;
+    }
+    .switcher-rows { --switcher-indent: 12px; }
+    @media (max-width: 360px) {
+      .switcher-rows { --switcher-indent: 6px; }
     }
     .switcher-row a {
       flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between;
-      gap: 6px; min-height: 48px; padding: 6px 8px; border-radius: 7px; text-decoration: none; color: var(--ink);
+      gap: 10px; padding: 10px; border-radius: 7px; text-decoration: none; color: var(--ink);
     }
     .switcher-row a:is(:hover, [aria-current]) { background: var(--selected); }
-    .switcher-row a > span { min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
-    .switcher-row a > small { flex: none; }
+    .switcher-label { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+    .switcher-label strong { display: flex; align-items: center; gap: 4px; line-height: 1.25; }
+    .switcher-label strong > span { min-width: 0; }
+    .switcher-row .agent-role, .switcher-status-icon { flex: none; display: inline-flex; }
+    .switcher-row .agent-role .icon { width: 14px; height: 14px; }
+    .switcher-status-icon { width: 42px; height: 42px; align-items: center; justify-content: center; color: var(--muted); }
+    .switcher-status-icon .icon { width: 20px; height: 20px; }
+    .switcher-status { display: grid; text-align: end; max-width: 40%; overflow-wrap: anywhere; }
+    .switcher-row [data-status="running"], .switcher-row [data-intent="active"] { color: var(--accent); }
+    .switcher-row [data-status="waiting"], .switcher-row [data-status="unread"],
+    .switcher-row [data-intent="warning"] { color: var(--theme-warning, var(--accent)); }
+    .switcher-row [data-status="blocked"], .switcher-row [data-status="failed"],
+    .switcher-row [data-intent="danger"] { color: var(--theme-danger, var(--muted)); }
+    .switcher-row [data-intent="success"] { color: var(--theme-success, var(--accent)); }
+    .switcher-row [data-intent="info"] { color: var(--theme-info, var(--muted)); }
     .switcher-row .switcher-unread { color: var(--accent); font-weight: 750; }
-    .switcher-row button { width: 44px; min-width: 44px; padding: 2px; display: grid; place-content: center; justify-items: center; }
-    .switcher-row button[aria-expanded="false"] svg { transform: rotate(-90deg); }
+    .switcher-row button {
+      width: 44px; min-width: 44px; padding: 2px; display: flex; align-items: center; justify-content: center;
+      border: 0; border-inline-start: 1px solid var(--border); border-radius: 0; background: transparent;
+    }
+    .switcher-row button[data-switcher-branch] { width: 56px; min-width: 56px; padding: 6px 10px; gap: 6px; }
+    .switcher-row button[aria-expanded="true"] svg { transform: rotate(180deg); }
+    @media (max-width: 480px) {
+      .switcher-row a:has(+ button) {
+        container-type: inline-size;
+        display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; row-gap: 2px;
+      }
+      .switcher-row a:has(+ button) .switcher-label { display: contents; }
+      .switcher-row a:has(+ button) strong { font-size: 14px; }
+      .switcher-row a:has(+ button) .switcher-label small { grid-column: 2 / -1; overflow-wrap: anywhere; }
+      .switcher-row a:has(+ button) .switcher-status-icon { grid-row: span 2; }
+      .switcher-row a:has(+ button) .switcher-status { grid-column: 3; grid-row: 1; max-width: 64px; }
+    }
+    @container (max-width: 210px) {
+      .switcher-row a:has(+ button) strong { grid-column: 2 / -1; flex-wrap: wrap; }
+      .switcher-row a:has(+ button) strong > span:last-child { flex: 1 1 5em; }
+      .switcher-row a:has(+ button) .switcher-status-icon { grid-row: span 3; }
+      .switcher-row a:has(+ button) .switcher-status {
+        grid-column: 2 / -1; grid-row: 3; max-width: none; text-align: start;
+      }
+    }
   CSS
 
   SCRIPT = <<~'JS'
@@ -164,7 +215,7 @@ module TnextAgentSwitcherBrowser
         expand.hidden = Boolean(reply.owner);
         back.hidden = !reply.owner;
         expand.setAttribute("aria-expanded", String(reply.expanded));
-        expand.textContent = `${reply.expanded ? "Collapse" : "Expand"} delegated agents (${reply.delegated_count})`;
+        expand.title = expand.ariaLabel = `${reply.expanded ? "Collapse" : "Expand"} delegated agents (${reply.delegated_count})`;
         expand.disabled = !reply.delegated_count || Boolean(input.value.trim());
         if (rendered !== reply.html) {
           const active = document.activeElement;

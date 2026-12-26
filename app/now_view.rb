@@ -2,10 +2,13 @@
 
 require "time"
 require "uri"
+require_relative "agent_roles"
 require_relative "result_markdown"
 require_relative "server_views"
 
 class TnextNowView
+  include TnextAgentRoles
+
   STATUS = {
     "Answer required" => ["warning", '<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3 M12 17h.01"/>'],
     "Running" => ["active", '<path d="m15 10.42 4.8-5.07 M19 18h3 M9.5 22 21.414 9.415A2 2 0 0 0 21.2 6.4l-5.61-4.208A1 1 0 0 0 14 3v2a2 2 0 0 1-1.394 1.906L8.677 8.053A1 1 0 0 0 8 9c-.155 6.393-2.082 9-4 9a2 2 0 0 0 0 4h14"/>'],
@@ -14,10 +17,6 @@ class TnextNowView
   }.freeze
   CHECK = '<path d="M20 6 9 17l-5-5"/>'
   PAUSE = '<rect width="4" height="16" x="14" y="4" rx="1"/><rect width="4" height="16" x="6" y="4" rx="1"/>'
-  CALENDAR = '<path d="M8 2v4 M16 2v4 M21 14V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8 M3 10h18"/><path d="m16 20 2 2 4-4"/>'
-  ORCHESTRATOR = '<path d="M10 10V5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5 M14 6a6 6 0 0 1 6 6v3 M4 15v-3a6 6 0 0 1 6-6"/><rect x="2" y="15" width="20" height="4" rx="1"/>'
-  SUBAGENT = '<path d="m15 12-9.373 9.373a1 1 0 0 1-3.001-3L12 9 M18 15l4-4 M21.5 11.5l-1.914-1.914A2 2 0 0 1 19 8.172v-.344a2 2 0 0 0-.586-1.414l-1.657-1.657A6 6 0 0 0 12.516 3H9l1.243 1.243A6 6 0 0 1 12 8.485V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5"/>'
-  TAKEOVER = '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.8 17 5 19 5a1 1 0 0 1 1 1z M6.376 18.91a6 6 0 0 1 11.249.003"/><circle cx="12" cy="11" r="4"/>'
   HARNESS_LOGOS = {
     "agy" => "antigravity-icon-one-color.svg", "claude" => "claude-spark-clay.svg",
     "codex" => "openai-blossom-dark.svg", "dsh" => "deepseek-icon.svg",
@@ -27,11 +26,7 @@ class TnextNowView
   def initialize(catalog, schedules)
     @catalog = catalog
     @projects = catalog.projects.to_h { |project| [project["key"], project] }
-    @schedule_by_target = schedules.each_with_object({}) do |schedule, index|
-      key = schedule["last_target_key"].to_s
-      key = schedule["agent_key"].to_s if key.empty?
-      index[key] ||= schedule unless key.empty?
-    end
+    index_schedules(schedules)
   end
 
   def render
@@ -209,30 +204,6 @@ class TnextNowView
       else ["neutral", CHECK]
       end
     end
-  end
-
-  def roles(agent, orchestrator)
-    tags = []
-    schedule = @schedule_by_target[agent["key"]] if [nil, "local"].include?(agent["server_key"])
-    if schedule || agent["scheduled"] || !agent["schedule_key"].to_s.empty?
-      state = schedule ? schedule["status"].to_s : ""
-      intent = { "stopped" => "danger", "paused" => "warning", "scheduled" => "success" }.fetch(state, "info")
-      tags << role_icon("Scheduled agent", intent, CALENDAR)
-    end
-    tags << role_icon("Orchestrator", "active", ORCHESTRATOR) if orchestrator
-    parent = agent.dig("delegation", "parent")
-    if parent
-      tags << if parent["owner"] == "user"
-                role_icon("Taken-over subagent", "warning", TAKEOVER)
-              else
-                role_icon("Subagent", "active", SUBAGENT)
-              end
-    end
-    tags.join
-  end
-
-  def role_icon(label, intent, artwork)
-    %(<span class="now-role" data-intent="#{intent}" role="img" aria-label="#{label}" title="#{label}">#{icon(artwork)}</span>)
   end
 
   def metadata(agent)
