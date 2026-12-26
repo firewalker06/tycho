@@ -248,11 +248,19 @@ class TnextHarnessRegistry
     end
     if adapter == "codex"
       home = env.fetch("CODEX_HOME", ENV["CODEX_HOME"]).to_s
-      env["CODEX_HOME"] = File.expand_path(home) unless home.empty?
+      env["CODEX_HOME"] = codex_home(home) unless home.empty?
     end
     command = resolved ? [resolved] + parts.drop(1) : []
     transport = custom && custom["prompt_transport"]
     [command, env, source, executable_adapter?(adapter, custom), adapter, transport && transport["mode"], display, parts.first]
+  end
+
+  def codex_home(home)
+    # Follow links before resolving ".." and use the host directory for relative paths.
+    File.realpath(home)
+  rescue SystemCallError, ArgumentError
+    # Keep the configured path for the missing-directory check.
+    home
   end
 
   def builtin_resolution(key)

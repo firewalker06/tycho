@@ -109,6 +109,7 @@ class AgentRunsHttpTest
     @workspace = File.join(root, "workspace with spaces")
     @home = File.join(root, "home")
     @codex = File.join(root, "fixture codex")
+    @profile = File.join(root, "authorized profile")
     [@state, @workspace, @home].each { |path| Dir.mkdir(path, 0o700) }
     File.write(@codex, "#!/bin/sh\nexec #{Shellwords.escape(RbConfig.ruby)} --disable-gems -x \"$0\" \"$@\"\n#!/usr/bin/env ruby\n#{FIXTURE}")
     File.chmod(0o700, @codex)
@@ -143,7 +144,7 @@ class AgentRunsHttpTest
     missing_home = request(:post, "/agents", 400, input)
     assert(missing_home["error"].include?("CODEX_HOME"), "missing Codex home error")
     assert(!File.exist?(File.join(@root, "authorized profile")), "preflight must not create a profile")
-    Dir.mkdir(File.join(@root, "authorized profile"), 0o700)
+    prepare_codex_home
     restart_host
     request(:get, "/projects", 401, nil, false)
     assert(request(:get, "/projects", 200)["projects"].map { |project| project["key"] } == %w[unavailable atlas], "host catalog still works")
@@ -247,7 +248,7 @@ class AgentRunsHttpTest
   end
 
   def run_delegation
-    Dir.mkdir(File.join(@root, "authorized profile"), 0o700)
+    prepare_codex_home
     start_host(@codex)
     parent, initial = callback_run("Receive callback evidence", 1)
     parent_path = "/agents/#{parent.fetch('key')}"
@@ -506,11 +507,21 @@ class AgentRunsHttpTest
     File.file?(path) ? File.readlines(path).map { |line| JSON.parse(line) } : []
   end
 
+  def prepare_codex_home
+    Dir.mkdir(@profile, 0o700)
+    return if File::ALT_SEPARATOR
+
+    sub = File.join(@profile, "sub")
+    Dir.mkdir(sub, 0o700)
+    File.symlink(sub, File.join(@root, "link"))
+    @profile = File.join(@root, "link", "..")
+  end
+
   def start_host(codex)
     @output = File.join(@root, "host.log")
     @errors = File.join(@root, "host-errors.log")
     env = { "HOME" => @home, "PATH" => "/usr/bin:/bin", "TNEXT_STATE_DIR" => @state, "TNEXT_PORT" => "0", "TNEXT_CODEX" => codex }
-    env["CODEX_HOME"] = File.join(@root, ".", "authorized profile")
+    env["CODEX_HOME"] = @profile
     @pid = Process.spawn(env, *@command, unsetenv_others: true, in: File::NULL, out: @output, err: @errors)
     @port = wait_for("host startup") do
       match = File.read(@output).match(%r{http://127\.0\.0\.1:(\d+)})

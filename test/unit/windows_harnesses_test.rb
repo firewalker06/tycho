@@ -94,12 +94,13 @@ def check_codex_service(root)
   Dir.mkdir(home)
   File.write(cli, <<~SCRIPT)
     #!/bin/sh
-    printf '%s|%s\n' "$CODEX_HOME" "$*" >> "$CALLS"
+    cd -P "$CODEX_HOME" || exit 2
+    printf '%s|%s\n' "$PWD" "$*" >> "$CALLS"
     case "$*" in
       "login status")
         echo "private-fixture-value" >&2
+        if [ ! -f signed-in ]; then echo "Not logged in" >&2; exit 1; fi
         case "$RESULT" in
-          signed-out) echo "Not logged in" >&2; exit 1 ;;
           failed) exit 2 ;;
         esac ;;
       "debug models") echo '[]' ;;
@@ -127,14 +128,31 @@ def check_codex_service(root)
     assert(!File.exist?(calls) && !File.exist?(profile))
 
     Dir.mkdir(profile)
-    ENV["CODEX_HOME"] = File.join(root, ".", "authorized home")
-    registry.check_auth("codex")
-    row = registry.profiles(true).first
-    equal("authenticated", row.dig("auth_snapshot", "state"))
-    equal(true, row["can_run"])
-    equal([[cli], profile], [registry.execution("codex").first, registry.execution("codex")[1]["CODEX_HOME"]])
-    equal(["login status", "debug models", "--version"].map { |args| "#{profile}|#{args}" }, File.readlines(calls, chomp: true))
+    sub = File.join(profile, "sub")
+    Dir.mkdir(sub)
+    File.symlink(sub, File.join(root, "link"))
+    marker = File.join(profile, "signed-in")
+    File.write(marker, "")
+    Dir.chdir(root) do
+      [File.join(root, "link", ".."), "link/.."].each do |configured|
+        ENV["CODEX_HOME"] = configured
+        registry.refresh
+        registry.check_auth("codex")
+        row = registry.profiles(true).first
+        equal("authenticated", row.dig("auth_snapshot", "state"))
+        equal(true, row["can_run"])
+        command, env, = registry.execution("codex")
+        equal([cli], command)
+        assert(File.identical?(profile, env.fetch("CODEX_HOME")))
+        equal(["login status", "debug models", "--version"].map { |args| "#{profile}|#{args}" }, File.readlines(calls, chomp: true))
+        File.truncate(calls, 0)
+      end
+    end
+    ENV["CODEX_HOME"] = File.join(root, "link", "..")
+    File.unlink(marker)
+    File.write(File.join(root, "signed-in"), "")
     %w[signed-out failed].each do |result|
+      File.write(marker, "") if result == "failed"
       ENV["RESULT"] = result
       registry.check_auth("codex")
       snapshot = registry.profiles.first.fetch("auth_snapshot")
