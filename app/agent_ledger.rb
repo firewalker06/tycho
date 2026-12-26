@@ -311,6 +311,17 @@ class TnextAgentLedger
   def catalog_row(agent, project, name, check, tree)
     href = escape(agent_href(agent))
     icon, status = row_status(agent)
+    meta = agent_metadata(agent, project["name"])
+    description = "#{project['name']}, #{status}"
+    <<~HTML
+      <li class="catalog-agent" data-refresh-key="#{href}">#{check}<a href="#{href}" aria-label="#{escape(name)}" aria-description="#{escape(description)}">
+        <span class="catalog-row-mark" data-status="#{icon}" role="img" aria-label="#{status}" title="#{status}">#{TnextCatalogIcons.draw(icon)}<span class="sr-only">#{status}</span></span>
+        <span class="catalog-agent-name"><strong><span>#{highlight(name)}</span></strong><small>#{meta}</small></span>
+      </a>#{tree}</li>
+    HTML
+  end
+
+  def agent_metadata(agent, project_name)
     meta = []
     stamp = activity(agent)
     if stamp.positive?
@@ -320,21 +331,17 @@ class TnextAgentLedger
       meta << %(<time class="#{freshness}" datetime="#{Time.at(stamp).utc.iso8601}">#{value}</time>)
     end
     meta << "Archived · read-only" if agent["archived"]
-    meta << highlight(project["name"])
+    meta << highlight(project_name) unless project_name.to_s.empty?
     meta << owner_mark(agent) if @server_count > 1
     harness = agent["agent"]
-    if harness && !harness.empty?
+    if harness.is_a?(String) && !harness.empty?
       logo = harness == "codex" ? '<img src="/harness-logos/openai-blossom-dark.svg" alt="" width="13" height="13">' : ""
       meta << %(<span class="catalog-harness">#{logo}#{escape(harness)}</span>)
     end
-    meta.concat([agent["model"], agent["reasoning_effort"]].filter_map { |value| escape(value) if value && !value.empty? })
-    description = "#{project['name']}, #{status}"
-    <<~HTML
-      <li class="catalog-agent" data-refresh-key="#{href}">#{check}<a href="#{href}" aria-label="#{escape(name)}" aria-description="#{escape(description)}">
-        <span class="catalog-row-mark" data-status="#{icon}" role="img" aria-label="#{status}" title="#{status}">#{TnextCatalogIcons.draw(icon)}<span class="sr-only">#{status}</span></span>
-        <span class="catalog-agent-name"><strong><span>#{highlight(name)}</span></strong><small>#{meta.join(' / ')}</small></span>
-      </a>#{tree}</li>
-    HTML
+    meta.concat([agent["model"], agent["reasoning_effort"]].filter_map do |value|
+      escape(value) if value.is_a?(String) && !value.empty?
+    end)
+    meta.join(" / ")
   end
 
   def row_status(agent)
