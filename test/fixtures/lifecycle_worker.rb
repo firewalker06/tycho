@@ -25,7 +25,9 @@ schema = option("--output-schema")
 output = option("-o")
 File.open("launches.jsonl", "a") do |log|
   log.puts JSON.generate(prompt: prompt, resumed: resumed, session: session, workspace: File.basename(Dir.pwd),
-    sandbox: option("--sandbox"), model: option("--model"), effort: option("-c"), schema: schema, output: output)
+    sandbox: option("--sandbox"), full_access: ARGV.include?("--dangerously-bypass-approvals-and-sandbox"),
+    config: ARGV.select { |value| value.start_with?("sandbox_mode=") },
+    model: option("--model"), effort: option("-c"), schema: schema, output: output)
 end
 gate("allow-session") if prompt.include?("Continue from a fresh context.") && File.exist?("hold-handoff")
 puts JSON.generate(type: "thread.started", thread_id: session)

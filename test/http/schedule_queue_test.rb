@@ -45,11 +45,13 @@ class ScheduleQueueHost < LifecycleHost
 
   # Leaves a schedule whose session was stopped with two messages in its queue.
   def stopped_session(key)
+    target = create("Restricted session", sandbox_mode: "read-only")["key"] if key == "paused-queue"
     api("/schedules", {key: key, name: key, project_key: "atlas", agent: "codex", cron: "* * * * *", timezone: "UTC",
-      message: "Occurrence of #{key} [stop]"}, status: 201)
+      agent_key: target, message: "Occurrence of #{key} [stop]"}, status: 201)
     count = launches.size
     agent = api("/schedules/#{key}/run", {client_request_id: "client-run-#{key}"}).dig("agent", "key")
     wait_for("scheduled provider") { launches.size == count + 1 }
+    equal(target ? ["read-only", false] : [nil, true], launches.last.values_at("sandbox", "full_access"))
     entries = %w[First Second].map do |label|
       api("/agents/#{agent}/messages", {prompt: "#{label} message for #{key}", start: false}, status: 202).dig("queue_entry", "id")
     end
@@ -91,6 +93,9 @@ class ScheduleQueueHost < LifecycleHost
     equal([[], count + 2], [waiting(agent), launches.size])
     assert(launches.last["prompt"].include?("Second message for #{key}"))
     equal(before, schedule(key))
+    launches.drop(count).each do |launch|
+      equal(status == "paused" ? [false, ['sandbox_mode="read-only"']] : [true, []], launch.values_at("full_access", "config"))
+    end
   end
 end
 

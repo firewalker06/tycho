@@ -217,6 +217,20 @@ async function main() {
     }
     console.log("Saved conversation passed after a second host restart");
 
+    for (const adapter of ["codex", ...providers]) {
+      const marker = "full-" + randomUUID();
+      const form = spec({ key: adapter, adapter }, "Start", marker);
+      const agent = await create({ ...form, sandbox_mode: "danger-full-access" });
+      const first = await terminal(agent.key, 1);
+      saved(first, expected(adapter, "Start", marker));
+      await api("/agents/" + agent.key + "/messages", "POST",
+        { prompt: prompt("Resume", marker), start: true, client_request_id: randomUUID() });
+      const resumed = await terminal(agent.key, 2);
+      saved(resumed, expected(adapter, "Resume", marker));
+      assert.equal(resumed.session_id, first.session_id);
+    }
+    console.log("Full access start and resume passed for all six adapters");
+
     if (chrome) {
       const { chromium } = require(process.env.ENTRY_PLAYWRIGHT || "playwright");
       browser = await chromium.launch(process.env.CHROME_PATH
@@ -233,7 +247,10 @@ async function main() {
           await form.getByRole("button", { name: "Options" }).click();
           await form.locator("#task-advanced > summary").click();
           await form.locator('select[name="agent"]').selectOption("pi");
-          const modelInput = form.locator('input[name="model"]');
+          assert.equal(await form.locator('[name="sandbox_mode"]').inputValue(), "danger-full-access");
+          await form.locator('[name="sandbox_mode"]').selectOption("read-only");
+          await form.locator('select[name="model"]').selectOption({ label: "Custom ID…" });
+          const modelInput = form.locator("#task-custom-model input");
           await modelInput.fill(model("pi"));
           await modelInput.press("Tab");
           await form.locator('select[name="reasoning_effort"]').selectOption("high");
@@ -246,6 +263,7 @@ async function main() {
           const response = await created;
           assert(response.ok(), response.ok() ? "" : await response.text());
           browserAgent = (await response.json()).agent;
+          assert.equal(browserAgent.sandbox_mode, "read-only");
           assert.equal(browserAgent.reasoning_effort, "high");
           saved(await terminal(browserAgent.key, 1), expected("pi", "Start", browserMarker));
           await page.goto(base + "/ui#agent/" + browserAgent.key);

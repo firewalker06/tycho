@@ -3,6 +3,7 @@
 module TnextOpenCodeAdapter
   def self.command(run)
     args = ["run", "--format", "json", "--dir", run.workspace] + run.model_args + run.effort_args("--variant")
+    args << "--auto" if run.sandbox == "danger-full-access"
     args.concat(["--session", run.session]) unless run.session.empty?
     args
   end
