@@ -125,9 +125,13 @@ module TnextShellNavigation
     #app[data-main-tab] #shell-more-items :is(a, button) .icon { width: 20px; height: 20px; color: var(--muted); flex: 0 0 28px; }
     #app[data-main-tab] #more-settings, #app[data-main-tab] #shell-host-actions button { min-height: 50px; }
     #app[data-main-tab] #shell-more-items small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; font-weight: 400; }
-    #shell-host-actions { border-top: 1px solid var(--border); padding-top: 4px; margin-top: 4px; }
+    #shell-host-actions {
+      --restart-danger: var(--theme-danger, #ff5555);
+      border-top: 1px solid var(--border); padding-top: 4px; margin-top: 4px;
+    }
+    :root[data-appearance="light"] #shell-host-actions { --restart-danger: var(--theme-danger, #8c3045); }
     #app[data-main-tab] #shell-host-actions [data-shell-host="restart"]:enabled,
-    #app[data-main-tab] #shell-host-actions [data-shell-host="restart"]:enabled .icon { color: var(--danger); }
+    #app[data-main-tab] #shell-host-actions [data-shell-host="restart"]:enabled .icon { color: var(--restart-danger); }
     #shell-host-actions button:disabled { color: var(--muted); opacity: 1; cursor: default; }
     #shell-host-dialog {
       width: min(420px, calc(100% - 24px)); padding: 18px; border: 1px solid var(--border);

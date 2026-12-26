@@ -334,11 +334,13 @@ class TnextAgentLedger
     meta << highlight(project_name) unless project_name.to_s.empty?
     meta << owner_mark(agent) if @server_count > 1
     harness = agent["agent"]
-    if harness && !harness.empty?
+    if harness.is_a?(String) && !harness.empty?
       logo = harness == "codex" ? '<img src="/harness-logos/openai-blossom-dark.svg" alt="" width="13" height="13">' : ""
       meta << %(<span class="catalog-harness">#{logo}#{escape(harness)}</span>)
     end
-    meta.concat([agent["model"], agent["reasoning_effort"]].filter_map { |value| escape(value) if value && !value.empty? })
+    meta.concat([agent["model"], agent["reasoning_effort"]].filter_map do |value|
+      escape(value) if value.is_a?(String) && !value.empty?
+    end)
     meta.join(" / ")
   end
 

@@ -169,6 +169,11 @@ async function checkHostActions(browser) {
     await restart.waitFor();
     assert(await restart.isEnabled());
     assert.match(await restart.innerText(), /Reload Remote UI/);
+    const colors = await restart.evaluate(button => [
+      getComputedStyle(button.querySelector("span")).color,
+      getComputedStyle(button.querySelector(".icon")).color,
+    ]);
+    assert.deepEqual(colors, ["rgb(255, 85, 85)", "rgb(255, 85, 85)"]);
     await page.keyboard.press("End");
     assert(await hasRestoredFocus(restart));
     await page.keyboard.press("Enter");
