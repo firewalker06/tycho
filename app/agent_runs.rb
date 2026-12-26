@@ -826,8 +826,7 @@ class TnextAgentRuns
     prompt = body.fetch("prompt", template["prompt"]).to_s.strip
     name = body["name"].to_s.strip
     sandbox = body["sandbox_mode"].to_s.strip
-    sandbox = template["sandbox_mode"].to_s.strip if sandbox.empty?
-    sandbox = "workspace-write" if sandbox.empty?
+    sandbox = template["sandbox_mode"] if sandbox.empty?
     agent, model, effort = creation_harness_settings(body, template)
     start = %w[true yes on 1].include?(body["start"].to_s.downcase)
     style_mode, style = creation_style(body["response_style_mode"], template["response_style"])
@@ -917,11 +916,15 @@ class TnextAgentRuns
     if !requested_workspace.empty? && (requested_workspace.include?("\0") || File.expand_path(requested_workspace) != File.expand_path(workspace))
       raise RequestError.new(400, "Use the configured project workspace", true)
     end
-    raise RequestError.new(400, "Unsupported sandbox mode: #{sandbox}", true) unless %w[workspace-write read-only].include?(sandbox)
+    validate_sandbox(sandbox)
     validate_model(model, agent)
     unless effort.empty? || effort.match?(TnextHarnessRegistry::EFFORT)
       raise RequestError.new(400, agent == "codex" ? "Invalid Codex reasoning effort" : "Invalid harness reasoning effort", true)
     end
+  end
+
+  def validate_sandbox(mode)
+    raise RequestError.new(400, "Unsupported sandbox mode: #{mode}", true) unless TnextProjectDefaults::SANDBOX_MODES.key?(mode)
   end
 
   def creation_template(project, key)
@@ -1130,6 +1133,7 @@ class TnextAgentRuns
           current["provider_codex_home"] = home.empty? ? File.expand_path("~/.codex") : home
         end
         turn = TnextHarnessAdapters::Turn.new(current, schema, output, input, transport)
+        validate_sandbox(turn.sandbox)
         command, stdin = turn.launch(adapter, prefix, @worker_command)
         current["phase"] = "running"
         current["attempt_output_started_at"] = timestamp
@@ -1565,6 +1569,7 @@ class TnextAgentRuns
     candidate = events["session_id"].to_s
     session = candidate if session.to_s.empty? && candidate.match?(/\A[a-zA-Z0-9][a-zA-Z0-9._-]{0,255}\z/)
     record.reject { |field, _| PRIVATE_FIELDS.include?(field) }.merge(
+      "sandbox_mode" => TnextProjectDefaults.saved_sandbox(record),
       "session_id" => session, "context_pressure" => context_pressure(record, events),
       "context_replacement_pending" => !record["context_pending_at"].nil?,
       "status" => status, "running" => running, "last_result" => label, "archived" => record["archived"] == true,

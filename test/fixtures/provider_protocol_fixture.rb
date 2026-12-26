@@ -61,6 +61,13 @@ when "argv"
   args.pop
 end
 
+full = case provider
+       when "codex" then args.delete("--dangerously-bypass-approvals-and-sandbox")
+       when "claude" then args.delete("--dangerously-skip-permissions")
+       when "opencode" then args.delete("--auto")
+       when "pi" then !args.include?("--tools")
+       when "dsh" then args.include?("danger-full-access")
+       end
 case provider
 when "claude"
   native_id = pop_option(args, "--resume")
@@ -76,7 +83,8 @@ when "opencode"
   args[args.index("--dir") + 1] = Dir.pwd if File.identical?(args[args.index("--dir") + 1], Dir.pwd)
 when "pi"
   native_id = pop_option(args, "--session")
-  expected = %w[--mode] + [transport == "native" ? "rpc" : "json"] + %w[--tools read,grep,find,ls]
+  expected = %w[--mode] + [transport == "native" ? "rpc" : "json"]
+  expected.concat(%w[--tools read,grep,find,ls]) unless full
 when "agy"
   native_id = pop_option(args, "--conversation")
   check_schema(File.read(pop_option(args, "--json-schema")))
@@ -89,20 +97,21 @@ when "dsh"
   raise "Wrong native profile overlay" unless config == [
     { "id" => "agent-default-model", "config" => { "provider" => "deepseek-official", "model" => model, "reasoningEffort" => effort } }
   ]
-  expected = %w[--profile headless --json --permission-mode read-only --approval-policy never -- -]
+  expected = %w[--profile headless --json --permission-mode] + [full ? "danger-full-access" : "read-only"] + %w[--approval-policy never -- -]
 when "codex"
   check_schema(File.read(pop_option(args, "--output-schema")))
   last_message = pop_option(args, "-o")
   expected = ["exec"]
   if args[1] == "resume"
     expected << "resume"
+    raise "Wrong resume sandbox" unless full || pop_option(args, "-c") == 'sandbox_mode="read-only"'
     native_id = args.delete_at(args.index("--") - 1)
   else
-    raise "Wrong sandbox" unless pop_option(args, "--sandbox") == "read-only"
+    raise "Wrong sandbox" unless full || pop_option(args, "--sandbox") == "read-only"
     raise "Wrong Codex workspace" unless File.identical?(pop_option(args, "-C"), Dir.pwd)
   end
   expected.concat(%w[--json --skip-git-repo-check --])
-  expected << "-" if transport == "stdin"
+  expected << "-" if %w[native stdin].include?(transport)
 end
 
 raise "Unexpected #{provider} argv #{args.inspect}" unless args == expected
@@ -131,6 +140,7 @@ end
 
 prompt = prompt.split(/\n\n(?:For this first prompt only, |Return agent_title_suggestion only if )/, 2).first
 instruction, marker = prompt.split(" | ", 2)
+raise "Wrong access for #{provider}" unless provider == "agy" || !!full == marker.include?("\nfull-")
 raise "Wrong prompt bytes" unless %w[Start Resume Authenticate Stale Drift].include?(instruction) &&
   marker && marker.start_with?("café\n") && marker.end_with?("\n--literal 'test'")
 raise "Wrong start/resume action" unless (instruction == "Resume" || instruction == "Drift") == !native_id.nil?

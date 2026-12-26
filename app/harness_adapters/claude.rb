@@ -4,7 +4,8 @@ module TnextClaudeAdapter
   def self.command(run)
     session = run.session
     session_args = session.empty? ? ["--session-id", SecureRandom.uuid] : ["--resume", session]
-    run.model_args + run.effort_args("--effort") +
+    permissions = run.sandbox == "danger-full-access" ? ["--dangerously-skip-permissions"] : []
+    run.model_args + run.effort_args("--effort") + permissions +
       ["--print", "--output-format", "stream-json", "--verbose"] + session_args +
       ["--json-schema", File.read(run.schema)]
   end

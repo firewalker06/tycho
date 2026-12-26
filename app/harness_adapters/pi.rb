@@ -3,7 +3,7 @@
 module TnextPiAdapter
   def self.command(run)
     args = ["--mode", run.transport ? "json" : "rpc"] + run.model_args + run.effort_args("--thinking")
-    args.concat(["--tools", "read,grep,find,ls"])
+    args.concat(["--tools", "read,grep,find,ls"]) unless run.sandbox == "danger-full-access"
     args.concat(["--session", run.session]) unless run.session.empty?
     args
   end

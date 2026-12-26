@@ -6,8 +6,8 @@ require_relative "worker_continuation"
 
 module TnextAgentCLI
   OPTIONS = {
-    "create" => ["PROJECT_KEY PROMPT [--model MODEL] [--harness HARNESS] [--name NAME] [--template KEY] [--run] [--minimal] [--parent-agent KEY|--root]",
-                 2, 2, %w[--model --harness --name --template --run --minimal --parent-agent --root]],
+    "create" => ["PROJECT_KEY PROMPT [--model MODEL] [--harness HARNESS] [--name NAME] [--template KEY] [--sandbox MODE] [--run] [--minimal] [--parent-agent KEY|--root]",
+                 2, 2, %w[--model --harness --name --template --sandbox --run --minimal --parent-agent --root]],
     "list" => ["[PROJECT_KEY] [--archived|--include-archived]", 0, 1, %w[--archived --include-archived]],
     "status" => ["AGENT_KEY", 1, 1, []],
     "focus" => ["AGENT_KEY [--file PATH --revision N]", 1, 1, %w[--file --revision]],
@@ -21,7 +21,8 @@ module TnextAgentCLI
     "pr-diff remove" => ["AGENT_KEY URL_OR_ID", 2, 2, []]
   }.freeze
   COMMON = "[--server KEY] [--json]"
-  CREATE_FIELDS = { "--model" => "model", "--harness" => "agent", "--name" => "name", "--template" => "template_key" }.freeze
+  CREATE_FIELDS = { "--model" => "model", "--harness" => "agent", "--name" => "name", "--template" => "template_key",
+                    "--sandbox" => "sandbox_mode" }.freeze
 
   def self.run(args)
     action, *arguments = args
@@ -42,6 +43,11 @@ module TnextAgentCLI
     if arguments.length == 1 && TnextCLI::HELP_FLAGS.include?(arguments[0])
       puts "Usage: #{usage(action, spec)}"
       puts "  --minimal  Request a brief reply for this prompt." if spec[3].include?("--minimal")
+      if action == "create"
+        puts "  --sandbox accepts read-only, workspace-write or danger-full-access."
+        puts "  The template sets the default. Full access lets commands change files outside the workspace."
+        puts "  Antigravity always uses plan mode and the sandbox."
+      end
       return
     end
 
@@ -277,7 +283,9 @@ module TnextAgentCLI
 
   def self.message(action, key, result)
     case action
-    when "create" then "Created #{object_field(result, 'agent')['key']}."
+    when "create"
+      agent = object_field(result, "agent")
+      "Created #{agent['key']}. Sandbox: #{agent['sandbox_mode']}."
     when "clone" then "Cloned #{key} to #{object_field(result, 'agent')['key']}."
     when "list"
       agents = result.fetch("agents")
@@ -285,7 +293,7 @@ module TnextAgentCLI
     when "status"
       agent = object_field(result, "agent")
       fields = { "Key" => "key", "Name" => "name", "Project" => "project_key", "Harness" => "agent",
-                 "Model" => "model", "Status" => "status", "Runs" => "run_count", "Workspace" => "workspace",
+                 "Model" => "model", "Sandbox" => "sandbox_mode", "Status" => "status", "Runs" => "run_count", "Workspace" => "workspace",
                  "Started" => "started_at", "Finished" => "finished_at", "Exit" => "last_exit_code" }
       fields.map { |label, field| "#{label}\t#{agent[field]}" } + ["Archived\t#{agent['archived']}"]
     when "run" then "Start accepted for #{key}."

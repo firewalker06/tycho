@@ -5,11 +5,18 @@ module TnextCodexAdapter
     session = run.session
     args = ["exec"]
     args << "resume" unless session.empty?
-    args.concat(["--sandbox", run.sandbox]) if session.empty?
     args.concat(["--json", "--output-schema", run.schema, "-o", run.output, "--skip-git-repo-check"])
     args.concat(["-C", run.workspace]) if session.empty?
     args.concat(run.model_args)
     args.concat(["-c", "model_reasoning_effort=\"#{run.effort}\""]) unless run.effort.empty?
+    if run.sandbox == "danger-full-access"
+      args << "--dangerously-bypass-approvals-and-sandbox"
+    elsif session.empty?
+      args.concat(["--sandbox", run.sandbox])
+    else
+      # Codex resume accepts sandbox settings through config, not --sandbox.
+      args.concat(["-c", "sandbox_mode=\"#{run.sandbox}\""])
+    end
     args << session unless session.empty?
     args << "--"
     args << "-" unless %w[argv file].include?(run.transport)

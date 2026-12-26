@@ -84,7 +84,7 @@ module TnextAgentLifecycle
     options["template_key"] = saved_template if options["template_key"].empty?
     options["agent"] = options["agent"].downcase
     options["agent"] = TnextProjectDefaults::HARNESS if options["agent"].empty?
-    options["sandbox_mode"] = "workspace-write" if options["sandbox_mode"].empty?
+    options["sandbox_mode"] = TnextProjectDefaults.saved_sandbox(record) if options["sandbox_mode"].empty?
     if options["name"].empty?
       raise TnextAgentRuns::RequestError.new(400, "Name is required")
     end

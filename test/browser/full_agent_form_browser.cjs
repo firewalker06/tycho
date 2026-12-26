@@ -119,6 +119,12 @@ async function exercise(browser, product, width, height) {
     await quickPrompt.waitFor();
     assert.equal(await quickPrompt.evaluate(node => node === document.activeElement), true);
     await quickPrompt.fill(quickText);
+    if (!original) {
+      const access = quick.locator('[name="sandbox_mode"]');
+      await access.and(quick.locator("select:enabled")).waitFor();
+      assert.equal(await access.inputValue(), "workspace-write");
+      await access.selectOption("danger-full-access");
+    }
     await quickPrompt.press("End");
     await quickPrompt.press("Shift+Enter");
     await page.keyboard.insertText("Return the fixture result.");
@@ -131,6 +137,7 @@ async function exercise(browser, product, width, height) {
     const reply = await quickReply;
     assert.equal(reply.status(), 201);
     const { agent: started } = await reply.json();
+    if (!original) assert.equal(started.sandbox_mode, "danger-full-access");
     await waitAt("#agent/" + encodeURIComponent(started.key));
     assert.deepEqual([posts.length, posts[before].start, posts[before].project_key, await count()],
       [before + 1, true, "atlas", agentCount + 1]);
@@ -171,6 +178,9 @@ async function exercise(browser, product, width, height) {
         responseStyle.choices);
       assert.equal(await style.inputValue(), responseStyle.default);
       assert.equal(responseStyle.default, "template");
+      const access = form.locator('[name="sandbox_mode"]');
+      assert.equal(await access.inputValue(), "workspace-write");
+      await access.selectOption("read-only");
     }
     await name.fill("Saved draft");
     await style.selectOption("disabled");
@@ -189,6 +199,7 @@ async function exercise(browser, product, width, height) {
     await openAdvanced();
     assert.equal(await name.inputValue(), "Saved draft");
     assert.equal(await style.inputValue(), "disabled");
+    if (!original) assert.equal(await form.locator('[name="sandbox_mode"]').inputValue(), "read-only");
     assert.equal(await model.inputValue(), "gpt-5");
     await form.getByRole("button", { name: "Cancel", exact: true }).click();
     await waitAt(projectHash);
@@ -209,6 +220,7 @@ async function exercise(browser, product, width, height) {
       ["atlas", false, "custom", "workspace-write"]);
     const storedIdle = (await vm.json("/agents/" + encodeURIComponent(idle.key))).agent;
     assert.equal(storedIdle.model, "gpt-5");
+    if (!original) assert.equal(storedIdle.sandbox_mode, "workspace-write");
     assert.equal(storedIdle.running, false);
     assert.equal(storedIdle.run_count, 0);
 
