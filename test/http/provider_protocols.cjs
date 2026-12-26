@@ -67,8 +67,8 @@ async function main() {
 
   async function start(missing = false) {
     const env = { HOME: home, PATH: "/usr/bin:/bin", TMPDIR: root, LANG: "en_US.UTF-8",
-      TNEXT_STATE_DIR: state, TNEXT_PORT: "0", TYCHO_GITHUB_TOKEN: "fixture-server-only", TYCHO_REMOTE_TOKEN: "fixture-server-only" };
-    for (const adapter of ["codex", ...providers]) env["TNEXT_" + adapter.toUpperCase()] =
+      TYCHO_STATE_DIR: state, TYCHO_PORT: "0", TYCHO_GITHUB_TOKEN: "fixture-server-only", TYCHO_REMOTE_TOKEN: "fixture-server-only" };
+    for (const adapter of ["codex", ...providers]) env["TYCHO_" + adapter.toUpperCase()] =
       executable(adapter) + (missing ? ".absent" : "");
     logs = "";
     child = spawn(command[0], command.slice(1), { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });

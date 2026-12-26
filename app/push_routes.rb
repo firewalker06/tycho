@@ -22,7 +22,7 @@ class TnextPush
 
   def initialize(state_dir, runs, catalog_path)
     @state = TnextLocalState.new(state_dir)
-    @relay = ENV["TNEXT_PUSH_RELAY_ORIGIN"].to_s
+    @relay = ENV["TYCHO_PUSH_RELAY_ORIGIN"].to_s
     @subject = ENV.fetch("WEB_PUSH_VAPID_SUBJECT", "mailto:tycho@example.com")
     @keys = load_keys
     @records = TnextNotificationRecords.new(state_dir, runs, catalog_path)

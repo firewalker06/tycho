@@ -54,7 +54,7 @@ class TnextHarnessDiscovery
   end
 
   def self.codex_problem(command, env)
-    return "Codex executable missing. Set TNEXT_CODEX to the full path of the Codex CLI and restart Tycho Next." if command.empty?
+    return "Codex executable missing. Set TYCHO_CODEX to the full path of the Codex CLI and restart Tycho Next." if command.empty?
 
     home = env["CODEX_HOME"]
     if home && !home.empty? && !File.directory?(home)

@@ -19,19 +19,21 @@ browser. Run `ruby --version` to check your interpreter. Use Git for project
 change views. To run agents, install an agent CLI and set up its provider access.
 
 From the repository root, start the host with a private state directory.
+For an existing service, follow the [environment migration](docs/CLI.md#environment-migration)
+before you restart it.
 
 ```sh
 mkdir -p "$HOME/.local/share/tycho-next"
 chmod 700 "$HOME/.local/share/tycho-next"
-TNEXT_STATE_DIR="$HOME/.local/share/tycho-next" bin/tycho-next
+TYCHO_STATE_DIR="$HOME/.local/share/tycho-next" bin/tycho-next
 ```
 
 Open the URL that the host prints. The default address is `127.0.0.1` and the
-default port is `7583`. Set `TNEXT_PORT` to change the port. For a temporary
-test, set `TNEXT_PORT=0` to use a free port.
+default port is `7583`. Set `TYCHO_PORT` to change the port. For a temporary
+test, set `TYCHO_PORT=0` to use a free port.
 
 The default loopback start allows access without a token. To enable token
-access, add `remote-token` to the state directory or set `TNEXT_TOKEN_FILE` to
+access, add `remote-token` to the state directory or set `TYCHO_TOKEN_FILE` to
 a private token file. In the browser, enter the token in **Remote token** and
 select **Save**. For access from another device, use a private token and an
 HTTPS proxy.
@@ -57,7 +59,7 @@ diagnostics, restart, updates, schedule management, and differences from the Tyc
 ### Codex in a service
 
 The service can have a different `PATH` and `HOME` from your shell. Set
-`TNEXT_CODEX` to the full path of the installed CLI. Set `CODEX_HOME` to an
+`TYCHO_CODEX` to the full path of the installed CLI. Set `CODEX_HOME` to an
 existing directory that the service user has permission to use for the intended
 account. Use absolute paths in the service configuration. Tycho Next uses these
 settings for discovery, authentication checks and agent runs.
@@ -66,11 +68,11 @@ For an isolated account, run these commands as the service user with the
 service's `HOME`. Replace the executable path with your installation path.
 
 ```sh
-export TNEXT_CODEX="/absolute/path/to/codex"
+export TYCHO_CODEX="/absolute/path/to/codex"
 export CODEX_HOME="$HOME/.codex-tycho"
 mkdir -m 700 "$CODEX_HOME"
-"$TNEXT_CODEX" login
-"$TNEXT_CODEX" login status
+"$TYCHO_CODEX" login
+"$TYCHO_CODEX" login status
 ```
 
 To use an existing authorized home, set `CODEX_HOME` to that directory and
@@ -141,8 +143,8 @@ test/runners/build_spinel.sh "$ci_dir/spinel"
 test/runners/offline_checks.sh "$ci_dir/native" --spinel "$ci_dir/spinel/bin/spinel"
 ```
 
-On Windows, use the pinned Spinel revision and the Windows patches in `docs/`. To check a compiled executable from PowerShell, set `$env:TNEXT_BINARY` to its full path.
+On Windows, use the pinned Spinel revision and the Windows patches in `docs/`. To check a compiled executable from PowerShell, set `$env:TYCHO_BINARY` to its full path.
 
 ```powershell
-ruby test/runners/verify_host.rb --target native --offline --group runtime --binary "$env:TNEXT_BINARY"
+ruby test/runners/verify_host.rb --target native --offline --group runtime --binary "$env:TYCHO_BINARY"
 ```

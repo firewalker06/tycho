@@ -50,10 +50,10 @@ module TnextTaskViews
                 <div id="task-runtime-options">
                   <div class="task-execution-fields">
                     <label>Harness<select name="agent" aria-describedby="task-harness-help"></select></label>
-                    <label>Model<input name="model" placeholder="Default" maxlength="128"></label>
+                    <label>Model<select name="model"></select></label>
+                    <label id="task-custom-model" hidden>Custom model ID<input autocomplete="off" maxlength="128"></label>
                     <label>Effort<select name="reasoning_effort"></select></label>
                   </div>
-                  <label id="task-model-choices" hidden>Suggested model <select name="suggested_model"></select></label>
                 </div>
                 <details id="task-advanced" hidden>
                   <summary>Advanced <small id="task-advanced-label"></small></summary>
@@ -336,7 +336,8 @@ module TnextTaskViews
     #task-options .task-project { grid-template-columns: auto minmax(0, 1fr); gap: 8px; margin: 0; font-size: 14px; }
     #task-options :is(input, select) { min-height: 44px; }
     #task-options .task-project select { min-height: 34px; }
-    .task-execution-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .task-execution-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr); }
+    #task-custom-model { grid-column: 1 / -1; }
     #task-form-status:empty, #task-form-error:empty, #task-agent-status:empty { display: none; }
     #task-form-error { color: var(--ink); }
     .task-form-footer { border-top: 1px solid var(--border); }
@@ -478,7 +479,10 @@ module TnextTaskViews
         const harness = field("agent");
         const model = field("model");
         const effort = field("reasoning_effort");
-        const suggestedModel = field("suggested_model");
+        const customModel = byId("task-custom-model");
+        const customInput = customModel.querySelector("input");
+        const customOption = new Option("Custom ID…");
+        const modelId = () => model.selectedOptions[0] === customOption ? customInput.value : model.value;
         const advanced = byId("task-advanced");
         const runtimeOptions = byId("task-runtime-options");
         const workspaceLabel = byId("task-workspace-path");
@@ -627,9 +631,9 @@ module TnextTaskViews
         function showProject() {
           byId("task-project-name").textContent = project.selectedOptions[0]?.textContent || "Project unavailable";
           byId("task-model-label").textContent =
-            [harness.value || "codex", model.value.trim() || "default", effort.value].filter(Boolean).join(" · ");
+            [harness.value || "codex", modelId().trim() || "default", effort.value].filter(Boolean).join(" · ");
           byId("task-advanced-label").textContent =
-            [style.selectedOptions[0]?.textContent, harness.value, model.value.trim(), effort.value].filter(Boolean).join(" · ");
+            [style.selectedOptions[0]?.textContent, harness.value, modelId().trim(), effort.value].filter(Boolean).join(" · ");
         }
 
         const formDraftKey = key => "tycho-next.new-agent-draft:" + key;
@@ -645,7 +649,7 @@ module TnextTaskViews
           fullDraft = { ...fullDraft, name: field("name").value, options: !options.hidden, advanced: advanced.open };
           if (changed === prompt || (optionData && !loadingOptions)) fullDraft.prompt = prompt.value;
           if (optionData && !loadingOptions) {
-            for (const key of executionFields) fullDraft[key] = field(key).value;
+            for (const key of executionFields) fullDraft[key] = key === "model" ? modelId() : field(key).value;
           }
           try { localStorage.setItem(formDraftKey(projectScope), JSON.stringify(fullDraft)); } catch {}
         }
@@ -657,7 +661,7 @@ module TnextTaskViews
 
         function showCreateState() {
           const locked = loadingOptions || !optionData;
-          project.disabled = harness.disabled = model.disabled = suggestedModel.disabled = style.disabled = locked;
+          project.disabled = harness.disabled = model.disabled = customInput.disabled = style.disabled = locked;
           if (locked) effort.disabled = true;
           run.disabled = locked || !project.value || !profile?.can_run;
           idle.disabled = locked || !project.value || !profile;
@@ -672,7 +676,7 @@ module TnextTaskViews
         }
 
         function renderEfforts(saved) {
-          const choices = profile?.model_suggestions.find(item => item.value === model.value.trim())?.effort_options;
+          const choices = profile?.model_suggestions.find(item => item.value === modelId().trim())?.effort_options;
           const available = choices?.allowed ?? profile?.reasoning_effort_suggestions ?? [];
           const next = saved ?? choices?.default ?? "";
           effort.replaceChildren(new Option("Default", ""), ...available.map(item => new Option(item, item)));
@@ -680,12 +684,22 @@ module TnextTaskViews
           effort.disabled = !available.length && !next;
         }
 
-        function showProfile(next, savedEffort = effort.value) {
+        function catalogOption(label, id) {
+          return new Option(label && label !== id ? label + " (" + id + ")" : id, id);
+        }
+
+        function showProfile(next, savedEffort = effort.value, savedModel) {
           profile = next;
           const models = profile?.model_suggestions || [];
-          suggestedModel.replaceChildren(new Option("Choose a model", ""), ...models.map(item => new Option(item.label || item.value, item.value)));
-          suggestedModel.value = models.some(item => item.value === model.value) ? model.value : "";
-          byId("task-model-choices").hidden = !models.length;
+          const id = savedModel ?? modelId();
+          const editing = savedModel === undefined && !customModel.hidden && (!id || document.activeElement === customInput);
+          model.replaceChildren(new Option("Default", ""), ...models.map(item => catalogOption(item.label, item.value)), customOption);
+          model.value = id;
+          customModel.hidden = !editing && model.selectedIndex !== -1 && model.selectedOptions[0] !== customOption;
+          if (!customModel.hidden) {
+            if (!editing) customInput.value = id;
+            model.selectedIndex = customOption.index;
+          }
           renderEfforts(savedEffort);
           help.textContent = profile ? profile.creation_help || "" : "Choose a supported harness.";
           showCreateState();
@@ -743,12 +757,12 @@ module TnextTaskViews
             if (draft?.prompt === undefined) prompt.value = activeTemplate?.prompt ?? "";
             workspaceLabel.textContent = activeProject?.path || "";
           }
-          harness.replaceChildren(...profiles.map(item => new Option(item.label || item.name, item.name)));
+          harness.replaceChildren(...profiles.map(item => catalogOption(item.label, item.name)));
           const key = draft?.agent || (defaults?.agent ?? (activeOwner ? "" : optionData.fallback_harness));
           preserveChoice(harness, key);
-          model.value = draft?.model ?? defaults?.model ?? "";
           const selectedProfile = profiles.find(item => item.name === key);
-          showProfile(selectedProfile, draft?.reasoning_effort ?? defaults?.reasoning_effort ?? "");
+          showProfile(selectedProfile, draft?.reasoning_effort ?? defaults?.reasoning_effort ?? "",
+            draft?.model ?? defaults?.model ?? "");
           void discover(selectedProfile, generation);
         }
 
@@ -806,6 +820,8 @@ module TnextTaskViews
           }
           project.replaceChildren();
           harness.replaceChildren();
+          model.replaceChildren();
+          customModel.hidden = true;
           style.replaceChildren();
           help.textContent = "";
           workspaceLabel.textContent = "";
@@ -835,18 +851,17 @@ module TnextTaskViews
         });
         style.addEventListener("change", showProject);
         harness.addEventListener("change", () => {
-          model.value = effort.value = "";
           const item = profiles.find(item => item.name === harness.value);
-          showProfile(item);
+          showProfile(item, "", "");
           void discover(item, ++formGeneration);
         });
-        suggestedModel.addEventListener("change", () => {
-          model.value = suggestedModel.value;
+        model.addEventListener("change", () => {
+          customModel.hidden = model.selectedOptions[0] !== customOption;
+          if (!customModel.hidden) customInput.value = "";
           renderEfforts();
           showProject();
         });
-        model.addEventListener("change", () => {
-          suggestedModel.value = Array.from(suggestedModel.options).some(item => item.value === model.value) ? model.value : "";
+        customInput.addEventListener("change", () => {
           renderEfforts();
           showProject();
         });
@@ -912,7 +927,7 @@ module TnextTaskViews
             payload.response_style_mode = style.value;
           }
           for (const key of ["name", "model", "reasoning_effort"]) {
-            const value = field(key).value.trim();
+            const value = (key === "model" ? modelId() : field(key).value).trim();
             if (value || (key !== "name" && defaults?.[key])) payload[key] = value;
           }
           if (fullForm) clearFullDraft();
@@ -1507,6 +1522,54 @@ module TnextTaskViews
           return panelPayload("conversation")?.body.querySelector("#task-conversation-settings");
         }
 
+        function updateSettingsLabel() {
+          byId("conversation-settings-label").textContent = conversationSettings()?.hidden === false
+            ? "Hide conversation settings" : "Conversation settings";
+        }
+
+        function updateMenuDetails(result) {
+          const { archived, projectKey, projectName, running, templateName, title, queued } = result.dataset;
+          const busy = running === "true";
+          const lifecycle = busy ? "Stops run and archives" : Number(queued) ? queued + " queued" : title;
+          byId("conversation-project-detail").textContent = projectName || projectKey;
+          byId("conversation-new-agent-detail").textContent = projectName || projectKey;
+          byId("conversation-settings-detail").textContent = archived === "true" ? "Archived read-only history"
+            : busy ? "Agent is running" : templateName || "Template";
+          byId("conversation-loop-detail").textContent = busy ? "Stop agent first" : "Run on a short schedule";
+          byId("conversation-edit-detail").textContent = busy ? "Stop agent first" : lifecycle;
+          byId("agent-archive-detail").textContent = lifecycle;
+        }
+
+        let menuRequest;
+        headerActions.addEventListener("toggle", () => {
+          menuRequest?.abort();
+          if (!headerActions.open) return;
+          menuRequest = new AbortController();
+          const { signal } = menuRequest;
+          const key = agentRoute(current)?.key;
+          const projectKey = fragment.firstElementChild?.dataset.projectKey;
+          const currentMenu = () => !signal.aborted && headerActions.open && agentRoute(current)?.key === key &&
+            fragment.firstElementChild?.dataset.projectKey === projectKey;
+          const diff = byId("conversation-diff-detail");
+          const review = byId("review-menu-detail");
+          if (headerAction("[data-conversation-diff]").getClientRects().length) {
+            diff.textContent = "Workspace status unknown";
+            request("/projects/" + segment(projectKey) + "/git/status", { signal }).then(({ git }) => {
+              if (!currentMenu() || git.truncated) return;
+              const count = git.dirty_files;
+              diff.textContent = git.dirty ? count + (count === 1 ? " dirty file" : " dirty files") : "Workspace clean";
+            }).catch(() => {});
+          }
+          if (headerAction("[data-review-menu]").getClientRects().length) {
+            review.textContent = "Pull requests unavailable";
+            request("/agents/" + segment(key) + "/pull-requests", { signal }).then(({ pull_requests }) => {
+              if (!currentMenu()) return;
+              const count = pull_requests.length;
+              review.textContent = count ? count + (count === 1 ? " pull request" : " pull requests") : "No pull requests · Attach one";
+            }).catch(() => {});
+          }
+        });
+
         function updateHeader() {
           const result = fragment.firstElementChild;
           heading.textContent = result?.dataset.title || "Agent";
@@ -1529,8 +1592,8 @@ module TnextTaskViews
           headerLink("[data-conversation-loop]", base && !peer && !scheduleKey ? base + "/loop" : "", running === "true");
           headerLink("[data-conversation-edit]", base && originalPeer !== "true" ? base + "/edit" : "", running === "true");
           headerAction("[data-agent-archive]").hidden = !base;
-          headerAction("[data-conversation-settings]").textContent = conversationSettings()?.hidden === false
-            ? "Hide conversation settings" : "Conversation settings";
+          updateSettingsLabel();
+          updateMenuDetails(result);
           const focused = document.activeElement;
           if (headerActions.open && focused.matches('[role="menuitem"]') && headerActions.contains(focused) &&
               (focused.hidden || focused.getAttribute("aria-disabled") === "true")) headerTrigger.focus({ preventScroll: true });
@@ -1575,7 +1638,7 @@ module TnextTaskViews
           closeHeaderActions();
           if (!settings) return;
           settings.hidden = !settings.hidden;
-          headerAction("[data-conversation-settings]").textContent = settings.hidden ? "Conversation settings" : "Hide conversation settings";
+          updateSettingsLabel();
           if (!settings.hidden) {
             panels.showConversation();
             settings.querySelector("#task-settings-title")?.focus({ preventScroll: true });

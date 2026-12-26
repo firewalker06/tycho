@@ -15,7 +15,7 @@ const state = fs.mkdtempSync(path.join(os.tmpdir(), "tnext-backdrop-http-"));
 const token = randomUUID();
 fs.writeFileSync(path.join(state, "remote-token"), token, { mode: 0o600 });
 const child = spawn(path.resolve(executable), mode === "--ruby" ? [path.join(__dirname, "../../app/server.rb")] : [], {
-  cwd: state, env: { PATH: "/usr/bin:/bin", HOME: state, TNEXT_STATE_DIR: state, TNEXT_PORT: "0" },
+  cwd: state, env: { PATH: "/usr/bin:/bin", HOME: state, TYCHO_STATE_DIR: state, TYCHO_PORT: "0" },
   stdio: ["ignore", "pipe", "inherit"],
 });
 const exited = new Promise(resolve => child.once("close", resolve));

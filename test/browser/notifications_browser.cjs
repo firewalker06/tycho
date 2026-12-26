@@ -22,13 +22,13 @@ const [target, input] = process.argv.slice(2);
 const compareRestart = target === "--compare-unsupported-restart";
 assert(compareRestart ? process.argv.length === 6 : ["--reference", "--ruby", "--binary"].includes(target) && input);
 const original = target === "--reference";
-const source = process.env.TNEXT_TEST_SOURCE || path.resolve(__dirname, "../..");
-const ruby = process.env.TNEXT_TEST_RUBY || (target === "--ruby" ? input : "ruby");
+const source = process.env.TYCHO_TEST_SOURCE || path.resolve(__dirname, "../..");
+const ruby = process.env.TYCHO_TEST_RUBY || (target === "--ruby" ? input : "ruby");
 const certutil = process.env.CERTUTIL || "certutil";
 
 const headedFanout = process.argv.includes("--fanout-headed");
 const fanout = process.argv.includes("--fanout");
-if (fanout) assert(process.env.TNEXT_TEST_FIREFOX,
+if (fanout) assert(process.env.TYCHO_TEST_FIREFOX,
   "Use firefox_observed_tabs.rb so Firefox exposes its native tab visibility and focus");
 if (headedFanout) {
   assert(fanout && process.platform === "linux" && process.env.DISPLAY && fs.existsSync("/.dockerenv"),
@@ -36,7 +36,7 @@ if (headedFanout) {
 }
 
 function chromeLaunchOptions(root) {
-  const executablePath = process.env.TNEXT_TEST_CHROMIUM;
+  const executablePath = process.env.TYCHO_TEST_CHROMIUM;
   return {
     ...(executablePath ? { executablePath } : { channel: "chrome" }),
     args: ["--disable-background-networking"],
@@ -76,12 +76,12 @@ async function start(root, token, provider, options = {}) {
   const projects = [{ key: "atlas", name: "Atlas", path: workspace, agent: "codex" }];
   const env = { HOME: root, TMPDIR: root, PATH: process.env.PATH,
     LC_ALL: process.platform === "linux" ? "C.UTF-8" : "en_US.UTF-8", SSL_CERT_FILE: provider.cert,
-    TNEXT_STATE_DIR: root, TNEXT_CODEX: codex, TNEXT_HOST: "127.0.0.1", TNEXT_PORT: String(port),
-    TNEXT_PUSH_RELAY_ORIGIN: provider.origin };
+    TYCHO_STATE_DIR: root, TYCHO_CODEX: codex, TYCHO_HOST: "127.0.0.1", TYCHO_PORT: String(port),
+    TYCHO_PUSH_RELAY_ORIGIN: provider.origin };
   // Settings probes installed harnesses, including tools found outside PATH.
   for (const tool of ["claude", "opencode", "pi", "agy", "dsh", "tailscale"]) {
     const name = tool.toUpperCase();
-    env[reference ? `TYCHO_${name}_BIN` : `TNEXT_${name}`] = path.join(root, "unavailable-tools", tool);
+    env[`TYCHO_${name}${reference ? "_BIN" : ""}`] = path.join(root, "unavailable-tools", tool);
   }
   writeCatalog(path.join(root, "catalog.json"), JSON.stringify({ projects }));
   fs.writeFileSync(path.join(root, "remote-token"), token, { mode: 0o600 });
@@ -861,7 +861,7 @@ async function firefoxProfile(root, name, provider) {
   execFileSync(certutil, ["-A", "-d", "sql:" + profile, "-n", "Notification fixture CA",
     "-t", "C,,", "-i", provider.cert]);
   return firefox.launchPersistentContext(profile, {
-    ...(fanout ? { executablePath: process.env.TNEXT_TEST_FIREFOX } : {}),
+    ...(fanout ? { executablePath: process.env.TYCHO_TEST_FIREFOX } : {}),
     headless: !headedFanout, colorScheme: "dark", viewport: { width: 1440, height: 900 },
     env: { HOME: root, TMPDIR: root, PATH: process.env.PATH, ...(headedFanout ? {
       DISPLAY: process.env.DISPLAY, XAUTHORITY: process.env.XAUTHORITY,
@@ -989,8 +989,8 @@ async function runFanout() {
       assert.equal(x11("getactivewindow"), tabs.windowId);
     } else await tabs.control.bringToFront();
     tabs.transitions.push(await expectTabVisibility(a.page, tabs.control, "control"));
-    if (headedFanout && process.env.TNEXT_FANOUT_EVIDENCE) {
-      execFileSync("scrot", ["-o", path.join(process.env.TNEXT_FANOUT_EVIDENCE, "fanout-selected-tab.png")]);
+    if (headedFanout && process.env.TYCHO_FANOUT_EVIDENCE) {
+      execFileSync("scrot", ["-o", path.join(process.env.TYCHO_FANOUT_EVIDENCE, "fanout-selected-tab.png")]);
     }
     console.log(JSON.stringify({ check: "fanout-visibility", target, mode: headedFanout ? "X11 headed" : "headless",
       sameX11Window: headedFanout ? true : null, transitions: tabs.transitions, noTychoPageInSecondProfile: true }));

@@ -90,7 +90,7 @@ Dir.mktmpdir("tnext-workspace-", ENV["RUNNER_TEMP"]) do |root|
   File.write(File.join(state, "remote-token"), token)
   catalog = { "projects" => [{ "key" => "fixture", "name" => "Fixture", "path" => workspace }] }
   File.write(File.join(state, "catalog.json"), JSON.generate(catalog))
-  env = { "TNEXT_STATE_DIR" => state, "TNEXT_PORT" => "0", "TNEXT_TOKEN_FILE" => nil }
+  env = { "TYCHO_STATE_DIR" => state, "TYCHO_PORT" => "0", "TYCHO_TOKEN_FILE" => nil }
   Open3.popen2e(env, *command, chdir: state) do |input, output, child|
     input.close
     begin

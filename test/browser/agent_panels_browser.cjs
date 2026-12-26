@@ -29,7 +29,7 @@ async function sample(browser, fixture, original) {
   const summaryRoute = key => conversationRoute(key) + "/summary";
   const button = (view, name) => view.getByRole("button", { name, exact: true });
   const errors = [];
-  const peerCases = process.env.TNEXT_TEST_PEERS === "1";
+  const peerCases = process.env.TYCHO_TEST_PEERS === "1";
   const routeFor = key => "/agents/" + key;
 
   async function waitRun(key, count) {

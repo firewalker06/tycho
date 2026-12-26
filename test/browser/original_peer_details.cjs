@@ -149,7 +149,7 @@ async function withHost(executable, mode, verify) {
     { key: projectKey, name: "Local Atlas", path: workspace },
   ] }), { mode: 0o600 });
   const child = spawn(executable, mode === "--ruby" ? [path.resolve(__dirname, "../../app/server.rb")] : [], {
-    cwd: root, env: { HOME: root, TMPDIR: root, PATH: "/usr/bin:/bin", TNEXT_STATE_DIR: root, TNEXT_PORT: "0" },
+    cwd: root, env: { HOME: root, TMPDIR: root, PATH: "/usr/bin:/bin", TYCHO_STATE_DIR: root, TYCHO_PORT: "0" },
     stdio: ["ignore", "pipe", "inherit"],
   });
   const stopped = once(child, "exit");
@@ -310,10 +310,10 @@ async function browserCheck(browser, browserContext, width, height, base, api, n
       assert.equal(await project.inputValue(), peer.owner + "/" + projectKey);
       assert.deepEqual(await project.locator("option").evaluateAll(items => items.map(item => item.value)), projectOrder);
       await form.locator("#task-advanced > summary").click();
-      const models = form.locator('select[name="suggested_model"]');
+      const models = form.locator('select[name="model"]');
       await models.locator(`option[value="${peer.model}"]`).waitFor({ state: "attached" });
       assert.equal(await form.locator('select[name="agent"]').inputValue(), peer.harness);
-      assert.deepEqual(await models.locator("option").evaluateAll(items => items.map(item => item.value)), ["", peer.model]);
+      assert.deepEqual(await models.locator("option").evaluateAll(items => items.map(item => item.text)), ["Default", peer.model, "Custom ID…"]);
       await models.selectOption(peer.model);
       const effort = form.getByRole("combobox", { name: "Effort" });
       assert.equal(await effort.inputValue(), ownerModel.effort_options.default);

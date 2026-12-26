@@ -120,9 +120,9 @@ async function host(ruby, rootDir, body) {
 
   const env = {
     HOME: home, TMPDIR: rootDir, PATH: [path.dirname(ruby), "/usr/bin", "/bin"].join(path.delimiter),
-    TNEXT_STATE_DIR: state, TNEXT_HOST: "127.0.0.1", TNEXT_PORT: String(port),
-    TNEXT_CODEX: codex, TNEXT_PI: pi, TNEXT_CLAUDE: missing, TNEXT_OPENCODE: missing,
-    TNEXT_AGY: missing, TNEXT_DSH: missing, TNEXT_TAILSCALE: missing,
+    TYCHO_STATE_DIR: state, TYCHO_HOST: "127.0.0.1", TYCHO_PORT: String(port),
+    TYCHO_CODEX: codex, TYCHO_PI: pi, TYCHO_CLAUDE: missing, TYCHO_OPENCODE: missing,
+    TYCHO_AGY: missing, TYCHO_DSH: missing, TYCHO_TAILSCALE: missing,
   };
   const child = spawn(ruby, [path.join(root, "app/server.rb")], { env, cwd: rootDir, stdio: ["ignore", "ignore", "pipe"] });
   const closed = once(child, "close");
@@ -505,7 +505,7 @@ async function automation(page, vm, results) {
   const formValues = [];
   const modelOptions = [];
   for (const [hash, selector, modelName] of [
-    ["project/atlas/agent/new", "#task-form", "suggested_model"], ["schedule/new", "#schedule-form", "model"],
+    ["project/atlas/agent/new", "#task-form", "model"], ["schedule/new", "#schedule-form", "model"],
   ]) {
     await page.goto(vm.base + "/ui#" + hash);
     const form = page.locator(selector);
@@ -549,7 +549,7 @@ async function main() {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "tnext-settings-"));
   const env = { HOME: scratch, TMPDIR: scratch, ENTRY_PLAYWRIGHT: driver,
     PATH: [path.dirname(ruby), path.dirname(process.execPath), "/usr/bin", "/bin"].join(path.delimiter) };
-  if (process.env.CHROME_PATH) env.TNEXT_TEST_CHROMIUM = process.env.CHROME_PATH;
+  if (process.env.CHROME_PATH) env.TYCHO_TEST_CHROMIUM = process.env.CHROME_PATH;
   process.env.PATH = env.PATH; // The reused helper resolves Ruby from PATH when it loads.
   try {
     let coldWindow;

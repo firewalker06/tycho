@@ -673,7 +673,7 @@ async function main(browser, fixture, original, width) {
     await empty(page).waitFor();
     assert.deepEqual((await read()).sections, []);
 
-    if (process.env.TNEXT_FOCUS_RACES === "1") {
+    if (process.env.TYCHO_FOCUS_RACES === "1") {
       await verifyRaces();
       await verifyConcurrentCompletion();
       if (!original) {

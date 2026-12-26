@@ -67,11 +67,11 @@ async function run() {
   writeCatalog(path.join(root, "catalog.json"), JSON.stringify({ projects: [] }), { mode: 0o600 });
   fs.writeFileSync(path.join(root, "remote-token"), browserToken, { mode: 0o600 });
   writeSetting(path.join(root, "connected-servers.json"), JSON.stringify({ peers: [
-    { key: "first", url: first.url, name: "First peer", icon: "server", token_env: "TNEXT_TEST_PEER_A", token: "old-inline" },
+    { key: "first", url: first.url, name: "First peer", icon: "server", token_env: "TYCHO_TEST_PEER_A", token: "old-inline" },
     { key: "second", url: second.url, name: "Second peer", icon: "computer", token: tokenB },
   ] }), { mode: 0o600 });
   const child = spawn(path.resolve(input), mode === "--ruby" ? [path.resolve(__dirname, "../../app/server.rb")] : [], {
-    cwd: root, env: { HOME: root, PATH: "/usr/bin:/bin", TNEXT_STATE_DIR: root, TNEXT_PORT: "0", TNEXT_TEST_PEER_A: tokenA },
+    cwd: root, env: { HOME: root, PATH: "/usr/bin:/bin", TYCHO_STATE_DIR: root, TYCHO_PORT: "0", TYCHO_TEST_PEER_A: tokenA },
     stdio: ["ignore", "pipe", "inherit"],
   });
   const stopped = once(child, "exit");

@@ -41,7 +41,7 @@ async function main() {
   }
   const strict = options.includes("--strict");
   const suiteName = selections[selected[0]];
-  const screenshots = process.env.TNEXT_QUEUE_SCREENSHOTS;
+  const screenshots = process.env.TYCHO_QUEUE_SCREENSHOTS;
   const chrome = process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
   const playwright = require.resolve(process.env.ENTRY_PLAYWRIGHT || "playwright");
   const { chromium } = require(playwright);
@@ -53,7 +53,7 @@ async function main() {
   const token = randomUUID();
   let browser, child, exited, origin;
   let port = "0";
-  const env = { HOME: root, TMPDIR: root, PATH: [path.dirname(ruby), "/usr/bin", "/bin"].join(path.delimiter), TNEXT_STATE_DIR: state, TNEXT_CODEX: codex };
+  const env = { HOME: root, TMPDIR: root, PATH: [path.dirname(ruby), "/usr/bin", "/bin"].join(path.delimiter), TYCHO_STATE_DIR: state, TYCHO_CODEX: codex };
   const started = Date.now();
   const report = { commit: git("rev-parse", "HEAD"), app_tree: git("rev-parse", "HEAD:app"),
     node: process.version, playwright: version,
@@ -63,7 +63,7 @@ async function main() {
     serviceWorkers: "block", reducedMotion: "reduce" };
 
   async function hostStart() {
-    child = spawn(ruby, [path.join(repo, "app/server.rb")], { cwd: root, env: { ...env, TNEXT_PORT: port },
+    child = spawn(ruby, [path.join(repo, "app/server.rb")], { cwd: root, env: { ...env, TYCHO_PORT: port },
       stdio: ["ignore", "pipe", "inherit"] });
     exited = once(child, "exit");
     const lines = createInterface({ input: child.stdout });

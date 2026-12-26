@@ -78,10 +78,10 @@ module TnextCLI
     if options["--port"] && !TnextRuntimeConfig.valid_port?(options["--port"])
       raise UsageError, "--port must be an integer between 0 and 65535."
     end
-    ENV["TNEXT_HOST"] = options["--host"] if options["--host"]
-    ENV["TNEXT_PORT"] = options["--port"] if options["--port"]
-    TnextHost.run(TnextRuntimeConfig.state_dir, ENV.fetch("TNEXT_PORT", TnextRuntimeConfig::DEFAULT_PORT),
-                  ENV["TNEXT_TOKEN_FILE"].to_s, ENV["TNEXT_CODEX"].to_s)
+    ENV["TYCHO_HOST"] = options["--host"] if options["--host"]
+    ENV["TYCHO_PORT"] = options["--port"] if options["--port"]
+    TnextHost.run(TnextRuntimeConfig.state_dir, ENV.fetch("TYCHO_PORT", TnextRuntimeConfig::DEFAULT_PORT),
+                  ENV["TYCHO_TOKEN_FILE"].to_s, ENV["TYCHO_CODEX"].to_s)
     nil
   end
 

@@ -19,7 +19,7 @@ let child;
 let closed;
 let base;
 async function boot() {
-  child = spawn(launcher, args, { env: { PATH: "/usr/bin:/bin", HOME: root, TNEXT_STATE_DIR: root, TNEXT_PORT: "0" } });
+  child = spawn(launcher, args, { env: { PATH: "/usr/bin:/bin", HOME: root, TYCHO_STATE_DIR: root, TYCHO_PORT: "0" } });
   child.stderr.pipe(process.stderr);
   closed = once(child, "exit");
   const log = String((await once(child.stdout, "data"))[0]);

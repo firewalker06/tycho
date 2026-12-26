@@ -11,7 +11,7 @@ const { chromium } = require(process.env.ENTRY_PLAYWRIGHT || "playwright");
 
 const [target, product] = process.argv.slice(2);
 assert(["--ruby", "--binary"].includes(target) && product, "Pass --ruby APP or --binary HOST");
-const output = process.env.TNEXT_REVIEW_CONFIRMATION_EVIDENCE;
+const output = process.env.TYCHO_REVIEW_CONFIRMATION_EVIDENCE;
 
 function submission(input) {
   const { body, client_request_id, kind, snapshot_id, path, hunk_index, line_index } = input;

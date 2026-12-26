@@ -64,7 +64,7 @@ module TnextHost
   end
 
   def self.run(state_dir, port, token_file, codex_path)
-    abort "TNEXT_PORT must be an integer between 0 and 65535" unless TnextRuntimeConfig.valid_port?(port)
+    abort "TYCHO_PORT must be an integer between 0 and 65535" unless TnextRuntimeConfig.valid_port?(port)
 
     path = File.join(state_dir, "catalog.json")
     token = TnextRuntimeConfig.token(state_dir, token_file)
@@ -75,13 +75,13 @@ module TnextHost
     runs.result_schema.prepare
     daemon = TnextScheduleDaemon.new(state_dir, command)
     daemon.recover_logs
-    schedules = TnextScheduleStore.new(state_dir, runs, daemon, ENV["TNEXT_SCHEDULE_CLOCK_FILE"].to_s)
+    schedules = TnextScheduleStore.new(state_dir, runs, daemon, ENV["TYCHO_SCHEDULE_CLOCK_FILE"].to_s)
     deletions = TnextProjectDeletion.new(path, runs, schedules, command)
     address = TnextRemoteAddress.new(port.to_i, !digest.empty?)
     server = TCPServer.new(address.host, port.to_i)
     address.listening(server.addr)
-    lifecycle = TnextServerLifecycle.new(command, ENV["TNEXT_ALLOW_RESTART"] == "1",
-                                         ENV["TNEXT_UPDATER"].to_s, ENV["TNEXT_VERSION"].to_s)
+    lifecycle = TnextServerLifecycle.new(command, ENV["TYCHO_ALLOW_RESTART"] == "1",
+                                         ENV["TYCHO_UPDATER"].to_s, ENV["TYCHO_VERSION"].to_s)
     peers = TnextConnectedServers.new(state_dir, address.server_origin, lifecycle)
     archive_review = TnextArchiveReview.new(path, runs, peers, schedules)
     review_store = TnextReviewStore.new(state_dir)
@@ -577,8 +577,8 @@ module TnextHost
   end
 end
 
-state_dir = ENV["TNEXT_STATE_DIR"].to_s
-codex_path = ENV["TNEXT_CODEX"].to_s
+state_dir = ENV["TYCHO_STATE_DIR"].to_s
+codex_path = ENV["TYCHO_CODEX"].to_s
 if ARGV[0] == "--agent-run-worker"
   TnextAgentRuns.new(state_dir, codex_path, TnextHost.worker_command).work(ARGV.fetch(1), ARGV.fetch(2), ARGV[3])
 elsif ARGV[0] == "--pi-rpc-worker"
@@ -587,7 +587,7 @@ elsif ARGV[0] == "--schedule-daemon"
   command = TnextHost.worker_command
   runs = TnextAgentRuns.new(state_dir, codex_path, command)
   daemon = TnextScheduleDaemon.new(state_dir, command)
-  schedules = TnextScheduleStore.new(state_dir, runs, daemon, ENV["TNEXT_SCHEDULE_CLOCK_FILE"].to_s)
+  schedules = TnextScheduleStore.new(state_dir, runs, daemon, ENV["TYCHO_SCHEDULE_CLOCK_FILE"].to_s)
   daemon.work(ARGV.fetch(1), schedules)
 elsif ARGV[0] == "--project-deletion-worker"
   command = TnextHost.worker_command

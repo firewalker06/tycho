@@ -20,7 +20,7 @@ module TnextReviewBrowser
 
   MANAGEMENT_STYLE = <<~CSS
     html:not([data-github-review]) [data-review-menu],
-    html:not([data-github-review]) [data-review-only-menu] { display: none; }
+    html:not([data-github-review]) [data-review-only-menu] { display: none !important; }
     #agent-review { min-width: 0; }
     #agent-review-parking:has(> #agent-review[hidden]), #agent-review-parking:empty { display: none; }
     .review-panel-header { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }

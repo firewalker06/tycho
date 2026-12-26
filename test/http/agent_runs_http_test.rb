@@ -135,7 +135,7 @@ class AgentRunsHttpTest
       "start" => true, "client_request_id" => "client-run-fixture"
     }
     missing_codex = request(:post, "/agents", 400, input)
-    assert(missing_codex["error"].include?("TNEXT_CODEX"), "missing executable error")
+    assert(missing_codex["error"].include?("TYCHO_CODEX"), "missing executable error")
     assert(missing_codex.dig("details", "creation_rejected") == true, "start preflight rejection is certain")
     assert(request(:get, "/agents", 200)["agents"].empty?, "failed preflight has no receipt")
 
@@ -520,7 +520,7 @@ class AgentRunsHttpTest
   def start_host(codex)
     @output = File.join(@root, "host.log")
     @errors = File.join(@root, "host-errors.log")
-    env = { "HOME" => @home, "PATH" => "/usr/bin:/bin", "TNEXT_STATE_DIR" => @state, "TNEXT_PORT" => "0", "TNEXT_CODEX" => codex }
+    env = { "HOME" => @home, "PATH" => "/usr/bin:/bin", "TYCHO_STATE_DIR" => @state, "TYCHO_PORT" => "0", "TYCHO_CODEX" => codex }
     env["CODEX_HOME"] = @profile
     @pid = Process.spawn(env, *@command, unsetenv_others: true, in: File::NULL, out: @output, err: @errors)
     @port = wait_for("host startup") do

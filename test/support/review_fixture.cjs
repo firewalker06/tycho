@@ -21,7 +21,7 @@ const secondPullUrl = "https://github.com/example/fixture/pull/34";
 
 async function fixture(target, product, { before = {}, after = {} } = {}) {
   const original = target === "--reference";
-  const ruby = execFileSync(process.env.TNEXT_CHECK_RUBY || "ruby", ["-rrbconfig", "-e", "print RbConfig.ruby"], { encoding: "utf8" });
+  const ruby = execFileSync(process.env.TYCHO_CHECK_RUBY || "ruby", ["-rrbconfig", "-e", "print RbConfig.ruby"], { encoding: "utf8" });
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "tnext-review-"));
   const home = fs.realpathSync(fs.mkdirSync(path.join(root, "home"), { recursive: true, mode: 0o700 }));
   const state = path.join(root, "state"), workspace = path.join(root, "workspace");
@@ -149,13 +149,13 @@ async function fixture(target, product, { before = {}, after = {} } = {}) {
   writeCatalog(path.join(state, "catalog.json"), JSON.stringify({ projects }), { mode: 0o600 });
   fs.writeFileSync(path.join(state, "remote-token"), token, { mode: 0o600 });
   if (original) Object.assign(env, {
-    GEM_PATH: [process.env.TNEXT_CHECK_GEMS, execFileSync(ruby, ["-e", "print Gem.path.join(File::PATH_SEPARATOR)"], { encoding: "utf8" })].filter(Boolean).join(path.delimiter),
+    GEM_PATH: [process.env.TYCHO_CHECK_GEMS, execFileSync(ruby, ["-e", "print Gem.path.join(File::PATH_SEPARATOR)"], { encoding: "utf8" })].filter(Boolean).join(path.delimiter),
     TYCHO_PROJECT_TEST_HOME: home, TYCHO_HOME: state, TYCHO_CONFIG_PATH: config, TYCHO_SCHEDULES_PATH: schedules,
     TYCHO_LOGS_ROOT: path.join(state, "logs"), TYCHO_REMOTE_TOKEN: token, TYCHO_GH_BIN: gh,
     TYCHO_GITHUB_API_URL: apiUrl, TYCHO_CODEX_BIN: worker
   });
   else Object.assign(env, {
-    TNEXT_STATE_DIR: state, TNEXT_PORT: String(port), TNEXT_GH_BIN: gh, TNEXT_GITHUB_API_URL: apiUrl, TNEXT_CODEX: worker
+    TYCHO_STATE_DIR: state, TYCHO_PORT: String(port), TYCHO_GH_BIN: gh, TYCHO_GITHUB_API_URL: apiUrl, TYCHO_CODEX: worker
   });
 
   let child, stopped, diagnostics = "";

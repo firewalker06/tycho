@@ -16,7 +16,7 @@ rescue SystemCallError, ArgumentError
 end
 
 def codex_executable
-  configured = ENV["TNEXT_CODEX"].to_s
+  configured = ENV["TYCHO_CODEX"].to_s
   name = configured.empty? ? "codex" : configured
   candidates = if name.include?(File::SEPARATOR)
     [name]
@@ -24,7 +24,7 @@ def codex_executable
     ENV["PATH"].to_s.split(File::PATH_SEPARATOR, -1).map { |dir| File.join(dir.empty? ? "." : dir, name) }
   end
   path = candidates.find { |candidate| File.file?(candidate) && File.executable?(candidate) }
-  abort "Set TNEXT_CODEX to an executable Codex CLI." unless path
+  abort "Set TYCHO_CODEX to an executable Codex CLI." unless path
 
   File.absolute_path(path)
 end
@@ -53,7 +53,7 @@ Dir.mktmpdir("tycho-next-trial-") do |trial|
   Dir.mkdir(home)
   Dir.mkdir(state)
 
-  env = { "HOME" => home, "CODEX_HOME" => profile, "TNEXT_CODEX" => codex }
+  env = { "HOME" => home, "CODEX_HOME" => profile, "TYCHO_CODEX" => codex }
   unless system(env, codex, "login", "status", in: File::NULL, out: File::NULL, err: File::NULL, exception: false)
     abort "Codex login check failed. Check the selected profile on the host."
   end
@@ -66,7 +66,7 @@ Dir.mktmpdir("tycho-next-trial-") do |trial|
   $stdout.flush
 
   # Replace this process with the host. The operator can remove the trial after stopping it.
-  env.merge!("TNEXT_STATE_DIR" => state, "TNEXT_TOKEN_FILE" => token_file,
-             "TNEXT_HOST" => "127.0.0.1", "TNEXT_PORT" => "0")
+  env.merge!("TYCHO_STATE_DIR" => state, "TYCHO_TOKEN_FILE" => token_file,
+             "TYCHO_HOST" => "127.0.0.1", "TYCHO_PORT" => "0")
   exec(env, [program, program], *args)
 end
