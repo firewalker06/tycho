@@ -362,6 +362,9 @@ class TnextAgentRuns
     snapshot = records
     agent = agent_with_links(record, projects, snapshot, events)
     agent["template_name"] = TnextProjectDefaults.template(project, record["template_key"])&.fetch("name")
+    agent["attachments"].each do |item|
+      item["size_bytes"] = @attachments.file_size(item, record["workspace"]) if item["type"] == "file"
+    end
     [200, [agent, run_blocks(record, projects, events, snapshot), project["name"] || project["key"]]]
   rescue JSON::ParserError, SystemCallError, IOError
     [503, { "error" => "Could not read agent results. Try again." }]

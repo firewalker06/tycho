@@ -162,7 +162,8 @@ async function sample(browser, vm, key, size, original) {
         assert(view.picker.clearance >= -1);
         if (view.picker.skill) assert(view.picker.skill.minClearancePx >= -1);
         assert(view.overflow <= 1);
-        const conversation = width === 1440 ? [169, 68, 411.33, 759.61] :
+        const desktop = original ? [169, 68, 411.33, 759.61] : [83, 68, 440, 760];
+        const conversation = width === 1440 ? desktop :
           width === 390 ? [12, 84, 366, 529] : [8, 84, 304, 529];
         checkBox(view.pane, conversation, 8, tag + " Conversation");
       }

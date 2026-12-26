@@ -204,6 +204,7 @@ async function exercise(browser, product, width, height, failures) {
     await page.bringToFront();
     await details.focus();
     assert.equal(await clipboard(), oddPath);
+    if (!original) assert.equal(await page.locator("#task-create > button").isVisible(), false);
     await screenshot("empty");
     overrideEmptyProject = false;
 

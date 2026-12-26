@@ -218,7 +218,7 @@ module TnextConversationDetails
 
   def summary_cost(details)
     snapshot = details["cost_snapshot"]
-    return "Untracked" unless snapshot.is_a?(Hash)
+    return "Unavailable" unless snapshot.is_a?(Hash)
 
     total = snapshot["amount_usd"]
     return "Unavailable" unless total.is_a?(Numeric)

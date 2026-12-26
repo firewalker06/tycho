@@ -152,6 +152,7 @@ async function removePR(page, view) {
   const remove = page.getByRole("button", { name: "Remove pull request diff" }).first();
   if (original && !await remove.isVisible()) await page.locator('details[data-state-key^="pr-details:"] > summary').first().click();
   if (!original) {
+    if (!await remove.isVisible()) await page.locator("[data-review-details] > summary").click();
     page.once("dialog", dialog => dialog.dismiss());
     await remove.click();
     await view.waitFor();
@@ -182,7 +183,9 @@ async function trial(browser, width, height) {
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   page.setDefaultTimeout(14000);
-  await context.addInitScript(token => localStorage.setItem("hq.remote.token", token), vm.token);
+  await context.addInitScript(({ origin, token }) => {
+    if (location.origin === origin) localStorage.setItem("hq.remote.token", token);
+  }, { origin: vm.origin, token: vm.token });
   const checks = [];
   try {
     await vm.start();
@@ -259,6 +262,18 @@ async function trial(browser, width, height) {
     const view = primary(page);
     await view.waitFor();
     await waitText(view, "First fixture thread");
+    if (!original) {
+      const details = page.locator("[data-review-details]");
+      assert.equal(await details.getAttribute("open"), null);
+      const narrow = (await view.boundingBox()).width <= 720;
+      assert.equal(await view.locator(".review-files").isVisible(), !narrow);
+      assert.equal(await view.locator("[data-review-picker]").isVisible(), narrow);
+      assert.equal(await view.locator(".review-file-title strong").innerText(), "01");
+      assert.equal((await view.locator("[data-review-thread-count]").innerText()).trim(), "· 2 threads");
+      await details.locator("summary").press("Enter");
+      await details.getByText(vm.headOne, { exact: false }).waitFor();
+      await details.locator("summary").press("Enter");
+    }
     const patchRes = (await vm.json(api + "/" + id + "/diff")).diff;
     assert.equal(patchRes.head_sha, vm.headOne);
     const actualFirst = vm.git("show", vm.headOne + ":first.rb").trim().split("\n")[1].trim();
@@ -462,6 +477,7 @@ async function trial(browser, width, height) {
     if (original) await page.locator('details[data-state-key^="pr-details:"] > summary').first().click();
     else {
       await page.waitForFunction(() => document.querySelector('[data-review-compose="inline"]')?.disabled === true);
+      await page.locator("[data-review-details] > summary").press("Enter");
       checks.push("stale-inline-control-disabled");
     }
     vm.control.fail = "patch";
@@ -495,9 +511,12 @@ async function trial(browser, width, height) {
       assert(Date.now() < deadline, "Diff refresh did not reach the new head");
       await new Promise(resolve => setTimeout(resolve, 80));
     }
+    // Leave the live page before stopping its host. The snapshot must load from a cold start.
+    await page.goto("about:blank");
     await vm.stop();
     await vm.start();
     await page.goto(direct);
+    if (!original) await fullPage.waitFor();
     await page.reload();
     if (original) await waitText(page, "Diff revision unavailable");
     else {
@@ -511,6 +530,7 @@ async function trial(browser, width, height) {
     if (original && !await revision.isVisible()) {
       await page.locator('details[data-state-key^="pr-details:"] > summary').first().click();
     }
+    if (!original) await page.locator("[data-review-details] > summary").click();
     await revision.waitFor();
     checks.push("refreshed-head-after-restart");
     if (original) {

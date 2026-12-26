@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
-const { fixture } = require("../support/review_fixture.cjs");
+const { fixture, refreshDiff } = require("../support/review_fixture.cjs");
 const { fixtureChromeEnvironment } = require("../support/fixture_chrome.cjs");
 const { chromium } = require(process.env.ENTRY_PLAYWRIGHT || "playwright");
 
@@ -85,8 +85,8 @@ async function trial(browser, scenario, kind) {
       await manage.locator('a[href="' + hash + pr + '"]').click();
       await page.waitForURL(url => url.hash === hash + pr);
     };
-    const revision = head => snapshot.filter({ hasText: head }).waitFor();
-    const refresh = pr => page.locator('[data-review-action="' + pr + '/refresh"]').click();
+    const revision = head => snapshot.filter({ hasText: head }).waitFor({ state: "attached" });
+    const refresh = pr => refreshDiff(page, pr);
     const compose = queue.locator('[data-review-compose="' + kind + '"]' + (kind === "reply" ? '[data-comment="91"]' : ""));
     const openEditor = async () => {
       if (kind === "discussion") await queue.locator('[data-review-tab="discussion"]').click();

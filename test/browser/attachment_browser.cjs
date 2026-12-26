@@ -188,6 +188,12 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
   await panel.waitFor({ state: "visible" });
   const bounds = await panel.boundingBox();
   assert(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width + 1, JSON.stringify(bounds));
+  assert.deepEqual(await nav.getByRole("link").allTextContents(), [
+    "Example reference", "Removed source", "Binary sample", "Sample image", "HTML card", "Sample data", "Field notes"
+  ]);
+  assert.equal(await nav.locator("[data-remove-file]").count(), 7);
+  assert.match(await nav.innerText(), /example.invalid\/reference/);
+  assert.equal(await nav.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true);
   await page.getByRole("button", { name: "Images (1)", exact: true }).click();
   assert.deepEqual(await nav.getByRole("link").allTextContents(), ["Sample image"]);
   await page.getByRole("button", { name: "Files (5), excluding images", exact: true }).click();
@@ -239,7 +245,10 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
     await page.waitForURL("**" + agent);
   }
   await transcript.getByLabel("Choose summary attachment", { exact: true }).press("Enter");
-  await transcript.getByRole("region", { name: "Summary attachments" }).getByRole("link", { name: "Field notes", exact: true }).click();
+  const saved = transcript.getByRole("region", { name: "Summary attachments" });
+  assert.equal(await saved.getByRole("link", { name: "View Example reference link", exact: true }).getAttribute("href"),
+    agent + "/attachment/" + items["Example reference"].id);
+  await saved.getByRole("link", { name: "Field notes", exact: true }).click();
   await page.getByRole("link", { name: "Open attachment", exact: true }).click();
   await page.waitForURL("**" + scoped);
   const heading = name => page.getByRole("heading", { name, exact: true });
@@ -255,6 +264,7 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
   const live = liveRefresh ? await checkLiveAttachment(page, vm, document, scoped, key, id, liveFrames) : undefined;
   const ruby = document.locator(".attachment-code").filter({ hasText: "ruby" });
   await ruby.locator(".token.string").getByText('"fixture"', { exact: true }).waitFor();
+  await ruby.getByLabel("Code actions").press("Enter");
   await ruby.getByRole("button", { name: "Copy code" }).click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'puts "fixture"\n');
   assert.equal(await document.getByRole("link", { name: "Reference", exact: true }).getAttribute("href"),
@@ -279,12 +289,13 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
   await heading("First draft").waitFor();
   await viewer.getByLabel("View layout: Full view", { exact: true }).waitFor();
   // The chart is requested on demand. An unsupported chart keeps its source.
-  await document.getByRole("button", { name: "Preview chart" }).first().click();
-  await document.locator("iframe.attachment-chart-frame").contentFrame().locator("svg").waitFor();
-  await document.getByRole("button", { name: "Show code" }).click();
-  await document.getByRole("button", { name: "Preview chart" }).last().click();
-  await document.locator("iframe.attachment-chart-frame").contentFrame().locator("svg").waitFor();
-  await document.getByRole("button", { name: "Show code" }).click();
+  for (const chart of await document.locator(".attachment-code:has([data-chart])").all()) {
+    await chart.getByLabel("Code actions").click();
+    await chart.getByRole("button", { name: "Preview chart" }).click();
+    await chart.locator("iframe.attachment-chart-frame").contentFrame().locator("svg").waitFor();
+    await chart.getByLabel("Code actions").click();
+    await chart.getByRole("button", { name: "Show code" }).click();
+  }
   await document.locator("pre").filter({ hasText: "sequenceDiagram" }).waitFor();
 
   const actions = page.getByLabel("Attachment actions", { exact: true });
@@ -300,10 +311,13 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
 
   await page.goto(vm.base + "/ui" + summaryHash);
   const summary = page.getByRole("region", { name: "Summary", exact: true });
-  const summaryAttachments = summary.getByLabel("Choose summary attachment", { exact: true });
-  await summaryAttachments.scrollIntoViewIfNeeded();
-  await summaryAttachments.press("Enter");
-  await summary.getByRole("region", { name: "Summary attachments" }).getByRole("link", { name: "Field notes", exact: true }).click();
+  await summary.getByRole("link", { name: "Field notes", exact: true }).waitFor();
+  assert.equal(await summary.getByLabel("Choose summary attachment").count(), 0);
+  assert.equal(await summary.locator("#task-result .attachment-row").count(), 7);
+  assert.match(await summary.innerText(), /#2 \/ file \/ 25 B \/ .*data.json/);
+  assert.match(await summary.innerText(), /#7 \/ link \/ example.invalid\/reference/);
+  assert.equal(await summary.getByRole("button", { name: "Download Field notes" }).count(), 1);
+  await summary.getByRole("link", { name: "Preview Field notes", exact: true }).press("Enter");
   assert.equal(new URL(page.url()).hash, summaryHash);
   const preview = page.getByRole("complementary", { name: "Attachment preview panel" });
   await preview.getByRole("heading", { name: "Second draft" }).waitFor();
@@ -410,6 +424,34 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
 
   await page.goto(vm.base + "/ui#attachment/" + id);
   await heading("Second draft").waitFor();
+  await page.reload();
+  await heading("Second draft").waitFor();
+  const selector = page.getByLabel("Attachments", { exact: true });
+  await selector.press("Enter");
+  await nav.getByRole("link", { name: "Sample data" }).waitFor();
+  await page.keyboard.press("Escape");
+  const resume = page.getByRole("link", { name: "Continue conversation" });
+  assert.equal(await resume.getAttribute("href"), agent);
+  assert.equal(await page.locator("#title").innerText(), "Attachment check");
+  assert.match(await page.locator("#connection-text").innerText(), /Host.*Atlas/);
+  await page.getByLabel("Attachment layout", { exact: true }).first().press("Enter");
+  await page.getByRole("button", { name: "Full view", exact: true }).click();
+  await selector.press("Enter");
+  await nav.getByRole("link", { name: "Sample data" }).waitFor();
+  await page.keyboard.press("Escape");
+  await resume.press("Enter");
+  await collection.press("Enter");
+  await page.getByRole("button", { name: "All (7)", exact: true }).click();
+  const remove = nav.getByRole("button", { name: "Delete Binary sample" });
+  await remove.press("Enter");
+  const confirm = page.getByRole("dialog", { name: "Delete Binary sample?" });
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await collection.press("Enter");
+  await remove.click();
+  await confirm.getByRole("button", { name: "Delete attachment" }).click();
+  await page.locator("#task-editor-attachments summary span").getByText("6", { exact: true }).waitFor();
+  assert.equal((await vm.request("/attachments/" + items["Binary sample"].id)).status, 404);
+  assert(fs.existsSync(path.join(vm.workspace, "packet.bin")));
   return { widthSamples, collection: true, summary: true, direct: true, scoped: true, copy: true,
     binaryDownload: packet.length, markdown: true, json: true, html: true, mermaid: true, external: true, live };
 }
@@ -660,7 +702,7 @@ async function checkWidth(browser, width, height) {
       // The archive workflow is built separately. Exercise the persisted
       // archived flag through public attachment routes.
       const saved = path.join(vm.root, "state", "agent-runs", key + ".json");
-      const record = JSON.parse(fs.readFileSync(saved));
+      const record = JSON.parse(readAgent(saved));
       record.archived = true;
       writeAgent(saved, JSON.stringify(record));
       await vm.start();

@@ -959,7 +959,7 @@ async function probeContext(context, origin, workspace, token, api) {
   await saved.press("Enter");
   await page.getByRole("heading", { name: "Summary", exact: true }).waitFor();
   await page.waitForURL(`**/summary/${archive.current_run_id}`);
-  await page.getByText("Untracked", { exact: true }).waitFor();
+  await page.getByText("Unavailable", { exact: true }).waitFor();
 
   const fresh = await open("fresh");
   await saved.waitFor();

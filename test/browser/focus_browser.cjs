@@ -26,6 +26,9 @@ async function checkLinkCard(page, focus, sizes, state) {
     await page.setViewportSize({ width, height });
     const link = focus.getByRole("link", { name: "Report guide", exact: true });
     await link.scrollIntoViewIfNeeded();
+    assert.equal(await link.locator("svg").count(), 1);
+    assert.equal(await link.locator("small").innerText(), "link");
+    assert.equal(await focus.locator(".focus-disclosure:not(:has(svg))").count(), 0);
     const box = await link.evaluate(anchor => {
       const edges = node => { const { left, right, top, bottom } = node.getBoundingClientRect(); return { left, right, top, bottom }; };
       const row = anchor.closest(".focus-item");

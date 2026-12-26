@@ -46,7 +46,7 @@ module TnextAgentPanelBrowser
       background: color-mix(in srgb, var(--muted) 18%, var(--panel)); }
     :root[data-theme="dracula"] #task-summary #task-metrics > div { background: #44475a; }
     :root[data-theme="nord"] #task-summary #task-metrics > div { background: #d8dee9; }
-    #task-summary #task-result { margin-top: 12px; }
+    #task-summary #task-result { margin-top: 0; }
     .task-summary-freshness { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
       gap: 8px; margin-block-end: 12px; padding: 10px; border: 1px solid var(--border);
       border-inline-start: 3px solid var(--theme-warning, var(--accent)); border-radius: 8px; background: var(--panel); }
@@ -61,11 +61,9 @@ module TnextAgentPanelBrowser
     .task-summary-delegated-row { display: flex; align-items: center; justify-content: space-between; gap: 8px;
       padding-inline: 10px; min-height: 44px; border-block-end: 1px solid var(--border); overflow-wrap: anywhere; }
     .task-summary-delegated-row a { display: inline-flex; align-items: center; min-height: 44px; }
-    #task-summary .task-summary-text { padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
     #task-summary .task-summary-text > :first-child { margin-top: 0; }
     #task-summary .task-summary-text > p + p { margin-top: 16px; }
     #task-summary #task-outcome { color: var(--muted); font-size: 13px; line-height: 22px; }
-    #task-summary #task-outcome[data-summary-outcome="success"]::before { content: "✓"; margin-inline-end: 6px; color: var(--theme-success, #50fa7b); }
     @container (min-width: 400px) {
       #task-summary #task-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
@@ -170,9 +168,10 @@ module TnextAgentPanelBrowser
       #app:has(#task-agent-view[data-agent-selected="summary"]:not([hidden])) .header-row { min-height: 65px; }
       #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) .header-mark { flex-basis: 42px; }
       #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) .header-text { max-width: min(160px, calc(100vw - 215px)); }
-      [data-panel-workspace] #task-agent-dock > nav { padding: 10px 6px 12px 0; }
+      [data-panel-workspace] #task-agent-dock > nav { padding: 10px 6px 12px; }
+      [data-panel-workspace]:has([data-agent-pane="review"]:not([hidden])) #task-agent-dock #task-composer { display: none; }
       [data-panel-workspace] #task-agent-dock:has(#task-stop:not([hidden])) > nav .task-side-controls { width: calc(100% - 80px); }
-      [data-panel-workspace] #task-agent-dock .task-side-controls > [data-panel-toggle="summary"] { padding-inline: 7px; }
+      [data-panel-workspace] #task-agent-dock .task-side-controls > [data-panel-toggle] { padding-inline: 8px; }
       [data-panel-workspace] #task-agent-dock:has(#task-stop:not([hidden])) .task-turn-actions {
         position: absolute; right: 12px; top: 16px; margin: 0; }
       [data-panel-workspace] #task-agent-dock { margin-top: 12px; border: 0; border-top: 1px solid var(--border); padding: 0 12px 6px; background: var(--panel); }
@@ -186,7 +185,12 @@ module TnextAgentPanelBrowser
       [data-panel-workspace] :is(#task-focus, #task-summary) { margin-inline-end: 4px; }
     }
     @media (min-width: 1100px) {
-      #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) { grid-template-columns: 144px minmax(0, 1fr); }
+      #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) { grid-template-columns: 58px minmax(0, 1fr); }
+      #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) #primary-nav a { grid-template-columns: 1fr; justify-items: center; }
+      #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) #rail-settings { justify-content: center; }
+      #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) :is(#primary-nav, #rail-settings) span {
+        position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+      }
     }
     @media (min-width: 900px) and (max-width: 1099px) {
       #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) > main { padding-bottom: 0; }

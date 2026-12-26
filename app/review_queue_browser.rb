@@ -2,21 +2,38 @@
 
 module TnextReviewQueueBrowser
   STYLE = <<~CSS
-    .review-queue { min-width: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
-    .review-progress { margin: 0; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    .review-queue { min-width: 0; container: review / inline-size; }
+    .review-progress { margin: 0; padding: 8px 12px; font-weight: 700; background: var(--selected); }
     .review-grid { display: grid; grid-template-columns: minmax(132px, 23%) minmax(0, 1fr); }
     .review-files { display: grid; align-content: start; gap: 4px; border-right: 1px solid var(--border); padding: 8px; }
     .review-files button { width: 100%; text-align: left; white-space: normal; overflow-wrap: anywhere; }
     .review-files button[aria-current], .review-toolbar button[aria-pressed="true"] { border-color: currentColor; font-weight: 650; }
     .review-files button[data-reviewed]::before { content: "✓ "; }
-    .review-source { min-width: 0; padding: 12px; }
+    .review-source { min-width: 0; padding: 8px 12px; }
     .review-source h3 { margin-block: 6px; overflow-wrap: anywhere; }
     .review-recovery { padding: 10px 12px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
     .review-recovery p, .review-recovery ul { margin-block: 4px; }
     .review-recovery a { display: inline-block; padding-block: 6px; }
     .review-source .review-toolbar { margin-block: 8px; }
-    .review-file-picker { display: grid; gap: 4px; }
-    .review-file-picker select { width: 100%; }
+    .review-file-picker { display: none; }
+    .review-file-picker select { width: 100%; min-height: 44px; padding: 8px; font: inherit;
+      color: var(--ink); background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+    .review-file-title { display: flex; align-items: center; gap: 12px; margin-block: 10px; }
+    .review-file-title strong { font-size: 22px; color: var(--accent); }
+    .review-file-title h3 { font-size: 15px; margin: 0; }
+    .review-file-title small { color: var(--muted); }
+    .review-queue [data-review-private] { --destination: var(--theme-success, #50fa7b); }
+    .review-queue :is([data-review-compose], [data-review-submit]) { --destination: #8be9fd; }
+    [data-appearance="light"] .review-queue [data-review-private] { --destination: #246843; }
+    [data-appearance="light"] .review-queue :is([data-review-compose], [data-review-submit]) { --destination: #185b75; }
+    #agent-review .review-queue :is([data-review-private], [data-review-compose], [data-review-submit]) {
+      color: var(--destination); border-color: color-mix(in srgb, currentColor 55%, var(--border));
+      background: color-mix(in srgb, currentColor 10%, var(--panel)); font-weight: 650;
+    }
+    .review-tabs button[aria-pressed=true], .review-files button[aria-current] { background: var(--selected); }
+    .review-tabs [data-review-reload-comments] { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+    .review-tabs .icon { width: 16px; height: 16px; }
+    [data-review-jumps]:empty { display: none; }
     .review-code {
       max-height: min(60vh, 680px); overflow: auto; border: 1px solid var(--border); border-radius: 8px;
       --review-patch-deleted: #ff9ea6;
@@ -31,7 +48,7 @@ module TnextReviewQueueBrowser
     [data-review-line-path] { position: sticky; inset-inline-start: 0; width: fit-content; max-width: 100%;
       padding: 4px 8px; overflow-wrap: anywhere; font-weight: 650; }
     .review-hunk, .review-line { display: flex; align-items: stretch; width: max-content; min-width: 100%; }
-    .review-hunk { padding: 4px 8px; background: var(--border); }
+    .review-hunk { padding: 4px 8px; background: var(--selected); }
     .review-line code { white-space: pre; padding: 4px 8px; }
     .review-line.added { background: color-mix(in srgb, #39865e 24%, transparent); }
     .review-line.removed { background: color-mix(in srgb, #bd5259 23%, transparent); }
@@ -52,11 +69,20 @@ module TnextReviewQueueBrowser
     [data-review-editor] textarea { width: 100%; padding: 8px; color: var(--ink); border: 1px solid var(--border); border-radius: 8px; background: var(--panel); font: inherit; }
     [data-review-comments-status]:empty, [data-review-post-error]:empty,
     [data-review-post-status]:empty, [data-review-private-status]:empty { display: none; }
-    @media (max-width: 680px) {
+    @container review (max-width: 720px) {
+      .review-file-picker { display: block; }
+      .review-source { padding-inline: 4px; }
+      .review-source .review-toolbar { gap: 6px; }
+      .review-code { font-size: 13px; }
+      #agent-review .review-gutter button { min-height: 30px; border: 0; border-radius: 4px; }
+      .review-gutter [data-review-marker] { min-width: 28px; color: var(--accent); background: var(--selected); }
+      .review-tabs button { padding-inline: 6px; font-size: 14px; min-height: 44px; }
+      .review-tabs [data-review-reload-comments] { width: 44px; }
+      .review-tabs [data-review-reload-comments] span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
       .review-grid { display: block; }
       .review-files { display: none; }
-      .review-gutter { flex-basis: 92px; }
-      .review-gutter button[data-review-line] { width: 62px; }
+      .review-gutter { flex-basis: 80px; }
+      .review-gutter button[data-review-line] { width: 52px; }
     }
   CSS
 
@@ -252,7 +278,7 @@ module TnextReviewQueueBrowser
         root.querySelectorAll("[data-review-line][data-thread]").forEach(node => delete node.dataset.thread);
         const jumps = query(root, "[data-review-jumps]");
         jumps?.replaceChildren();
-        const marked = new Set();
+        const marked = new Map();
         for (const thread of threads(view)) {
           const line = lineFor(view, thread);
           const id = thread.dataset.reviewThread;
@@ -263,14 +289,17 @@ module TnextReviewQueueBrowser
           if (!jumps || !line) continue;
           const number = thread.dataset.currentLine;
           if (!marked.has(line)) {
-            marked.add(line);
             line.dataset.thread = id;
             const marker = document.createElement("button");
             marker.type = "button";
             marker.dataset.reviewMarker = id;
-            marker.textContent = "●";
+            marked.set(line, marker);
+            marker.textContent = "1";
             marker.setAttribute("aria-label", "Open thread on line " + number);
             line.parentElement.append(marker);
+          } else {
+            const marker = marked.get(line);
+            marker.textContent = String(Number(marker.textContent) + 1);
           }
           const link = document.createElement("button");
           link.type = "button";
@@ -361,19 +390,23 @@ module TnextReviewQueueBrowser
                 details.open = expanded.has(disclosureKey(details));
               }
               query(view.root, target).replaceChildren(source.content);
+              const count = query(view.root, "[data-review-thread-count]");
+              if (count && name === "inline") {
+                count.textContent = " · " + source.dataset.fileCount + (source.dataset.fileCount === "1" ? " thread" : " threads");
+              }
               const label = tab === "code" ? "Code & threads" : "PR discussion";
               query(view.root, '[data-review-tab="' + tab + '"]').textContent = label + " (" + source.dataset.count + ")";
             }
             view.thread = threads(view).findIndex(thread => thread.id === activeThread);
             renderMarkers(view);
             status.textContent = fragment.content.querySelector("p")?.textContent || "";
-            button.textContent = "Reload comments";
+            button.title = query(button, "span").textContent = "Reload comments";
           });
         } catch (error) {
           if (current !== view || version !== view.commentsVersion) return;
           preserveCommentFocus(view, () => {
             status.textContent = error.message;
-            button.textContent = "Retry comments";
+            button.title = query(button, "span").textContent = "Retry comments";
           });
         } finally {
           if (current === view && version === view.commentsVersion) button.removeAttribute("aria-disabled");
