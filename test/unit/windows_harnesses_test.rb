@@ -83,6 +83,68 @@ def check_windows_resolution(root)
   end
 end
 
+def check_codex_service(root)
+  return if File::ALT_SEPARATOR
+
+  TnextLocalState.new(root).prepare
+  home = File.join(root, "isolated")
+  profile = File.join(root, "authorized home")
+  cli = File.join(root, "fixture codex")
+  calls = File.join(root, "calls")
+  Dir.mkdir(home)
+  File.write(cli, <<~SCRIPT)
+    #!/bin/sh
+    printf '%s|%s\n' "$CODEX_HOME" "$*" >> "$CALLS"
+    case "$*" in
+      "login status")
+        echo "private-fixture-value" >&2
+        case "$RESULT" in
+          signed-out) echo "Not logged in" >&2; exit 1 ;;
+          failed) exit 2 ;;
+        esac ;;
+      "debug models") echo '[]' ;;
+      "--version") echo "fixture" ;;
+    esac
+  SCRIPT
+  File.chmod(0o700, cli)
+  with_environment("HOME" => home, "PATH" => "/usr/bin:/bin", "CODEX_HOME" => profile,
+                   "CALLS" => calls, "RESULT" => nil, "TNEXT_CODEX" => nil) do
+    override = File.executable?("/opt/homebrew/bin/codex") || File.executable?("/usr/local/bin/codex")
+    registry = TnextHarnessRegistry.new(root, override ? File.join(root, "missing") : "")
+    missing = registry.profiles.first
+    equal([false, override ? "env" : "missing"], missing.values_at("ready", "source"))
+    registry.check_auth("codex")
+    snapshot = registry.profiles.first.fetch("auth_snapshot")
+    equal("unknown", snapshot["state"])
+    assert(snapshot["detail"].include?("TNEXT_CODEX"))
+
+    registry = TnextHarnessRegistry.new(root, cli)
+    registry.check_auth("codex")
+    row = registry.profiles(true).first
+    equal([true, false], row.values_at("ready", "can_run"))
+    equal("unknown", row.dig("auth_snapshot", "state"))
+    assert(row.dig("auth_snapshot", "detail").include?("CODEX_HOME"))
+    assert(!File.exist?(calls) && !File.exist?(profile))
+
+    Dir.mkdir(profile)
+    ENV["CODEX_HOME"] = File.join(root, ".", "authorized home")
+    registry.check_auth("codex")
+    row = registry.profiles(true).first
+    equal("authenticated", row.dig("auth_snapshot", "state"))
+    equal(true, row["can_run"])
+    equal([[cli], profile], [registry.execution("codex").first, registry.execution("codex")[1]["CODEX_HOME"]])
+    equal(["login status", "debug models", "--version"].map { |args| "#{profile}|#{args}" }, File.readlines(calls, chomp: true))
+    %w[signed-out failed].each do |result|
+      ENV["RESULT"] = result
+      registry.check_auth("codex")
+      snapshot = registry.profiles.first.fetch("auth_snapshot")
+      equal(result == "signed-out" ? "unauthenticated" : "unknown", snapshot["state"])
+      assert(snapshot["detail"].include?(result == "signed-out" ? "signed out" : "status failed"))
+      assert(!snapshot.to_s.include?("private-fixture-value"))
+    end
+  end
+end
+
 def check_authentication(root)
   discovery = TnextHarnessDiscovery.new(root)
   probe = <<~'SCRIPT'
@@ -236,7 +298,7 @@ ensure
 end
 
 failures = []
-[method(:check_windows_resolution), method(:check_authentication), method(:check_continuation_directory),
+[method(:check_windows_resolution), method(:check_codex_service), method(:check_authentication), method(:check_continuation_directory),
  method(:check_continuation_creation_fallback), method(:check_runtime_temporary_directory_fallback)].each do |check|
   Dir.mktmpdir("tnext-windows-harness-") do |root|
     check.call(File.realpath(root))

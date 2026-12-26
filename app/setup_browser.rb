@@ -177,6 +177,8 @@ module TnextSetupBrowser
               const state = open.get(row.dataset.harness);
               if (state) [row.open, row.querySelector("details").open] = state;
               if (row.dataset.harness !== focused) continue;
+              if (control.dataset.authCheck && row.dataset.adapter === "codex" &&
+                  row.hasAttribute("data-auth-attention")) row.open = true;
               if (control.dataset.authCheck) row.parentElement.querySelector("[data-harness-actions] > summary")?.focus({ preventScroll: true });
               else row.querySelector("form button")?.focus({ preventScroll: true });
             }

@@ -27,6 +27,7 @@ FIXTURE = <<~'RUBY_FIXTURE'
   abort "Missing repository override" unless args.include?("--skip-git-repo-check")
   resume_session = args[1] == "resume" ? args[-3] : nil
   abort "Wrong workspace" unless resume_session || File.identical?(option(args, "-C"), Dir.pwd)
+  abort "Wrong Codex home" unless File.identical?(ENV.fetch("CODEX_HOME"), File.join(File.dirname(Dir.pwd), "authorized profile"))
   prompt = STDIN.read.force_encoding(Encoding::UTF_8).partition("\n\nFor this first prompt only, ").first
   if prompt.start_with?("Quick Agent")
     abort "Wrong default sandbox" unless option(args, "--sandbox") == "workspace-write"
@@ -137,6 +138,12 @@ class AgentRunsHttpTest
     assert(missing_codex.dig("details", "creation_rejected") == true, "start preflight rejection is certain")
     assert(request(:get, "/agents", 200)["agents"].empty?, "failed preflight has no receipt")
 
+    stop_host
+    start_host(@codex)
+    missing_home = request(:post, "/agents", 400, input)
+    assert(missing_home["error"].include?("CODEX_HOME"), "missing Codex home error")
+    assert(!File.exist?(File.join(@root, "authorized profile")), "preflight must not create a profile")
+    Dir.mkdir(File.join(@root, "authorized profile"), 0o700)
     restart_host
     request(:get, "/projects", 401, nil, false)
     assert(request(:get, "/projects", 200)["projects"].map { |project| project["key"] } == %w[unavailable atlas], "host catalog still works")
@@ -240,6 +247,7 @@ class AgentRunsHttpTest
   end
 
   def run_delegation
+    Dir.mkdir(File.join(@root, "authorized profile"), 0o700)
     start_host(@codex)
     parent, initial = callback_run("Receive callback evidence", 1)
     parent_path = "/agents/#{parent.fetch('key')}"
@@ -502,6 +510,7 @@ class AgentRunsHttpTest
     @output = File.join(@root, "host.log")
     @errors = File.join(@root, "host-errors.log")
     env = { "HOME" => @home, "PATH" => "/usr/bin:/bin", "TNEXT_STATE_DIR" => @state, "TNEXT_PORT" => "0", "TNEXT_CODEX" => codex }
+    env["CODEX_HOME"] = File.join(@root, ".", "authorized profile")
     @pid = Process.spawn(env, *@command, unsetenv_others: true, in: File::NULL, out: @output, err: @errors)
     @port = wait_for("host startup") do
       match = File.read(@output).match(%r{http://127\.0\.0\.1:(\d+)})
