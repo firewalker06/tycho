@@ -185,11 +185,10 @@ module TnextAgentPanelBrowser
       [data-panel-workspace] :is(#task-focus, #task-summary) { margin-inline-end: 4px; }
     }
     @media (min-width: 1100px) {
-      #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) { grid-template-columns: 144px minmax(0, 1fr); }
-      #app:has(#task-agent-view:not([hidden]) [data-panel-split]) { grid-template-columns: 58px minmax(0, 1fr); }
-      #app:has(#task-agent-view:not([hidden]) [data-panel-split]) #primary-nav a { grid-template-columns: 1fr; justify-items: center; }
-      #app:has(#task-agent-view:not([hidden]) [data-panel-split]) #rail-settings { justify-content: center; }
-      #app:has(#task-agent-view:not([hidden]) [data-panel-split]) :is(#primary-nav, #rail-settings) span {
+      #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) { grid-template-columns: 58px minmax(0, 1fr); }
+      #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) #primary-nav a { grid-template-columns: 1fr; justify-items: center; }
+      #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) #rail-settings { justify-content: center; }
+      #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) :is(#primary-nav, #rail-settings) span {
         position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
       }
     }
@@ -439,7 +438,6 @@ module TnextAgentPanelBrowser
           else kinds = ["conversation", ...state.open.slice(-(count - 1))];
 
           grid.dataset.panelSlots = count;
-          grid.toggleAttribute("data-panel-split", managed && state.open.length > 0 && !narrow.matches);
           grid.style.setProperty("--panel-slots", count);
           for (const element of grid.querySelectorAll("[data-agent-pane]")) {
             const kind = element.dataset.agentPane;

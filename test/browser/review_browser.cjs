@@ -183,7 +183,9 @@ async function trial(browser, width, height) {
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   page.setDefaultTimeout(14000);
-  await context.addInitScript(token => localStorage.setItem("hq.remote.token", token), vm.token);
+  await context.addInitScript(({ origin, token }) => {
+    if (location.origin === origin) localStorage.setItem("hq.remote.token", token);
+  }, { origin: vm.origin, token: vm.token });
   const checks = [];
   try {
     await vm.start();
@@ -509,6 +511,8 @@ async function trial(browser, width, height) {
       assert(Date.now() < deadline, "Diff refresh did not reach the new head");
       await new Promise(resolve => setTimeout(resolve, 80));
     }
+    // Leave the live page before stopping its host. The snapshot must load from a cold start.
+    await page.goto("about:blank");
     await vm.stop();
     await vm.start();
     await page.goto(direct);

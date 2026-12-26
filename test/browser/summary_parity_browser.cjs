@@ -94,7 +94,7 @@ async function verify(browser, viewport) {
     await shown(initialResult);
     const section = summary.getByLabel("Structured summary details");
     assert.match(await section.innerText(), /The field report is ready for review\.[\s\S]*Report reference \(first\)[\s\S]*Field notes \(first\)[\s\S]*End of the first report\./);
-    assert.equal(await section.getByRole("link", { name: "Report reference (first)" }).getAttribute("href"), "https://example.invalid/first");
+    assert.equal(await section.getByRole("link", { name: "Report reference (first)", exact: true }).getAttribute("href"), "https://example.invalid/first");
     assert.equal(await summary.getByText("Est. total cost", { exact: true }).count(), 1);
     assert.equal(await actionRows.count(), 3);
     assert.equal(await actionRows.filter({ hasText: "Notes agent" }).getByText("Started", { exact: true }).count(), 1);

@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const { createHash, randomUUID } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
+const { deleteDocument, readDocument, writeDocument } = require("../support/local_state.cjs");
 const { fixture, pull, issue } = require("../support/review_fixture.cjs");
 
 const [target, product] = process.argv.slice(2);
@@ -31,8 +32,14 @@ assert(["--ruby", "--binary"].includes(target) && product, "Pass --ruby APP or -
       vm.control.head = head;
       return (await vm.json(api + "/refresh", 200, { method: "POST", data: {} })).diff;
     };
-    const receiptPath = request => path.join(vm.state, "pull-request-review",
-      createHash("sha256").update(agent).digest("hex") + "-" + pr + "-post-" + request.client_request_id + ".json");
+    const simulateOlderReceipt = request => {
+      const key = createHash("sha256").update(agent).digest("hex") + "-" + pr + "-post-" + request.client_request_id;
+      const receipt = readDocument(vm.state, "review", key);
+      receipt.target.line = 2;
+      delete receipt.target.original_line;
+      delete receipt.target.original_commit_id;
+      writeDocument(vm.state, "review", key, receipt);
+    };
 
     const cases = [
       ["other-revision", changes => [{ ...changes, commit_id: moved, original_commit_id: moved }], 502],
@@ -70,15 +77,10 @@ assert(["--ruby", "--binary"].includes(target) && product, "Pass --ruby APP or -
       assert.notEqual(changed.snapshot_id, snapshot.snapshot_id);
       assert.equal(vm.git("show", moved + ":first.rb").split("\n")[3].trim(), "fixture_one");
       if (name.startsWith("older-")) {
-        const file = receiptPath(draft);
-        const receipt = JSON.parse(fs.readFileSync(file, "utf8"));
-        receipt.target.line = 2;
-        delete receipt.target.original_line;
-        delete receipt.target.original_commit_id;
-        fs.writeFileSync(file, JSON.stringify(receipt));
+        simulateOlderReceipt(draft);
         if (name === "older-missing-snapshot") {
           const key = createHash("sha256").update(agent).digest("hex");
-          fs.unlinkSync(path.join(vm.state, "pull-request-review", key + "-" + pr + "-" + snapshot.snapshot_id + ".json"));
+          deleteDocument(vm.state, "review", key + "-" + pr + "-" + snapshot.snapshot_id);
         }
       }
       const response = await write("/comments-confirmation", draft);
@@ -108,12 +110,7 @@ assert(["--ruby", "--binary"].includes(target) && product, "Pass --ruby APP or -
       vm.inline.length = vm.discussion.length = 0;
       await refresh(moved);
       if (kind === "inline") {
-        const file = receiptPath(draft);
-        const receipt = JSON.parse(fs.readFileSync(file, "utf8"));
-        receipt.target.line = 2;
-        delete receipt.target.original_line;
-        delete receipt.target.original_commit_id;
-        fs.writeFileSync(file, JSON.stringify(receipt));
+        simulateOlderReceipt(draft);
       }
       const result = await vm.json(api + "/comments-confirmation", 200, { method: "POST", data: draft });
       assert.deepEqual(result.comment, original.comment);
