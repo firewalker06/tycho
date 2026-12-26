@@ -117,6 +117,7 @@ class TnextUI
                     <img class="brand-logo" alt="" src="/remote-logo.png?v=#{version}" width="32" height="32">
                   </picture>
                   <span id="agent-switcher-badge" aria-hidden="true" hidden></span>
+                  <kbd aria-hidden="true" hidden>K</kbd>
                 </button>
                 <div class="header-text">
                   <h1 id="title" tabindex="-1">Needs attention</h1>
@@ -152,7 +153,7 @@ class TnextUI
                   <button id="recheck-settings" type="button" hidden>Recheck status</button>
                   <div id="shell-host-actions" hidden>
                     <button type="button" data-shell-host="update" hidden>#{icon("M12 3v12 M6 10l6 6 6-6 M4 17v4h16v-4")}<span>Update Tycho<small>Homebrew installation</small></span></button>
-                    <button type="button" data-shell-host="restart" disabled>#{icon("M3 10a9 9 0 1 1 1 8 M3 4v6h6")}<span>Restart server<small>Unavailable</small></span></button>
+                    <button type="button" data-shell-host="restart" disabled>#{icon("M22 12a5 5 0 0 1-10 0 5 5 0 0 0-10 0 M7 20.7a5 5 0 0 1 5-8.7 5 5 0 0 0 5-8.6 M7 3.3a5 5 0 0 1 5 8.6 5 5 0 0 0 5 8.6", '<circle cx="12" cy="12" r="10"/>')}<span>Restart server<small>This host does not support restart</small></span></button>
                   </div>
                 </div>
               </details>

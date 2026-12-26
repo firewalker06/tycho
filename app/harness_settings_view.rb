@@ -53,9 +53,12 @@ module TnextHarnessSettingsView
   def self.row(item)
     key = escape(item.fetch("name"))
     snapshot = item["auth_snapshot"] || {}
-    auth = AUTH_LABELS.fetch(snapshot["state"], "Not checked")
+    problem = item["setup_problem"]
+    auth = problem && !snapshot.empty? ? "Unknown" : AUTH_LABELS.fetch(snapshot["state"], "Not checked")
     status, intent = if !item["ready"]
                        ["Missing", "danger"]
+                     elsif problem
+                       ["Missing home", "danger"]
                      elsif auth == "Unauthenticated"
                        [auth, "danger"]
                      elsif auth == "Unknown"
@@ -64,20 +67,21 @@ module TnextHarnessSettingsView
                        ["Ready", "success"]
                      end
     gaps = item.fetch("safety_gaps")
-    auth_attention = %w[Unknown Unauthenticated].include?(auth)
+    auth_attention = !!problem || %w[Unknown Unauthenticated].include?(auth)
     attention = !item["ready"] || auth_attention || !gaps.empty?
     warnings = gaps.map { |value| "<li>#{escape(value)}</li>" }.join
     model_ids = item.fetch("model_suggestions").map { |model| model["value"] }.join(", ")
     custom_models = item.fetch("configured_model_suggestions")
     custom_efforts = item.fetch("configured_reasoning_effort_suggestions")
     count = custom_models.length + custom_efforts.length
-    auth_detail = snapshot["detail"].to_s
+    auth_detail = problem || snapshot["detail"].to_s
     guidance = case auth
                when "Not checked" then "Authentication has not been checked yet."
                when "Unauthenticated" then "Run the harness login flow, then check again."
                when "Unknown" then "The last check could not determine authentication."
                else ""
                end
+    guidance = "" if item["adapter"] == "codex" && !auth_detail.empty?
     diagnostics = [
       ["Adapter", item["adapter"]], ["Command", item.fetch("commands").join(" ")],
       ["Path", item["path"]], ["Source", item["source"]], ["Version", item["version"]],
@@ -91,7 +95,7 @@ module TnextHarnessSettingsView
     end.join
     <<~HTML
       <article class="settings-harness-card" data-refresh-key="harness-#{key}">
-        <details data-harness="#{key}"#{item["ready"] && auth_attention ? " data-auth-attention" : ""}#{attention ? " open" : ""}>
+        <details data-harness="#{key}" data-adapter="#{escape(item["adapter"])}"#{item["ready"] && auth_attention ? " data-auth-attention" : ""}#{attention ? " open" : ""}>
           <summary>
             #{TnextSettingsDesign.status_mark(intent)}
             <span class="settings-harness-identity"><strong>#{escape(item["label"])}</strong><span title="#{escape(item["detail"])}">#{escape(item["detail"])}</span></span>

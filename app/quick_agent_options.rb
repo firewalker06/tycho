@@ -50,6 +50,7 @@ module TnextQuickAgentOptions
 
   def self.creation_help(profile)
     return "" if profile["can_run"]
+    return profile["setup_problem"] if profile["setup_problem"]
     return "The harness executable is missing. Check Settings → Automation." unless profile["ready"]
 
     "Run execution for this harness is unavailable on this host."

@@ -53,7 +53,20 @@ class TnextHarnessDiscovery
     first.empty? ? nil : first[0, 160]
   end
 
+  def self.codex_problem(command, env)
+    return "Codex executable missing. Set TYCHO_CODEX to the full path of the Codex CLI and restart Tycho Next." if command.empty?
+
+    home = env["CODEX_HOME"]
+    if home && !home.empty? && !File.directory?(home)
+      "CODEX_HOME directory missing. Set it to an authorized Codex home or create a private directory and run codex login there. Restart Tycho Next."
+    end
+  end
+
   def auth(adapter, command, env)
+    if adapter == "codex"
+      problem = TnextHarnessDiscovery.codex_problem(command, env)
+      return auth_result("unknown", problem) if problem
+    end
     if adapter == "agy"
       return auth_result("unknown", "Antigravity has no supported authentication status command.")
     end
@@ -69,14 +82,18 @@ class TnextHarnessDiscovery
     else %w[auth status]
     end
     output, status, errors = capture(command + args, env, 8)
-    unavailable = "Authentication check is unavailable for this harness"
+    unavailable = if adapter == "codex"
+                    "Codex login status failed. Run codex login status with the service executable and CODEX_HOME, then check again."
+                  else
+                    "Authentication check is unavailable for this harness"
+                  end
     return auth_result("unknown", unavailable) if status.nil?
 
     if status != 0
       case adapter
       when "codex"
         if status == 1 && clean_lines("#{output}\n#{errors}").include?("Not logged in")
-          return auth_result("unauthenticated", "Authentication check reported no active account")
+          return auth_result("unauthenticated", "Codex is signed out. Run codex login with the service executable and CODEX_HOME, then check again.")
         end
         return auth_result("unknown", unavailable)
       when "opencode"

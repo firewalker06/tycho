@@ -56,6 +56,30 @@ diagnostics, restart, updates, schedule management, and differences from the Tyc
 4. Read the result in **Conversation** or open the run's **Summary**. Open
    **Agents** to find saved agents and runs again.
 
+### Codex in a service
+
+The service can have a different `PATH` and `HOME` from your shell. Set
+`TYCHO_CODEX` to the full path of the installed CLI. Set `CODEX_HOME` to an
+existing directory that the service user has permission to use for the intended
+account. Use absolute paths in the service configuration. Tycho Next uses these
+settings for discovery, authentication checks and agent runs.
+
+For an isolated account, run these commands as the service user with the
+service's `HOME`. Replace the executable path with your installation path.
+
+```sh
+export TYCHO_CODEX="/absolute/path/to/codex"
+export CODEX_HOME="$HOME/.codex-tycho"
+mkdir -m 700 "$CODEX_HOME"
+"$TYCHO_CODEX" login
+"$TYCHO_CODEX" login status
+```
+
+To use an existing authorized home, set `CODEX_HOME` to that directory and
+run only the status check. Keep credentials in their original home. Save both
+variables in the service configuration and restart Tycho Next. In **Settings**
+under **Automation**, open the Codex actions and select **Check authentication**.
+
 ## Verification
 
 Use CRuby 4.0.10 and Node.js 26. Use the [test guide](https://github.com/firewalker06/tycho/tree/next/test) to select checks. Run them from the repository root. The first command tests the working tree. The offline suite also tests a copy of the host and tests from the latest commit.
