@@ -80,7 +80,7 @@ async function checkSettingsMenu(page, vm) {
   const replacement = page.waitForEvent("websocket");
   await context.setOffline(false);
   await replacement;
-  await restart.getByText("Unavailable on this host").waitFor({ timeout: 5000 });
+  await restart.getByText("This host does not support restart").waitFor({ timeout: 5000 });
   assert(await restart.isDisabled());
   assert.equal(await draft.inputValue(), "Unsent server");
   assert.equal(await hidden.getAttribute("aria-describedby"), "hidden-project-count");

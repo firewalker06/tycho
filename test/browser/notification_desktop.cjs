@@ -19,10 +19,10 @@ const appSource = path.resolve(process.argv[2] || "/src");
 const output = path.resolve(process.argv[3] || "/evidence");
 const options = process.argv.slice(4);
 const badgeOnly = options.includes("--badge-only");
-const bridgePort = Number(process.env.TNEXT_BRIDGE_BROWSER_PORT || 0);
-const fixtureToken = process.env.TNEXT_BRIDGE_TOKEN;
+const bridgePort = Number(process.env.TYCHO_BRIDGE_BROWSER_PORT || 0);
+const fixtureToken = process.env.TYCHO_BRIDGE_TOKEN;
 const apiHeaders = fixtureToken ? { Authorization: "Bearer " + fixtureToken } : {};
-const browserExecutable = process.env.TNEXT_TEST_CHROMIUM || "chromium";
+const browserExecutable = process.env.TYCHO_TEST_CHROMIUM || "chromium";
 const referencePath = options.find(option => !option.startsWith("--"));
 const referenceWorker = referencePath ? fs.readFileSync(referencePath, "utf8") : null;
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "notification-desktop-"));
@@ -131,7 +131,7 @@ async function bridgeOrigin() {
     const id = ++next;
     responses.set(id, response);
     response.once("close", () => responses.delete(id));
-    process.stdout.write("TNEXT_BRIDGE " + JSON.stringify({ id, method: request.method,
+    process.stdout.write("TYCHO_BRIDGE " + JSON.stringify({ id, method: request.method,
       path: request.url, headers: request.headers, body: Buffer.concat(chunks).toString("base64") }) + "\n");
   });
   listener.on("close", () => { input.close(); process.stdin.destroy(); });
@@ -597,7 +597,7 @@ async function run() {
       origin = front.base;
     } else {
       const ruby = launch("ruby", [path.join(appSource, "app/server.rb")],
-        { TNEXT_STATE_DIR: state, TNEXT_PORT: "0", TNEXT_CODEX: codex });
+        { TYCHO_STATE_DIR: state, TYCHO_PORT: "0", TYCHO_CODEX: codex });
       origin = await until(() => ruby.stdout.match(/listening on (http:\/\/127\.0\.0\.1:[0-9]+)/)?.[1], "Ruby fixture");
       items = await seed(origin, state);
       front = await proxy(origin, activations);

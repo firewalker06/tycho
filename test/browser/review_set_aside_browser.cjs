@@ -10,7 +10,7 @@ const { chromium } = require(process.env.ENTRY_PLAYWRIGHT || "playwright");
 
 const [target, product] = process.argv.slice(2);
 assert(["--ruby", "--binary"].includes(target) && product, "Pass --ruby APP or --binary HOST");
-const evidence = process.env.TNEXT_REVIEW_ASIDE_EVIDENCE;
+const evidence = process.env.TYCHO_REVIEW_ASIDE_EVIDENCE;
 
 async function trial(browser, scenario, kind) {
   const vm = await fixture(target, path.resolve(product));

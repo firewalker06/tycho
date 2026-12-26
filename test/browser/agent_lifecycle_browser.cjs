@@ -78,7 +78,7 @@ async function host(root, source) {
     TYCHO_CODEX_BIN: worker, TYCHO_GH_BIN: "/usr/bin/false",
   });
   else {
-    Object.assign(env, { TNEXT_STATE_DIR: state, TNEXT_PORT: String(port), TNEXT_CODEX: worker });
+    Object.assign(env, { TYCHO_STATE_DIR: state, TYCHO_PORT: String(port), TYCHO_CODEX: worker });
     writeSetting(path.join(state, "harnesses.json"), JSON.stringify({ custom_harnesses: [{
       key: "fixture-harness", adapter: "codex", execution_command: ["env", "LIFECYCLE_WRAPPER=registry", worker],
       prompt_transport: { version: 1, mode: "stdin" },

@@ -20,9 +20,9 @@ class TnextReviewProvider
 
   def initialize
     @token_lock = Mutex.new
-    @gh = ENV["TNEXT_GH_BIN"].to_s
+    @gh = ENV["TYCHO_GH_BIN"].to_s
     @gh = "gh" if @gh.empty?
-    @api = ENV["TNEXT_GITHUB_API_URL"].to_s.strip
+    @api = ENV["TYCHO_GITHUB_API_URL"].to_s.strip
     @api = DEFAULT_API if @api.empty?
     @api = @api.sub(%r{/+\z}, "")
     uri = URI.parse(@api)

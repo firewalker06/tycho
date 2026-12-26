@@ -174,7 +174,8 @@ async function exercise(browser, product, width, height) {
     }
     await name.fill("Saved draft");
     await style.selectOption("disabled");
-    assert.equal(await form.locator('[name="model"]').inputValue(), "gpt-5");
+    const model = original ? form.locator('[name="model"]') : form.getByRole("textbox", { name: "Custom model ID" });
+    assert.equal(await model.inputValue(), "gpt-5");
     assert.equal(await form.locator('[name="reasoning_effort"]').inputValue(), "medium");
     assert((await form.innerText()).includes(vm.workspace));
 
@@ -188,6 +189,7 @@ async function exercise(browser, product, width, height) {
     await openAdvanced();
     assert.equal(await name.inputValue(), "Saved draft");
     assert.equal(await style.inputValue(), "disabled");
+    assert.equal(await model.inputValue(), "gpt-5");
     await form.getByRole("button", { name: "Cancel", exact: true }).click();
     await waitAt(projectHash);
     await openFromProject();
@@ -206,6 +208,7 @@ async function exercise(browser, product, width, height) {
     assert.deepEqual([posts[0].project_key, posts[0].start, posts[0].template_key, posts[0].sandbox_mode],
       ["atlas", false, "custom", "workspace-write"]);
     const storedIdle = (await vm.json("/agents/" + encodeURIComponent(idle.key))).agent;
+    assert.equal(storedIdle.model, "gpt-5");
     assert.equal(storedIdle.running, false);
     assert.equal(storedIdle.run_count, 0);
 

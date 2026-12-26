@@ -153,7 +153,7 @@ async function launch(state, home, fake, executable = file, commandArgs = args) 
   const child = spawn(executable, commandArgs, { stdio: ["ignore", "pipe", "inherit"], env: {
     PATH: process.env.PATH, HOME: home, TMPDIR: home,
     ...(windows ? { SystemRoot: process.env.SystemRoot, USERPROFILE: home, TEMP: home, TMP: home } : {}),
-    TNEXT_STATE_DIR: state, TNEXT_CODEX: fake, TNEXT_PORT: "0",
+    TYCHO_STATE_DIR: state, TYCHO_CODEX: fake, TYCHO_PORT: "0",
   } });
   const exited = once(child, "exit");
   const lines = createInterface({ input: child.stdout });
@@ -380,9 +380,9 @@ async function run(browser, width, contextOnly = false) {
   let context;
   try {
     for (const folder of [state, home, workspace]) await mkdir(folder, { mode: 0o700 });
-    const grouped = process.env.TNEXT_HISTORY_GROUPED === "1";
+    const grouped = process.env.TYCHO_HISTORY_GROUPED === "1";
     if (grouped) await writeFile(join(workspace, "grouped-output"), "");
-    const groupBreak = process.env.TNEXT_HISTORY_GROUP_BREAK === "1";
+    const groupBreak = process.env.TYCHO_HISTORY_GROUP_BREAK === "1";
     if (groupBreak) await writeFile(join(workspace, "group-break"), "");
     const token = randomUUID();
     await writeFile(join(state, "remote-token"), token + "\n", { mode: 0o600 });
@@ -409,11 +409,11 @@ async function run(browser, width, contextOnly = false) {
       assert(request.ok(), `${request.status()} ${path}`);
       return request.json();
     };
-    if (process.env.TNEXT_HISTORY_CASE === "prices") {
+    if (process.env.TYCHO_HISTORY_CASE === "prices") {
       await context.route("**/*", route => new URL(route.request().url()).origin === server.origin ? route.continue() : route.abort());
       const rows = await seedSavedCosts(api, workspace);
       await readSavedCosts(context, origin, token, rows, "seed host");
-      const comparisonBinary = process.env.TNEXT_HISTORY_COMPARE_BINARY;
+      const comparisonBinary = process.env.TYCHO_HISTORY_COMPARE_BINARY;
       if (comparisonBinary) {
         await server.close();
         server = await launch(state, home, fake, comparisonBinary, []);
@@ -489,7 +489,7 @@ async function run(browser, width, contextOnly = false) {
     assert.equal(await anchorItem.locator(".task-message-group > li").count(), grouped ? 50 : 7);
     if (grouped) await anchorItem.locator(".task-event-group > summary").click();
     const older = page.getByRole("button", { name: "Load older messages" });
-    const noOlder = process.env.TNEXT_HISTORY_NO_OLDER === "1";
+    const noOlder = process.env.TYCHO_HISTORY_NO_OLDER === "1";
     let delta;
     if (!noOlder) {
       const oldWindow = Number(await messages.getAttribute("data-first"));
@@ -519,7 +519,7 @@ async function run(browser, width, contextOnly = false) {
     const loadedEnd = Number(await messages.getAttribute("data-end"));
     await context.setOffline(true);
     await stream.close();
-    const newCount = Number(process.env.TNEXT_HISTORY_NEW_COUNT || 1);
+    const newCount = Number(process.env.TYCHO_HISTORY_NEW_COUNT || 1);
     // The worker reads the count as soon as the trigger file appears.
     const stagedOutput = join(workspace, "next-output.pending");
     await writeFile(stagedOutput, String(newCount));
@@ -607,7 +607,7 @@ async function run(browser, width, contextOnly = false) {
 
     if (newCount > 1) return;
 
-    if (process.env.TNEXT_HISTORY_CASE === "stop") {
+    if (process.env.TYCHO_HISTORY_CASE === "stop") {
       const stop = page.getByRole("button", { name: "Stop", exact: true });
       const [response] = await Promise.all([page.waitForResponse(origin + path + "/stop"), stop.click()]);
       assert(response.ok());
@@ -1074,22 +1074,22 @@ async function verifyContextRestart(api, { successful, replacement, interrupted,
 
 (async () => {
   assert(invocation.length, "Usage: node test/browser/conversation_history_browser.cjs -- /absolute/host [args]");
-  if (process.env.TNEXT_HISTORY_CASE === "api") return run(null, 0);
+  if (process.env.TYCHO_HISTORY_CASE === "api") return run(null, 0);
   const { chromium } = require(process.env.TASK_PLAYWRIGHT || "playwright");
   const launchBrowser = () => chromium.launch({ headless: true, executablePath: process.env.TASK_CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" });
   let browser = await launchBrowser();
   try {
     console.log(`Chrome ${browser.version()}`);
-    if (process.env.TNEXT_HISTORY_CASE === "prices") return await run(browser, 390);
-    if (process.env.TNEXT_HISTORY_CASE !== "context") {
-      const widths = process.env.TNEXT_HISTORY_WIDTH ? [Number(process.env.TNEXT_HISTORY_WIDTH)] : [390, 900, 1440];
+    if (process.env.TYCHO_HISTORY_CASE === "prices") return await run(browser, 390);
+    if (process.env.TYCHO_HISTORY_CASE !== "context") {
+      const widths = process.env.TYCHO_HISTORY_WIDTH ? [Number(process.env.TYCHO_HISTORY_WIDTH)] : [390, 900, 1440];
       for (const width of widths) {
         await run(browser, width);
         await browser.close();
         browser = await launchBrowser();
       }
     }
-    if (!["history", "stop"].includes(process.env.TNEXT_HISTORY_CASE)) {
+    if (!["history", "stop"].includes(process.env.TYCHO_HISTORY_CASE)) {
       await run(browser, 390, true);
     }
   } finally { await browser.close(); }

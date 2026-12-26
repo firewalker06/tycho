@@ -107,7 +107,7 @@ async function fixture() {
       TYCHO_DISABLE_SCHEDULE_PROCESS_DETECTION: "1", TYCHO_PROCESS_NAME_BOOTSTRAPPED: "1",
     });
   } else {
-    Object.assign(env, { TNEXT_STATE_DIR: state, TNEXT_PORT: String(port), TNEXT_CODEX: path.join(root, "codex") });
+    Object.assign(env, { TYCHO_STATE_DIR: state, TYCHO_PORT: String(port), TYCHO_CODEX: path.join(root, "codex") });
   }
 
   const api = async (route, body, expected = 200, method = body ? "POST" : "GET") => {
@@ -163,7 +163,7 @@ async function fixture() {
   const close = async () => {
     for (const gate of ["finish-source", "allow-session", "finish-handoff"]) touch(gate);
     await stop();
-    if (process.env.TNEXT_CONTEXT_KEEP_FIXTURE) console.error("Fixture retained at", root);
+    if (process.env.TYCHO_CONTEXT_KEEP_FIXTURE) console.error("Fixture retained at", root);
     else fs.rmSync(root, { force: true, recursive: true });
   };
   try { await start(); } catch (error) { await close(); throw error; }
@@ -332,7 +332,7 @@ async function rebuildRecovery(lateWork, failStart = false) {
     assert.equal((await f.api(clonePath, body, 201)).agent.key, candidate);
     const revisions = [];
     let priorRevision;
-    if (!lateWork && !failStart && process.env.TNEXT_SCHEDULED_CONTEXT_LIVE === "1") {
+    if (!lateWork && !failStart && process.env.TYCHO_SCHEDULED_CONTEXT_LIVE === "1") {
       const { ticket } = await f.api("/live/ticket", {});
       socket = new WebSocket(f.origin.replace("http:", "ws:") + "/live", {
         protocols: ["tycho-streams", "ticket." + ticket], headers: { Origin: f.origin },
@@ -532,7 +532,7 @@ async function cloneArchiveHold() {
 
 (async () => {
   assert(command, "Supply an absolute server command or --original with an exported checkout");
-  const only = process.env.TNEXT_SCHEDULED_CONTEXT_CASE;
+  const only = process.env.TYCHO_SCHEDULED_CONTEXT_CASE;
   if (!only || only === "browser") {
     const { chromium } = require(process.env.TASK_PLAYWRIGHT || "playwright");
     const browser = await chromium.launch({ executablePath: chrome });

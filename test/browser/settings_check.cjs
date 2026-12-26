@@ -120,9 +120,9 @@ async function host(ruby, rootDir, body) {
 
   const env = {
     HOME: home, TMPDIR: rootDir, PATH: [path.dirname(ruby), "/usr/bin", "/bin"].join(path.delimiter),
-    TNEXT_STATE_DIR: state, TNEXT_HOST: "127.0.0.1", TNEXT_PORT: String(port),
-    TNEXT_CODEX: codex, TNEXT_PI: pi, TNEXT_CLAUDE: missing, TNEXT_OPENCODE: missing,
-    TNEXT_AGY: missing, TNEXT_DSH: missing, TNEXT_TAILSCALE: missing,
+    TYCHO_STATE_DIR: state, TYCHO_HOST: "127.0.0.1", TYCHO_PORT: String(port),
+    TYCHO_CODEX: codex, TYCHO_PI: pi, TYCHO_CLAUDE: missing, TYCHO_OPENCODE: missing,
+    TYCHO_AGY: missing, TYCHO_DSH: missing, TYCHO_TAILSCALE: missing,
   };
   const child = spawn(ruby, [path.join(root, "app/server.rb")], { env, cwd: rootDir, stdio: ["ignore", "ignore", "pipe"] });
   const closed = once(child, "close");
@@ -461,7 +461,7 @@ async function settingsMenu(page, vm) {
   assert.equal(await menu.locator("small:visible").count(), 7);
   assert.equal(await menu.getByRole("link", { name: "Hidden projects" }).innerText(), "Hidden projects\n0 hidden");
   assert(await restart.isDisabled());
-  assert.match(await restart.innerText(), /Unavailable on this host/);
+  assert.match(await restart.innerText(), /This host does not support restart/);
   await page.keyboard.press("Escape");
   assert(await more.evaluate(node => document.activeElement === node));
   await more.press("ArrowDown");
@@ -491,6 +491,11 @@ async function settingsMenu(page, vm) {
   await more.click();
   await restart.getByText("Reload Remote UI").waitFor();
   assert(await restart.isEnabled());
+  assert(await restart.evaluate(button => {
+    const color = getComputedStyle(button).color;
+    return color === getComputedStyle(button.querySelector(".icon")).color
+      && color !== getComputedStyle(button.querySelector("small")).color;
+  }));
   await restart.click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -505,7 +510,7 @@ async function settingsMenu(page, vm) {
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await use("Recheck status", "/ui/fragments/settings");
   await more.click();
-  await restart.getByText("Unavailable on this host").waitFor();
+  await restart.getByText("This host does not support restart").waitFor();
   assert(await restart.isDisabled());
   await page.keyboard.press("Escape");
 }
@@ -578,7 +583,7 @@ async function automation(page, vm, results) {
   const formValues = [];
   const modelOptions = [];
   for (const [hash, selector, modelName] of [
-    ["project/atlas/agent/new", "#task-form", "suggested_model"], ["schedule/new", "#schedule-form", "model"],
+    ["project/atlas/agent/new", "#task-form", "model"], ["schedule/new", "#schedule-form", "model"],
   ]) {
     await page.goto(vm.base + "/ui#" + hash);
     const form = page.locator(selector);
@@ -622,7 +627,7 @@ async function main() {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "tnext-settings-"));
   const env = { HOME: scratch, TMPDIR: scratch, ENTRY_PLAYWRIGHT: driver,
     PATH: [path.dirname(ruby), path.dirname(process.execPath), "/usr/bin", "/bin"].join(path.delimiter) };
-  if (process.env.CHROME_PATH) env.TNEXT_TEST_CHROMIUM = process.env.CHROME_PATH;
+  if (process.env.CHROME_PATH) env.TYCHO_TEST_CHROMIUM = process.env.CHROME_PATH;
   process.env.PATH = env.PATH; // The reused helper resolves Ruby from PATH when it loads.
   try {
     let coldWindow;

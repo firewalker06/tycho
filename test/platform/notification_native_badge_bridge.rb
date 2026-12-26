@@ -20,7 +20,7 @@ FileUtils.mkdir_p(output)
 # Reuse the prior successful Linux browser origin and profile name. The Mac
 # server uses a fresh kernel-assigned port in a different network namespace.
 browser_port = "43075"
-prefix = "TNEXT_BRIDGE "
+prefix = "TYCHO_BRIDGE "
 hop_headers = %w[connection keep-alive proxy-authenticate proxy-authorization te trailer transfer-encoding upgrade content-length]
 
 def relay(port, message, hop_headers)
@@ -59,8 +59,8 @@ Dir.mktmpdir("tnext-native-badge-") do |root|
   File.chmod(0o700, codex)
 
   native_env = { "HOME" => root, "TMPDIR" => root, "PATH" => ENV.fetch("PATH"),
-    "LC_ALL" => "en_US.UTF-8", "TNEXT_HOST" => "127.0.0.1", "TNEXT_PORT" => "0",
-    "TNEXT_PUBLIC_URL" => "http://127.0.0.1:#{browser_port}", "TNEXT_STATE_DIR" => state, "TNEXT_CODEX" => codex }
+    "LC_ALL" => "en_US.UTF-8", "TYCHO_HOST" => "127.0.0.1", "TYCHO_PORT" => "0",
+    "TYCHO_PUBLIC_URL" => "http://127.0.0.1:#{browser_port}", "TYCHO_STATE_DIR" => state, "TYCHO_CODEX" => codex }
   Open3.popen3(native_env, binary, chdir: root, unsetenv_others: true) do |native_in, native_out, native_err, native|
     native_in.close
     err = Thread.new { IO.copy_stream(native_err, $stderr) }
@@ -76,9 +76,9 @@ Dir.mktmpdir("tnext-native-badge-") do |root|
       transport: "Docker stdin/stdout, network none", authentication: "disposable fixture token")
     $stdout.flush
 
-    docker_env = { "TNEXT_BRIDGE_BROWSER_PORT" => browser_port, "TNEXT_BRIDGE_TOKEN" => token }
+    docker_env = { "TYCHO_BRIDGE_BROWSER_PORT" => browser_port, "TYCHO_BRIDGE_TOKEN" => token }
     docker = %W[docker --context orbstack run --rm -i --network none --shm-size=256m
-      -e TNEXT_BRIDGE_BROWSER_PORT -e TNEXT_BRIDGE_TOKEN -e TNEXT_TEST_CHROMIUM=/browser/chrome
+      -e TYCHO_BRIDGE_BROWSER_PORT -e TYCHO_BRIDGE_TOKEN -e TYCHO_TEST_CHROMIUM=/browser/chrome
       --mount type=bind,source=#{browser},target=/browser,readonly
       --mount type=bind,source=#{source},target=/src,readonly
       --mount type=bind,source=#{output},target=/evidence

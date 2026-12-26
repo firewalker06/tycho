@@ -130,8 +130,14 @@ module TnextShellNavigation
     #app:is([data-main-tab], [data-view="settings"]) #shell-more-items .icon { width: 20px; height: 20px; color: var(--muted); flex: 0 0 28px; }
     #app[data-main-tab] #more-settings, #app[data-main-tab] #shell-host-actions button { min-height: 50px; }
     #shell-more-items small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; font-weight: 400; }
-    #shell-host-actions { border-top: 1px solid var(--border); padding-top: 4px; margin-top: 4px; }
-    #shell-more-items button:disabled { opacity: 1; color: var(--muted); cursor: default; }
+    #shell-host-actions {
+      --restart-danger: var(--theme-danger, #ff5555);
+      border-top: 1px solid var(--border); padding-top: 4px; margin-top: 4px;
+    }
+    :root[data-appearance="light"] #shell-host-actions { --restart-danger: var(--theme-danger, #8c3045); }
+    #app:is([data-main-tab], [data-view="settings"]) #shell-host-actions [data-shell-host="restart"]:enabled,
+    #app:is([data-main-tab], [data-view="settings"]) #shell-host-actions [data-shell-host="restart"]:enabled .icon { color: var(--restart-danger); }
+    #shell-more-items button:disabled { color: var(--muted); opacity: 1; cursor: default; }
     #shell-host-dialog {
       width: min(420px, calc(100% - 24px)); padding: 18px; border: 1px solid var(--border);
       border-radius: 10px; color: var(--ink); background: var(--panel); box-shadow: var(--shadow);
@@ -225,7 +231,7 @@ module TnextShellNavigation
         host = value;
         const restart = hostActions.querySelector('[data-shell-host="restart"]');
         restart.disabled = !host?.restartable;
-        const note = host?.restartable ? "Reload Remote UI" : "Unavailable on this host";
+        const note = host?.restartable ? "Reload Remote UI" : "This host does not support restart";
         if (restart.querySelector("small").textContent !== note) restart.querySelector("small").textContent = note;
         hostActions.querySelector('[data-shell-host="update"]').hidden = !host?.update?.available;
         hostActions.hidden = !host || (app.dataset.view !== "settings" && !app.hasAttribute("data-main-tab"));

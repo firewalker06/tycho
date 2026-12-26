@@ -115,12 +115,10 @@ async function check(browser, { base }, width, height) {
     assert.equal(await options.getAttribute("aria-expanded"), "false");
     await open(options);
     assert.equal(await options.getAttribute("aria-expanded"), "true");
-    for (const label of ["Project", "Harness", "Effort"]) {
+    for (const label of ["Project", "Harness", "Model", "Effort"]) {
       await dialog.getByRole("combobox", { name: label, exact: true }).waitFor();
     }
-    for (const label of ["Name (optional)", "Model"]) {
-      await dialog.getByRole("textbox", { name: label, exact: true }).waitFor();
-    }
+    await dialog.getByRole("textbox", { name: "Name (optional)", exact: true }).waitFor();
     const projectOptions = dialog.getByRole("combobox", { name: "Project", exact: true });
     await projectOptions.locator("option").filter({ hasText: "Atlas" }).waitFor({ state: "attached" });
     await page.keyboard.press("Escape");

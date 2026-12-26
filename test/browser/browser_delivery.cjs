@@ -6,7 +6,7 @@ const http = require("node:http");
 const { inflateSync } = require("node:zlib");
 const { run, browserContext } = require("./original_access.cjs");
 
-const baseline = process.env.TNEXT_BROWSER_BASELINE === "1";
+const baseline = process.env.TYCHO_BROWSER_BASELINE === "1";
 const width = 1440;
 const height = 1000;
 const budgets = { shell: 125000, projects: 140000, agent: 320000, settings: 185000 };

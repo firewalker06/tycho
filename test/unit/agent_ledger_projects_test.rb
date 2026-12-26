@@ -2,6 +2,7 @@
 
 require_relative "../../app/agent_catalog"
 require_relative "../../app/agent_ledger"
+require_relative "../../app/agent_switcher_view"
 
 def project(key, name, group = nil)
   { "key" => key, "name" => name, "group" => group }
@@ -54,3 +55,13 @@ check("unavailable server", [local, server("east", [], status: "offline")], [], 
       message: "Server data unavailable")
 check("unavailable server with a cached project", [local, server("east", [atlas], status: "offline")], [],
       owner: "east", message: "Server data unavailable")
+
+mixed = [
+  older.merge("agent" => "codex", "model" => 1, "reasoning_effort" => true),
+  newer.merge("agent" => 2, "model" => "Model A", "reasoning_effort" => "high")
+]
+catalog = TnextOwnedCatalog.new("servers" => [server("east", [zeta], mixed)])
+html = TnextAgentSwitcherView.new(catalog, {}).render.fetch("html")
+raise "Invalid peer metadata" unless html.include?("codex") && html.include?("Model A / high") &&
+  !html.match?(%r{ / (?:1|2|true)\b})
+puts "PASS switcher skips non-string peer metadata"

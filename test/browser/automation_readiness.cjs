@@ -63,7 +63,7 @@ async function trial(browser, width, height) {
       PATH: [path.dirname(ruby), "/usr/bin", "/bin"].join(path.delimiter) };
     const providerPaths = { codex: executable, claude, pi, tailscale: missing };
     for (const name of [...builtins, "tailscale"]) {
-      env[original ? `TYCHO_${name.toUpperCase()}_BIN` : `TNEXT_${name.toUpperCase()}`] = providerPaths[name] || missing;
+      env[`TYCHO_${name.toUpperCase()}${original ? "_BIN" : ""}`] = providerPaths[name] || missing;
     }
     let command;
     if (original) {
@@ -71,7 +71,7 @@ async function trial(browser, width, height) {
         TYCHO_PROJECT_TEST_HOME: home, TYCHO_REMOTE_TOKEN: "", TYCHO_GH_BIN: missing });
       command = [ruby, path.join(source, "test/browser/project_creation_server.rb"), "serve", "--host", "127.0.0.1", "--port", String(port)];
     } else {
-      Object.assign(env, { TNEXT_STATE_DIR: state, TNEXT_PORT: String(port) });
+      Object.assign(env, { TYCHO_STATE_DIR: state, TYCHO_PORT: String(port) });
       command = target === "--ruby" ? [ruby, path.join(source, "app/server.rb")] : [path.resolve(input)];
     }
     child = spawn(command[0], command.slice(1), { cwd: root, env });
@@ -274,7 +274,7 @@ async function trial(browser, width, height) {
       await form.locator("#task-advanced > summary").click();
     }
     await form.locator('select[name="agent"]').selectOption("wrapper");
-    const model = form.locator(original ? 'select[name="model"]' : 'select[name="suggested_model"]');
+    const model = form.locator('select[name="model"]');
     for (const value of ["fixture-model", "fixture-custom"]) await model.locator(`option[value="${value}"]`).waitFor({ state: "attached" });
     await model.selectOption("fixture-custom");
     const effort = form.locator('select[name="reasoning_effort"]');

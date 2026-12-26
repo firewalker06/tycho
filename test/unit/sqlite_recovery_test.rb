@@ -86,7 +86,7 @@ class InquiryStore
     File.write(@codex, "#!/bin/sh\nexec #{Shellwords.join([RbConfig.ruby, provider])} \"$@\"\n")
     File.chmod(0o700, @codex)
     @worker = [RbConfig.ruby, File.expand_path("../../app/server.rb", __dir__)]
-    ENV.update("TNEXT_STATE_DIR" => root, "TNEXT_CODEX" => @codex)
+    ENV.update("TYCHO_STATE_DIR" => root, "TYCHO_CODEX" => @codex)
     reopen
     created = request("POST", "/agents", { "project_key" => "fixture", "name" => "Inquiry fixture", "agent" => "codex",
                                            "prompt" => "Ask the fixture question", "start" => true }, 201)
@@ -138,7 +138,7 @@ class InquiryStore
 end
 
 def inquiry_answer_recovery
-  saved_env = ENV.to_h.slice("TNEXT_STATE_DIR", "TNEXT_CODEX")
+  saved_env = ENV.to_h.slice("TYCHO_STATE_DIR", "TYCHO_CODEX")
   Dir.mktmpdir("tnext-inquiry-recovery-") do |root|
     store = InquiryStore.new(File.realpath(root))
     path = "/agents/#{store.key}"
@@ -196,7 +196,7 @@ def inquiry_answer_recovery
     equal(delivered, store.record)
   end
 ensure
-  %w[TNEXT_STATE_DIR TNEXT_CODEX].each { |name| ENV[name] = saved_env[name] }
+  %w[TYCHO_STATE_DIR TYCHO_CODEX].each { |name| ENV[name] = saved_env[name] }
 end
 
 def log_recovery

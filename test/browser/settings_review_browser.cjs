@@ -152,8 +152,8 @@ async function serverIdentity(page, nav, server, peer, width, output) {
   console.log(JSON.stringify({ check: "mobile-server-icon", width, before, computer, reloaded, restoredServer }));
 }
 
-const output = process.env.TNEXT_SETTINGS_EVIDENCE;
-assert(output && path.isAbsolute(output), "Set TNEXT_SETTINGS_EVIDENCE to an absolute evidence directory");
+const output = process.env.TYCHO_SETTINGS_EVIDENCE;
+assert(output && path.isAbsolute(output), "Set TYCHO_SETTINGS_EVIDENCE to an absolute evidence directory");
 fs.mkdirSync(output, { recursive: true });
 const commit = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 console.log(JSON.stringify({ commit, viewports: [[320, 844], [390, 844]], deviceScaleFactor: 1 }));

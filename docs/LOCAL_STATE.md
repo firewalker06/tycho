@@ -1,13 +1,13 @@
 # Local state
 
 Tycho Next creates `state.sqlite3` in the directory specified by
-`TNEXT_STATE_DIR`. Use a new private directory for this alpha. Keep a separate
+`TYCHO_STATE_DIR`. Use a new private directory for this alpha. Keep a separate
 copy of an earlier alpha directory if you need its data.
 
 CRuby loads the system SQLite library through Fiddle. On macOS, use the system
 library. On Linux, install the system package that provides `libsqlite3.so.0`.
 On Windows, make `sqlite3.dll` available to Ruby. For a source launch with a
-different library location, set `TNEXT_SQLITE_LIBRARY` to its absolute path.
+different library location, set `TYCHO_SQLITE_LIBRARY` to its absolute path.
 The Spinel build links the SQLite library through its FFI.
 
 ## Back up
@@ -21,7 +21,7 @@ The Spinel build links the SQLite library through its FFI.
 3. Copy `message-attachments/` for uploaded messages and
    `backdrop_images/` for uploaded background images. Copy `schedules/`
    for file-backed prompts. The database contains inquiry uploads and the
-   default provider result schema. If you use `TNEXT_RESULT_SCHEMA_FILE`,
+   default provider result schema. If you use `TYCHO_RESULT_SCHEMA_FILE`,
    back up that external schema separately.
 4. Keep `remote-token` or a copy of your configured token file if you need
    the same remote access. Back up referenced workspace files and provider
@@ -34,7 +34,7 @@ The Spinel build links the SQLite library through its FFI.
    same backup. On Unix, use permissions `700` for the state directory and
    `600` for the database. Keep backup and restore copies private.
 3. Restore the token and any separately backed up files. Start the host
-   with the restored directory as `TNEXT_STATE_DIR`. Check a saved agent,
+   with the restored directory as `TYCHO_STATE_DIR`. Check a saved agent,
    its Focus and attachments, and the schedule list before starting the
    scheduler.
 
@@ -61,7 +61,7 @@ can point back to a saved attachment without a separate metadata store.
 
 ```ruby
 require_relative "app/conversation_search"
-search = TnextConversationSearch.new(ENV.fetch("TNEXT_STATE_DIR"))
+search = TnextConversationSearch.new(ENV.fetch("TYCHO_STATE_DIR"))
 search.rebuild                      # Indexes every block already in conversation_pages.
 search.search("budget report")      # Ranked matches with a highlighted snippet.
 ```

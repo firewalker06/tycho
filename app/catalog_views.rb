@@ -248,11 +248,11 @@ module TnextCatalogViews
     :is(#catalog, #project-details) .catalog-agent-name strong > span { color: var(--muted); font-size: 13px; }
     :is(#catalog, #project-details) .catalog-agent-name small { display: block; color: var(--muted);
       font-size: 13px; line-height: 19.6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    :is(#catalog, #project-details) .catalog-harness { display: inline; }
-    :is(#catalog, #project-details) .catalog-harness img { margin-right: 4px; vertical-align: -2px; }
-    :root[data-appearance="light"] :is(#catalog, #project-details) .catalog-harness img { filter: brightness(.28); }
-    :is(#catalog, #project-details) .catalog-agent-name time.fresh { color: var(--theme-success, var(--catalog-success)); }
-    :is(#catalog, #project-details) .catalog-agent-name time.recent { color: var(--theme-warning, var(--catalog-warning)); }
+    .catalog-harness { display: inline; }
+    .catalog-harness img { margin-right: 4px; vertical-align: -2px; }
+    :root[data-appearance="light"] .catalog-harness img { filter: brightness(.28); }
+    :is(.catalog-agent-name, .switcher-row) time.fresh { color: var(--theme-success, var(--catalog-success)); }
+    :is(.catalog-agent-name, .switcher-row) time.recent { color: var(--theme-warning, var(--catalog-warning)); }
     :is(#catalog, #project-details) .catalog-row-mark { display: grid; width: 42px; height: 42px; place-items: center; color: var(--muted); }
     :is(#catalog, #project-details) .catalog-row-mark .icon { width: 21px; height: 21px; }
     :is(#catalog, #project-details) .catalog-row-mark[data-status="unread"],

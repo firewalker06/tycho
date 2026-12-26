@@ -64,15 +64,14 @@ async function fixture() {
     if (!original) fs.mkdirSync(state, { mode: 0o700, recursive: true });
     const env = { PATH: [path.dirname(ruby), "/usr/bin", "/bin"].join(path.delimiter), HOME: home, TMPDIR: root,
       LANG: "en_US.UTF-8" };
-    const provider = original ? "TYCHO_" : "TNEXT_";
     for (const name of builtins) {
       const executable = installed && name === "codex" ? codex : installed && name === "claude" ? claude : missing;
-      env[provider + name.toUpperCase() + (original ? "_BIN" : "")] = executable;
+      env["TYCHO_" + name.toUpperCase() + (original ? "_BIN" : "")] = executable;
     }
     if (original) Object.assign(env, { TYCHO_HOME: state, TYCHO_PROJECT_TEST_HOME: home,
       TYCHO_REMOTE_TOKEN: "", TYCHO_GH_BIN: missing, TYCHO_TAILSCALE_BIN: missing,
       GEM_PATH: process.env.GEM_PATH });
-    else Object.assign(env, { TNEXT_STATE_DIR: state, TNEXT_PORT: String(port) });
+    else Object.assign(env, { TYCHO_STATE_DIR: state, TYCHO_PORT: String(port) });
     const command = original ? [ruby, path.join(source, "test/browser/project_creation_server.rb"),
       "serve", "--host", "127.0.0.1", "--port", String(port)] : target === "--ruby" ? [ruby, server] : [path.resolve(input)];
     child = spawn(command[0], command.slice(1), { cwd: source || root, env });
@@ -103,7 +102,51 @@ async function fixture() {
     return response.json();
   }
 
-  return { root, state, workspace, base, registry, configure, start, stop, api, diagnostics: () => logs };
+  return { root, state, workspace, base, registry, codex, configure, start, stop, api, diagnostics: () => logs };
+}
+
+async function checkGuides(page, guides) {
+  const card = page.locator("#onboarding");
+  const choices = card.getByRole("group", { name: "Agent CLI" });
+  assert.equal(await choices.getByRole("button").count(), 5);
+  assert.equal(await card.getByText("Step 1 · Choose an agent CLI", { exact: true }).isVisible(), true);
+  const content = card.locator("#setup-guide-content");
+  for (const guide of guides) {
+    const choice = choices.getByRole("button", { name: guide.name, exact: true });
+    await choice.press("Enter");
+    assert.equal(await choice.getAttribute("aria-pressed"), "true");
+    assert.equal(await choice.evaluate(button => button === document.activeElement), true);
+    assert.equal(await content.getByText(guide.name + " CLI not found", { exact: true }).isVisible(), true);
+    for (const text of [guide.install_command, guide.verify_command, guide.setup]) {
+      assert((await content.innerText()).includes(text), text);
+    }
+    const docs = content.getByRole("link", { name: "Open official " + guide.name + " documentation" });
+    assert.equal(await docs.getAttribute("href"), guide.documentation_url);
+  }
+}
+
+async function checkInstalledGuide(page, codex, guide) {
+  const card = page.locator("#onboarding");
+  const content = card.locator("#setup-guide-content");
+  await content.getByText("Codex CLI found", { exact: true }).waitFor();
+  assert.equal(await content.getByText(codex, { exact: true }).isVisible(), true);
+  assert.equal(await content.getByText("Account authentication has not been checked.").isVisible(), true);
+  const help = content.locator("summary");
+  await card.getByRole("group", { name: "Agent CLI" }).getByRole("button").last().focus();
+  await page.keyboard.press("Tab");
+  assert(await help.evaluate(element => element === document.activeElement));
+  await page.keyboard.press("Space");
+  for (const text of [guide.install_command, guide.verify_command, guide.setup]) {
+    assert((await content.innerText()).includes(text), text);
+  }
+  for (const name of ["Open official Codex documentation", "New project", "Create Welcome Sandbox", "Settings"]) {
+    await page.keyboard.press("Tab");
+    const control = card.getByText(name, { exact: true });
+    assert(await control.evaluate(element => {
+      const { left, right, top, bottom } = element.getBoundingClientRect();
+      return element === document.activeElement && left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight;
+    }), name);
+  }
 }
 
 async function check(browser, width, height) {
@@ -156,6 +199,7 @@ async function check(browser, width, height) {
     await welcome.waitFor();
     await page.getByText(vm.workspace, { exact: true }).waitFor();
     await page.getByText("codex --version", { exact: true }).waitFor();
+    if (!original) await checkGuides(page, setup.onboarding.agent_cli_guides);
     await page.getByRole("button", { name: "Claude Code", exact: true }).click();
     await page.getByText("claude --version", { exact: true }).waitFor();
     await measure("welcome");
@@ -192,7 +236,17 @@ async function check(browser, width, height) {
       await page.locator('[data-harness="codex"] > summary').getByText("Codex", { exact: true }).waitFor();
       await page.goto(vm.base + "/ui");
       await page.getByRole("button", { name: "Codex", exact: true }).click();
-      await page.getByText("Codex is ready", { exact: true }).waitFor();
+      await checkInstalledGuide(page, vm.codex, setup.onboarding.agent_cli_guides[0]);
+      await measure("installed CLI");
+      await page.reload();
+      await page.getByRole("button", { name: "Codex", exact: true }).click();
+      await page.getByText("Codex CLI found", { exact: true }).waitFor();
+      assert.equal(await page.locator("#onboarding #welcome-create").count(), 1);
+      await page.locator("#onboarding").getByRole("link", { name: "Settings" }).click();
+      await page.getByRole("heading", { name: "Automation", exact: true }).waitFor();
+      await vm.api("/setup/harnesses/codex/auth-check", "POST");
+      await page.goBack();
+      await page.locator("#setup-guide-content").getByText("Authentication confirmed.", { exact: true }).waitFor();
     }
 
     reply = page.waitForResponse(response => response.url() === vm.base + data && response.request().method() === "POST");
@@ -254,7 +308,7 @@ async function check(browser, width, height) {
       await form.locator("#task-advanced > summary").click();
     }
     await form.locator('select[name="agent"]').selectOption("wrapper");
-    const model = form.locator(original ? 'select[name="model"]' : 'select[name="suggested_model"]');
+    const model = form.locator('select[name="model"]');
     await model.locator('option[value="fixture-model"]').waitFor({ state: "attached" });
     await model.selectOption("fixture-model");
     const effort = form.locator('select[name="reasoning_effort"]');
@@ -354,7 +408,7 @@ async function check(browser, width, height) {
       const project = dialog.getByRole("combobox", { name: "Project" });
       await project.locator('option[value="second"]').waitFor({ state: "attached" });
       assert.equal(await project.inputValue(), "second");
-      assert.equal(await dialog.getByRole("textbox", { name: "Model" }).inputValue(), "from-settings");
+      assert.equal(await dialog.getByRole("combobox", { name: "Model", exact: true }).inputValue(), "from-settings");
       assert.equal(await dialog.getByRole("combobox", { name: "Effort" }).inputValue(), "high");
       await dialog.getByRole("textbox", { name: "Name (optional)" }).fill("Draft name");
       await dialog.getByRole("textbox", { name: "Prompt" }).fill("Draft prompt");

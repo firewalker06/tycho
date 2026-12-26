@@ -287,7 +287,7 @@ async function check(browser, vm) {
 }
 
 async function main() {
-  const ruby = target === "--ruby" ? process.argv[3] : process.env.TNEXT_REFERENCE_RUBY ||
+  const ruby = target === "--ruby" ? process.argv[3] : process.env.TYCHO_REFERENCE_RUBY ||
     execFileSync("ruby", ["-rrbconfig", "-e", "print RbConfig.ruby"], { encoding: "utf8" });
   const toolPath = [path.dirname(path.resolve(ruby)), "/usr/bin", "/bin"].join(path.delimiter);
   const vm = await fixture({ codex: path.join(__dirname, "../fixtures/lifecycle_codex.rb"), prompt, toolPath });

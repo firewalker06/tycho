@@ -293,7 +293,7 @@ async function run(browser, target, product, width, scenario, output) {
 (async () => {
   const [target, product] = process.argv.slice(2);
   assert(["--ruby", "--binary"].includes(target) && product);
-  const output = process.env.TNEXT_REVIEW_REPLY_EVIDENCE;
+  const output = process.env.TYCHO_REVIEW_REPLY_EVIDENCE;
   const browser = await chromium.launch({
     executablePath:process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     env:fixtureChromeEnvironment(process.env.HOME, process.env.PATH),

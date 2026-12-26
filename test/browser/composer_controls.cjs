@@ -37,9 +37,9 @@ async function check(browser) {
   let home, workspace, sourcePath;
   const vm = await fixture(target, path.resolve(source), { configure(config) {
     ({ home, workspace } = config);
-    config.env.TYCHO_SKILLS_HOME = config.env.TNEXT_SKILLS_HOME = home;
+    config.env.TYCHO_SKILLS_HOME = home;
     sourcePath = path.join(config.root, "skill-source.json");
-    config.env.TNEXT_SKILL_SOURCE_MANIFEST = sourcePath;
+    config.env.TYCHO_SKILL_SOURCE_MANIFEST = sourcePath;
     const content = "---\nname: tycho\ndescription: Disposable source.\n---\nFixture skill bytes.\n";
     write(sourcePath, JSON.stringify({ name: "tycho", content, source: "Composer test source", version: "2",
       sha256: createHash("sha256").update(content).digest("hex") }));

@@ -70,7 +70,7 @@ async function fixture(target, product, { requestTimeout = 15000, configure } = 
     TYCHO_SCHEDULES_PATH: schedules, TYCHO_LOGS_ROOT: path.join(state, "logs"), TYCHO_REMOTE_TOKEN: token,
     TYCHO_CODEX_BIN: codex, TYCHO_GH_BIN: "/usr/bin/false",
   });
-  else Object.assign(env, { TNEXT_STATE_DIR: state, TNEXT_PORT: String(port), TNEXT_CODEX: codex });
+  else Object.assign(env, { TYCHO_STATE_DIR: state, TYCHO_PORT: String(port), TYCHO_CODEX: codex });
   const harness = original ? "codex" : codexFixture(state, ruby, codex, env);
   configure?.({ home, root, state, workspace, env });
   let child, stopped, diagnostics;

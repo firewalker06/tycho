@@ -5,7 +5,7 @@ require "fiddle/import"
 module TnextSQLiteLibrary
   extend Fiddle::Importer
 
-  library = ENV["TNEXT_SQLITE_LIBRARY"]
+  library = ENV["TYCHO_SQLITE_LIBRARY"]
   library ||= case RUBY_PLATFORM
               when /darwin/ then "/usr/lib/libsqlite3.dylib"
               when /mingw|mswin/ then "sqlite3.dll"

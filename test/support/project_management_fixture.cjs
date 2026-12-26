@@ -49,7 +49,7 @@ async function fixture({ codex = "/usr/bin/false", prompt = "Fixture only", tool
   if (reference) Object.assign(env, { GEM_PATH: process.env.GEM_PATH, TYCHO_PROJECT_TEST_HOME: home,
     TYCHO_HOME: state, TYCHO_CONFIG_PATH: config, TYCHO_LOGS_ROOT: logs, TYCHO_REMOTE_TOKEN: token,
     TYCHO_SCHEDULES_PATH: path.join(root, "schedules.yml"), TYCHO_CODEX_BIN: codex, TYCHO_GH_BIN: "/usr/bin/false" });
-  else Object.assign(env, { TNEXT_STATE_DIR: state, TNEXT_PORT: String(port), TNEXT_CODEX: codex });
+  else Object.assign(env, { TYCHO_STATE_DIR: state, TYCHO_PORT: String(port), TYCHO_CODEX: codex });
 
   let child, stopped, diagnostic = "";
   function request(route, method = "GET", data) {
@@ -66,10 +66,10 @@ async function fixture({ codex = "/usr/bin/false", prompt = "Fixture only", tool
     return payload;
   }
   async function start({ restartable = false } = {}) {
-    const command = reference ? [process.env.TNEXT_REFERENCE_RUBY || "ruby", path.join(source, "test/browser/project_creation_server.rb"),
+    const command = reference ? [process.env.TYCHO_REFERENCE_RUBY || "ruby", path.join(source, "test/browser/project_creation_server.rb"),
       "serve", "--host", "127.0.0.1", "--port", String(port)]
-      : target === "--ruby" ? [source, process.env.TNEXT_REBUILD_SOURCE || path.resolve(__dirname, "../../app/server.rb")] : [source];
-    if (!reference) env.TNEXT_ALLOW_RESTART = restartable ? "1" : "0";
+      : target === "--ruby" ? [source, process.env.TYCHO_REBUILD_SOURCE || path.resolve(__dirname, "../../app/server.rb")] : [source];
+    if (!reference) env.TYCHO_ALLOW_RESTART = restartable ? "1" : "0";
     child = spawn(command[0], command.slice(1), { cwd: reference ? source : root, env });
     stopped = once(child, "close");
     for (const stream of [child.stdout, child.stderr]) stream.on("data", chunk => {

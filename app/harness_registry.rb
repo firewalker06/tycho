@@ -54,7 +54,7 @@ class TnextHarnessRegistry
     end
   end
 
-  def initialize(state_dir, codex_path = ENV["TNEXT_CODEX"].to_s)
+  def initialize(state_dir, codex_path = ENV["TYCHO_CODEX"].to_s)
     @state = TnextLocalState.new(state_dir)
     @database_path = File.expand_path(TnextLocalState::DATABASE_NAME, state_dir)
     @codex_path = codex_path
@@ -251,7 +251,7 @@ class TnextHarnessRegistry
   end
 
   def builtin_resolution(key)
-    configured = key == "codex" ? @codex_path : ENV["TNEXT_#{key.upcase}"].to_s
+    configured = key == "codex" ? @codex_path : ENV["TYCHO_#{key.upcase}"].to_s
     search_path = ENV["PATH"].to_s
     return [configured, resolve(configured, search_path), "env"] unless configured.empty?
 

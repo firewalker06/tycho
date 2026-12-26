@@ -14,7 +14,7 @@ class NativeHost < ProviderHost
   def initialize(root, codex, command, original)
     super(root, command)
     @original = original
-    @env.update("NO_COLOR" => "1", "TNEXT_CODEX" => codex)
+    @env.update("NO_COLOR" => "1", "TYCHO_CODEX" => codex)
     projects = %w[parent child].map do |key|
       dir = @workspace / key
       dir.mkdir(0o700)

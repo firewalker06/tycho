@@ -803,8 +803,8 @@ async function exerciseOriginal(codex) {
     await fs.writeFile(join(root, "remote-token"), token, { mode: 0o600 });
     await installWorker(codex);
     child = spawn(command[0], command.slice(1), { cwd: root, env: {
-      PATH: process.env.PATH, HOME: root, TMPDIR: root, TNEXT_STATE_DIR: root,
-      TNEXT_PORT: "0", TNEXT_CODEX: codex
+      PATH: process.env.PATH, HOME: root, TMPDIR: root, TYCHO_STATE_DIR: root,
+      TYCHO_PORT: "0", TYCHO_CODEX: codex
     }, stdio: ["ignore", "pipe", "inherit"] });
     stopped = once(child, "close");
     const lines = createInterface({ input: child.stdout });

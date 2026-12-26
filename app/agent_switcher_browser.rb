@@ -24,6 +24,11 @@ module TnextAgentSwitcherBrowser
   STYLE = <<~CSS
     #agent-switcher-trigger { position: relative; padding: 0; border: 0; background: transparent; }
     #agent-switcher-trigger:disabled { opacity: 1; }
+    #agent-switcher-trigger kbd {
+      position: absolute; right: -5px; bottom: -7px; min-width: 18px; line-height: 16px;
+      border: 1px solid var(--accent); border-radius: 5px; background: var(--panel);
+      color: var(--ink); font: 800 11px/16px system-ui; pointer-events: none;
+    }
     #agent-switcher-badge {
       position: absolute; top: 0; right: -3px; min-width: 17px; padding: 0 3px; border-radius: 9px;
       background: var(--accent); color: var(--canvas); font-size: 10px; font-weight: 750;
@@ -63,6 +68,7 @@ module TnextAgentSwitcherBrowser
     }
     .switcher-row a:is(:hover, [aria-current]) { background: var(--selected); }
     .switcher-row a > span { min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+    .switcher-row a > small { flex: none; }
     .switcher-row .switcher-unread { color: var(--accent); font-weight: 750; }
     .switcher-row button { width: 44px; min-width: 44px; padding: 2px; display: grid; place-content: center; justify-items: center; }
     .switcher-row button[aria-expanded="false"] svg { transform: rotate(-90deg); }
@@ -83,8 +89,15 @@ module TnextAgentSwitcherBrowser
       const retry = byId("switcher-retry");
       const live = byId("switcher-selection");
       const endpoint = "/ui/fragments/catalog?view=switcher";
-      const shortcut = /Mac/.test(navigator.platform) ? "⌘K" : "Ctrl+K";
+      const shortcut = /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? "Cmd+K" : "Ctrl+K";
       byId("switcher-shortcut").textContent = shortcut;
+      const hint = trigger.querySelector("kbd");
+      function showHint(event) {
+        hint.hidden = trigger.disabled || !(event.metaKey || event.ctrlKey);
+      }
+      document.addEventListener("keydown", showHint, true);
+      document.addEventListener("keyup", showHint, true);
+      addEventListener("blur", () => { hint.hidden = true; });
       const overrides = new Map();
       let expanded = false;
       let owner = "";
@@ -107,7 +120,10 @@ module TnextAgentSwitcherBrowser
         ++badgeVersion;
         trigger.disabled = !projects;
         showBadge(projects?.reduce((sum, project) => sum + (Number(project.unread_agent_count) || 0), 0) || 0);
-        if (trigger.disabled) close(false);
+        if (trigger.disabled) {
+          hint.hidden = true;
+          close(false);
+        }
       }
 
       async function refreshBadge() {

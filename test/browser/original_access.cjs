@@ -96,7 +96,7 @@ function startFixture(target, executable, root, projects, token, port, codex, pe
     if (token) fs.writeFileSync(path.join(root, "remote-token"), token, { mode: 0o600 });
     const args = target === "--ruby" ? [path.resolve(__dirname, "../../app/server.rb")] : [];
     return spawn(executable, args, { cwd: root, stdio: "ignore", detached: trackWorkers,
-      env: { ...env, TNEXT_STATE_DIR: root, TNEXT_PORT: String(port), ...(codex ? { TNEXT_CODEX: codex } : {}) } });
+      env: { ...env, TYCHO_STATE_DIR: root, TYCHO_PORT: String(port), ...(codex ? { TYCHO_CODEX: codex } : {}) } });
   }
 
   const config = path.join(root, "hq.yml");

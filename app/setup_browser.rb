@@ -2,34 +2,42 @@
 
 module TnextSetupBrowser
   WELCOME = <<~HTML
-    <p>Creates an isolated starter project you can inspect, run, and remove safely.</p>
     <section class="setup-guide" aria-labelledby="setup-guide-title">
+      <p class="setup-step">Step 1 · Choose an agent CLI</p>
       <h2 id="setup-guide-title">Install or confirm your agent CLI</h2>
       <div id="setup-guide-choices" class="setup-actions" role="group" aria-label="Agent CLI"></div>
       <div id="setup-guide-content" aria-live="polite"></div>
     </section>
-    <div class="setup-actions">
-      <a class="project-button" href="#projects/new">New project</a>
-      <button type="button" id="welcome-create">Create Welcome Sandbox</button>
-    </div>
-    <p>Safe local workspace at <code id="welcome-path"></code></p>
-    <p>Use New project to create or register a folder inside this server user home.</p>
-    <p id="welcome-error" role="alert" hidden></p>
-    <button id="welcome-retry" type="button" hidden>Retry setup</button>
+    <section class="setup-project" aria-labelledby="setup-project-title">
+      <h2 id="setup-project-title" class="setup-step">Step 2 · Choose a project</h2>
+      <div class="setup-actions">
+        <a class="project-button" href="#projects/new">New project</a>
+        <button type="button" id="welcome-create" class="project-button-primary">Create Welcome Sandbox</button>
+      </div>
+      <p>Use New project to create or register a folder in your server home.</p>
+      <p>The Welcome Sandbox is an isolated starter project at <code id="welcome-path"></code>.</p>
+      <p id="welcome-error" role="alert" hidden></p>
+      <button id="welcome-retry" type="button" hidden>Retry setup</button>
+    </section>
     <p><a href="#settings">Settings</a></p>
   HTML
 
   STYLE = <<~CSS
     .setup-guide, #settings-automation { min-width: 0; overflow-wrap: anywhere; }
-    .setup-guide { margin: 24px 0; padding: 14px; border: 1px solid var(--border); border-radius: 12px; }
+    .setup-guide { margin: 20px 0; padding: 14px; border: 1px solid var(--border); border-radius: 12px; }
+    .onboarding .setup-step { margin: 0 0 8px; color: var(--muted); font-size: .8rem; font-weight: 700; }
+    .setup-project { overflow-wrap: anywhere; }
+    .setup-project p { margin-top: 10px; }
+    .setup-guide strong { color: var(--ink); }
+    .setup-guide summary { cursor: pointer; padding-block: 8px; }
+    .setup-guide code { color: var(--ink); }
+    .setup-guide a { display: inline-block; margin-top: 8px; }
     .setup-guide h2, #settings-automation h2 { margin: 0; font-size: 1rem; }
     .setup-guide p { margin: 8px 0; }
     .setup-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     #setup-guide-choices { margin: 12px 0; }
     #setup-guide-choices button { padding: 4px 10px; }
     #setup-guide-choices button[aria-pressed="true"] { color: var(--accent); background: var(--selected); }
-    #welcome-create { background: var(--accent); color: var(--canvas); font-weight: 700; }
-    #welcome-path { overflow-wrap: anywhere; }
     #settings-automation details, #setup-quick-default { border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin: 10px 0; }
     #settings-automation summary { cursor: pointer; min-height: 28px; }
     #settings-automation details details { border-color: var(--subtle-border); }
@@ -45,7 +53,7 @@ module TnextSetupBrowser
       .onboarding h1 { font-size: 24px; }
       .onboarding p { margin-top: 12px; }
       .onboarding .setup-guide { margin: 14px 0; }
-      .onboarding .setup-guide p { margin: 8px 0; }
+      .onboarding .setup-guide p:not(.setup-step) { margin: 8px 0; }
     }
     #task-harness-help:empty { display: none; }
     #task-harness-help { margin: 0; color: var(--muted); }
@@ -66,7 +74,8 @@ module TnextSetupBrowser
       const change = (url, method, data = {}) => request(url, { method, body: JSON.stringify(data) });
       const showMessage = (field, text) => { field.hidden = !text; field.textContent = text; };
       let setup;
-      let welcomeRequested = false;
+      let visible = false;
+      let requestNumber = 0;
       let selected = "";
 
       function renderGuide() {
@@ -83,27 +92,37 @@ module TnextSetupBrowser
           `<button type="button" data-guide="${esc(item.key)}" aria-pressed="${item.key === selected}">${esc(item.name)}</button>`
         ).join("");
         const profile = profiles.get(selected);
+        const instructions = `<p>Install on the server in a terminal.</p><code>${esc(item.install_command)}</code>
+          <p>Verify the installation.</p><code>${esc(item.verify_command)}</code>
+          <p>${esc(item.setup)} Keep credentials out of Tycho.</p>`;
+        const auth = {
+          authenticated: "Authentication confirmed.",
+          unauthenticated: "Authentication failed.",
+          unknown: "Authentication status is unknown."
+        }[profile?.auth_snapshot?.state] || "Account authentication has not been checked.";
         const setupSteps = profile?.ready ?
-          `<p><strong>${esc(item.name)} is ready</strong></p><p>Found at <code>${esc(profile.path)}</code>.</p>` :
-          `<p>Run this on the server in a terminal.</p><code>${esc(item.install_command)}</code>
-           <p>Then verify the installation.</p><code>${esc(item.verify_command)}</code>
-           <p>${esc(item.setup)} Keep credentials out of Tycho.</p>`;
+          `<p><strong>${esc(item.name)} CLI found</strong> at <code>${esc(profile.path)}</code></p>
+           <p>${auth}</p>
+           <details><summary>Installation, verification and sign-in help</summary>${instructions}</details>` :
+          `<p><strong>${esc(item.name)} CLI not found</strong></p>${instructions}`;
         const docs = item.documentation_url.startsWith("https://") ?
-          `<p><a href="${esc(item.documentation_url)}" target="_blank" rel="noreferrer">Open official ${esc(item.name)} documentation</a></p>` : "";
+          `<a href="${esc(item.documentation_url)}" target="_blank" rel="noreferrer">Open official ${esc(item.name)} documentation</a>` : "";
         guide.innerHTML = setupSteps + docs;
       }
 
       async function loadWelcome() {
-        welcomeRequested = true;
+        const current = ++requestNumber;
         retry.hidden = true;
         if (!setup) welcome.disabled = true;
         try {
           const data = await request("/setup/onboarding");
+          if (current !== requestNumber) return;
           setup = data.setup;
           renderGuide();
           welcome.disabled = !setup.onboarding.active;
           showMessage(welcomeError, setup.onboarding.active ? "" : "Projects are configured. Open Agents to choose a project.");
         } catch (failure) {
+          if (current !== requestNumber) return;
           showMessage(welcomeError, failure.message);
           retry.hidden = false;
           welcome.disabled = false;
@@ -137,7 +156,8 @@ module TnextSetupBrowser
       });
 
       return active => {
-        if (active && !welcomeRequested) void loadWelcome();
+        if (active && !visible) void loadWelcome();
+        visible = active;
       };
     }
 

@@ -130,7 +130,7 @@ async function launch(fixture, port = "0", host = command) {
   const [file, ...args] = host.length ? host : ["ruby", join(__dirname, "../fixtures/task_endpoint_fixture.rb")];
   const processEnv = {
     PATH: process.env.PATH, HOME: fixture.home, TMPDIR: fixture.home,
-    TNEXT_STATE_DIR: fixture.state, TNEXT_CODEX: fixture.codex, TNEXT_PORT: port,
+    TYCHO_STATE_DIR: fixture.state, TYCHO_CODEX: fixture.codex, TYCHO_PORT: port,
   };
   const child = spawn(file, args, { env: processEnv, stdio: ["ignore", "pipe", "inherit"] });
   const closed = once(child, "exit");
@@ -257,15 +257,16 @@ async function run(browser, label, viewport) {
     await nameInput.fill("Daily check");
     await form.locator("#task-advanced > summary").click();
 
-    const model = form.getByRole("textbox", { name: "Model" });
+    const model = form.getByRole("combobox", { name: "Model", exact: true });
     const progress = page.getByRole("region", { name: "New agent", exact: true });
-    await model.fill("bad model");
+    await model.selectOption({ label: "Custom ID…" });
+    await form.getByRole("textbox", { name: "Custom model ID" }).fill("bad model");
     await runButton.click();
     await progress.getByRole("alert").getByText("Invalid Codex model").waitFor();
     await progress.getByRole("button", { name: "Edit request" }).click();
     await prompt.waitFor();
     assert.equal(await prompt.inputValue(), promptText);
-    await model.fill("");
+    await model.selectOption({ label: "Default" });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     observe(label, "expanded-form:horizontal-overflow-css-px", overflow, 0);
     if (capture) await page.screenshot({ path: join(capture, `${label}-form.png`) });
@@ -384,7 +385,7 @@ async function run(browser, label, viewport) {
     await nameInput.fill("Saved task");
     await form.getByRole("button", { name: "Create", exact: true }).click();
     await page.getByRole("heading", { name: "Saved task" }).waitFor();
-    await page.getByText("No messages yet.", { exact: true }).waitFor();
+    await page.locator(".task-event-group:not([open]) > summary").filter({ hasText: "System context" }).waitFor();
     observe(label, "create-idle:start", submissions.at(-1).start, false);
     await page.getByRole("link", { name: "Summary", exact: true }).click();
     await page.getByText("No summary yet.", { exact: true }).waitFor();

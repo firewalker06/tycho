@@ -110,7 +110,7 @@ Dir.mktmpdir("tnext-trial-test-") do |directory|
   compiled = "./compiled host"
   File.write(File.join(root, compiled), <<~SH)
     #!/bin/sh
-    printf '%s\\n' "$CODEX_HOME" "$TNEXT_CODEX" > "$HOST_RECORD"
+    printf '%s\\n' "$CODEX_HOME" "$TYCHO_CODEX" > "$HOST_RECORD"
     exec ruby #{Shellwords.escape(File.join(ROOT, "app/server.rb"))}
   SH
   File.chmod(0o700, File.join(root, compiled))
@@ -118,8 +118,8 @@ Dir.mktmpdir("tnext-trial-test-") do |directory|
   host_record = File.join(root, "host-record")
   login_record = File.join(root, "login-record")
   env = { "HOME" => operator_home, "PATH" => path, "TMPDIR" => tmp, "LOGIN_RECORD" => login_record,
-          "HOST_RECORD" => host_record, "TNEXT_HOST" => "0.0.0.0", "TNEXT_PORT" => "bad-port" }
-  custom = env.merge("CODEX_HOME" => "profile-link", "EXPECTED_PROFILE" => relative_profile, "TNEXT_CODEX" => "./custom codex")
+          "HOST_RECORD" => host_record, "TYCHO_HOST" => "0.0.0.0", "TYCHO_PORT" => "bad-port" }
+  custom = env.merge("CODEX_HOME" => "profile-link", "EXPECTED_PROFILE" => relative_profile, "TYCHO_CODEX" => "./custom codex")
 
   with_trial(custom, root, compiled) do |output, child|
     startup = Timeout.timeout(10) { output.read }
@@ -130,7 +130,7 @@ Dir.mktmpdir("tnext-trial-test-") do |directory|
   end
   File.delete(login_record)
 
-  valid_custom = custom.merge("LOGIN_ALLOWED" => "1", "TNEXT_PUBLIC_URL" => PUBLISHED_ORIGIN)
+  valid_custom = custom.merge("LOGIN_ALLOWED" => "1", "TYCHO_PUBLIC_URL" => PUBLISHED_ORIGIN)
   compiled_token = with_trial(valid_custom, root, compiled) { |output, _| verify_host(output, valid_custom, PUBLISHED_ORIGIN) }
   check(File.readlines(host_record, chomp: true) == [relative_profile, custom_codex],
         "Explicit executable did not receive the absolute Codex profile and CLI path")

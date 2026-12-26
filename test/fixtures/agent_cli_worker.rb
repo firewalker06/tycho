@@ -20,18 +20,18 @@ if prompt.start_with?("Hold child for self-send")
   abort "Expected the default workspace-write sandbox" unless sandbox_flag && ARGV[sandbox_flag + 1] == "workspace-write"
 
   key = ENV.fetch("TYCHO_AGENT_KEY")
-  command = JSON.parse(ENV.fetch("TNEXT_FIXTURE_CLI"))
-  sandbox = if ENV["TNEXT_FIXTURE_SANDBOX"]
-              [ENV.fetch("TNEXT_FIXTURE_SANDBOX"), "sandbox", "-P", ":workspace", "-C", Dir.pwd, "--"]
+  command = JSON.parse(ENV.fetch("TYCHO_FIXTURE_CLI"))
+  sandbox = if ENV["TYCHO_FIXTURE_SANDBOX"]
+              [ENV.fetch("TYCHO_FIXTURE_SANDBOX"), "sandbox", "-P", ":workspace", "-C", Dir.pwd, "--"]
             elsif RUBY_PLATFORM.include?("darwin")
-              state = File.realpath(ENV.fetch("TNEXT_STATE_DIR"))
+              state = File.realpath(ENV.fetch("TYCHO_STATE_DIR"))
               profile = "(version 1)(allow default)(deny network*)(deny file-write* (subpath #{state.to_json}))"
               ["/usr/bin/sandbox-exec", "-p", profile]
             else
               []
             end
   unless sandbox.empty?
-    lock = File.join(ENV.fetch("TNEXT_STATE_DIR"), "agent-runs/lifecycle.lock")
+    lock = File.join(ENV.fetch("TYCHO_STATE_DIR"), "agent-runs/lifecycle.lock")
     _, err, status = Open3.capture3(*sandbox, RbConfig.ruby, "-e", "File.open(ARGV.fetch(0), 'r+') {}", lock)
     abort "The sandbox can write the host lock" if status.success? || !err.match?(/Operation not permitted|Permission denied/)
   end
@@ -46,8 +46,8 @@ if prompt.start_with?("Hold child for self-send")
   delayed = send_prompt.call({}, key, "3600", 0)
   other = File.read("worker-other-key")
   cross_target = send_prompt.call({ "TYCHO_AGENT_KEY" => other }, other, "3600", 1)
-  incomplete = send_prompt.call({ "TNEXT_CONTINUATION_PROOF" => nil }, key, "3600", 1)
-  forged = send_prompt.call({ "TNEXT_CONTINUATION_PROOF" => "0" * 64 }, key, "3600", 1)
+  incomplete = send_prompt.call({ "TYCHO_CONTINUATION_PROOF" => nil }, key, "3600", 1)
+  forged = send_prompt.call({ "TYCHO_CONTINUATION_PROOF" => "0" * 64 }, key, "3600", 1)
   File.write("worker-self-queue.tmp", JSON.generate([delayed, cross_target, incomplete, forged]))
   File.rename("worker-self-queue.tmp", "worker-self-queue")
   sleep 0.05 until File.exist?("worker-self-release")
