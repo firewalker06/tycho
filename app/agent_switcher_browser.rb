@@ -70,8 +70,12 @@ module TnextAgentSwitcherBrowser
     #switcher-status:empty { display: none; }
     .switcher-rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
     .switcher-row {
-      display: flex; align-items: stretch; margin-inline-start: calc(12px * var(--switcher-depth));
+      display: flex; align-items: stretch; margin-inline-start: calc(var(--switcher-indent) * var(--switcher-depth));
       min-width: 0; border: 1px solid var(--border); border-inline-start-width: 3px; border-radius: 8px;
+    }
+    .switcher-rows { --switcher-indent: 12px; }
+    @media (max-width: 360px) {
+      .switcher-rows { --switcher-indent: 6px; }
     }
     .switcher-row a {
       flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between;
@@ -102,6 +106,7 @@ module TnextAgentSwitcherBrowser
     .switcher-row button[aria-expanded="true"] svg { transform: rotate(180deg); }
     @media (max-width: 480px) {
       .switcher-row a:has(+ button) {
+        container-type: inline-size;
         display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; row-gap: 2px;
       }
       .switcher-row a:has(+ button) .switcher-label { display: contents; }
@@ -109,6 +114,14 @@ module TnextAgentSwitcherBrowser
       .switcher-row a:has(+ button) .switcher-label small { grid-column: 2 / -1; overflow-wrap: anywhere; }
       .switcher-row a:has(+ button) .switcher-status-icon { grid-row: span 2; }
       .switcher-row a:has(+ button) .switcher-status { grid-column: 3; grid-row: 1; max-width: 64px; }
+    }
+    @container (max-width: 210px) {
+      .switcher-row a:has(+ button) strong { grid-column: 2 / -1; flex-wrap: wrap; }
+      .switcher-row a:has(+ button) strong > span:last-child { flex: 1 1 5em; }
+      .switcher-row a:has(+ button) .switcher-status-icon { grid-row: span 3; }
+      .switcher-row a:has(+ button) .switcher-status {
+        grid-column: 2 / -1; grid-row: 3; max-width: none; text-align: start;
+      }
     }
   CSS
 

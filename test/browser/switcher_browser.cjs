@@ -81,6 +81,33 @@ async function seed(vm, longLabels) {
   return { parent, child, reader, other };
 }
 
+async function checkDelegatedLayout(vm, panel, trigger) {
+  const chain = [await create(vm, "atlas", "Chain coordinator")];
+  for (let depth = 1; depth <= 5; depth++) {
+    chain.push(await create(vm, "atlas", "Delegate " + depth, chain.at(-1)));
+  }
+  await trigger.click();
+  const expand = panel.getByRole("button", { name: /^Expand delegated agents \(/ });
+  await expand.click();
+  await panel.locator(`[data-switcher-agent="${chain.at(-1)}"]`).waitFor();
+  for (const key of chain.slice(1, -1)) {
+    const link = panel.locator(`[data-switcher-agent="${key}"]`);
+    const row = link.locator("..");
+    assert.equal(await row.locator("button").count(), 2);
+    const layout = await link.evaluate(el => {
+      const name = el.querySelector("strong > span:last-child").getBoundingClientRect();
+      const status = el.querySelector(".switcher-status").getBoundingClientRect();
+      const mark = el.querySelector(".switcher-status-icon").getBoundingClientRect();
+      const title = el.querySelector("strong").getBoundingClientRect();
+      return { nameWidth: name.width, separated: name.right <= status.left || name.bottom <= status.top,
+        inset: mark.left - el.closest("li").getBoundingClientRect().left,
+        gap: title.left - mark.right, slot: mark.width, overflow: el.scrollWidth - el.clientWidth };
+    });
+    assert(layout.nameWidth >= 40 && layout.separated && layout.overflow <= 0, JSON.stringify(layout));
+    assert.deepEqual([layout.inset, layout.gap, layout.slot], [13, 10, 42]);
+  }
+}
+
 async function measure(panel, search) {
   const geometry = await panel.evaluate(element => {
     const b = element.getBoundingClientRect();
@@ -545,6 +572,7 @@ async function check(browser, vm, ids, width, height) {
       await coordinator.getByRole("img", { name: "Orchestrator" }).waitFor();
       await page.keyboard.press("Escape");
       await panel.waitFor({ state: "hidden" });
+      if (width < 400) await checkDelegatedLayout(vm, panel, trigger);
     }
     assert.deepEqual(errors, []);
     console.log(`${mode} ${width}x${height} passed logo, shortcuts, tree, search, sort, unread, focus, source routes and geometry`);
