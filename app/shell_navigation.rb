@@ -78,11 +78,9 @@ module TnextShellNavigation
         color: var(--muted); text-decoration: underline; font-size: 13px; border-radius: 8px;
       }
       #rail-settings[aria-current="page"] { color: var(--ink); }
-      #app:not([data-main-tab]) #more-settings { display: none; }
     }
     @media (prefers-reduced-motion: reduce) { #primary-nav { transition: none; } }
 
-    .main-menu-note { display: none; }
     #schedule-header-items { display: none; }
     #app[data-main-tab="schedules"] #schedule-header-items:not(:empty) { display: contents; }
     #app[data-main-tab] { --header-inset: 12px; }
@@ -112,21 +110,28 @@ module TnextShellNavigation
     #app[data-main-tab] #connection-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     #app[data-main-tab] #task-create-menu { top: calc(100% + 8px); width: min(210px, calc(100vw - 80px)); }
     #app[data-main-tab] #task-create-menu [role="menuitem"] { font-size: 15px; font-weight: 700; }
-    #app[data-main-tab] #shell-more-items {
-      display: grid; gap: 2px; top: calc(100% + 8px); right: 12px; min-width: 180px; max-width: min(64vw, 240px);
+    #app[data-view="settings"] > header:has(#shell-more[open]) { z-index: 4; }
+    #app:is([data-main-tab], [data-view="settings"]) #shell-more-items {
+      display: grid; gap: 2px; top: calc(100% + 8px); min-width: 180px;
       padding: 6px; background: color-mix(in srgb, var(--panel) 98%, transparent);
     }
-    #app[data-main-tab] #shell-more:not([open]) > #shell-more-items { display: none; }
-    #app[data-main-tab] #shell-more-items :is(a, button) {
+    #app[data-main-tab] #shell-more-items { right: 12px; max-width: min(64vw, 240px); }
+    #app[data-view="settings"] #shell-more-items {
+      width: min(260px, calc(100vw - 24px)); max-height: calc(100dvh - var(--top) - 66px);
+      overflow-y: auto; overscroll-behavior: contain;
+    }
+    #shell-more:not([open]) > #shell-more-items { display: none; }
+    #app:is([data-main-tab], [data-view="settings"]) #shell-more-items :is(a, button) {
       min-height: 42px; gap: 10px; text-align: left; background: transparent;
       font-size: 15px; font-weight: 700; line-height: 1.15;
     }
-    #app[data-main-tab] #shell-more-items :is(a, button):is(:hover, :focus-visible) { background: var(--selected); }
-    #app[data-main-tab] #shell-more-items :is(a, button) .icon { width: 20px; height: 20px; color: var(--muted); flex: 0 0 28px; }
+    #app[data-view="settings"] #shell-more-items :is(a, button) { min-height: 50px; padding-block: 8px; }
+    #app:is([data-main-tab], [data-view="settings"]) #shell-more-items :is(a, button):is(:hover, :focus-visible, [aria-current="page"]) { background: var(--selected); }
+    #app:is([data-main-tab], [data-view="settings"]) #shell-more-items .icon { width: 20px; height: 20px; color: var(--muted); flex: 0 0 28px; }
     #app[data-main-tab] #more-settings, #app[data-main-tab] #shell-host-actions button { min-height: 50px; }
-    #app[data-main-tab] #shell-more-items small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; font-weight: 400; }
+    #shell-more-items small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; font-weight: 400; }
     #shell-host-actions { border-top: 1px solid var(--border); padding-top: 4px; margin-top: 4px; }
-    #shell-host-actions button:disabled { opacity: .52; cursor: default; }
+    #shell-host-actions button:disabled { opacity: 1; color: var(--muted); cursor: default; }
     #shell-host-dialog {
       width: min(420px, calc(100% - 24px)); padding: 18px; border: 1px solid var(--border);
       border-radius: 10px; color: var(--ink); background: var(--panel); box-shadow: var(--shadow);
@@ -170,12 +175,15 @@ module TnextShellNavigation
       const hostConfirm = byId("shell-host-confirm");
       let host;
       const moreSettings = byId("more-settings");
+      const notifications = byId("more-notifications");
+      const catalogs = byId("more-catalogs");
       const moreHiddenProjects = byId("more-hidden-projects");
       const recheck = byId("recheck-settings");
       const refreshButton = byId("shell-refresh");
       const settings = byId("settings-view");
       let syncSettings;
       let refreshNotificationSettings;
+      let refreshCatalogs;
       const settingsStatus = byId("settings-status");
       const settingsRetry = byId("retry-settings");
       const mobile = matchMedia("(max-width: 1099px)");
@@ -208,10 +216,10 @@ module TnextShellNavigation
         host = value;
         const restart = hostActions.querySelector('[data-shell-host="restart"]');
         restart.disabled = !host?.restartable;
-        const note = host?.restartable ? "Reload Remote UI" : "Unavailable";
+        const note = host?.restartable ? "Reload Remote UI" : "Unavailable on this host";
         if (restart.querySelector("small").textContent !== note) restart.querySelector("small").textContent = note;
         hostActions.querySelector('[data-shell-host="update"]').hidden = !host?.update?.available;
-        hostActions.hidden = !host || !app.hasAttribute("data-main-tab");
+        hostActions.hidden = !host || (app.dataset.view !== "settings" && !app.hasAttribute("data-main-tab"));
       }
 
       function update(tab, { detail, empty, ready }) {
@@ -222,7 +230,8 @@ module TnextShellNavigation
         const mainTab = headerNavVisible && !inSettings;
         if (mainTab) app.dataset.mainTab = tab;
         else delete app.dataset.mainTab;
-        hostActions.hidden = !mainTab || !host;
+        hostActions.hidden = !host || (!mainTab && !inSettings);
+        moreSettings.querySelector("small").textContent = inSettings ? "Current view" : "Open app settings";
         refreshButton.hidden = mainTab;
         const menuLabel = mainTab ? tab === "schedules" ? "Schedules actions" : "Settings actions" : "More actions";
         moreButton.setAttribute("aria-label", menuLabel);
@@ -236,7 +245,13 @@ module TnextShellNavigation
           menu.removeAttribute("role");
           moreSettings.removeAttribute("role");
         }
+        hostActions.querySelectorAll("button").forEach(button => {
+          if (mainTab) button.setAttribute("role", "menuitem");
+          else button.removeAttribute("role");
+        });
         recheck.hidden = !inSettings;
+        notifications.hidden = catalogs.hidden = !inSettings;
+        notifications.disabled = catalogs.disabled = settings.hidden;
         moreHiddenProjects.hidden = !inSettings;
         nav.querySelectorAll("a").forEach(link => current(link, link.hash === "#" + tab, "page"));
         current(railSettings, inSettings, "page");
@@ -257,6 +272,9 @@ module TnextShellNavigation
           const template = document.createElement("template");
           template.innerHTML = html;
           if (!template.content.querySelector("#settings-connection")) throw new Error("Settings response is unavailable.");
+          const count = template.content.querySelector(".settings-section-nav")?.dataset.hiddenProjects;
+          moreHiddenProjects.querySelector("small").textContent = count == null ? "Manage visibility" : count + " hidden";
+          notifications.disabled = catalogs.disabled = false;
           const selected = settings.querySelector('[aria-current="location"]')?.dataset.settingsJump;
           const appearance = settings.querySelector("#settings-appearance");
           // These panels maintain browser state between Settings reads.
@@ -297,6 +315,8 @@ module TnextShellNavigation
         selectedScroll = undefined;
         failures = 0;
         settings.hidden = settingsStatus.hidden = true;
+        notifications.disabled = catalogs.disabled = true;
+        moreHiddenProjects.querySelector("small").textContent = "Manage visibility";
         settings.replaceChildren();
       }
 
@@ -393,10 +413,18 @@ module TnextShellNavigation
       document.addEventListener("visibilitychange", resumeSettings);
       addEventListener("online", resumeSettings);
       refreshButton.addEventListener("click", () => { closeMore(true); void refresh(); });
+      notifications.addEventListener("click", () => {
+        closeMore();
+        settings.querySelector('[data-settings-jump="notifications"]').click();
+      });
+      catalogs.addEventListener("click", () => {
+        closeMore();
+        settings.querySelector('[data-settings-jump="automation"]').click();
+        refreshCatalogs();
+      });
       recheck.addEventListener("click", () => { closeMore(true); void readSettings(true); });
       moreSettings.addEventListener("click", () => closeMore(true));
       hostActions.querySelectorAll("button").forEach(button => {
-        button.setAttribute("role", "menuitem");
         button.addEventListener("click", () => {
           closeMore(true);
           const restart = button.dataset.shellHost === "restart";
@@ -421,10 +449,10 @@ module TnextShellNavigation
       const enabledItems = () => [...menu.querySelectorAll("a, button:not(:disabled)")].filter(el => el.checkVisibility());
       more.addEventListener("toggle", () => {
         moreButton.setAttribute("aria-expanded", String(more.open));
-        if (more.open && app.hasAttribute("data-main-tab") && document.activeElement === moreButton) enabledItems()[0]?.focus();
+        if (more.open && document.activeElement === moreButton) enabledItems()[0]?.focus();
       });
       more.addEventListener("keydown", event => {
-        if (!app.hasAttribute("data-main-tab") || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+        if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
         event.preventDefault();
         more.open = true;
         const items = enabledItems();
@@ -475,9 +503,10 @@ module TnextShellNavigation
       new ResizeObserver(() => app.style.setProperty("--shell-header-height", header.offsetHeight + "px")).observe(header);
       return {
         update, setHost, showSettings,
-        setSettingsSync(sync, refreshNotifications) {
+        setSettingsSync(sync, refreshNotifications, refreshHarnesses) {
           syncSettings = sync;
           refreshNotificationSettings = refreshNotifications;
+          refreshCatalogs = refreshHarnesses;
         },
         refreshSettings: () => activeSettings && readSettings(true)
       };

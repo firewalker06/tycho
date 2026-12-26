@@ -154,13 +154,15 @@ class TnextUI
                 <summary role="button" aria-label="More actions" title="More actions" aria-haspopup="menu" aria-controls="shell-more-items" aria-expanded="false">#{icon("", '<circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle>')}</summary>
                 <div id="shell-more-items">
                   <div id="schedule-header-items"></div>
-                  <a id="more-settings" href="#settings" aria-label="Settings">#{icon(SETTINGS)}<span>Settings<small class="main-menu-note">Open app settings</small></span></a>
-                  <button id="shell-refresh" type="button" data-refresh>Refresh</button>
-                  <a id="more-hidden-projects" href="#settings/hidden" hidden>Hidden projects</a>
-                  <button id="recheck-settings" type="button" hidden>Recheck status</button>
+                  <a id="more-settings" href="#settings" aria-label="Settings">#{icon(SETTINGS)}<span>Settings<small>Open app settings</small></span></a>
+                  <button id="shell-refresh" type="button" data-refresh aria-label="Refresh">#{icon("M3 11a9 9 0 0 1 15-6l3 3 M21 2v6h-6 M21 13a9 9 0 0 1-15 6l-3-3 M3 22v-6h6")}<span>Refresh<small>Reload app data</small></span></button>
+                  <button id="more-notifications" type="button" aria-label="Push notifications" hidden>#{icon("M5 10a7 7 0 0 1 14 0c0 5 2 6 2 7H3c0-1 2-2 2-7 M10 20a2 2 0 0 0 4 0")}<span>Push notifications<small>Jump to browser alerts</small></span></button>
+                  <a id="more-hidden-projects" href="#settings/hidden" aria-label="Hidden projects" hidden>#{icon("M2 2l20 20 M9 5a11 11 0 0 1 13 7l-3 4 M5 7l-3 5a11 11 0 0 0 14 6 M9 9a4 4 0 0 0 6 6")}<span>Hidden projects<small>Manage visibility</small></span></a>
+                  <button id="more-catalogs" type="button" aria-label="Refresh harness catalogs" hidden>#{icon("M3 10a9 9 0 1 1 1 8 M3 4v6h6")}<span>Refresh harness catalogs<small>Reload models and efforts</small></span></button>
+                  <button id="recheck-settings" type="button" aria-label="Recheck status" hidden>#{icon("M22 12h-4l-3 9L9 3l-3 9H2")}<span>Recheck status<small>Refresh readiness</small></span></button>
                   <div id="shell-host-actions" hidden>
                     <button type="button" data-shell-host="update" hidden>#{icon("M12 3v12 M6 10l6 6 6-6 M4 17v4h16v-4")}<span>Update Tycho<small>Homebrew installation</small></span></button>
-                    <button type="button" data-shell-host="restart" disabled>#{icon("M3 10a9 9 0 1 1 1 8 M3 4v6h6")}<span>Restart server<small>Unavailable</small></span></button>
+                    <button type="button" data-shell-host="restart" disabled>#{icon("M12 2v10 M6 5a9 9 0 1 0 12 0")}<span>Restart server<small>Unavailable on this host</small></span></button>
                   </div>
                 </div>
               </details>
@@ -688,13 +690,13 @@ class TnextUI
         settings() {
           const settings = byId("settings-view");
           mountConnectedServers(requestTask);
-          mountHarnessSettings(requestTask, settings);
+          const refreshCatalogs = mountHarnessSettings(requestTask, settings);
           mountConfigurationSettings(requestTask, settings);
           const refreshPush = mountPushSettings(settings, requestTask);
           mountSkillSettings(requestTask, settings);
           const syncAppearance = mountAppearanceSettings(settings);
           const syncStartup = mountStartupSettings(settings);
-          shell.setSettingsSync(() => { syncAppearance(); syncStartup(); }, refreshPush);
+          shell.setSettingsSync(() => { syncAppearance(); syncStartup(); }, refreshPush, refreshCatalogs);
         },
         schedules() {
           schedules = window.TnextScheduleBrowser({

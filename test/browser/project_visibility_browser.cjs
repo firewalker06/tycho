@@ -60,6 +60,12 @@ async function check(browser, vm, width, height) {
     assert.deepEqual(inherited.counts, { groups: 1, hidden_groups: 1, projects: 2, hidden_projects: 1, agents: 2, hidden_agents: 1 });
     assert.equal(inherited.projects.find(item => item.key === "alpha").visibility_source, "group");
     assert.equal(inherited.projects.find(item => item.key === "neighbor").visibility_source, "project");
+    if (!reference) {
+      await go("settings");
+      await page.locator(".settings-section-nav").waitFor();
+      await page.locator("#shell-more summary").click();
+      assert.equal(await page.locator("#more-hidden-projects small").innerText(), "1 hidden");
+    }
     await go("agents");
     await page.reload();
     await heading("Agents").waitFor();

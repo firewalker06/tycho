@@ -39,8 +39,8 @@ class TnextConnectionDiagnostics
     HTML
   end
 
-  def project_facts
-    count = TnextProjectCatalog.read(@catalog_path).fetch("projects").length
+  def project_facts(state)
+    count = TnextProjectCatalog.visible_projects(state).length
     facts([["Projects", "#{count} active"], ["Config", "SQLite database loaded"]], true)
   end
 

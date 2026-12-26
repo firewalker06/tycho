@@ -191,6 +191,11 @@ module TnextSetupBrowser
         }
       }
 
+      function refreshCatalogs() {
+        const button = root.querySelector("[data-harness-refresh]");
+        if (button) void apply("/setup/harnesses/refresh", "POST", {}, button, "Harnesses refreshed.", true);
+      }
+
       root.addEventListener("click", event => {
         const button = event.target.closest("[data-harness-refresh], [data-auth-check]");
         if (!button) return;
@@ -206,7 +211,7 @@ module TnextSetupBrowser
             return "Could not determine authentication status.";
           }, true);
         } else {
-          void apply("/setup/harnesses/refresh", "POST", {}, button, "Harnesses refreshed.", true);
+          refreshCatalogs();
         }
       });
 
@@ -222,6 +227,7 @@ module TnextSetupBrowser
           void apply("/settings/quick-agent", "PATCH", data, event.submitter, "Default project saved.", false);
         }
       });
+      return refreshCatalogs;
     }
   JS
 end
