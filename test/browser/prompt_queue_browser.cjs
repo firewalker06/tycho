@@ -302,7 +302,7 @@ async function checkQueueBounds(page, label, origin, token, create, api) {
 
 async function launch(state, codex, home, port = "0") {
   const [program, ...args] = command;
-  const env = { PATH: process.env.PATH, HOME: home, TMPDIR: home, TNEXT_STATE_DIR: state, TNEXT_CODEX: codex, TNEXT_PORT: port };
+  const env = { PATH: process.env.PATH, HOME: home, TMPDIR: home, TYCHO_STATE_DIR: state, TYCHO_CODEX: codex, TYCHO_PORT: port };
   const child = spawn(program, args, { env, stdio: ["ignore", "pipe", "inherit"] });
   const exit = once(child, "exit");
   const lines = createInterface({ input: child.stdout });
@@ -580,7 +580,7 @@ async function run(browser, label, options) {
         options[:payload] = JSON.parse(ARGV[8]) if ARGV[5] == "enqueue_delegated_reply"
         puts JSON.generate(runs.public_send(ARGV[5], ARGV[4], **options))
       `, state, codex, command[0], JSON.stringify(command.slice(1)), agent.key, name, prompt, requestId, JSON.stringify(payload)], {
-        env: { PATH: process.env.PATH, HOME: home, TMPDIR: home, TNEXT_STATE_DIR: state, TNEXT_CODEX: codex }
+        env: { PATH: process.env.PATH, HOME: home, TMPDIR: home, TYCHO_STATE_DIR: state, TYCHO_CODEX: codex }
       }
     ));
     const hold = await api(path + "/messages", 200, { prompt: "Hold for worker loss", start: true, client_request_id: randomUUID() });

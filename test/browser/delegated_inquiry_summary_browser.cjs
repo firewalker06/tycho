@@ -131,9 +131,9 @@ async function verify(browser, viewport, savedAnswer) {
     await actions.getByText("Started", { exact: true }).first().waitFor();
     await actions.scrollIntoViewIfNeeded();
     const scenario = savedAnswer ? "saved-inquiry-answer" : "dismissed-inquiry";
-    if (process.env.TNEXT_SUMMARY_SCREENSHOTS) {
-      const file = `${reference ? "tycho" : "tycho-next"}-${process.env.TNEXT_SUMMARY_REVISION}-${viewport.width}x${viewport.height}-${scenario}.png`;
-      await page.screenshot({ path: path.join(process.env.TNEXT_SUMMARY_SCREENSHOTS, file), animations: "disabled" });
+    if (process.env.TYCHO_SUMMARY_SCREENSHOTS) {
+      const file = `${reference ? "tycho" : "tycho-next"}-${process.env.TYCHO_SUMMARY_REVISION}-${viewport.width}x${viewport.height}-${scenario}.png`;
+      await page.screenshot({ path: path.join(process.env.TYCHO_SUMMARY_SCREENSHOTS, file), animations: "disabled" });
     }
     const checkActions = async () => {
       assert.equal(await actions.getByText("Started", { exact: true }).count(), 2, "Child runs 1 and 2 each need one Started row");

@@ -53,8 +53,8 @@ def check_incomplete_response(command)
         client.close
       end
     end
-    env = ENV.slice("PATH", "SystemRoot", "WINDIR").merge("TNEXT_STATE_DIR" => state,
-                                                          "TNEXT_PORT" => listener.addr[1].to_s)
+    env = ENV.slice("PATH", "SystemRoot", "WINDIR").merge("TYCHO_STATE_DIR" => state,
+                                                          "TYCHO_PORT" => listener.addr[1].to_s)
     assert(server_json(command, env, "status", "fixture", status: 1).fetch("error").include?("credential metadata"))
     assert(server_json(command, env, "verify", "fixture", status: 1).fetch("error").include?("confirm verification"))
     worker.value
@@ -76,7 +76,7 @@ def check_credentials(command, host, first, second)
   state.write("settings", "connected-servers", { "peers" => peers })
   host.env["FIXTURE_PEER_TOKEN"] = second.token
   host.start
-  env = host.env.merge("TNEXT_PORT" => URI(host.origin).port.to_s)
+  env = host.env.merge("TYCHO_PORT" => URI(host.origin).port.to_s)
   secrets = [host.token, first.token, second.token]
   cli = ->(*args, **options) { server_json(command, env, *args, secrets: secrets, **options) }
 
@@ -125,7 +125,7 @@ def check_credentials(command, host, first, second)
   invoke(command, env, "doctor", "--server", "first", "--json", status: 1, secrets: secrets)
   host.stop
   host.start
-  env["TNEXT_PORT"] = URI(host.origin).port.to_s
+  env["TYCHO_PORT"] = URI(host.origin).port.to_s
   equal("none", cli.call("status", "first").dig("server", "source"))
   equal(true, cli.call("verify", "legacy").fetch("verified"))
 end

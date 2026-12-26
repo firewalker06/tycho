@@ -970,7 +970,7 @@ class TnextAgentRuns
       raise RequestError.new(400, "Run execution is unavailable for the #{agent} harness on this host", rejected)
     end
     if command.empty?
-      message = agent == "codex" ? "Configure TNEXT_CODEX with the path to an executable Codex CLI" :
+      message = agent == "codex" ? "Configure TYCHO_CODEX with the path to an executable Codex CLI" :
         "Configure an executable for the #{agent} harness"
       raise RequestError.new(400, message, rejected)
     end
@@ -1135,7 +1135,7 @@ class TnextAgentRuns
     return nil unless prepared
 
     command, stdin, workspace, env, adapter = prepared
-    environment = provider_environment(env).merge("TYCHO_AGENT_KEY" => key, "TNEXT_STATE_DIR" => File.dirname(@root))
+    environment = provider_environment(env).merge("TYCHO_AGENT_KEY" => key, "TYCHO_STATE_DIR" => File.dirname(@root))
     environment.merge!(continuation.environment)
     child = TnextAgentRunPlatform.start_provider(command, environment, workspace,
                                                  stdin, events_path, errors, lock)

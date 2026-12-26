@@ -9,8 +9,8 @@ module TnextRuntimeConfig
   class Error < StandardError; end
 
   def self.state_dir
-    path = ENV["TNEXT_STATE_DIR"].to_s
-    raise Error, "Set TNEXT_STATE_DIR to an existing private state directory" unless File.directory?(path)
+    path = ENV["TYCHO_STATE_DIR"].to_s
+    raise Error, "Set TYCHO_STATE_DIR to an existing private state directory" unless File.directory?(path)
 
     path
   end
@@ -55,7 +55,7 @@ module TnextRuntimeConfig
     compression.empty? ? groups.length == 8 : groups.length < 8
   end
 
-  def self.version(value = ENV["TNEXT_VERSION"].to_s)
+  def self.version(value = ENV["TYCHO_VERSION"].to_s)
     value.empty? ? DEFAULT_VERSION : value
   end
 

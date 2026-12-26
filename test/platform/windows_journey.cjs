@@ -16,7 +16,7 @@ assert(process.argv.length === 4 && input && ["--binary", "--ruby"].includes(mod
   "Usage: node test/platform/windows_journey.cjs --binary EXE | --ruby RUBY");
 const target = path.resolve(input);
 const repo = path.resolve(__dirname, "../..");
-const ruby = execFileSync(mode === "--ruby" ? target : process.env.TNEXT_JOURNEY_RUBY || "ruby",
+const ruby = execFileSync(mode === "--ruby" ? target : process.env.TYCHO_JOURNEY_RUBY || "ruby",
   ["-rrbconfig", "-e", "print RbConfig.ruby"], { encoding: "utf8" });
 const command = mode === "--ruby" ? [ruby, path.join(repo, "app", "server.rb")] : [target];
 const projectKey = "release-workbench";
@@ -37,10 +37,10 @@ function productEnvironment(root, home, state, port) {
   const env = {
     HOME: home, USERPROFILE: home, APPDATA: home, LOCALAPPDATA: home, CODEX_HOME: home,
     TEMP: root, TMP: root, TMPDIR: root, TZ: "UTC",
-    TNEXT_STATE_DIR: state, TNEXT_TOKEN_FILE: path.join(state, "remote-token"), TNEXT_PORT: String(port),
+    TYCHO_STATE_DIR: state, TYCHO_TOKEN_FILE: path.join(state, "remote-token"), TYCHO_PORT: String(port),
   };
   for (const tool of ["CODEX", "CLAUDE", "OPENCODE", "PI", "AGY", "DSH", "TAILSCALE", "GH"]) {
-    env["TNEXT_" + tool] = unavailable;
+    env["TYCHO_" + tool] = unavailable;
   }
   const directories = [path.dirname(ruby), "/usr/bin", "/bin"];
   if (process.platform === "win32") {

@@ -190,7 +190,7 @@ end
 def exercise_native(host, codex)
   require_relative "../support/responses_server"
   ResponsesServer.open(host.env.fetch("CODEX_HOME")) do |service|
-    host.env["TNEXT_CODEX"] = File.realpath(codex)
+    host.env["TYCHO_CODEX"] = File.realpath(codex)
     host.start
     first = host.terminal(host.create(prompt: "Native parent task", model: "gpt-5.4"))
     host.send_prompt(first, "Continue native provider event proof")

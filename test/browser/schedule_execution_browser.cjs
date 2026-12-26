@@ -74,8 +74,8 @@ function check(width, name, actual, expected) {
 async function host(root, port = 0) {
   const child = spawn(executable, args, {
     cwd: root, env: { PATH: process.env.PATH, HOME: root, TMPDIR: root, TZ: "UTC",
-      TNEXT_STATE_DIR: root, TNEXT_PORT: String(port), TNEXT_CODEX: join(root, "fixture-codex"),
-      TNEXT_SCHEDULE_CLOCK_FILE: join(root, "clock") },
+      TYCHO_STATE_DIR: root, TYCHO_PORT: String(port), TYCHO_CODEX: join(root, "fixture-codex"),
+      TYCHO_SCHEDULE_CLOCK_FILE: join(root, "clock") },
     stdio: ["ignore", "pipe", "inherit"],
   });
   const exit = once(child, "close");

@@ -96,8 +96,8 @@ async function fixture(root) {
   } else {
     clock("2031-03-10T09:00:00Z");
     command = target === "--ruby" ? [ruby, path.resolve(__dirname, "../../app/server.rb")] : [path.resolve(file)];
-    Object.assign(env, { TNEXT_STATE_DIR: state, TNEXT_PORT: String(port), TNEXT_CODEX: codex,
-      TNEXT_SCHEDULE_CLOCK_FILE: path.join(state, "clock") });
+    Object.assign(env, { TYCHO_STATE_DIR: state, TYCHO_PORT: String(port), TYCHO_CODEX: codex,
+      TYCHO_SCHEDULE_CLOCK_FILE: path.join(state, "clock") });
   }
 
   function clock(value) {

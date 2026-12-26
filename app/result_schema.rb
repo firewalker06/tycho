@@ -41,7 +41,7 @@ class TnextResultSchema
   def initialize(state_dir)
     @state = TnextLocalState.new(state_dir)
     @database = File.join(File.expand_path(state_dir), TnextLocalState::DATABASE_NAME)
-    @override = ENV.fetch("TNEXT_RESULT_SCHEMA_FILE", "")
+    @override = ENV.fetch("TYCHO_RESULT_SCHEMA_FILE", "")
   end
 
   def prepare

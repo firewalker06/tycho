@@ -115,8 +115,8 @@ async function checkImages(browser, fixture, otherHost, original) {
     await setRange(page, "Vertical focal position", 23);
     await page.waitForFunction(() => document.querySelector(".theme-image-preview img")?.style.objectPosition === "89% 23%");
     await expectSaved(page, darkBytes, "dark");
-    if (process.env.TNEXT_APPEARANCE_CAPTURE) {
-      await preview(page).screenshot({ path: path.join(process.env.TNEXT_APPEARANCE_CAPTURE, "saved-preview.png") });
+    if (process.env.TYCHO_APPEARANCE_CAPTURE) {
+      await preview(page).screenshot({ path: path.join(process.env.TYCHO_APPEARANCE_CAPTURE, "saved-preview.png") });
     }
     if (!original) {
       const layer = await page.locator("#appearance-backdrop").evaluate(node => ({
@@ -312,7 +312,7 @@ async function paint(page, pixel, dimensions, filename) {
 }
 
 async function checkBoot(browser, fixture, original, width, height) {
-  const directory = process.env.TNEXT_APPEARANCE_CAPTURE;
+  const directory = process.env.TYCHO_APPEARANCE_CAPTURE;
   const context = await browserContext(browser, fixture.base, width, height, { colorScheme: "dark", reducedMotion: "no-preference" });
   await context.addInitScript(value => {
     Math.random = () => value;
@@ -413,8 +413,8 @@ async function checkAttachmentAppearance(browser) {
         await expectRoot(page, "light", "nord", "rgb(229, 233, 240)");
         assert.equal(await page.evaluate(() => localStorage.getItem("hq.remote.appearance")), "light");
         assert.equal(page.url(), url);
-        if (width === 390 && process.env.TNEXT_APPEARANCE_CAPTURE) {
-          await image.screenshot({ path: path.join(process.env.TNEXT_APPEARANCE_CAPTURE, "saved-attachment.png") });
+        if (width === 390 && process.env.TYCHO_APPEARANCE_CAPTURE) {
+          await image.screenshot({ path: path.join(process.env.TYCHO_APPEARANCE_CAPTURE, "saved-attachment.png") });
         }
         console.log(`${width}x${height}: Settings Light survived reload and the saved attachment rendered its original PNG bytes`);
       } finally { await context.close(); }
@@ -423,10 +423,10 @@ async function checkAttachmentAppearance(browser) {
 }
 
 run(process.argv.slice(2), async (browser, fixture, original) => {
-  if (!process.env.TNEXT_APPEARANCE_BOOT_ONLY) {
+  if (!process.env.TYCHO_APPEARANCE_BOOT_ONLY) {
     await fixture(true, first => fixture(true, second => checkImages(browser, first, second, original)));
   }
-  if (!process.env.TNEXT_APPEARANCE_IMAGES_ONLY) {
+  if (!process.env.TYCHO_APPEARANCE_IMAGES_ONLY) {
     for (const [width, height] of [[1440, 1000], [390, 844]]) {
       await fixture(false, sample => checkBoot(browser, sample, original, width, height));
     }

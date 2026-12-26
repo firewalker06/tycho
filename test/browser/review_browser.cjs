@@ -8,7 +8,7 @@ const { chromium } = require(process.env.ENTRY_PLAYWRIGHT || "playwright");
 
 const [target = "--ruby", product = "app/server.rb"] = process.argv.slice(2);
 const original = target === "--reference";
-const evidence = process.env.TNEXT_REVIEW_EVIDENCE;
+const evidence = process.env.TYCHO_REVIEW_EVIDENCE;
 const viewports = [[1440, 900], [390, 844]];
 const selector = (oldValue, newValue) => original ? oldValue : newValue;
 const observe = [];

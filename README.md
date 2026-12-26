@@ -19,19 +19,21 @@ browser. Run `ruby --version` to check your interpreter. Use Git for project
 change views. To run agents, install an agent CLI and set up its provider access.
 
 From the repository root, start the host with a private state directory.
+For an existing service, follow the [environment migration](docs/CLI.md#environment-migration)
+before you restart it.
 
 ```sh
 mkdir -p "$HOME/.local/share/tycho-next"
 chmod 700 "$HOME/.local/share/tycho-next"
-TNEXT_STATE_DIR="$HOME/.local/share/tycho-next" bin/tycho-next
+TYCHO_STATE_DIR="$HOME/.local/share/tycho-next" bin/tycho-next
 ```
 
 Open the URL that the host prints. The default address is `127.0.0.1` and the
-default port is `7583`. Set `TNEXT_PORT` to change the port. For a temporary
-test, set `TNEXT_PORT=0` to use a free port.
+default port is `7583`. Set `TYCHO_PORT` to change the port. For a temporary
+test, set `TYCHO_PORT=0` to use a free port.
 
 The default loopback start allows access without a token. To enable token
-access, add `remote-token` to the state directory or set `TNEXT_TOKEN_FILE` to
+access, add `remote-token` to the state directory or set `TYCHO_TOKEN_FILE` to
 a private token file. In the browser, enter the token in **Remote token** and
 select **Save**. For access from another device, use a private token and an
 HTTPS proxy.
@@ -117,8 +119,8 @@ test/runners/build_spinel.sh "$ci_dir/spinel"
 test/runners/offline_checks.sh "$ci_dir/native" --spinel "$ci_dir/spinel/bin/spinel"
 ```
 
-On Windows, use the pinned Spinel revision and the Windows patches in `docs/`. To check a compiled executable from PowerShell, set `$env:TNEXT_BINARY` to its full path.
+On Windows, use the pinned Spinel revision and the Windows patches in `docs/`. To check a compiled executable from PowerShell, set `$env:TYCHO_BINARY` to its full path.
 
 ```powershell
-ruby test/runners/verify_host.rb --target native --offline --group runtime --binary "$env:TNEXT_BINARY"
+ruby test/runners/verify_host.rb --target native --offline --group runtime --binary "$env:TYCHO_BINARY"
 ```

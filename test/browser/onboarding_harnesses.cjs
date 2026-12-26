@@ -64,15 +64,14 @@ async function fixture() {
     if (!original) fs.mkdirSync(state, { mode: 0o700, recursive: true });
     const env = { PATH: [path.dirname(ruby), "/usr/bin", "/bin"].join(path.delimiter), HOME: home, TMPDIR: root,
       LANG: "en_US.UTF-8" };
-    const provider = original ? "TYCHO_" : "TNEXT_";
     for (const name of builtins) {
       const executable = installed && name === "codex" ? codex : installed && name === "claude" ? claude : missing;
-      env[provider + name.toUpperCase() + (original ? "_BIN" : "")] = executable;
+      env["TYCHO_" + name.toUpperCase() + (original ? "_BIN" : "")] = executable;
     }
     if (original) Object.assign(env, { TYCHO_HOME: state, TYCHO_PROJECT_TEST_HOME: home,
       TYCHO_REMOTE_TOKEN: "", TYCHO_GH_BIN: missing, TYCHO_TAILSCALE_BIN: missing,
       GEM_PATH: process.env.GEM_PATH });
-    else Object.assign(env, { TNEXT_STATE_DIR: state, TNEXT_PORT: String(port) });
+    else Object.assign(env, { TYCHO_STATE_DIR: state, TYCHO_PORT: String(port) });
     const command = original ? [ruby, path.join(source, "test/browser/project_creation_server.rb"),
       "serve", "--host", "127.0.0.1", "--port", String(port)] : target === "--ruby" ? [ruby, server] : [path.resolve(input)];
     child = spawn(command[0], command.slice(1), { cwd: source || root, env });

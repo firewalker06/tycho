@@ -52,7 +52,7 @@ end
 
 def isolate_tools(host)
   %w[CODEX CLAUDE OPENCODE PI AGY DSH TAILSCALE GH_BIN].each do |tool|
-    host.env["TNEXT_#{tool}"] = (host.root / "no-external-tools").to_s
+    host.env["TYCHO_#{tool}"] = (host.root / "no-external-tools").to_s
   end
 end
 
@@ -69,7 +69,14 @@ def verify_arguments(command)
     assert(invoke(command, *args, "--help", env: env).first.start_with?("Usage:"))
   end
   equal(["Tycho Next Alpha\n", ""], invoke(command, "--version", env: env))
-  equal(["Fixture 121\n", ""], invoke(command, "-v", env: env.merge("TNEXT_VERSION" => "Fixture 121")))
+  # Migration check: legacy service settings alone cannot select a state directory.
+  Dir.mktmpdir("tycho-legacy-") do |root|
+    legacy = env.merge("TNEXT_STATE_DIR" => root, "TNEXT_VERSION" => "Old", "TYCHO_HOME" => root)
+    equal(["Tycho Next Alpha\n", ""], invoke(command, "--version", env: legacy))
+    assert(json_error(command, "doctor", env: legacy).include?("TYCHO_STATE_DIR"))
+    assert(Dir.empty?(root))
+  end
+  equal(["Fixture 121\n", ""], invoke(command, "-v", env: env.merge("TYCHO_VERSION" => "Fixture 121")))
   [%w[--version extra], %w[unknown], %w[serve --port], %w[serve --port=65536], %w[serve --port=-1],
    %w[serve --port=0x10], %w[serve --host], %w[restart extra]].each do |args|
     out, err = invoke(command, *args, env: env, status: 64)
@@ -84,7 +91,7 @@ def verify_arguments(command)
   [%w[--host daemon], %w[--host=daemon], %w[--host=localhost.], %w[--host=127.0.0.1], %w[--host=::1],
    %w[--host=192.0.2.255],
    %w[--host=[::1]], %w[--host=::ffff:127.0.0.1]].each do |args|
-    equal(["", "Set TNEXT_STATE_DIR to an existing private state directory\n"],
+    equal(["", "Set TYCHO_STATE_DIR to an existing private state directory\n"],
           invoke(command, "serve", *args, "--port", "0", env: env, status: 1))
   end
   Dir.mktmpdir("tnext-invalid-host-") do |root|
@@ -92,7 +99,7 @@ def verify_arguments(command)
                        ::ffff:127.0.0.01 [::ffff:127.0.0.01] foo..bar [::g] 1::2::3]
     invalid_hosts.each do |value|
       equal(["", "--host must be a hostname or an IP address.\n"],
-            invoke(command, "serve", "--host=#{value}", "--port=0", env: env.merge("TNEXT_STATE_DIR" => root), status: 64))
+            invoke(command, "serve", "--host=#{value}", "--port=0", env: env.merge("TYCHO_STATE_DIR" => root), status: 64))
     end
   end
   [%w[debug claude], %w[debug claude --json], %w[debug claude --run-agent]].each do |args|
@@ -107,8 +114,8 @@ def verify_arguments(command)
   assert(json_error(command, "doctor", "--server", env: env, status: 64).include?("requires KEY"))
   assert(json_error(command, "update", "--server=../other", env: env, status: 64).include?("connected server key"))
   assert(json_error(command, "serve", "restart", "extra", env: env, status: 64).include?("Unexpected argument"))
-  assert(json_error(command, "doctor", env: env).include?("TNEXT_STATE_DIR"))
-  assert(json_error(command, "harness", "list", env: env).include?("TNEXT_STATE_DIR"))
+  assert(json_error(command, "doctor", env: env).include?("TYCHO_STATE_DIR"))
+  assert(json_error(command, "harness", "list", env: env).include?("TYCHO_STATE_DIR"))
   [%w[harness], %w[harness other], %w[harness list extra],
    %w[harness list --harness],
    %w[harness list --discover=true], %w[harness list --no-discover],
@@ -162,7 +169,7 @@ def verify_harness_catalogs(command)
       esac
     SH
     tool.chmod(0o700)
-    env = host.env.merge("TNEXT_CLAUDE" => tool.to_s, "TNEXT_OPENCODE" => tool.to_s, "TNEXT_PI" => tool.to_s)
+    env = host.env.merge("TYCHO_CLAUDE" => tool.to_s, "TYCHO_OPENCODE" => tool.to_s, "TYCHO_PI" => tool.to_s)
     profile = { "key" => "fixture-codex", "adapter" => "codex",
                 "execution_command" => ["env", "PRIVATE_TOKEN=secret-sentinel", tool.to_s, "custom"] }
     catalogs = {
@@ -304,7 +311,7 @@ def verify_catalog_probe_headings(command)
           tool = host.root / key
           tool.write("#!/bin/sh\n[ \"$*\" = models ] || exit 2\nprintf '%s' #{Shellwords.escape(stdout)}\n")
           tool.chmod(0o700)
-          host.env["TNEXT_#{key.upcase}"] = tool.to_s
+          host.env["TYCHO_#{key.upcase}"] = tool.to_s
         end
 
         host.start
@@ -334,9 +341,22 @@ def verify_hosts(command)
   Dir.mktmpdir("tnext-cli-default-") do |root|
     IsolatedHost.open(root, command) do |host|
       isolate_tools(host)
+      # Exercise a service with stale settings and a separate stable installation.
+      stable = host.root / "stable"
+      stable.mkdir(0o700)
+      wrong = stable / "remote-token"
+      wrong.write("other-service")
+      token = host.root / "next-token"
+      (host.state / "remote-token").rename(token)
+      schema = host.root / "schema.json"
+      schema.write("{}")
+      host.env.merge!("TYCHO_HOME" => stable.to_s, "TYCHO_TOKEN_FILE" => token.to_s,
+                      "TYCHO_RESULT_SCHEMA_FILE" => schema.to_s,
+                      "TNEXT_STATE_DIR" => stable.to_s, "TNEXT_TOKEN_FILE" => wrong.to_s,
+                      "TNEXT_PORT" => "invalid", "TNEXT_HOST" => "invalid", "TNEXT_VERSION" => "Old")
       host.start
       assert(json_error(command, "doctor", env: host.env).include?("running host's port"))
-      local = host.env.merge("TNEXT_PORT" => URI(host.origin).port.to_s)
+      local = host.env.merge("TYCHO_PORT" => URI(host.origin).port.to_s)
       out, err = invoke(command, "doctor", env: local)
       equal("Tycho Next doctor: local reachable.\n", out)
       equal("", err)
@@ -347,11 +367,15 @@ def verify_hosts(command)
       equal(nil, claude.fetch("auth_snapshot"))
       equal(true, setup.dig("auth", "required"))
       equal("Tycho Next Alpha", setup.dig("server", "version"))
+      equal({ "valid" => true, "path" => schema.to_s }, setup.fetch("schema"))
+      assert((host.state / "state.sqlite3").file?)
+      equal(["remote-token"], stable.children.map { |path| path.basename.to_s })
+      equal(401, host.response("/setup", nil, token: wrong.read).first)
       assert(json_error(command, "serve", "restart", env: local).include?("409"))
       assert(json_error(command, "update", env: local).include?("409"))
       wrong_token_file = File.join(root, "wrong-token")
       File.write(wrong_token_file, "different-token")
-      error = json_error(command, "doctor", env: local.merge("TNEXT_TOKEN_FILE" => wrong_token_file))
+      error = json_error(command, "doctor", env: local.merge("TYCHO_TOKEN_FILE" => wrong_token_file))
       assert(error.include?("401") && !error.include?("different-token"))
       assert(json_error(command, "doctor", "--server", "missing", env: local).include?("Unknown connected server"))
       host.stop
@@ -365,24 +389,24 @@ def verify_hosts(command)
   Dir.mktmpdir("tnext-cli-lifecycle-") do |root|
     IsolatedHost.open(root, [*command, "serve", "--host", "127.0.0.1", "--port=0"]) do |host|
       isolate_tools(host)
-      host.env.merge!("TNEXT_ALLOW_RESTART" => "1", "TNEXT_HOST" => "192.0.2.1", "TNEXT_PORT" => "invalid",
-                      "TNEXT_VERSION" => "Fixture 121")
+      host.env.merge!("TYCHO_ALLOW_RESTART" => "1", "TYCHO_HOST" => "192.0.2.1", "TYCHO_PORT" => "invalid",
+                      "TYCHO_VERSION" => "Fixture 121")
       updater = File.join(root, "updater")
       marker = File.join(root, "updated")
       failure = File.join(root, "fail-update")
       File.write(updater, "#!/bin/sh\n[ ! -f #{Shellwords.escape(failure)} ] || exit 5\nprintf updated > #{Shellwords.escape(marker)}\n")
       File.chmod(0o700, updater)
-      host.env["TNEXT_UPDATER"] = updater
+      host.env["TYCHO_UPDATER"] = updater
       host.start
-      local = host.env.merge("TNEXT_HOST" => nil, "TNEXT_PORT" => URI(host.origin).port.to_s)
+      local = host.env.merge("TYCHO_HOST" => nil, "TYCHO_PORT" => URI(host.origin).port.to_s)
       state = File.join(root, "cli-state")
       Dir.mkdir(state, 0o700)
       peers = [
         { "key" => "fixture", "url" => host.origin, "credential" => { "url" => host.origin, "token" => host.token } },
-        { "key" => "fixture-env", "url" => host.origin, "token_env" => "TNEXT_FIXTURE_TOKEN" }
+        { "key" => "fixture-env", "url" => host.origin, "token_env" => "TYCHO_FIXTURE_TOKEN" }
       ]
       TnextStateFixture.open(state).write("settings", "connected-servers", { "peers" => peers })
-      remote = local.merge("TNEXT_STATE_DIR" => state, "TNEXT_PORT" => nil)
+      remote = local.merge("TYCHO_STATE_DIR" => state, "TYCHO_PORT" => nil)
       begin
         details = json_result(command, "doctor", "--server", "fixture", env: remote)
         equal(true, details["ok"])
@@ -390,7 +414,7 @@ def verify_hosts(command)
         equal("Fixture 121", details.dig("setup", "server", "version"))
         before = details.dig("setup", "server", "instance")
         assert(json_error(command, "doctor", "--server", "fixture-env", env: remote).include?("token is unavailable"))
-        remote["TNEXT_FIXTURE_TOKEN"] = host.token
+        remote["TYCHO_FIXTURE_TOKEN"] = host.token
         equal(true, json_result(command, "doctor", "--server", "fixture-env", env: remote)["ok"])
         equal({ "restarting" => true }, json_result(command, "serve", "restart", "--server", "fixture", env: remote))
         restarted = replaced(host, before)
@@ -482,13 +506,13 @@ def verify_appearance(command)
     IsolatedHost.open(root, command) do |host|
       isolate_tools(host)
       host.start
-      local = host.env.merge("TNEXT_PORT" => URI(host.origin).port.to_s)
+      local = host.env.merge("TYCHO_PORT" => URI(host.origin).port.to_s)
       state = File.join(root, "cli-state")
       Dir.mkdir(state, 0o700)
-      peers = [{ "key" => "fixture", "url" => host.origin, "token_env" => "TNEXT_FIXTURE_TOKEN" }]
+      peers = [{ "key" => "fixture", "url" => host.origin, "token_env" => "TYCHO_FIXTURE_TOKEN" }]
       TnextStateFixture.open(state).write("settings", "connected-servers", { "peers" => peers })
-      remote = local.merge("TNEXT_STATE_DIR" => state, "TNEXT_PORT" => nil, "TNEXT_FIXTURE_TOKEN" => host.token)
-      wrong = remote.merge("TNEXT_FIXTURE_TOKEN" => "wrong-token")
+      remote = local.merge("TYCHO_STATE_DIR" => state, "TYCHO_PORT" => nil, "TYCHO_FIXTURE_TOKEN" => host.token)
+      wrong = remote.merge("TYCHO_FIXTURE_TOKEN" => "wrong-token")
       target = %w[--server fixture]
 
       equal(["No backdrop images.\n", ""], invoke(command, *images, "list", env: local))
@@ -587,7 +611,7 @@ def verify_slow_doctor(command)
         exec({ "PATH" => #{host.env.fetch("PATH").inspect} }, "curl", *ARGV)
       RUBY
       host.wrapper("curl", curl_script.to_s)
-      env = host.env.merge("TNEXT_PORT" => URI(host.origin).port.to_s)
+      env = host.env.merge("TYCHO_PORT" => URI(host.origin).port.to_s)
       timed = env.merge("PATH" => "#{root}:#{host.env.fetch('PATH')}")
       equal("The host responded to the setup summary. Detailed setup diagnostics timed out.",
             json_error(command, "doctor", env: timed))
@@ -738,12 +762,12 @@ def start_schedule_fixture(host, locale: "C")
   workspace.mkdir
   clock = host.root / "clock"
   clock.write("2026-06-01T02:00:00Z")
-  host.env.merge!("TNEXT_CODEX" => host.wrapper("schedule-codex", File.join(ROOT, "test/fixtures/schedule_codex.rb")),
-                  "LC_ALL" => locale, "TZ" => "Asia/Jakarta", "TNEXT_SCHEDULE_CLOCK_FILE" => clock.to_s)
+  host.env.merge!("TYCHO_CODEX" => host.wrapper("schedule-codex", File.join(ROOT, "test/fixtures/schedule_codex.rb")),
+                  "LC_ALL" => locale, "TZ" => "Asia/Jakarta", "TYCHO_SCHEDULE_CLOCK_FILE" => clock.to_s)
   project = { "key" => "atlas", "name" => "Atlas", "path" => workspace.to_s, "agent" => "codex" }
   TnextStateFixture.open(host.state).write("settings", "catalog", { "projects" => [project] })
   host.start
-  [host.env.merge("TNEXT_PORT" => URI(host.origin).port.to_s), clock, workspace]
+  [host.env.merge("TYCHO_PORT" => URI(host.origin).port.to_s), clock, workspace]
 end
 
 def verify_utf8_schedule_key(command, host, env, definition)
@@ -1146,13 +1170,13 @@ def verify_schedules(command)
       equal([key, "archived", 1], archived.values_at("key", "status", "run_count"))
       equal([], json_result(command, "schedule", "list", env: env)["schedules"])
 
-      peer = { "key" => "fixture", "url" => host.origin, "token_env" => "TNEXT_FIXTURE_TOKEN" }
+      peer = { "key" => "fixture", "url" => host.origin, "token_env" => "TYCHO_FIXTURE_TOKEN" }
       TnextStateFixture.open(host.state).write("settings", "connected-servers", { "peers" => [peer] })
-      named = env.merge("TNEXT_PORT" => nil, "TNEXT_FIXTURE_TOKEN" => host.token)
+      named = env.merge("TYCHO_PORT" => nil, "TYCHO_FIXTURE_TOKEN" => host.token)
       result = json_result(command, "schedule", "list", "--include-archived", "--server", "fixture", env: named)
       equal([key, "adopted"].sort, result["schedules"].map { |row| row["key"] }.sort)
       assert(json_error(command, "schedule", "list", "--server", "fixture",
-                        env: named.merge("TNEXT_FIXTURE_TOKEN" => "wrong")).include?("HTTP 401"))
+                        env: named.merge("TYCHO_FIXTURE_TOKEN" => "wrong")).include?("HTTP 401"))
 
       # The validation route must leave the daemon alone and preserve the
       # existing record route for a schedule with the same name.

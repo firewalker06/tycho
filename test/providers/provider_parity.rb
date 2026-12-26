@@ -39,8 +39,8 @@ class OriginalHost < ParityHost
 
   def initialize(root, ruby, source)
     super(root, [])
-    configure_original(ruby, source, @env.fetch("TNEXT_CODEX"))
-    @env["TYCHO_CLAUDE_BIN"] = @env.fetch("TNEXT_CLAUDE")
+    configure_original(ruby, source, @env.fetch("TYCHO_CODEX"))
+    @env["TYCHO_CLAUDE_BIN"] = @env.fetch("TYCHO_CLAUDE")
   end
 
   alias start start_original

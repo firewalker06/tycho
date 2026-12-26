@@ -118,17 +118,17 @@ class ProviderResultReplay
       command = [RbConfig.ruby, target]
     else
       hash = Digest::SHA256.file(target).hexdigest
-      expected_hash = ENV["TNEXT_REPLAY_SHA256"]
+      expected_hash = ENV["TYCHO_REPLAY_SHA256"]
       abort "Replay executable digest mismatch" if expected_hash && hash != expected_hash
       puts JSON.generate("sha256" => hash)
       command = [target]
     end
-    fixture = ENV.fetch("TNEXT_REPLAY_FIXTURE", File.join(__dir__, "../fixtures/daily_codex.rb"))
+    fixture = ENV.fetch("TYCHO_REPLAY_FIXTURE", File.join(__dir__, "../fixtures/daily_codex.rb"))
     Dir.mktmpdir("tnext-result-replay-") do |root|
       replay = new(File.realpath(root), command, File.realpath(fixture))
       if ARGV.include?("--readers")
         replay.compare_record_readers(strict: true)
-      elsif ENV["TNEXT_REPLAY_RECORD_READERS"] == "1"
+      elsif ENV["TYCHO_REPLAY_RECORD_READERS"] == "1"
         replay.compare_record_readers
       else
         replay.run
@@ -206,9 +206,9 @@ class ProviderResultReplay
     env = {
       "HOME" => @home, "USERPROFILE" => @home, "APPDATA" => @home, "LOCALAPPDATA" => @home, "CODEX_HOME" => @home,
       "TEMP" => @root, "TMP" => @root, "TMPDIR" => @root, "TZ" => "UTC",
-      "TNEXT_STATE_DIR" => @state, "TNEXT_TOKEN_FILE" => File.join(@state, "remote-token"), "TNEXT_PORT" => "0"
+      "TYCHO_STATE_DIR" => @state, "TYCHO_TOKEN_FILE" => File.join(@state, "remote-token"), "TYCHO_PORT" => "0"
     }
-    %w[CODEX CLAUDE OPENCODE PI AGY DSH TAILSCALE GH].each { |tool| env["TNEXT_" + tool] = unavailable }
+    %w[CODEX CLAUDE OPENCODE PI AGY DSH TAILSCALE GH].each { |tool| env["TYCHO_" + tool] = unavailable }
     system_paths = %w[/usr/bin /bin]
     if Gem.win_platform?
       system_root = ENV.fetch("SystemRoot")
