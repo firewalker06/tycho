@@ -274,7 +274,7 @@ async function trial(browser, width, height) {
       await form.locator("#task-advanced > summary").click();
     }
     await form.locator('select[name="agent"]').selectOption("wrapper");
-    const model = form.locator(original ? 'select[name="model"]' : 'select[name="suggested_model"]');
+    const model = form.locator('select[name="model"]');
     for (const value of ["fixture-model", "fixture-custom"]) await model.locator(`option[value="${value}"]`).waitFor({ state: "attached" });
     await model.selectOption("fixture-custom");
     const effort = form.locator('select[name="reasoning_effort"]');

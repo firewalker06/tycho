@@ -663,7 +663,7 @@ async function checkBrowser(browser, vm, width, height) {
       await form.getByRole("button", { name: "Options" }).click();
       await form.locator("#task-advanced > summary").click();
       assert.equal(await form.locator('select[name="project_key"]').inputValue(), "atlas");
-      assert.equal(await form.getByLabel("Model", { exact: true }).inputValue(), modelValue);
+      assert.equal(await form.getByLabel("Custom model ID", { exact: true }).inputValue(), modelValue);
       assert.equal(await form.getByRole("combobox", { name: "Effort", exact: true }).inputValue(), effortValue);
       await form.getByLabel("Name (optional)").fill("Diff fixture agent");
       await form.getByLabel("Prompt").fill("Fixture prompt");

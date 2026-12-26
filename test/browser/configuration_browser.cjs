@@ -233,7 +233,7 @@ async function selectDisabledWithDelayedOptions(page, base, marker) {
     assert.equal(await style.inputValue(), "template");
     await style.selectOption("disabled");
     catalog.resolve();
-    await form.getByRole("combobox", { name: "Suggested model" })
+    await form.getByRole("combobox", { name: "Model", exact: true })
       .locator('option[value="fixture/delayed"]').waitFor({ state: "attached" });
     assert.equal(await style.inputValue(), "disabled");
     assert.equal(await prompt.inputValue(), marker);
@@ -414,9 +414,52 @@ async function settingsFlow(page, vm, width, height) {
   assert.equal(await unavailable.locator("option:checked").innerText(), "unlisted-fixture-harness · Saved");
   assert.equal(await button(quickForm, "Create and run").isEnabled(), false);
   assert.equal(await button(quickForm, "Create").isEnabled(), false);
-  await project.selectOption("atlas");
-  assert.equal(await draft.inputValue(), "Keep this draft");
-  assert.equal(await name.inputValue(), "Keep this name");
+  const catalog = Promise.withResolvers();
+  const catalogURL = vm.base + "/harnesses/codex/catalog";
+  await page.route(catalogURL, async route => {
+    await catalog.promise;
+    await route.fulfill({ json: {
+      model_suggestions: [
+        { label: "Atlas Pro", value: "fixture/atlas" },
+        { label: "Atlas Pro", value: "fixture/atlas-v2" },
+      ],
+      reasoning_effort_suggestions: ["medium", "high"],
+    } });
+  }, { times: 1 });
+  const harness = quickForm.getByRole("combobox", { name: "Harness", exact: true });
+  const model = quickForm.getByRole("combobox", { name: "Model", exact: true });
+  const manual = quickForm.getByRole("textbox", { name: "Custom model ID" });
+  try {
+    await project.selectOption("atlas");
+    assert.equal(await harness.locator("option:checked").innerText(), "Codex (codex)");
+    await model.press("Home");
+    await model.press("End");
+    await model.press("Tab");
+    assert.equal(await manual.evaluate(input => input === document.activeElement), true);
+    await manual.fill("local/manual-id");
+    await oldEffort.selectOption("high");
+    catalog.resolve();
+    await model.locator('option[value="fixture/atlas-v2"]').waitFor({ state: "attached" });
+    assert.deepEqual(await model.locator("option").allTextContents(),
+      ["Default", "Atlas Pro (fixture/atlas)", "Atlas Pro (fixture/atlas-v2)", "Custom ID…"]);
+    assert.equal(await manual.inputValue(), "local/manual-id");
+    assert.equal(await oldEffort.inputValue(), "high");
+    assert.equal(await project.inputValue(), "atlas");
+    assert.equal(await draft.inputValue(), "Keep this draft");
+    assert.equal(await name.inputValue(), "Keep this name");
+    await model.selectOption("fixture/atlas-v2");
+    assert.equal(await model.inputValue(), "fixture/atlas-v2");
+    assert.equal(await manual.isVisible(), false);
+    await model.selectOption({ label: "Default" });
+    assert.equal(await model.inputValue(), "");
+    await harness.selectOption("claude");
+    assert.equal(await harness.locator("option:checked").innerText(), "Claude Code (claude)");
+    assert.equal(await model.locator('option[value="fixture/atlas-v2"]').count(), 0);
+    assert.equal(await model.inputValue(), "");
+    assert.equal(await draft.inputValue(), "Keep this draft");
+  } finally {
+    catalog.resolve();
+  }
   await page.keyboard.press("Escape");
   await quickForm.waitFor({ state: "hidden" });
   await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Create");
@@ -454,7 +497,7 @@ async function settingsFlow(page, vm, width, height) {
   await configured.locator("#task-create-idle:enabled").waitFor();
   const prompt = configured.getByRole("textbox", { name: "Prompt", exact: true });
   assert.equal(await prompt.inputValue(), "Read the configured verification prompt.");
-  assert.equal(await configured.getByRole("textbox", { name: "Model", exact: true }).inputValue(), "fixture/verify");
+  assert.equal(await configured.getByRole("textbox", { name: "Custom model ID", exact: true }).inputValue(), "fixture/verify");
   assert.equal(await configured.getByRole("combobox", { name: "Effort" }).inputValue(), "high");
   assert.equal(await configured.getByRole("combobox", { name: "Response style" }).inputValue(), "template");
   assert.equal(await checkWidth(), 0);

@@ -257,15 +257,16 @@ async function run(browser, label, viewport) {
     await nameInput.fill("Daily check");
     await form.locator("#task-advanced > summary").click();
 
-    const model = form.getByRole("textbox", { name: "Model" });
+    const model = form.getByRole("combobox", { name: "Model", exact: true });
     const progress = page.getByRole("region", { name: "New agent", exact: true });
-    await model.fill("bad model");
+    await model.selectOption({ label: "Custom ID…" });
+    await form.getByRole("textbox", { name: "Custom model ID" }).fill("bad model");
     await runButton.click();
     await progress.getByRole("alert").getByText("Invalid Codex model").waitFor();
     await progress.getByRole("button", { name: "Edit request" }).click();
     await prompt.waitFor();
     assert.equal(await prompt.inputValue(), promptText);
-    await model.fill("");
+    await model.selectOption({ label: "Default" });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     observe(label, "expanded-form:horizontal-overflow-css-px", overflow, 0);
     if (capture) await page.screenshot({ path: join(capture, `${label}-form.png`) });
