@@ -144,7 +144,7 @@ module TnextSetupBrowser
   JS
 
   SETTINGS = <<~'JS'
-    function mountHarnessSettings(request, root) {
+    function mountHarnessSettings(request, root, setHarnessBusy) {
       let busy = false;
       const showMessage = (field, text) => {
         if (!field) return;
@@ -158,6 +158,7 @@ module TnextSetupBrowser
         const status = section.querySelector("[data-harness-status]");
         const alert = section.querySelector("[data-harness-error]");
         busy = true;
+        setHarnessBusy(control.dataset.authCheck ? "Checking authentication…" : "Updating settings…");
         control.disabled = true;
         showMessage(alert, "");
         showMessage(status, "Working…");
@@ -188,6 +189,7 @@ module TnextSetupBrowser
         } finally {
           control.disabled = false;
           busy = false;
+          setHarnessBusy("");
         }
       }
 

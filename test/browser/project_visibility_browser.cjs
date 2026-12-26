@@ -12,6 +12,7 @@ const plan = [], observations = {};
 async function checkSettingsMenu(page, vm) {
   const more = page.locator("#shell-more summary");
   const shortcuts = page.locator("#more-notifications, #more-catalogs");
+  const recheck = page.locator("#recheck-settings");
   const checkDisabled = async reason => {
     assert.deepEqual(await shortcuts.evaluateAll(rows => rows.map(row => row.disabled)), [true, true]);
     assert.deepEqual(await shortcuts.locator("small").allTextContents(), [reason, reason]);
@@ -22,11 +23,19 @@ async function checkSettingsMenu(page, vm) {
     await pending;
     await route.fulfill({ status: 500, body: "Fixture unavailable" });
   }, { times: 1 });
+  await page.route("**/ui-feature/settings-*.js", route => route.fulfill({ status: 500 }), { times: 1 });
   await page.goto(vm.base + "/ui#settings");
+  await page.locator("#retry-feature").waitFor();
+  await more.click();
+  await checkDisabled("Settings script failed. Select Retry.");
+  assert(await recheck.isDisabled());
+  await page.keyboard.press("Escape");
+  await page.locator("#retry-feature").click();
   await page.locator("#settings-status").waitFor();
   await more.click();
   try {
     await checkDisabled("Loading Settings…");
+    assert(await recheck.isEnabled());
   } finally {
     release();
   }
@@ -42,6 +51,7 @@ async function checkSettingsMenu(page, vm) {
   const count = hidden.locator("small");
   assert.equal(await count.innerText(), "0 hidden");
   await page.keyboard.press("Escape");
+  await checkHarnessBusy(page, more);
   await page.getByRole("button", { name: "Servers", exact: true }).click();
   await page.getByLabel("Server actions", { exact: true }).click();
   await page.getByRole("button", { name: "Add server", exact: true }).click();
@@ -67,6 +77,33 @@ async function checkSettingsMenu(page, vm) {
   await change(vm, "project", "neighbor", null);
   await waitForCount("0 hidden");
   await page.keyboard.press("Escape");
+}
+
+async function checkHarnessBusy(page, more) {
+  const catalogs = page.locator("#more-catalogs");
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route("**/setup/harnesses/codex/auth-check", async route => {
+    await pending;
+    await route.continue();
+  }, { times: 1 });
+  await page.getByRole("button", { name: "Automation", exact: true }).click();
+  await page.locator('[data-harness-actions="codex"] summary').click();
+  await page.locator('[data-auth-check="codex"]').click();
+  await more.click();
+  try {
+    assert(await catalogs.isDisabled());
+    assert.equal(await catalogs.locator("small").innerText(), "Checking authentication…");
+    assert(await page.locator("#more-notifications").isEnabled());
+  } finally {
+    release();
+  }
+  await page.waitForFunction(() => !document.querySelector("#more-catalogs").disabled);
+  assert.equal(await catalogs.locator("small").innerText(), "Reload models and efforts");
+  const refresh = page.waitForResponse(reply => reply.url().endsWith("/setup/harnesses/refresh") && reply.ok());
+  await catalogs.click();
+  await refresh;
+  await page.getByText("Harnesses refreshed.", { exact: true }).waitFor();
 }
 
 async function check(browser, vm, width, height) {

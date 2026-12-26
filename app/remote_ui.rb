@@ -159,7 +159,7 @@ class TnextUI
                   <button id="more-notifications" type="button" aria-describedby="more-notifications-note" aria-label="Push notifications" hidden>#{icon("M5 10a7 7 0 0 1 14 0c0 5 2 6 2 7H3c0-1 2-2 2-7 M10 20a2 2 0 0 0 4 0")}<span>Push notifications<small id="more-notifications-note">Jump to browser alerts</small></span></button>
                   <a id="more-hidden-projects" href="#settings/hidden" aria-label="Hidden projects" aria-describedby="hidden-project-count" hidden>#{icon("M2 2l20 20 M9 5a11 11 0 0 1 13 7l-3 4 M5 7l-3 5a11 11 0 0 0 14 6 M9 9a4 4 0 0 0 6 6")}<span>Hidden projects<small id="hidden-project-count">Manage visibility</small></span></a>
                   <button id="more-catalogs" type="button" aria-describedby="more-catalogs-note" aria-label="Refresh harness catalogs" hidden>#{icon("M3 10a9 9 0 1 1 1 8 M3 4v6h6")}<span>Refresh harness catalogs<small id="more-catalogs-note">Reload models and efforts</small></span></button>
-                  <button id="recheck-settings" type="button" aria-label="Recheck status" hidden>#{icon("M22 12h-4l-3 9L9 3l-3 9H2")}<span>Recheck status<small>Refresh readiness</small></span></button>
+                  <button id="recheck-settings" type="button" aria-label="Recheck status" aria-describedby="recheck-note" hidden>#{icon("M22 12h-4l-3 9L9 3l-3 9H2")}<span>Recheck status<small id="recheck-note">Refresh readiness</small></span></button>
                   <div id="shell-host-actions" hidden>
                     <button type="button" data-shell-host="update" hidden>#{icon("M12 3v12 M6 10l6 6 6-6 M4 17v4h16v-4")}<span>Update Tycho<small>Homebrew installation</small></span></button>
                     <button type="button" data-shell-host="restart" disabled>#{icon("M12 2v10 M6 5a9 9 0 1 0 12 0")}<span>Restart server<small>Unavailable on this host</small></span></button>
@@ -690,7 +690,7 @@ class TnextUI
         settings() {
           const settings = byId("settings-view");
           mountConnectedServers(requestTask);
-          const refreshCatalogs = mountHarnessSettings(requestTask, settings);
+          const refreshCatalogs = mountHarnessSettings(requestTask, settings, shell.setHarnessBusy);
           mountConfigurationSettings(requestTask, settings);
           const refreshPush = mountPushSettings(settings, requestTask);
           mountSkillSettings(requestTask, settings);
@@ -762,6 +762,9 @@ class TnextUI
       }
 
       function paintFeatureStatus() {
+        if (routeFeatures.includes("settings") && !readyFeatures.has("settings")) {
+          shell.setSettingsFeaturePending(failedFeatures.has("settings"));
+        }
         const names = pendingAction ? [...routeFeatures, pendingAction.name] : routeFeatures;
         const failed = names.some(name => failedFeatures.has(name));
         const notificationFailed = routeFeatures.includes("notification") && failedFeatures.has("notification");

@@ -184,6 +184,9 @@ module TnextShellNavigation
         return { button, note, description: note.textContent };
       });
       const recheck = byId("recheck-settings");
+      const recheckNote = byId("recheck-note");
+      let settingsReason = "";
+      let harnessReason = "";
       const refreshButton = byId("shell-refresh");
       const settings = byId("settings-view");
       let syncSettings;
@@ -234,10 +237,19 @@ module TnextShellNavigation
       }
 
       function setShortcutReason(reason) {
+        settingsReason = reason;
         for (const { button, note, description } of shortcuts) {
-          button.disabled = Boolean(reason);
-          note.textContent = reason || description;
+          const unavailable = reason || (button === catalogs && harnessReason);
+          button.disabled = Boolean(unavailable);
+          note.textContent = unavailable || description;
         }
+      }
+
+      function setSettingsFeaturePending(failed) {
+        const reason = failed ? "Settings script failed. Select Retry." : "Loading Settings…";
+        recheck.disabled = true;
+        recheckNote.textContent = reason;
+        setShortcutReason(reason);
       }
 
       function update(tab, { detail, empty, ready }) {
@@ -269,7 +281,6 @@ module TnextShellNavigation
         });
         recheck.hidden = !inSettings;
         notifications.hidden = catalogs.hidden = !inSettings;
-        if (inSettings && !activeSettings) setShortcutReason("Loading Settings…");
         moreHiddenProjects.hidden = !inSettings;
         nav.querySelectorAll("a").forEach(link => current(link, link.hash === "#" + tab, "page"));
         current(railSettings, inSettings, "page");
@@ -330,7 +341,11 @@ module TnextShellNavigation
         if (active === activeSettings) return;
         activeSettings = active;
         syncMore();
-        if (active) return readSettings();
+        if (active) {
+          recheck.disabled = false;
+          recheckNote.textContent = "Refresh readiness";
+          return readSettings();
+        }
         ++requestId;
         clearTimeout(retryTimer);
         clearTimeout(copyTimer);
@@ -524,7 +539,11 @@ module TnextShellNavigation
       mobile.addEventListener("change", () => { syncMore(); syncSection(); });
       new ResizeObserver(() => app.style.setProperty("--shell-header-height", header.offsetHeight + "px")).observe(header);
       return {
-        update, setHost, setHiddenCount, showSettings,
+        update, setHost, setHiddenCount, showSettings, setSettingsFeaturePending,
+        setHarnessBusy(reason) {
+          harnessReason = reason;
+          setShortcutReason(settingsReason);
+        },
         setSettingsSync(sync, refreshNotifications, refreshHarnesses) {
           syncSettings = sync;
           refreshNotificationSettings = refreshNotifications;
