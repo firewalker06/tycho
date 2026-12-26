@@ -80,7 +80,7 @@ async function fixture() {
     TYCHO_SCHEDULES_PATH: schedules, TYCHO_LOGS_ROOT: path.join(state, "logs"), TYCHO_REMOTE_TOKEN: token,
     TYCHO_CODEX_BIN: "/usr/bin/false", TYCHO_GH_BIN: "/usr/bin/false",
   });
-  else Object.assign(env, { TNEXT_STATE_DIR: state, TNEXT_PORT: String(port) });
+  else Object.assign(env, { TYCHO_STATE_DIR: state, TYCHO_PORT: String(port) });
 
   let child, stopped, diagnostics;
   async function request(route, { method = "GET", data, authenticated = true } = {}) {

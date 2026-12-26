@@ -203,7 +203,7 @@ class Lifecycle
     h.worker.unlink
     code, error = h.request("/agents/#{failed['key']}/start", {})
     see("launch_failure", [code, error["error"], h.agent(failed["key"])["run_count"]],
-      [400, "Configure TNEXT_CODEX with the path to an executable Codex CLI", 0])
+      [400, "Configure TYCHO_CODEX with the path to an executable Codex CLI", 0])
   end
 
   def archive(h)

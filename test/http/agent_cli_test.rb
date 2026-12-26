@@ -22,7 +22,7 @@ class AgentCliFixture
     @command = command
     @host = host
     @workspace = host.root / "workspace" if host
-    @env = host ? host.env.merge("TNEXT_PORT" => URI(host.origin).port.to_s) : ENV.slice("PATH", "SystemRoot", "WINDIR")
+    @env = host ? host.env.merge("TYCHO_PORT" => URI(host.origin).port.to_s) : ENV.slice("PATH", "SystemRoot", "WINDIR")
   end
 
   def invoke(*args, status: 0, input: "", env: @env)
@@ -76,11 +76,11 @@ class AgentCliFixture
   def named_target
     state = @host.root / "client"
     state.mkdir(0o700)
-    peers = [{ "key" => "fixture-host", "url" => @host.origin, "token_env" => "TNEXT_FIXTURE_TOKEN" }]
+    peers = [{ "key" => "fixture-host", "url" => @host.origin, "token_env" => "TYCHO_FIXTURE_TOKEN" }]
     TnextStateFixture.open(state).write("settings", "connected-servers", { "peers" => peers })
-    @remote = @env.merge("TNEXT_STATE_DIR" => state.to_s, "TNEXT_PORT" => nil, "TNEXT_FIXTURE_TOKEN" => @host.token)
+    @remote = @env.merge("TYCHO_STATE_DIR" => state.to_s, "TYCHO_PORT" => nil, "TYCHO_FIXTURE_TOKEN" => @host.token)
     equal([], remote("list").fetch("agents"))
-    wrong = @remote.merge("TNEXT_FIXTURE_TOKEN" => "wrong-token")
+    wrong = @remote.merge("TYCHO_FIXTURE_TOKEN" => "wrong-token")
     error = json("list", "--server", "fixture-host", "--json", env: wrong, status: 1).fetch("error")
     assert(error.include?("HTTP 401") && !error.include?("wrong-token"))
     assert(remote("list", status: 1, server: "missing").fetch("error").include?("Unknown connected server"))
@@ -402,19 +402,21 @@ else
 end
 AgentCliFixture.new(command).arguments
 unless Gem.win_platform?
-  codex_sandbox = ENV["TNEXT_TEST_CODEX_SANDBOX"]
+  codex_sandbox = ENV["TYCHO_TEST_CODEX_SANDBOX"]
   Dir.mktmpdir("tnext-agent-cli-", codex_sandbox && Dir.home) do |root|
     IsolatedHost.open(root, command) do |host|
       workspace = host.root / "workspace"
       workspace.mkdir(0o700)
-      host.env["TNEXT_CODEX"] = host.wrapper("codex-stub", File.join(AgentCliFixture::ROOT, "test/fixtures/agent_cli_worker.rb"))
-      host.env["TNEXT_FIXTURE_CLI"] = JSON.generate(command)
-      host.env["TNEXT_FIXTURE_SANDBOX"] = File.realpath(codex_sandbox) if codex_sandbox
+      host.env["TYCHO_CODEX"] = host.wrapper("codex-stub", File.join(AgentCliFixture::ROOT, "test/fixtures/agent_cli_worker.rb"))
+      host.env["TYCHO_CODEX_BIN"] = host.env["TNEXT_CODEX"] = (host.root / "missing-codex").to_s
+      host.env["TNEXT_STATE_DIR"] = (host.root / "missing-state").to_s
+      host.env["TYCHO_FIXTURE_CLI"] = JSON.generate(command)
+      host.env["TYCHO_FIXTURE_SANDBOX"] = File.realpath(codex_sandbox) if codex_sandbox
       github = host.root / "gh"
       github.write("#!/bin/sh\n[ \"$*\" = 'auth token --hostname github.com' ] && printf 'fixture-token\\n'\n")
       github.chmod(0o700)
-      host.env["TNEXT_GH_BIN"] = github.to_s
-      host.env["TNEXT_GITHUB_API_URL"] = "http://127.0.0.1:1"
+      host.env["TYCHO_GH_BIN"] = github.to_s
+      host.env["TYCHO_GITHUB_API_URL"] = "http://127.0.0.1:1"
       projects = [{ "key" => "fixture", "name" => "CLI Fixture", "path" => workspace.to_s }]
       TnextStateFixture.open(host.state).write("settings", "catalog", { "projects" => projects })
       host.start

@@ -11,8 +11,8 @@ require_relative "process_group"
 class TnextWorkerContinuation
   class Error < StandardError; end
 
-  PATH_ENV = "TNEXT_CONTINUATION_PATH"
-  PROOF_ENV = "TNEXT_CONTINUATION_PROOF"
+  PATH_ENV = "TYCHO_CONTINUATION_PATH"
+  PROOF_ENV = "TYCHO_CONTINUATION_PROOF"
   REQUEST_LIMIT = 512 * 1024
   REPLY_LIMIT = 12 * 1024 * 1024
   TIMEOUT = 10

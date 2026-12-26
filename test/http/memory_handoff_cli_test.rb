@@ -52,7 +52,7 @@ class MemoryHandoffCliFixture
         seed_catalog
         seed_schema
         @worker = host.wrapper("memory-handoff-codex", File.expand_path("../fixtures/memory_handoff_codex.rb", __dir__))
-        host.env["TNEXT_CODEX"] = @worker
+        host.env["TYCHO_CODEX"] = @worker
         start_host
 
         verify_empty
@@ -85,7 +85,7 @@ class MemoryHandoffCliFixture
 
   def start_host
     @host.start
-    @env = @host.env.merge("TNEXT_PORT" => URI(@host.origin).port.to_s)
+    @env = @host.env.merge("TYCHO_PORT" => URI(@host.origin).port.to_s)
   end
 
   def invoke(*args, env: @env, status: 0)
@@ -208,11 +208,11 @@ class MemoryHandoffCliFixture
   def verify_named_handoffs
     state = @host.root / "cli-state"
     state.mkdir(0o700)
-    peers = [{ "key" => "fixture", "url" => @host.origin, "token_env" => "TNEXT_FIXTURE_TOKEN" }]
+    peers = [{ "key" => "fixture", "url" => @host.origin, "token_env" => "TYCHO_FIXTURE_TOKEN" }]
     TnextStateFixture.open(state).write("settings", "connected-servers", { "peers" => peers })
-    env = @env.merge("TNEXT_STATE_DIR" => state.to_s, "TNEXT_PORT" => nil, "TNEXT_FIXTURE_TOKEN" => @host.token)
+    env = @env.merge("TYCHO_STATE_DIR" => state.to_s, "TYCHO_PORT" => nil, "TYCHO_FIXTURE_TOKEN" => @host.token)
     assert(json("handoffs", "--server=missing", env: env, status: 1)["error"].include?("Unknown connected server"))
-    assert(json("handoffs", "--server=fixture", env: env.merge("TNEXT_FIXTURE_TOKEN" => "wrong"),
+    assert(json("handoffs", "--server=fixture", env: env.merge("TYCHO_FIXTURE_TOKEN" => "wrong"),
                 status: 1)["error"].include?("HTTP 401"))
     named = json("handoffs", "--server=fixture", env: env)
     local = json("handoffs")

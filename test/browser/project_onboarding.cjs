@@ -53,7 +53,7 @@ async function fixture() {
       });
     } else {
       const args = target === "--ruby" ? [path.resolve(__dirname, "../../app/server.rb")] : [];
-      child = spawn(source, args, { cwd: root, env: { ...env, TNEXT_STATE_DIR: state, TNEXT_PORT: String(port) } });
+      child = spawn(source, args, { cwd: root, env: { ...env, TYCHO_STATE_DIR: state, TYCHO_PORT: String(port) } });
     }
     child.on("error", error => { failure = error; });
     for (const stream of [child.stdout, child.stderr]) stream.on("data", data => { diagnostics = (diagnostics + data).slice(-4000); });

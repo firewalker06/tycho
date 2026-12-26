@@ -120,7 +120,7 @@ File.write(ARGV.fetch(ARGV.index("-o") + 1), JSON.generate(status: "success", su
 puts JSON.generate(type: "turn.completed")
 `, { mode: 0o700 });
     host = spawn(ruby, [entry], { cwd: root, env: {
-      HOME: root, TMPDIR: root, PATH: process.env.PATH, TNEXT_STATE_DIR: root, TNEXT_PORT: "0", TNEXT_CODEX: worker,
+      HOME: root, TMPDIR: root, PATH: process.env.PATH, TYCHO_STATE_DIR: root, TYCHO_PORT: "0", TYCHO_CODEX: worker,
     } });
     exited = once(host, "exit");
     lines = createInterface({ input: host.stdout });

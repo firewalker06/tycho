@@ -15,7 +15,7 @@ class ProviderHost < IsolatedHost
     harness = {key: "pi-fixture", adapter: "pi", execution_command: [fixture("pi")],
       prompt_transport: {version: 1, mode: "stdin"}}
     TnextStateFixture.open(@state).write("settings", "harnesses", { custom_harnesses: [harness] })
-    %w[codex claude opencode agy dsh].each { |name| @env["TNEXT_#{name.upcase}"] = fixture(name) }
+    %w[codex claude opencode agy dsh].each { |name| @env["TYCHO_#{name.upcase}"] = fixture(name) }
   end
 
   def fixture(adapter)

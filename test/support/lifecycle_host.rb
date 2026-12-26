@@ -19,7 +19,7 @@ class LifecycleHost < IsolatedHost
     File.symlink(@workspace / "launches.jsonl", @boreal / "launches.jsonl")
     TnextStateFixture.open(@state).write("settings", "catalog", { "projects" => projects })
     @worker = Pathname(wrapper("fixture-codex", File.expand_path("../fixtures/lifecycle_worker.rb", __dir__)))
-    @env.update("TZ" => "UTC", "TNEXT_CODEX" => @worker.to_s)
+    @env.update("TZ" => "UTC", "TYCHO_CODEX" => @worker.to_s)
   end
 
   def close(failed: false)

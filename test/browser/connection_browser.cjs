@@ -187,10 +187,10 @@ esac
 async function start(mode, target, root, port, token, options) {
   if (token) fs.writeFileSync(path.join(root, "remote-token"), token, { mode: 0o600 });
   const harnesses = Object.fromEntries(["CODEX", "CLAUDE", "OPENCODE", "PI", "AGY", "DSH"]
-    .map(name => ["TNEXT_" + name, path.join(root, "fixture-" + name.toLowerCase())]));
+    .map(name => ["TYCHO_" + name, path.join(root, "fixture-" + name.toLowerCase())]));
   const child = spawn(target, mode === "--ruby" ? [path.resolve(__dirname, "../../app/server.rb")] : [], {
-    cwd: root, env: { HOME: root, TMPDIR: root, PATH: "/usr/bin:/bin", TNEXT_STATE_DIR: root,
-      TNEXT_PORT: String(port), ...harnesses, ...options }, stdio: ["ignore", "pipe", "pipe"],
+    cwd: root, env: { HOME: root, TMPDIR: root, PATH: "/usr/bin:/bin", TYCHO_STATE_DIR: root,
+      TYCHO_PORT: String(port), ...harnesses, ...options }, stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";
   child.stdout.on("data", value => { output += value; });
@@ -289,7 +289,7 @@ esac
   };
   const check = async (expected, extras = {}, secret = token) => {
     if (!secret) fs.rmSync(path.join(root, "remote-token"), { force: true });
-    const service = await start(mode, target, root, port, secret, { TNEXT_TAILSCALE: fake, ...extras });
+    const service = await start(mode, target, root, port, secret, { TYCHO_TAILSCALE: fake, ...extras });
     try {
       assert(service.output.includes("Remote UI available at " + expected + "/"));
       const settings = await wire(port, { method: "GET", route: "/ui/fragments/settings", token: secret });
@@ -312,12 +312,12 @@ esac
   await check("https://" + magicDNS);
   configure("/", 8443);
   await check("https://" + magicDNS + ":8443");
-  await check("http://" + host + ":" + port, { TNEXT_HOST: host });
+  await check("http://" + host + ":" + port, { TYCHO_HOST: host });
   fs.writeFileSync(self, '{"BackendState":"Stopped"}');
   await check("http://" + host + ":" + port);
   const ipv6 = "::1";
   const ipv6Port = await unusedPort(ipv6);
-  const ipv6Service = await start(mode, target, root, ipv6Port, token, { TNEXT_HOST: ipv6 });
+  const ipv6Service = await start(mode, target, root, ipv6Port, token, { TYCHO_HOST: ipv6 });
   try {
     const location = "http://[" + ipv6 + "]:" + ipv6Port;
     assert(ipv6Service.output.includes("Remote UI available at " + location + "/"));
@@ -453,7 +453,7 @@ async function checkCombined(browser, material, mode, target, root) {
   const token = randomUUID();
   let service;
   try {
-    service = await start(mode, target, root, port, token, { TNEXT_HOST: bindHost, TNEXT_PUBLIC_URL: advertised });
+    service = await start(mode, target, root, port, token, { TYCHO_HOST: bindHost, TYCHO_PUBLIC_URL: advertised });
     assert(service.output.includes("Tycho Next listening on " + direct));
     assert(service.output.includes("Remote UI available at " + advertised + "/"));
     await secondBrowser(browser, direct, advertised, token, ...widths[0], true, true);
@@ -505,7 +505,7 @@ async function checkBuild(mode, target, { serveOnly, combined }) {
       const token = randomUUID();
       let service;
       try {
-        service = await start(mode, target, root, port, token, { TNEXT_HOST: host, TNEXT_PUBLIC_URL: advertised });
+        service = await start(mode, target, root, port, token, { TYCHO_HOST: host, TYCHO_PUBLIC_URL: advertised });
         assert(service.output.includes("Remote UI available at " + advertised + "/"));
         await verifyOrigins(port, advertised, token);
         for (const [width, height] of widths) {

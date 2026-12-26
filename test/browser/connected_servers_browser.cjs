@@ -42,8 +42,8 @@ async function fixture(mode, executable, root, name, version, lifecycle = true,
   fs.writeFileSync(path.join(workspace, "marker.txt"), name, { mode: 0o600 });
   const updater = path.join(root, "stub-updater");
   fs.writeFileSync(updater, [
-    "#!/bin/sh", 'printf x >> "$TNEXT_STATE_DIR/update-attempts"',
-    'sleep 0.4', 'test -f "$TNEXT_STATE_DIR/allow-update"', "",
+    "#!/bin/sh", 'printf x >> "$TYCHO_STATE_DIR/update-attempts"',
+    'sleep 0.4', 'test -f "$TYCHO_STATE_DIR/allow-update"', "",
   ].join("\n"), { mode: 0o700 });
   let group;
   let credential;
@@ -86,8 +86,8 @@ async function fixture(mode, executable, root, name, version, lifecycle = true,
     if (token) fs.writeFileSync(path.join(root, "remote-token"), token, { mode: 0o600 });
     const args = mode === "--ruby" ? [server] : [];
     const env = {
-      HOME: root, TMPDIR: root, PATH: "/usr/bin:/bin", TNEXT_STATE_DIR: root, TNEXT_PORT: String(port),
-      TNEXT_VERSION: version, TNEXT_ALLOW_RESTART: lifecycle ? "1" : "", TNEXT_UPDATER: updater,
+      HOME: root, TMPDIR: root, PATH: "/usr/bin:/bin", TYCHO_STATE_DIR: root, TYCHO_PORT: String(port),
+      TYCHO_VERSION: version, TYCHO_ALLOW_RESTART: lifecycle ? "1" : "", TYCHO_UPDATER: updater,
     };
     const file = path.join(root, "server.log");
     const output = fs.openSync(file, "a", 0o600);

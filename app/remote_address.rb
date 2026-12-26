@@ -13,15 +13,15 @@ class TnextRemoteAddress
 
   def initialize(port, protected_access)
     @protected_access = protected_access
-    @host = ENV["TNEXT_HOST"].to_s
+    @host = ENV["TYCHO_HOST"].to_s
     @host = @host[1...-1] if @host.start_with?("[") && @host.end_with?("]")
-    advertised = ENV["TNEXT_PUBLIC_URL"].to_s
-    command = ENV["TNEXT_TAILSCALE"].to_s
+    advertised = ENV["TYCHO_PUBLIC_URL"].to_s
+    command = ENV["TYCHO_TAILSCALE"].to_s
     @tailscale = TnextTailscaleAddress.detect(command, port) if @host.empty? && advertised.empty? && !command.empty?
     @host = (@tailscale && @tailscale.host) || DEFAULT_HOST if @host.empty?
     @public_origin = origin(advertised) unless advertised.empty?
-    abort "TNEXT_PUBLIC_URL must be an HTTP or HTTPS origin" if !advertised.empty? && !@public_origin
-    abort "Set TNEXT_PUBLIC_URL to an address browsers can open with a wildcard TNEXT_HOST" if
+    abort "TYCHO_PUBLIC_URL must be an HTTP or HTTPS origin" if !advertised.empty? && !@public_origin
+    abort "Set TYCHO_PUBLIC_URL to an address browsers can open with a wildcard TYCHO_HOST" if
       WILDCARDS.include?(@host) && !@public_origin
   end
 

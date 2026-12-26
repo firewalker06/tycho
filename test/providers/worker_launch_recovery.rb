@@ -16,7 +16,7 @@ class WorkerHost < ProviderHost
     @bootstrap.write(@binary ? "#!#{RbConfig.ruby}\n#{source}" : source)
     @bootstrap.chmod(0o700)
     super(root, @binary ? [@bootstrap.to_s] : [options.fetch(:ruby), @bootstrap.to_s])
-    @env["TNEXT_CODEX"] = wrapper("fixture-codex", File.expand_path("../fixtures/worker_provider.rb", __dir__))
+    @env["TYCHO_CODEX"] = wrapper("fixture-codex", File.expand_path("../fixtures/worker_provider.rb", __dir__))
     @ports = []
     @hosts = []
   end

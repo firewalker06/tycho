@@ -8,7 +8,7 @@ require_relative "../../app/result_views"
 require_relative "../../app/harness_registry"
 require_relative "../../app/quick_agent_options"
 
-state = ENV.fetch("TNEXT_STATE_DIR")
+state = ENV.fetch("TYCHO_STATE_DIR")
 catalog = JSON.parse(File.read(File.join(state, "catalog.json")))
 token = File.read(File.join(state, "remote-token")).chomp
 store = File.join(state, "task-fixture.json")
@@ -16,7 +16,7 @@ agents = File.exist?(store) ? JSON.parse(File.read(store)) : {}
 proof = File.read(File.join(state, "proof")).chomp
 
 server = WEBrick::HTTPServer.new(
-  BindAddress: "127.0.0.1", Port: ENV.fetch("TNEXT_PORT").to_i, AccessLog: [],
+  BindAddress: "127.0.0.1", Port: ENV.fetch("TYCHO_PORT").to_i, AccessLog: [],
   Logger: WEBrick::Log.new($stderr, WEBrick::Log::FATAL)
 )
 server.mount_proc("/") do |request, response|

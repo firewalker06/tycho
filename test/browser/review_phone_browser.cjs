@@ -7,7 +7,7 @@ const { chromium } = require(process.env.ENTRY_PLAYWRIGHT || "playwright");
 const { fixture } = require("../support/review_fixture.cjs");
 
 const [target = "--ruby", product = "app/server.rb"] = process.argv.slice(2);
-const evidence = process.env.TNEXT_REVIEW_PHONE_EVIDENCE;
+const evidence = process.env.TYCHO_REVIEW_PHONE_EVIDENCE;
 const viewports = [[320, 844], [390, 844], [320, 568], [1440, 900]];
 
 function bounds(element) {

@@ -10,7 +10,7 @@ const { chromium } = require(process.env.ENTRY_PLAYWRIGHT || "playwright");
 const { fixture, pull, issue } = require("../support/review_fixture.cjs");
 
 const [target = "--ruby", product = "app/server.rb"] = process.argv.slice(2);
-const evidence = process.env.TNEXT_REVIEW_KEYBOARD_EVIDENCE;
+const evidence = process.env.TYCHO_REVIEW_KEYBOARD_EVIDENCE;
 const savedSummary = "Saved History Review keyboard fixture.";
 const attachmentTitle = "Saved route fixture";
 const draft = "Keep the draft and selection.";

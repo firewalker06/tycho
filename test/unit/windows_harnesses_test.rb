@@ -54,7 +54,7 @@ def check_windows_resolution(root)
   File.write(File.join(npm, "codex.ps1"), "wrapper")
   search = [File.join(root, "missing"), '"' + tools + '"', npm].map { |path| path.tr("/", "\\") }.join(";")
   with_environment("HOME" => home, "USERPROFILE" => home, "APPDATA" => appdata.tr("/", "\\"),
-                   "PATH" => search, "TNEXT_CODEX" => nil, "TNEXT_CLAUDE" => nil) do
+                   "PATH" => search, "TYCHO_CODEX" => nil, "TYCHO_CLAUDE" => nil) do
     with_windows do
       registry = TnextHarnessRegistry.new(root)
       check_resolution(registry, "codex", native, "fallback")
@@ -62,7 +62,7 @@ def check_windows_resolution(root)
       check_resolution(TnextHarnessRegistry.new(root, override.tr("/", "\\")), "codex", override, "env")
       check_resolution(TnextHarnessRegistry.new(root, "custom codex"), "codex", override, "env")
       check_resolution(TnextHarnessRegistry.new(root, File.join(root, "missing.exe")), "codex", nil, "env")
-      with_environment("TNEXT_CLAUDE" => override.tr("/", "\\")) do
+      with_environment("TYCHO_CLAUDE" => override.tr("/", "\\")) do
         check_resolution(registry, "claude", override, "env")
       end
       with_environment("APPDATA" => nil) do
@@ -136,7 +136,7 @@ def check_continuation_directory(root)
         equal(expected, File.dirname(path))
         assert(File.file?(path + ".request") && File.file?(path + ".response"))
         assert(system(channel.environment, RbConfig.ruby, "-e", <<~'SCRIPT'), "Provider could not access continuation files")
-          path = ENV.fetch("TNEXT_CONTINUATION_PATH")
+          path = ENV.fetch("TYCHO_CONTINUATION_PATH")
           abort unless File.file?(path + ".request") && File.file?(path + ".response")
         SCRIPT
         channel.close

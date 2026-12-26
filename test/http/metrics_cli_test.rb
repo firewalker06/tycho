@@ -59,7 +59,7 @@ end
 def check_metrics(command)
   with_host(command) do |host|
     host.start
-    env = host.env.merge("TNEXT_PORT" => URI(host.origin).port.to_s)
+    env = host.env.merge("TYCHO_PORT" => URI(host.origin).port.to_s)
 
     team_b = Pathname(host.env.fetch("HOME")) / "team-b"
     team_b.mkdir(0o700)
@@ -150,7 +150,7 @@ def check_metrics(command)
     set_run_timestamps(host, team_b_agent.fetch("key"), (boundary + 1).utc.iso8601(6), (boundary + 60).utc.iso8601(6))
     set_run_timestamps(host, claude_agent.fetch("key"), (boundary - 1).utc.iso8601(6), (boundary + 58).utc.iso8601(6))
     host.start
-    env = host.env.merge("TNEXT_PORT" => URI(host.origin).port.to_s)
+    env = host.env.merge("TYCHO_PORT" => URI(host.origin).port.to_s)
 
     after_boundary = metrics_json(command, env, "query", "--from", "2026-06-01", "--timezone", "local")
     kept = after_boundary.fetch("runs").map { |run| run.fetch("agent_key") }
@@ -172,12 +172,12 @@ def check_server(command)
       host.start
       state = host.root / "cli-state"
       state.mkdir(0o700)
-      peers = [{ "key" => "fixture", "url" => first.origin, "token_env" => "TNEXT_FIXTURE_TOKEN" }]
+      peers = [{ "key" => "fixture", "url" => first.origin, "token_env" => "TYCHO_FIXTURE_TOKEN" }]
       TnextStateFixture.open(state.to_s).write("settings", "connected-servers", { "peers" => peers })
-      env = host.env.merge("TNEXT_STATE_DIR" => state.to_s, "TNEXT_PORT" => nil, "TNEXT_FIXTURE_TOKEN" => first.token)
+      env = host.env.merge("TYCHO_STATE_DIR" => state.to_s, "TYCHO_PORT" => nil, "TYCHO_FIXTURE_TOKEN" => first.token)
       assert(metrics_json(command, env, "query", "--server", "missing", status: 1).fetch("error").include?("Unknown connected server"))
       equal(0, metrics_json(command, env, "query", "--server", "fixture").dig("summary", "run_starts"))
-      wrong_env = env.merge("TNEXT_FIXTURE_TOKEN" => "wrong")
+      wrong_env = env.merge("TYCHO_FIXTURE_TOKEN" => "wrong")
       assert(metrics_json(command, wrong_env, "query", "--server", "fixture", status: 1).fetch("error").include?("HTTP 401"))
     end
   end

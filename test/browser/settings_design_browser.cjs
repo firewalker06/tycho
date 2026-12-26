@@ -206,8 +206,8 @@ async function checkCase(browser, base, token, width, height, theme, output) {
   }
 }
 
-const output = process.env.TNEXT_SETTINGS_EVIDENCE;
-assert(output && path.isAbsolute(output), "Set TNEXT_SETTINGS_EVIDENCE to an absolute evidence directory");
+const output = process.env.TYCHO_SETTINGS_EVIDENCE;
+assert(output && path.isAbsolute(output), "Set TYCHO_SETTINGS_EVIDENCE to an absolute evidence directory");
 fs.mkdirSync(output, { recursive: true });
 const commit = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 console.log(JSON.stringify({ commit, deviceScaleFactor: 1, viewports: VIEWPORTS, themes: ["light", "dark"] }));

@@ -37,7 +37,7 @@ async function launch(root, port = 0) {
   const [file, ...args] = command;
   const child = spawn(file, args, {
     cwd: root, env: { PATH: process.env.PATH, HOME: root, TMPDIR: root, TZ: "UTC",
-      TNEXT_STATE_DIR: root, TNEXT_PORT: String(port) },
+      TYCHO_STATE_DIR: root, TYCHO_PORT: String(port) },
     stdio: ["ignore", "pipe", "inherit"],
   });
   const exit = once(child, "close");

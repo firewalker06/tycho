@@ -10,12 +10,12 @@ points. See the [command guides](commands/) for separately documented commands.
 | --- | --- |
 | `tycho` | Starts the web host in the foreground. Open the URL printed by the host. The terminal UI is retired in Tycho Next. |
 | `tycho --help`, `tycho -h` | Shows the supported runtime commands on stdout. Each command also accepts `--help` and `-h`. |
-| `tycho --version`, `tycho -v` | Prints `TNEXT_VERSION` or `Tycho Next Alpha`. The host reports the same value in its metadata. |
+| `tycho --version`, `tycho -v` | Prints `TYCHO_VERSION` or `Tycho Next Alpha`. The host reports the same value in its metadata. |
 | `tycho serve` | Starts the web host in the foreground. `--host HOST` and `--port PORT` override the startup environment for this process and its replacements. |
 | `tycho serve daemon`, `tycho serve --daemon` | Unsupported. Use a service manager to run `tycho-next serve` in the background. |
-| `tycho serve restart` | Requests restart through the running host. Requires `TNEXT_ALLOW_RESTART=1` on that host. |
+| `tycho serve restart` | Requests restart through the running host. Requires `TYCHO_ALLOW_RESTART=1` on that host. |
 | `tycho restart` | Deprecated alias for `serve restart`. It accepts the same options and writes the deprecation message to stderr. |
-| `tycho update` | Requests update through the running host. Requires `TNEXT_ALLOW_RESTART=1` and an absolute path to an executable in `TNEXT_UPDATER` on that host. The host runs it and requests restart after success. Use your installation method for updates when the host is stopped. |
+| `tycho update` | Requests update through the running host. Requires `TYCHO_ALLOW_RESTART=1` and an absolute path to an executable in `TYCHO_UPDATER` on that host. The host runs it and requests restart after success. Use your installation method for updates when the host is stopped. |
 | `tycho doctor` | Reads the running host's setup diagnostics. Use `--json` to see the setup data. This replaces the terminal rendering check. |
 | `tycho debug claude`, `tycho doctor --claude` | Retired. Use **Settings > Automation > Claude Code > Check authentication**. See [Claude diagnostics](#claude-diagnostics) for the `--run-agent` retirement and script migration. |
 | `tycho harness list` | Lists local catalogs for built-in and configured custom harnesses. Supports `--harness KEY`, `--model MODEL`, `--discover`, and `--json`. |
@@ -30,6 +30,51 @@ points. See the [command guides](commands/) for separately documented commands.
 | `tycho metrics query` | Reads run usage recorded during managed runs. See [Usage metrics](#usage-metrics). |
 | `tycho metrics backfill` | Retired. See [Usage metrics](#usage-metrics). |
 
+## Environment migration
+
+Before restarting an existing Next service, change each `TNEXT_` setting to
+`TYCHO_` with the same suffix. For example, `TNEXT_STATE_DIR` becomes
+`TYCHO_STATE_DIR`, `TNEXT_TOKEN_FILE` becomes `TYCHO_TOKEN_FILE` and
+`TNEXT_CODEX` becomes `TYCHO_CODEX`. This rule also applies to build and
+test scripts. Next reads only the new names for its own settings. In a mixed
+environment the new value applies, including an empty value. An absent new
+setting uses its normal default or fails if required. The `serve` flags
+`--host` and `--port` take precedence over the corresponding variables.
+
+1. Stop the Next scheduler, let workers finish and stop the service. Use the
+   [local state guide](LOCAL_STATE.md#back-up) to back up the Next state.
+2. Update the service definition, environment files, launch scripts, updater
+   and CLI wrappers together. Keep the existing Next state and token paths.
+   Check the effective configuration for old keys and remove them. For a
+   connected server with a custom `token_env`, keep the exact name saved in
+   its record. This is a user-selected key.
+3. Give each service its own environment. Use separate state directories,
+   token files and listening ports. Check that the Next token file exists
+   before startup. Without an explicit file, Next looks for `remote-token`
+   in its state directory and permits anonymous loopback access if absent.
+4. Reload the service definition and start Next through its service manager.
+   An in-process restart inherits the old environment. Run `tycho-next doctor`
+   with the same Next settings and check the address, version and authentication.
+   Confirm the expected projects and harnesses before starting the scheduler.
+
+| Setting | Tycho Next | Stable Tycho |
+| --- | --- | --- |
+| State | `TYCHO_STATE_DIR` | `TYCHO_HOME` and separate config and log paths |
+| Local authentication | `TYCHO_TOKEN_FILE` or the state's `remote-token` | `TYCHO_REMOTE_TOKEN` contains the token value |
+| Listener | `TYCHO_HOST`, `TYCHO_PORT` (default 7583), `TYCHO_PUBLIC_URL` | Use the stable service's own bind address and port |
+| Executables | `TYCHO_CODEX`, `TYCHO_CLAUDE`, `TYCHO_OPENCODE`, `TYCHO_PI`, `TYCHO_AGY`, `TYCHO_DSH` | `TYCHO_CODEX_BIN`, `TYCHO_CLAUDE_BIN`, `TYCHO_OPENCODE_BIN`, `TYCHO_PI_BIN`, `TYCHO_AGY_BIN`, `TYCHO_DSH_BIN` |
+| Tailscale | `TYCHO_TAILSCALE` | `TYCHO_TAILSCALE_BIN` |
+| Skills and result retries | `TYCHO_SKILLS_HOME`, `TYCHO_STRUCTURED_OUTPUT_CORRECTION_LIMIT` | Same names. Set these per service. |
+| Review | `TYCHO_GH_BIN`, `TYCHO_GITHUB_API_URL` | Same names in stable review fixtures. Keep test overrides out of service environments. |
+| Worker identity | `TYCHO_AGENT_KEY`, `TYCHO_CONTINUATION_PATH`, `TYCHO_CONTINUATION_PROOF` | Both set `TYCHO_AGENT_KEY` for managed runs. Leave worker variables to the host. |
+
+Next also uses `TYCHO_VERSION`, `TYCHO_ALLOW_RESTART`, `TYCHO_UPDATER`,
+`TYCHO_PUSH_RELAY_ORIGIN`, `TYCHO_SKILL_SOURCE_MANIFEST`,
+`TYCHO_RESULT_SCHEMA_FILE` and, for CRuby, `TYCHO_SQLITE_LIBRARY`.
+Reserve `TYCHO_SCHEDULE_CLOCK_FILE` for test clocks. Keep `TYCHO_GITHUB_TOKEN`
+and `TYCHO_REMOTE_TOKEN` out of provider processes. Next uses the host's
+authenticated `gh` account for reviews.
+
 ## Harness catalogs
 
 ```sh
@@ -38,7 +83,7 @@ tycho-next harness list --harness claude --model claude-opus-5-5 --json
 tycho-next harness list --harness codex --discover
 ```
 
-Set `TNEXT_STATE_DIR` to an existing private directory. The command reads
+Set `TYCHO_STATE_DIR` to an existing private directory. The command reads
 `state.sqlite3` in that directory and can run while the web host is stopped.
 With an empty state directory, it lists the six built-ins without creating a
 database. The order is `codex`, `claude`, `opencode`, `pi`, `agy`, and `dsh`. Custom keys follow in
@@ -115,24 +160,24 @@ returns the same configuration error as invalid JSON.
 
 ## Startup and target selection
 
-- Startup requires `TNEXT_STATE_DIR` to identify an existing private state
+- Startup requires `TYCHO_STATE_DIR` to identify an existing private state
   directory. The normal defaults are `127.0.0.1` and port `7583`. The host
-  still reads `TNEXT_HOST`, `TNEXT_PORT`, and the existing browser access
+  still reads `TYCHO_HOST`, `TYCHO_PORT`, and the existing browser access
   settings. Give `--host` a hostname, IPv4 address, or IPv6 address. IPv4
   octets, including an IPv4 suffix in an IPv6 address, use decimal notation
   without leading zeroes. Give the port separately with `--port`. Port `0`
-  selects a free port. With a wildcard bind, set `TNEXT_PUBLIC_URL` to the
+  selects a free port. With a wildcard bind, set `TYCHO_PUBLIC_URL` to the
   browser origin.
 - The `agent`, `serve restart`, `update`, `doctor`, `schedule`,
   `appearance images`, `project`, `queue`, and `queue-work` commands use
   `curl` and accept `--server KEY` and `--json`. With no server key or with
   `--server local`,
-  they use `TNEXT_HOST` and `TNEXT_PORT`. For a wildcard host, the CLI connects
+  they use `TYCHO_HOST` and `TYCHO_PORT`. For a wildcard host, the CLI connects
   through the corresponding loopback address. If the host was started with
   flags, with port `0`, or on a Tailscale address, set the address and actual
   port from the host's listening message in the client environment.
-- The local client reads `TNEXT_TOKEN_FILE` or the optional `remote-token`
-  file in `TNEXT_STATE_DIR`. For a named server, it reads the URL and
+- The local client reads `TYCHO_TOKEN_FILE` or the optional `remote-token`
+  file in `TYCHO_STATE_DIR`. For a named server, it reads the URL and
   credential from the private connected server records in that state
   directory. Use a connected server key from **Settings > Servers**. Credentials
   saved for the server and credentials supplied by its configured token
@@ -146,7 +191,7 @@ returns the same configuration error as invalid JSON.
 ## Connected server credentials
 
 Start the local Tycho Next host. In the CLI environment, set the same
-`TNEXT_STATE_DIR` and the local host address, port, and token file as needed.
+`TYCHO_STATE_DIR` and the local host address, port, and token file as needed.
 Use **Settings > Servers** to add a peer. Use `server status` to find its key,
 then pass that key as a positional argument to select the peer. To use its
 credential in a different command, pass `--server KEY` to that command.
@@ -214,10 +259,10 @@ Tycho Next reads its own private state file. It has no bulk import from Tycho's
 
 For a preconfigured peer, stop the local Tycho Next host first. There is no
 UI or CLI path to add a `token_env` source without it. Read the
-`connected-servers` record directly from `state.sqlite3` in `TNEXT_STATE_DIR`:
+`connected-servers` record directly from `state.sqlite3` in `TYCHO_STATE_DIR`:
 
 ```sh
-sqlite3 "$TNEXT_STATE_DIR/state.sqlite3" \
+sqlite3 "$TYCHO_STATE_DIR/state.sqlite3" \
   "SELECT body FROM documents WHERE kind = 'settings' AND key = 'connected-servers';"
 ```
 
@@ -225,7 +270,7 @@ Add a record to the `peers` array in the returned JSON, keep the existing
 entries, then write the full document back in one statement:
 
 ```sh
-sqlite3 "$TNEXT_STATE_DIR/state.sqlite3" \
+sqlite3 "$TYCHO_STATE_DIR/state.sqlite3" \
   "INSERT INTO documents (kind, key, body) VALUES ('settings', 'connected-servers', '<updated JSON>')
    ON CONFLICT (kind, key) DO UPDATE SET body = excluded.body;"
 ```
@@ -752,7 +797,7 @@ its history; it only removes it from this export while hidden.
 The default agent result schema predates memory handoffs and has no
 `memory_handoff` property. A provider cannot add an unexpected field to a
 strict structured-output schema, so no run carries one until an operator
-edits `TNEXT_STATE_DIR/config/schemas/agent_result.json` to add a
+edits `TYCHO_STATE_DIR/config/schemas/agent_result.json` to add a
 `memory_handoff` property, following the fields above. Until then, this
 command always reports zero handoffs. This is a current limitation, not a
 bug in the export; `test/http/memory_handoff_cli_test.rb` configures a

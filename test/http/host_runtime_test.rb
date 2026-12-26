@@ -18,7 +18,7 @@ HTML = "text/html; charset=utf-8"
 JSON_TYPE = "application/json"
 
 def server_env(state, token_file = nil)
-  { "TNEXT_STATE_DIR" => state, "TNEXT_PORT" => "0", "TNEXT_TOKEN_FILE" => token_file }
+  { "TYCHO_STATE_DIR" => state, "TYCHO_PORT" => "0", "TYCHO_TOKEN_FILE" => token_file }
 end
 
 def stop_server(child)

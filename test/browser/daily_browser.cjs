@@ -70,7 +70,7 @@ async function checkWidth(browser, source, root, width, height) {
     TYCHO_CONFIG_PATH: config, TYCHO_SCHEDULES_PATH: schedules, TYCHO_REMOTE_TOKEN: token,
     TYCHO_CODEX_BIN: codex, TYCHO_GH_BIN: "/usr/bin/false", GEM_PATH: gemPath,
   });
-  else Object.assign(env, { TNEXT_STATE_DIR: state, TNEXT_PORT: String(port), TNEXT_CODEX: codex });
+  else Object.assign(env, { TYCHO_STATE_DIR: state, TYCHO_PORT: String(port), TYCHO_CODEX: codex });
   let child, closed;
   async function start() {
     child = spawn(command[0], command.slice(1), { cwd: source || dir, env, stdio: "ignore" });

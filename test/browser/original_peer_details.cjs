@@ -149,7 +149,7 @@ async function withHost(executable, mode, verify) {
     { key: projectKey, name: "Local Atlas", path: workspace },
   ] }), { mode: 0o600 });
   const child = spawn(executable, mode === "--ruby" ? [path.resolve(__dirname, "../../app/server.rb")] : [], {
-    cwd: root, env: { HOME: root, TMPDIR: root, PATH: "/usr/bin:/bin", TNEXT_STATE_DIR: root, TNEXT_PORT: "0" },
+    cwd: root, env: { HOME: root, TMPDIR: root, PATH: "/usr/bin:/bin", TYCHO_STATE_DIR: root, TYCHO_PORT: "0" },
     stdio: ["ignore", "pipe", "inherit"],
   });
   const stopped = once(child, "exit");

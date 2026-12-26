@@ -12,7 +12,7 @@ class TnextCliClient
     state_dir = TnextRuntimeConfig.state_dir
     if server == "local"
       @origin = local_origin
-      @token = TnextRuntimeConfig.token(state_dir, ENV["TNEXT_TOKEN_FILE"].to_s)
+      @token = TnextRuntimeConfig.token(state_dir, ENV["TYCHO_TOKEN_FILE"].to_s)
     else
       @origin, @token = TnextConnectedServers.cli_target(state_dir, server)
     end
@@ -62,18 +62,18 @@ class TnextCliClient
   end
 
   def local_origin
-    port = ENV.fetch("TNEXT_PORT", TnextRuntimeConfig::DEFAULT_PORT)
+    port = ENV.fetch("TYCHO_PORT", TnextRuntimeConfig::DEFAULT_PORT)
     unless TnextRuntimeConfig.valid_port?(port) && port.to_i.positive?
-      raise Error, "Set TNEXT_PORT to the running host's port (1–65535)."
+      raise Error, "Set TYCHO_PORT to the running host's port (1–65535)."
     end
 
-    host = ENV["TNEXT_HOST"].to_s
+    host = ENV["TYCHO_HOST"].to_s
     host = host[1...-1] if host.start_with?("[") && host.end_with?("]")
     host = TnextRemoteAddress::DEFAULT_HOST if host.empty? || host == "0.0.0.0"
     host = "::1" if host == "::"
     host = "[#{host}]" if host.include?(":")
     url = "http://#{host}:#{port.to_i}"
-    raise Error, "Set TNEXT_HOST to the running host's address." unless url.match?(TnextRemoteAddress::URL_FORMAT)
+    raise Error, "Set TYCHO_HOST to the running host's address." unless url.match?(TnextRemoteAddress::URL_FORMAT)
 
     url
   end

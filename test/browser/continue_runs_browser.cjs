@@ -104,7 +104,7 @@ async function launch(state, codex, home, port = "0") {
   const [exe, ...args] = command;
   const env = {
     PATH: process.env.PATH, HOME: home, TMPDIR: home,
-    TNEXT_STATE_DIR: state, TNEXT_CODEX: codex, TNEXT_PORT: port,
+    TYCHO_STATE_DIR: state, TYCHO_CODEX: codex, TYCHO_PORT: port,
   };
   const child = spawn(exe, args, { env, stdio: ["ignore", "pipe", "inherit"] });
   const exit = once(child, "exit");
@@ -255,7 +255,7 @@ async function run(browser, label, viewport) {
     // the way "Direct Start fixture" below does, instead of a composer action.
     await rename(codex, codex + ".unavailable");
     const launchFailure = await api(path + "/start", 400, { client_request_id: randomUUID() });
-    assert.equal(launchFailure.error, "Configure TNEXT_CODEX with the path to an executable Codex CLI");
+    assert.equal(launchFailure.error, "Configure TYCHO_CODEX with the path to an executable Codex CLI");
     observe(label, "launch-failure:run-count", (await api(path)).agent.run_count, 0);
     await rename(codex + ".unavailable", codex);
     const startBody = { client_request_id: randomUUID() };

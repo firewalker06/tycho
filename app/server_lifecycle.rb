@@ -30,7 +30,7 @@ class TnextServerLifecycle
   end
 
   def replace(port)
-    ENV["TNEXT_PORT"] = port.to_s
+    ENV["TYCHO_PORT"] = port.to_s
     Process.spawn(*@command, in: File::NULL)
   end
 

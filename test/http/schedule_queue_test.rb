@@ -11,7 +11,7 @@ class ScheduleQueueHost < LifecycleHost
   def initialize(root, command)
     super(root, command.first)
     @command = command
-    @env["TNEXT_SCHEDULE_CLOCK_FILE"] = (@root / "clock").to_s
+    @env["TYCHO_SCHEDULE_CLOCK_FILE"] = (@root / "clock").to_s
     clock("2031-03-10T10:00:00Z")
   end
 

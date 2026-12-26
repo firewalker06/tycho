@@ -9,7 +9,7 @@ const { chromium } = require(process.env.ENTRY_PLAYWRIGHT || "playwright");
 const [target, product] = process.argv.slice(2);
 assert(["--ruby", "--binary"].includes(target) && product, "Pass --ruby APP or --binary HOST");
 const viewports = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
-const evidence = process.env.TNEXT_REVIEW_SYNTAX_EVIDENCE;
+const evidence = process.env.TYCHO_REVIEW_SYNTAX_EVIDENCE;
 const patchName = "a-nested.patch";
 const minimumContrast = 4.5;
 

@@ -130,7 +130,7 @@ async function launch(fixture, port = "0", host = command) {
   const [file, ...args] = host.length ? host : ["ruby", join(__dirname, "../fixtures/task_endpoint_fixture.rb")];
   const processEnv = {
     PATH: process.env.PATH, HOME: fixture.home, TMPDIR: fixture.home,
-    TNEXT_STATE_DIR: fixture.state, TNEXT_CODEX: fixture.codex, TNEXT_PORT: port,
+    TYCHO_STATE_DIR: fixture.state, TYCHO_CODEX: fixture.codex, TYCHO_PORT: port,
   };
   const child = spawn(file, args, { env: processEnv, stdio: ["ignore", "pipe", "inherit"] });
   const closed = once(child, "exit");

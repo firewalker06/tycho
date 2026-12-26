@@ -47,7 +47,7 @@ module TnextSkills
   end
 
   def self.home
-    custom = ENV["TNEXT_SKILLS_HOME"].to_s
+    custom = ENV["TYCHO_SKILLS_HOME"].to_s
     File.expand_path(custom.empty? ? Dir.home : custom)
   end
 
@@ -92,7 +92,7 @@ module TnextSkills
   end
 
   def self.source
-    manifest = ENV["TNEXT_SKILL_SOURCE_MANIFEST"].to_s
+    manifest = ENV["TYCHO_SKILL_SOURCE_MANIFEST"].to_s
     if manifest.empty?
       return { "name" => "tycho", "source" => "Bundled with Tycho Next", "version" => "1",
                "content" => BUNDLED, "sha256" => Digest::SHA256.hexdigest(BUNDLED) }

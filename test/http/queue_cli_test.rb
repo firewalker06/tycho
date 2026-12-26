@@ -22,10 +22,10 @@ class QueueCliFixture
         @workspace = host.root / "workspace"
         @workspace.mkdir
         %w[CLAUDE OPENCODE PI AGY DSH TAILSCALE GH_BIN].each do |tool|
-          host.env["TNEXT_#{tool}"] = (host.root / "no-external-tools").to_s
+          host.env["TYCHO_#{tool}"] = (host.root / "no-external-tools").to_s
         end
         @worker = host.wrapper("queue-codex", File.expand_path("../fixtures/schedule_codex.rb", __dir__))
-        host.env["TNEXT_CODEX"] = @worker
+        host.env["TYCHO_CODEX"] = @worker
         project = { "key" => "atlas", "name" => "Atlas", "path" => @workspace.to_s, "agent" => "codex" }
         TnextStateFixture.open(host.state).write("settings", "catalog", { "projects" => [project] })
         start_host
@@ -103,7 +103,7 @@ class QueueCliFixture
 
   def start_host
     @host.start
-    @env = @host.env.merge("TNEXT_PORT" => URI(@host.origin).port.to_s)
+    @env = @host.env.merge("TYCHO_PORT" => URI(@host.origin).port.to_s)
   end
 
   def request(route, body = nil, status: 200)
@@ -257,7 +257,7 @@ class QueueCliFixture
     state.mkdir(0o700)
     peer = { "key" => "fixture", "url" => @host.origin, "token_env" => "QUEUE_CLI_TEST_TOKEN" }
     TnextStateFixture.open(state).write("settings", "connected-servers", { "peers" => [peer] })
-    named = @env.merge("TNEXT_STATE_DIR" => state.to_s, "TNEXT_PORT" => "0", "LC_ALL" => "C")
+    named = @env.merge("TYCHO_STATE_DIR" => state.to_s, "TYCHO_PORT" => "0", "LC_ALL" => "C")
     reason = "Superseded by café fixture"
     options = ["--server", "fixture", "--reason", reason]
     wrong_token = "incorrect-fixture-queue-access-token"

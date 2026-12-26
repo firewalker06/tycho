@@ -31,8 +31,8 @@ class IsolatedHost
     @command = command
     @token = SecureRandom.hex(16)
     @sessions = Set.new
-    @env = {"PATH" => "/usr/bin:/bin", "TNEXT_PORT" => "0"}
-    {"HOME" => "home", "TMPDIR" => "tmp", "TNEXT_STATE_DIR" => "state", "CODEX_HOME" => "codex"}.each do |key, folder|
+    @env = {"PATH" => "/usr/bin:/bin", "TYCHO_PORT" => "0"}
+    {"HOME" => "home", "TMPDIR" => "tmp", "TYCHO_STATE_DIR" => "state", "CODEX_HOME" => "codex"}.each do |key, folder|
       (@root / folder).mkdir(0o700)
       @env[key] = (@root / folder).to_s
     end

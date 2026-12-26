@@ -26,7 +26,7 @@ function seed({ state, workspace, env }) {
     finished_at: stamp, transcript };
   fs.mkdirSync(path.join(state, "agent-runs"), { mode: 0o700 });
   writeAgent(path.join(state, "agent-runs", key + ".json"), JSON.stringify(agent), { mode: 0o600 });
-  Object.assign(env, { TNEXT_HOST: "127.0.0.1", TNEXT_CODEX: "/usr/bin/false", TNEXT_GH_BIN: "/usr/bin/false" });
+  Object.assign(env, { TYCHO_HOST: "127.0.0.1", TYCHO_CODEX: "/usr/bin/false", TYCHO_GH_BIN: "/usr/bin/false" });
 }
 
 async function rendered(page) {

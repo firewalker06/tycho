@@ -87,7 +87,7 @@ def check_project_inputs(command)
       host.start
       local_state = TnextStateFixture.open(host.state)
       %w[C en_US.UTF-8].each_with_index do |locale, index|
-        env = host.env.merge("LC_ALL" => locale, "TNEXT_PORT" => URI(host.origin).port.to_s)
+        env = host.env.merge("LC_ALL" => locale, "TYCHO_PORT" => URI(host.origin).port.to_s)
         context = { chdir: workspace, env: env }
         key = "accented-#{index}"
         created = json(command, "create", key, "--name=Équipe", **context)
@@ -131,9 +131,9 @@ def check_local(command)
   Dir.mktmpdir("tnext-project-cli-") do |root|
     IsolatedHost.open(root, command) do |host|
       workspace = prepare_workspace(host)
-      host.env["TNEXT_CODEX"] = host.wrapper("fixture-codex", File.join(ROOT, "test/fixtures/lifecycle_codex.rb"))
+      host.env["TYCHO_CODEX"] = host.wrapper("fixture-codex", File.join(ROOT, "test/fixtures/lifecycle_codex.rb"))
       host.start
-      env = host.env.merge("TNEXT_PORT" => URI(host.origin).port.to_s)
+      env = host.env.merge("TYCHO_PORT" => URI(host.origin).port.to_s)
       equal([], json(command, "list", env: env))
       equal(["No projects found.\n", ""], invoke(command, "list", env: env))
 
@@ -169,7 +169,7 @@ def check_local(command)
       assert(err.include?("HTTP 404"))
       token_file = host.root / "incorrect-token"
       token_file.write("incorrect-token")
-      bad_env = env.merge("TNEXT_TOKEN_FILE" => token_file.to_s)
+      bad_env = env.merge("TYCHO_TOKEN_FILE" => token_file.to_s)
       assert(json(command, "update", "cli-project", "--name=Denied", env: bad_env, status: 1)["error"].include?("HTTP 401"))
       updated = json(command, "update", "cli-project", "--name=Renamed", "--group=", "--harness=CODEX",
                      "--agent=codex", "--model", "", "--reasoning-effort=high", env: env)
@@ -224,11 +224,11 @@ def check_named(command)
       host.start
       state = host.root / "cli-state"
       state.mkdir(0o700)
-      peers = [{ "key" => "fixture", "url" => host.origin, "token_env" => "TNEXT_FIXTURE_TOKEN" }]
+      peers = [{ "key" => "fixture", "url" => host.origin, "token_env" => "TYCHO_FIXTURE_TOKEN" }]
       TnextStateFixture.open(state).write("settings", "connected-servers", { "peers" => peers })
-      env = host.env.merge("TNEXT_STATE_DIR" => state.to_s, "TNEXT_PORT" => nil, "TNEXT_FIXTURE_TOKEN" => host.token)
+      env = host.env.merge("TYCHO_STATE_DIR" => state.to_s, "TYCHO_PORT" => nil, "TYCHO_FIXTURE_TOKEN" => host.token)
       assert(json(command, "list", "--server=missing", env: env, status: 1)["error"].include?("Unknown connected server"))
-      assert(json(command, "list", "--server=fixture", env: env.merge("TNEXT_FIXTURE_TOKEN" => "wrong"),
+      assert(json(command, "list", "--server=fixture", env: env.merge("TYCHO_FIXTURE_TOKEN" => "wrong"),
                   status: 1)["error"].include?("HTTP 401"))
       equal([], json(command, "list", "--server=fixture", env: env))
       target = %w[--server fixture]
