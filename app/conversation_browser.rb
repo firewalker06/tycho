@@ -64,7 +64,7 @@ module TnextConversationBrowser
     [data-appearance="light"] :is(#task-conversation, #task-summary) {
       --result-success: #246843; --result-danger: #a73747; --result-clip: #256977;
     }
-    #task-conversation #task-messages { gap: 8px; padding-block-start: 8px; }
+    #task-conversation #task-messages { gap: 8px; padding-block-start: 0; }
     #task-messages > :is(.task-message-card, :has(> .task-event-group)) { margin-inline-end: 28px; }
     #task-messages > .task-message-card[data-message-role="user"] { margin-inline: 28px 0; }
     #task-conversation .task-message-card {
@@ -135,11 +135,9 @@ module TnextConversationBrowser
     #task-outcome .icon { width: 16px; height: 16px; color: var(--result-tone, var(--muted)); }
     #task-result { display: grid; align-content: start; gap: 10px; min-width: 0; }
     .task-summary-sections { display: grid; gap: 10px; min-width: 0; }
-    #task-result .task-summary-text { min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 8px;
-      background: var(--canvas); font: 400 13px/1.5 monospace; }
+    #task-result .task-summary-text { min-width: 0; font: inherit; line-height: 1.5; }
     #task-result .task-summary-text > * { margin-block: 0 1.5em; }
     #task-result .task-summary-text > :last-child { margin-block-end: 0; }
-    #task-result .task-summary-text > :is(h1, h2, h3, h4, h5, h6) { font: inherit; font-weight: 700; }
     #task-result .task-attachment { margin: 0; }
     @media (min-width: 641px) {
       .task-summary-label { justify-content: space-between; }

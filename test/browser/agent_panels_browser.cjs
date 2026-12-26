@@ -110,6 +110,9 @@ async function sample(browser, fixture, original) {
             gap: parseFloat(style.columnGap), panels,
             fits: document.documentElement.scrollWidth <= innerWidth + 1 && document.documentElement.scrollHeight <= innerHeight + 1 };
         }, { original, originalKinds, kinds });
+        if (!original && width >= 1100 && kinds.length > 1) {
+          assert((await page.locator("#primary-nav").boundingBox()).width < 80);
+        }
         assert.equal(model.slots, count);
         assert.equal(model.columns, count);
         assert.equal(model.gap, 12);
@@ -248,12 +251,8 @@ async function sample(browser, fixture, original) {
             await assertGeometry(kinds, slots);
             if (mode === "Full view") assert.equal(await pane("conversation").isVisible(), false);
           }
-          const attach = pane("summary").getByLabel("Choose summary attachment", { exact: true });
-          await attach.click();
-          const files = pane("summary").getByRole("region", { name: "Summary attachments" });
-          await files.getByText("Shipping checklist", { exact: true }).waitFor();
-          await page.keyboard.press("Escape");
-          await files.waitFor({ state: "hidden" });
+          assert.equal(await pane("summary").getByLabel("Choose summary attachment").count(), 0);
+          await pane("summary").getByRole("link", { name: "Shipping checklist", exact: true }).waitFor();
           const ref = pane("summary").getByLabel("Choose summary reference", { exact: true });
           await ref.click();
           const refs = pane("summary").getByRole("region", { name: "Summary references" });

@@ -11,7 +11,7 @@ module TnextFocusBrowser
     }
     .focus-heading { justify-content: space-between; min-height: 68px; padding: 12px 16px; }
     .focus-heading > div:first-child { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; padding: 2px 0; }
-    #task-focus .focus-heading h2, .focus-completed h3 { margin: 0; font-size: 16px; }
+    #task-focus .focus-heading h2 { margin: 0; font-size: 16px; }
     .focus-heading span { color: var(--muted); font-size: 13px; }
     .focus-actions { flex-wrap: wrap; justify-content: end; }
     .focus-group { position: relative; padding: 16px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
@@ -20,7 +20,9 @@ module TnextFocusBrowser
       background: color-mix(in srgb, var(--accent) 42%, transparent); }
     .focus-group + .focus-group { margin-top: 12px; }
     .focus-items, .focus-attachments { list-style: none; margin: 16px 0 0; padding: 0; }
-    .focus-item-row { align-items: center; }
+    .focus-item-row { align-items: center; min-height: 60px; }
+    .focus-item + .focus-item { margin-top: 6px; }
+    .focus-group-heading .focus-entry-copy span { margin-top: 4px; font-size: 13px; }
     .focus-item-row input { appearance: none; display: grid; place-items: center; width: 16px; height: 16px; flex: none;
       margin: 0 14px; border: 2px solid color-mix(in srgb, var(--accent) 78%, var(--border)); border-radius: 4px;
       background: var(--panel); color: var(--ink); cursor: pointer; }
@@ -52,8 +54,12 @@ module TnextFocusBrowser
     .focus-attachments .focus-link { margin: 0 0 0 57px; padding: 0; }
     .focus-item:has(div.focus-entry-copy) .focus-link { margin-left: 52px; }
     .focus-attachments li + .focus-link, .focus-attachments .focus-link + li { margin-top: 8px; }
-    .focus-link a { flex: 1; min-width: 0; padding: 12px; }
-    .focus-completed { margin-top: 12px; }
+    #task-focus .focus-link a { display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: center;
+      flex: 1; min-width: 0; padding: 10px 12px; gap: 2px 10px; color: var(--ink); font-size: 14px; text-decoration: none; }
+    .focus-link .icon { grid-row: span 2; justify-self: center; }
+    .focus-link small { font-size: 13px; }
+    .focus-completed { margin-top: 16px; }
+    #task-focus .focus-completed h3 { margin: 0 0 8px; font-size: 14px; color: var(--muted); text-transform: uppercase; }
     [data-focus-menu] { position: relative; flex: none; }
     [data-focus-menu] summary { display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; }
     [data-focus-menu] summary::-webkit-details-marker { display: none; }

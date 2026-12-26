@@ -58,6 +58,7 @@ module TnextReviewDetail
       selected = entry == file ? " selected" : ""
       %(<option value="#{escape(entry["path"])}"#{selected}>#{escape(entry["path"])}</option>)
     end.join
+    position = files.index(file) + 1 if file
     path = file && file["path"]
     current = current_snapshot?(item, snapshot)
     focus = target ? %( data-review-target="#{target}") : ""
@@ -73,12 +74,22 @@ module TnextReviewDetail
         <div class="review-grid">
           <nav class="review-files" aria-label="Review files">#{files_html}</nav>
           <div class="review-source">
-            #{file ? %(<label class="review-file-picker">Changed file<select data-review-picker>#{picker_html}</select></label>) : ""}
-            #{file ? %(<h3 data-review-file-heading>#{escape(path)}</h3><p>File #{files.index(file) + 1} of #{files.length} · #{escape(file["status"])}</p>) : ""}
-            <div class="review-toolbar" role="group" aria-label="Review view">
+            #{if file
+                %(<label class="review-file-picker"><span class="sr-only">Changed file</span><select data-review-picker>#{picker_html}</select></label>
+                  <div class="review-file-title">
+                    <strong aria-hidden="true">#{position.to_s.rjust(2, "0")}</strong>
+                    <div><h3 data-review-file-heading>#{escape(path)}</h3>
+                      <small>File #{position} of #{files.length} · #{escape(file["status"])}<span data-review-thread-count></span></small>
+                    </div>
+                  </div>)
+              end}
+            <div class="review-toolbar review-tabs" role="group" aria-label="Review view">
               <button type="button" data-review-tab="code" aria-pressed="true">Code &amp; threads</button>
               <button type="button" data-review-tab="discussion" aria-pressed="false">PR discussion</button>
-              <button type="button" data-review-reload-comments>Reload comments</button>
+              <button type="button" data-review-reload-comments title="Reload comments">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6 M3 10a9 9 0 1 1 1 7"></path></svg>
+                <span>Reload comments</span>
+              </button>
             </div>
             <p role="status" data-review-comments-status></p>
             <div data-review-panel="code">
@@ -250,7 +261,7 @@ class TnextReviewThreadViews
     inline = roots.select { |item| item["path"] == @file }
     discussion = @comments.fetch("discussion")
     <<~HTML
-      <template data-review-thread-template="inline" data-count="#{roots.length}">
+      <template data-review-thread-template="inline" data-count="#{roots.length}" data-file-count="#{inline.length}">
         <div class="review-toolbar">
           <strong>#{inline.length} inline threads</strong>
           #{inline.empty? ? "" : '<button type="button" data-review-thread-step="-1">← Previous thread</button>

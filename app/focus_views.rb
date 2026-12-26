@@ -3,12 +3,16 @@
 require "json"
 require "uri"
 require_relative "result_markdown"
+require_relative "attachment_views"
 require_relative "focus_operation"
 
 class TnextFocusViews
   MARKS = {
-    "todo_done" => "✓", "todo_working" => "◔", "todo_pending" => "◷",
-    "blocked" => "!", "note" => "≡"
+    "todo_done" => "m3 12 6 6L21 6",
+    "todo_working" => "M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0 M22 12a5 5 0 1 0-10 0a5 5 0 1 1-10 0 M7 20.7a5 5 0 1 1 5-8.7a5 5 0 1 0 5-8.6 M7 3.3a5 5 0 1 1 5 8.6a5 5 0 1 0 5 8.6",
+    "todo_pending" => "M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0 M12 6v6l4 2",
+    "blocked" => "M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0 M5 5l14 14",
+    "note" => "M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h6"
   }.freeze
 
   ICONS = {
@@ -138,9 +142,7 @@ class TnextFocusViews
   end
 
   def group_icon(kind)
-    return %(<span aria-hidden="true">#{MARKS.fetch(kind)}</span>) unless kind == "note"
-
-    '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h6"></path></svg>'
+    %(<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="#{MARKS.fetch(kind)}"></path></svg>)
   end
 
   def group_menu(title, done)
@@ -206,7 +208,8 @@ class TnextFocusViews
   def attachment(entry)
     title = escape(entry["title"])
     if entry["type"] == "link"
-      return %(<li class="task-attachment focus-link">#{TnextResultHTML.external_link(title, entry["url"])}</li>)
+      copy = %(<strong>#{title}</strong><small aria-hidden="true">link</small>)
+      return %(<li class="task-attachment focus-link">#{TnextResultHTML.external_link(TnextAttachmentViews.icon("link") + copy, entry["url"])}</li>)
     end
 
     file = @attachments.find { |candidate| candidate["type"] == "file" && candidate["path"] == entry["path"] }

@@ -92,7 +92,7 @@ module TnextTaskViews
         <div id="task-agent-dock">
           <button type="button" id="task-dock-resources" popovertarget="task-agent-resource-panel"
                   aria-label="Agent resources" title="Agent resources" hidden>
-            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-linecap="round" stroke-width="3"></path></svg>
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h7l2 3h9v12H3z"></path></svg>
           </button>
           <div id="task-agent-resource-panel" popover="auto"></div>
           <div class="task-turn-actions">
@@ -171,6 +171,14 @@ module TnextTaskViews
             <button id="task-editor-close" type="button" aria-label="Close full-screen editor">×</button>
           </div>
         </dialog>
+        <dialog class="attachment-confirm" aria-labelledby="attachment-confirm-title">
+          <form method="dialog">
+            <h3 id="attachment-confirm-title"></h3>
+            <p>This removes the attachment from the agent. The source file stays on disk.</p>
+            <button value="cancel" autofocus>Cancel</button>
+            <button value="delete" class="attachment-danger">Delete attachment</button>
+          </form>
+        </dialog>
         <dialog id="task-editor-preview" aria-label="Attachment preview"></dialog>
         <dialog id="task-discard-confirmation" aria-labelledby="task-discard-title" aria-describedby="task-discard-description">
           <form method="dialog">
@@ -200,7 +208,7 @@ module TnextTaskViews
     #task-composer .task-composer-input textarea { display: block; min-height: 92px; padding: 10px 54px 10px 12px; resize: none; }
     .task-composer-field-actions { position: absolute; inset: 3px 4px auto auto; display: grid; justify-items: center; color: var(--muted); }
     #task-composer > [aria-label="Prompt actions"] { justify-content: space-between; }
-    #task-composer button[type=submit] { margin-left: auto; }
+    #task-composer button[type=submit] { margin-left: auto; margin-inline-end: 1px; }
     #task-running-indicator { display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; margin-left: auto; color: var(--accent); }
     #task-running-indicator .icon { width: 17px; height: 17px; animation: task-running-spin .9s linear infinite; }
     #task-running-indicator:not([hidden]) + #task-send-prompt { margin-left: 0; }
@@ -216,10 +224,10 @@ module TnextTaskViews
     [data-appearance="light"] #task-composer #task-upload { color: var(--theme-accent, var(--accent)); }
     #task-composer #task-skill-button { color: var(--accent); }
     #task-composer [aria-label="Prompt actions"] { gap: 3px; }
-    #task-composer #task-editor-attachments { --composer-clip: #8be9fd; }
+    #task-composer #task-editor-attachments { flex: none; width: 40px; --composer-clip: #8be9fd; }
     [data-appearance="light"] #task-composer #task-editor-attachments { --composer-clip: #256977; }
     #task-editor-attachments .attachment-collection > summary {
-      display: grid; place-items: center; position: relative; width: 36px; min-height: 36px; padding: 0; list-style: none;
+      display: grid; place-items: center; position: relative; width: 40px; min-height: 44px; padding: 0; list-style: none;
       border-color: transparent; background: transparent; color: var(--composer-clip);
     }
     #task-editor-attachments .attachment-collection > summary::-webkit-details-marker { display: none; }

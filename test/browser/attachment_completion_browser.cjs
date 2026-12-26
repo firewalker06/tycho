@@ -302,6 +302,7 @@ async function check(browser, width, height) {
         if (index < charts.length - 1) await block.locator(".mermaid svg").waitFor();
         else await block.locator("[data-mermaid-error=true]").filter({ hasText: "A -->" }).waitFor();
       } else {
+        await block.getByLabel("Code actions").click();
         await block.getByRole("button", { name: "Preview chart" }).click();
         if (index < charts.length - 1) await block.locator("iframe").contentFrame().locator("svg").waitFor();
         else {

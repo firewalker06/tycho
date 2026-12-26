@@ -215,12 +215,17 @@ class TnextAttachments
     # Inquiry attachments store their bytes with the answer.
     return true if item["inquiry_upload"]
 
+    !file_size(item, workspace).nil?
+  end
+
+  def file_size(item, workspace)
+    return item["size_bytes"] if item["inquiry_upload"]
+
     root = attachment_root(item, workspace)
     relative = relative_path(item["path"], root)
     TnextWorkspaceFiles.new(root).attachment_size(relative)
-    true
   rescue TnextWorkspaceFiles::Error, SystemCallError, IOError
-    false
+    nil
   end
 
   def remove(item)

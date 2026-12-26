@@ -25,19 +25,20 @@ module TnextReviewBrowser
     #agent-review-parking:has(> #agent-review[hidden]), #agent-review-parking:empty { display: none; }
     .review-panel-header { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
     .review-panel-header h2 { margin: 0 auto 0 0; }
-    .review-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; margin-inline: auto; max-width: 1100px; }
-    .review-manage, .review-card, .review-add { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
-    .review-manage summary { cursor: pointer; padding-block: 4px; font-weight: 650; }
+    .review-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; margin-inline: auto; max-width: 1100px; }
+    .review-add, section.review-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+    .review-manage summary, .review-card summary { cursor: pointer; padding: 10px; min-height: 44px; overflow-wrap: anywhere; }
+    .review-card summary h2 { display: inline; font: inherit; font-weight: 650; }
+    .review-card summary span { margin-inline-start: 8px; font-size: 13px; color: var(--muted); }
+    .review-card[open], .review-manage[open] { padding-bottom: 12px; }
     .review-manage > :not(summary) { margin-top: 12px; }
     .review-manage nav { display: grid; gap: 6px; }
     .review-manage nav a { display: grid; gap: 3px; border-radius: 8px; padding: 8px; overflow-wrap: anywhere; }
     #agent-review .review-manage nav a[aria-current] { color: var(--ink); background: var(--selected); }
-    .review-toolbar, .review-heading, .review-add { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .review-toolbar, .review-add { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
     .review-toolbar a { padding: 6px; }
-    .review-heading { justify-content: space-between; }
-    .review-heading h2 { margin: 0; font-size: 1.2rem; }
-    .review-heading p { margin-block: 3px; }
-    .review-heading > div, .review-snapshot { overflow-wrap: anywhere; min-width: 0; }
+    .review-snapshot, .review-card { overflow-wrap: anywhere; min-width: 0; }
+    .review-snapshot { font-size: 13px; color: var(--muted); margin: 4px 10px 12px; }
     .review-empty { margin-block: 12px; }
     .review-add label { flex: 1 1 260px; display: grid; min-width: 0; gap: 4px; }
     .review-add input[type=url] { width: 100%; padding: 8px; color: var(--ink); background: var(--panel); border: 1px solid var(--border); border-radius: 6px; }
@@ -115,13 +116,18 @@ module TnextReviewBrowser
           const html = await request("/ui/fragments/agents/" + segment(selected.key) + "/review?" + query, { accept: "text/html" });
           if (generation !== version || fragmentLoad !== loading) return;
           const managementOpen = content.querySelector(".review-manage")?.open ?? keepOpen;
+          const expandedPR = content.querySelector("[data-review-details][open]")?.dataset.reviewDetails;
           const editorPosition = queue.editorFocus();
           content.innerHTML = html;
           queue.attach(selected.key);
           const management = content.querySelector(".review-manage");
           if (management) management.open = managementOpen;
+          const details = content.querySelector("[data-review-details]");
+          if (details && expandedPR === details.dataset.reviewDetails) details.open = true;
           if (focusTarget) {
-            const target = mount.querySelector(focusTarget) || mount.querySelector("[data-review-picker]");
+            const requested = mount.querySelector(focusTarget);
+            const target = requested?.getClientRects().length ? requested :
+              mount.querySelector("[data-review-file][aria-current]");
             target?.focus({ preventScroll: !target.matches("textarea, [data-review-unconfirmed]") });
             focusTarget = "";
           } else queue.restoreEditorFocus(editorPosition);

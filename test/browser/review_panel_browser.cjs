@@ -166,7 +166,10 @@ async function trial(browser, vm, agent, pr, width, height) {
     const directReview = page.locator("#agent-review-parking > #agent-review");
     await directReview.locator("[data-review-queue]").waitFor();
     const directPicker = directReview.getByRole("combobox", { name: "Changed file" });
-    if (await directPicker.inputValue() !== "first.rb") await directPicker.selectOption("first.rb");
+    if (width === 1440) {
+      assert.equal(await directPicker.count(), 0);
+      await directReview.locator('[data-review-file="first.rb"]').click();
+    } else if (await directPicker.inputValue() !== "first.rb") await directPicker.selectOption("first.rb");
     await directReview.locator(".review-code").getByText("fixture_one", { exact: false }).waitFor();
     assert.equal(await page.locator("[data-review-panel-header]").isVisible(), false);
     assert.deepEqual(errors, []);
@@ -197,7 +200,7 @@ async function trial(browser, vm, agent, pr, width, height) {
     await vm.json(api + "/focus", 200, { method: "PUT", data: {
       revision: 0, sections: [{ title: "Review checkout", items: [{ title: "Inspect first.rb" }] }]
     }});
-    browser = await chromium.launch({ channel: "chrome", headless: true });
+    browser = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }), headless: true });
     const results = [];
     for (const [width, height] of viewports) {
       const result = await trial(browser, vm, agent, pr, width, height);

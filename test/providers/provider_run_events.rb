@@ -177,7 +177,7 @@ def exercise(host, rendered)
       html = host.request("/ui/fragments/agents/#{agent['key']}", html: true)
       phrases.each { |phrase| assert(html.include?(phrase), phrase) }
     end
-    {unpriced => "Unavailable", unknown => "Untracked"}.each do |agent, phrase|
+    {unpriced => "Unavailable", unknown => "Unavailable"}.each do |agent, phrase|
       html = host.request("/ui/fragments/agents/#{agent['key']}?summary=#{agent['current_run_id']}", html: true)
       assert(html.include?(phrase), phrase)
     end

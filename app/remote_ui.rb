@@ -1209,7 +1209,7 @@ class TnextUI
           agentHash: agentDiff ? agentBack : null
         });
         createMenu.show(Boolean(projects?.some(project => !project.server_status || project.server_status === "online") &&
-          !showSettings && !showSchedules && !workspaceRoute && !diffRoute && !editRoute && !reviewRoute &&
+          !showProject && !showSettings && !showSchedules && !workspaceRoute && !diffRoute && !editRoute && !reviewRoute &&
           !task && !creating && !directAttachment && !(agentRoute && !lifecycleRoute) && !showNewProject));
         if (task || reviewing || lifecyclePage) app.dataset.view = "project";
 

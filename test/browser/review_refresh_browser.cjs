@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const { mkdir } = require("node:fs/promises");
 const path = require("node:path");
-const { fixture, pull } = require("../support/review_fixture.cjs");
+const { fixture, pull, refreshDiff } = require("../support/review_fixture.cjs");
 const { chromium } = require(process.env.ENTRY_PLAYWRIGHT || "playwright");
 
 const [target, product] = process.argv.slice(2);
@@ -46,7 +46,7 @@ async function trial(browser, scenario) {
       if (new URL(request.url()).pathname === fragmentPath) fragmentReads++;
     });
 
-    const refreshAmber = () => page.locator('[data-review-action="' + amber + '/refresh"]').click();
+    const refreshAmber = () => refreshDiff(page, amber);
     const switchTo = async id => {
       await manage.locator("summary").waitFor();
       if (await manage.getAttribute("open") === null) await manage.locator("summary").click();
@@ -60,7 +60,7 @@ async function trial(browser, scenario) {
       response.catch(() => {});
       return response;
     };
-    const visibleRevision = head => snapshot.filter({ hasText: head }).waitFor();
+    const visibleRevision = head => snapshot.filter({ hasText: head }).waitFor({ state: "attached" });
     const holdPatch = () => {
       const gate = Promise.withResolvers();
       patchGate.push(gate);
@@ -77,7 +77,7 @@ async function trial(browser, scenario) {
 
     await page.goto(vm.origin + "/ui" + selection + cobalt);
     await restore("Diff not fetched");
-    await page.locator('[data-review-action="' + cobalt + '/refresh"]').click();
+    await refreshDiff(page, cobalt);
     await visibleRevision(vm.headOne);
     await switchTo(amber);
     await restore("Diff not fetched");
