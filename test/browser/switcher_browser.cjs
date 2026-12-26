@@ -42,14 +42,15 @@ async function create(vm, project, name, parent, start = false) {
   return body.agent.key;
 }
 
-async function seed(vm) {
+async function seed(vm, longLabels) {
   const catalog = path.join(vm.root, "state", "catalog.json");
   const config = path.join(vm.root, "hq.yml");
   const birchWorkspace = path.join(vm.root, "birch");
   fs.mkdirSync(birchWorkspace, { mode: 0o700 });
   for (const file of [catalog, config]) {
     const data = JSON.parse(file === catalog ? readCatalog(file) : fs.readFileSync(file, "utf8"));
-    data.projects.push({ key: "birch", name: "Birch", path: birchWorkspace, agent: "codex" });
+    const name = longLabels ? "Birch" + "Project".repeat(12) : "Birch";
+    data.projects.push({ key: "birch", name, path: birchWorkspace, agent: "codex" });
     if (file === catalog) writeCatalog(file, JSON.stringify(data));
     else fs.writeFileSync(file, JSON.stringify(data));
   }
@@ -70,7 +71,7 @@ async function seed(vm) {
   // The pinned server reports activity at whole-second precision.
   const nextActivity = Date.parse(completedReader.updated_at) + (original ? 1000 : 1);
   await delay(Math.max(0, nextActivity - Date.now()));
-  const other = await create(vm, "birch", "Latest helper");
+  const other = await create(vm, "birch", longLabels ? "Helper".repeat(12) : "Latest helper");
   for (const key of [child, reader]) {
     const { conversation } = await vm.json("/agents/" + key + "/conversation");
     assert(conversation.some(block => block.role === "assistant" && block.content.includes(resultText)), "Saved assistant result missing");
@@ -292,6 +293,17 @@ async function check(browser, vm, ids, width, height) {
     await goto("#now");
     await heading("Needs attention").waitFor();
     await nav("Now").focus();
+    if (!original) {
+      const hint = trigger.locator("kbd");
+      assert.equal(await hint.isVisible(), false);
+      for (const modifier of ["Meta", "Control"]) {
+        await page.keyboard.down(modifier);
+        await hint.waitFor();
+        assert.equal(await hint.innerText(), "K");
+        await page.keyboard.up(modifier);
+        await hint.waitFor({ state: "hidden" });
+      }
+    }
     await page.keyboard.press("Meta+k");
     await search.waitFor();
     await row(ids.parent).waitFor();
@@ -302,12 +314,29 @@ async function check(browser, vm, ids, width, height) {
     console.log(JSON.stringify({ mode, width, order: initial.map(key => labels.get(key)), activity: await activity(vm, ids) }));
     assert.deepEqual(initial, [ids.other, ids.reader, ids.parent], "The collapsed roots appear in descending activity order");
     if (orderOnly) return;
+    if (!original) {
+      const shortcut = await page.evaluate(() => /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? "Cmd+K" : "Ctrl+K");
+      assert.equal(await panel.locator("#switcher-shortcut").innerText(), shortcut);
+      assert((await trigger.getAttribute("title")).includes(shortcut));
+      const idle = row(ids.other);
+      assert.match(await idle.innerText(), /\d+s \/ Birch(?:Project)* \/ codex\s+never run/i);
+      assert(await idle.evaluate(el => el.scrollWidth <= el.clientWidth && el.closest("section").scrollWidth <= el.closest("section").clientWidth),
+        "The name, metadata and status fit inside the switcher");
+      const age = idle.locator("time");
+      const initialAge = await age.innerText();
+      await page.waitForFunction(({ key, initialAge }) =>
+        document.querySelector(`[data-switcher-agent="${key}"] time`)?.textContent !== initialAge,
+      { key: ids.other, initialAge });
+      await focused(search);
+      await match(keyAttr, ids.other);
+    }
     await unread(ids.reader).waitFor();
     await page.getByRole("button", { name: /[1-9]\d* unread agents? \/ Open agent switcher/i }).waitFor();
 
     let group = panel.getByRole("button", { name: /expand delegated agents for Coordinator/i });
     await activate(group);
     await row(ids.child).waitFor();
+    if (!original) assert.match(await row(ids.child).innerText(), /\d+s \/ Atlas \/ codex/);
     assert.equal(await panel.getByRole("button", { name: /collapse delegated agents for Coordinator/i }).getAttribute("aria-expanded"), "true");
     group = panel.getByRole("button", { name: /collapse delegated agents for Coordinator/i });
     await activate(group);
@@ -477,7 +506,7 @@ async function main() {
     const profiles = original ? [[1440, 900], [390, 844]] : [[1440, 900], [390, 844], [320, 568]];
     for (const [width, height] of profiles) {
       const vm = await fixture(original ? "--reference" : mode, product);
-      try { await check(browser, vm, await seed(vm), width, height); }
+      try { await check(browser, vm, await seed(vm, width === 320), width, height); }
       finally { try { await vm.stop(); } finally { fs.rmSync(vm.root, { recursive: true, force: true }); } }
     }
   } finally {

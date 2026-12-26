@@ -145,7 +145,7 @@ class TnextAgentSwitcherView < TnextAgentLedger
     key = escape(agent["key"])
     name = escape(agent_name(agent))
     project = @project_by_key.fetch(agent["project_key"], {})
-    subtitle = escape(project["name"] || project["key"] || agent["server_name"])
+    subtitle = agent_metadata(agent, project["name"] || agent["project_key"] || agent["server_name"])
     status = if agent["archived"]
                "<small>Archived</small>"
              elsif agent["unread"]

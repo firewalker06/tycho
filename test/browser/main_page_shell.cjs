@@ -120,7 +120,15 @@ async function exercise(browser, fixture, original, [width, height, theme]) {
       assert(Math.abs(header.x + header.width - panel.x - panel.width - 12) <= 2, route + " menu right inset");
       if (route === "schedules") assert(Math.abs(panel.width - 280) <= 1, "Schedule menu width");
       measurement.openMenu = panel;
-      await page.getByRole("menuitem", { name: /^Restart server\b/ }).waitFor();
+      const restart = page.getByRole("menuitem", { name: /^Restart server\b/ });
+      await restart.waitFor();
+      if (!original) {
+        assert(await restart.isDisabled());
+        assert.match(await restart.innerText(), /This host does not support restart/);
+        await page.keyboard.press("End");
+        assert.equal(await restart.evaluate(el => el === document.activeElement), false);
+        assert.equal(await page.locator("#shell-host-dialog").isVisible(), false);
+      }
       await page.keyboard.press("Escape");
       await settings.waitFor({ state: "hidden" });
       assert(await hasRestoredFocus(more), "More menu returns keyboard focus");
@@ -157,7 +165,13 @@ async function checkHostActions(browser) {
     await page.goto(host.base + "/ui#now");
     const more = page.getByRole("button", { name: "Settings actions", exact: true });
     await more.click();
-    await page.getByRole("menuitem", { name: /^Restart server/ }).click();
+    const restart = page.getByRole("menuitem", { name: /^Restart server/ });
+    await restart.waitFor();
+    assert(await restart.isEnabled());
+    assert.match(await restart.innerText(), /Reload Remote UI/);
+    await page.keyboard.press("End");
+    assert(await hasRestoredFocus(restart));
+    await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("button", { name: "Cancel" }).click();
     assert.equal(await instance(), start);
