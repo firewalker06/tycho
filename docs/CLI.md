@@ -62,13 +62,14 @@ setting uses its normal default or fails if required. The `serve` flags
 | State | `TYCHO_STATE_DIR` | `TYCHO_HOME` and separate config and log paths |
 | Local authentication | `TYCHO_TOKEN_FILE` or the state's `remote-token` | `TYCHO_REMOTE_TOKEN` contains the token value |
 | Listener | `TYCHO_HOST`, `TYCHO_PORT` (default 7583), `TYCHO_PUBLIC_URL` | Use the stable service's own bind address and port |
-| Executables | `TYCHO_CODEX`, `TYCHO_CLAUDE`, `TYCHO_OPENCODE`, `TYCHO_PI`, `TYCHO_AGY`, `TYCHO_DSH` | `TYCHO_CODEX_BIN`, `TYCHO_CLAUDE_BIN`, `TYCHO_OPENCODE_BIN`, `TYCHO_PI_BIN` |
+| Executables | `TYCHO_CODEX`, `TYCHO_CLAUDE`, `TYCHO_OPENCODE`, `TYCHO_PI`, `TYCHO_AGY`, `TYCHO_DSH` | `TYCHO_CODEX_BIN`, `TYCHO_CLAUDE_BIN`, `TYCHO_OPENCODE_BIN`, `TYCHO_PI_BIN`, `TYCHO_AGY_BIN`, `TYCHO_DSH_BIN` |
+| Tailscale | `TYCHO_TAILSCALE` | `TYCHO_TAILSCALE_BIN` |
 | Skills and result retries | `TYCHO_SKILLS_HOME`, `TYCHO_STRUCTURED_OUTPUT_CORRECTION_LIMIT` | Same names. Set these per service. |
 | Review | `TYCHO_GH_BIN`, `TYCHO_GITHUB_API_URL` | Same names in stable review fixtures. Keep test overrides out of service environments. |
 | Worker identity | `TYCHO_AGENT_KEY`, `TYCHO_CONTINUATION_PATH`, `TYCHO_CONTINUATION_PROOF` | Both set `TYCHO_AGENT_KEY` for managed runs. Leave worker variables to the host. |
 
 Next also uses `TYCHO_VERSION`, `TYCHO_ALLOW_RESTART`, `TYCHO_UPDATER`,
-`TYCHO_TAILSCALE`, `TYCHO_PUSH_RELAY_ORIGIN`, `TYCHO_SKILL_SOURCE_MANIFEST`,
+`TYCHO_PUSH_RELAY_ORIGIN`, `TYCHO_SKILL_SOURCE_MANIFEST`,
 `TYCHO_RESULT_SCHEMA_FILE` and, for CRuby, `TYCHO_SQLITE_LIBRARY`.
 Reserve `TYCHO_SCHEDULE_CLOCK_FILE` for test clocks. Keep `TYCHO_GITHUB_TOKEN`
 and `TYCHO_REMOTE_TOKEN` out of provider processes. Next uses the host's
