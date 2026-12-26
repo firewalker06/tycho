@@ -157,14 +157,15 @@ class TnextHarnessRegistry
 
   def profile(key, data, detailed, version = detailed)
     adapter = adapter_for(key, data)
-    command, env, source, supported, _, _, display = profile_execution(key, data)
+    command, env, source, supported, _, _, display, executable = profile_execution(key, data)
     ready = !command.empty?
+    problem = TnextHarnessDiscovery.codex_problem(command, env) if adapter == "codex"
     path = command.first
     label = LABELS.fetch(key, key)
     configured = data["custom_harnesses"][key]
     result = fallback(adapter)
     metadata = {}
-    if detailed && ready
+    if detailed && ready && !problem
       metadata = details(key, adapter, configured, command, env, version)
       result.merge!(metadata["catalog"] || {})
     end
@@ -180,13 +181,13 @@ class TnextHarnessRegistry
     if !models.empty? || !efforts.empty?
       result["catalog_source"] += " + custom catalog"
     end
-    executable = display[env.empty? ? 0 : env.length + 1]
     result.merge!(readiness(key, executable, path, source))
     result["detail"] = "adapter #{adapter}; #{result['detail']}" if configured
     result.merge!("label" => label, "adapter" => adapter, "commands" => display, "configured_model_suggestions" => models,
                   "configured_reasoning_effort_suggestions" => efforts,
-                  "can_run" => ready && supported,
+                  "can_run" => ready && supported && !problem,
                   "auth_snapshot" => data["harness_auth_snapshots"][key])
+    result["setup_problem"] = problem if problem
     result["version"] = metadata["version"] if version && ready
     result
   end
@@ -245,9 +246,21 @@ class TnextHarnessRegistry
       parts = [name]
       display = parts
     end
+    if adapter == "codex"
+      home = env.fetch("CODEX_HOME", ENV["CODEX_HOME"]).to_s
+      env["CODEX_HOME"] = codex_home(home) unless home.empty?
+    end
     command = resolved ? [resolved] + parts.drop(1) : []
     transport = custom && custom["prompt_transport"]
-    [command, env, source, executable_adapter?(adapter, custom), adapter, transport && transport["mode"], display]
+    [command, env, source, executable_adapter?(adapter, custom), adapter, transport && transport["mode"], display, parts.first]
+  end
+
+  def codex_home(home)
+    # Follow links before resolving ".." and use the host directory for relative paths.
+    File.realpath(home)
+  rescue SystemCallError, ArgumentError
+    # Keep the configured path for the missing-directory check.
+    home
   end
 
   def builtin_resolution(key)

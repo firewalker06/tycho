@@ -967,7 +967,7 @@ class TnextAgentRuns
   end
 
   def ensure_executable(agent, execution, rejected = false)
-    command, _, _, supported = execution
+    command, env, _, supported, adapter = execution
     unless supported
       raise RequestError.new(400, "Run execution is unavailable for the #{agent} harness on this host", rejected)
     end
@@ -975,6 +975,10 @@ class TnextAgentRuns
       message = agent == "codex" ? "Configure TYCHO_CODEX with the path to an executable Codex CLI" :
         "Configure an executable for the #{agent} harness"
       raise RequestError.new(400, message, rejected)
+    end
+    if adapter == "codex"
+      problem = TnextHarnessDiscovery.codex_problem(command, env)
+      raise RequestError.new(400, problem, rejected) if problem
     end
   end
 
@@ -1122,8 +1126,8 @@ class TnextAgentRuns
         current["run_adapter"] = adapter
         current["response_style_source"] = style_source
         if adapter == "codex"
-          home = env.key?("CODEX_HOME") ? env["CODEX_HOME"] : ENV["CODEX_HOME"]
-          current["provider_codex_home"] = File.expand_path(home.to_s.empty? ? "~/.codex" : home, current["workspace"])
+          home = env["CODEX_HOME"].to_s
+          current["provider_codex_home"] = home.empty? ? File.expand_path("~/.codex") : home
         end
         turn = TnextHarnessAdapters::Turn.new(current, schema, output, input, transport)
         command, stdin = turn.launch(adapter, prefix, @worker_command)
