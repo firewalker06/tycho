@@ -244,7 +244,7 @@ async function run(browser, label, viewport) {
     await page.goto(origin + "/ui#project/atlas");
     await page.getByRole("heading", { name: "Atlas", exact: true }).waitFor();
     await page.goto(conversationUrl);
-    await page.getByText("No messages yet.", { exact: true }).waitFor();
+    await page.locator(".task-event-group:not([open]) > summary").filter({ hasText: "System context" }).waitFor();
     assert.equal(page.url(), conversationUrl);
     assert.equal(await stop.isVisible(), false);
     await api(path + "/start", 401, {}, false);

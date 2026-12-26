@@ -135,15 +135,7 @@ class TnextUI
                 <details id="task-conversation-actions" hidden>
                   <summary aria-label="Conversation actions" aria-haspopup="menu" title="More">⋯</summary>
                   <div class="workspace-menu" role="menu" aria-label="Conversation actions">
-                    <button type="button" role="menuitem" data-conversation-refresh>Refresh conversation</button>
-                    <a role="menuitem" data-conversation-project>Open project</a>
-                    <a role="menuitem" data-conversation-new-agent>New agent</a>
-                    <a role="menuitem" data-conversation-diff>See diff</a>
-                    <a role="menuitem" data-review-menu>Review</a>
-                    <button type="button" role="menuitem" data-conversation-settings>Conversation settings</button>
-                    <a role="menuitem" data-conversation-loop>Loop session</a>
-                    <a role="menuitem" data-conversation-edit>Edit agent</a>
-                    <button type="button" role="menuitem" data-agent-archive>Archive agent</button>
+                    #{conversation_actions}
                   </div>
                 </details>
                 #{TnextWorkspaceBrowser::PROJECT_MENU}
@@ -251,6 +243,29 @@ class TnextUI
 
   FOLDER = "M20 20H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h4l2 2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2Z"
   SETTINGS = "M10 2h4l1 3 3 1 3-1 2 4-2 2v2l2 2-2 4-3-1-3 1-1 3h-4l-1-3-3-1-3 1-2-4 2-2v-2L1 9l2-4 3 1 3-1z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0"
+
+  def self.conversation_actions
+    refresh = "M3 12a9 9 0 1 1 2 6M3 5v7h7"
+    [
+      ["conversation-refresh", "Refresh conversation", refresh],
+      ["conversation-project", "Open project", FOLDER],
+      ["conversation-new-agent", "New agent", "M12 5v14 M5 12h14"],
+      ["conversation-diff", "See diff", "M5 3h9l5 5v13H5z M14 3v5h5 M8 12h8 M8 16h6"],
+      ["review-menu", "Review", "m8 6-6 6 6 6m8-12 6 6-6 6"],
+      ["conversation-settings", "Conversation settings", SETTINGS],
+      ["conversation-loop", "Loop session", refresh],
+      ["conversation-edit", "Edit agent", "M4 16 17 3l4 4L8 20l-5 1z M14 6l4 4"],
+      ["agent-archive", "Archive agent", "#{FOLDER} M12 9v8m-4-4 4 4 4-4"]
+    ].map do |action, label, path|
+      tag = %w[conversation-refresh conversation-settings agent-archive].include?(action) ? "button" : "a"
+      type = tag == "button" ? ' type="button"' : ""
+      detail = action == "conversation-refresh" ? "" : %(<small id="#{action}-detail"></small>)
+      description = detail.empty? ? "" : %( aria-describedby="#{action}-detail")
+      %(<#{tag}#{type} role="menuitem" data-#{action} aria-labelledby="#{action}-label"#{description}>
+          #{icon(path)}<span><strong id="#{action}-label">#{label}</strong>#{detail}</span>
+        </#{tag}>)
+    end.join
+  end
 
   BOOT_ASSET_GUARD = <<~'JS'
     (() => {

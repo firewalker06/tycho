@@ -384,7 +384,7 @@ async function run(browser, label, viewport) {
     await nameInput.fill("Saved task");
     await form.getByRole("button", { name: "Create", exact: true }).click();
     await page.getByRole("heading", { name: "Saved task" }).waitFor();
-    await page.getByText("No messages yet.", { exact: true }).waitFor();
+    await page.locator(".task-event-group:not([open]) > summary").filter({ hasText: "System context" }).waitFor();
     observe(label, "create-idle:start", submissions.at(-1).start, false);
     await page.getByRole("link", { name: "Summary", exact: true }).click();
     await page.getByText("No summary yet.", { exact: true }).waitFor();

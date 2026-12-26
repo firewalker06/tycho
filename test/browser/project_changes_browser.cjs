@@ -1,6 +1,6 @@
 "use strict";
 
-const { readCatalog, writeCatalog } = require("../support/local_state.cjs");
+const { readCatalog, writeCatalog, readDocument, writeDocument } = require("../support/local_state.cjs");
 
 const assert = require("node:assert/strict");
 const { execFileSync, spawn, spawnSync } = require("node:child_process");
@@ -133,6 +133,12 @@ exec /usr/bin/git "$@"
     TYCHO_CODEX_BIN: worker, TYCHO_GH_BIN: "/usr/bin/false",
   });
   else Object.assign(env, { TNEXT_STATE_DIR: state, TNEXT_PORT: String(port), TNEXT_CODEX: worker });
+
+  if (conversationMenu && !reference) {
+    const gh = path.join(wrapperDir, "gh");
+    fs.writeFileSync(gh, '#!/bin/sh\n[ "$1 $2" = "auth token" ] && echo fixture-token\n', { mode: 0o700 });
+    env.TNEXT_GH_BIN = gh;
+  }
 
   let child, stopped, diagnostic = "";
   function request(route, { method = "GET", data, auth = true } = {}) {
@@ -347,13 +353,37 @@ async function checkConversationMenu(browser, vm, width, height) {
   }
   try {
     const { agent } = await vm.json("/agents", 201, { method: "POST",
-      data: { project_key: "atlas", name: "Conversation menu fixture", prompt: "Fixture prompt", agent: "codex", start: false } });
+      data: { project_key: "atlas", name: "Conversation menu fixture", prompt: "Lifecycle worker held", agent: "codex", start: false } });
     const hash = "#agent/" + encodeURIComponent(agent.key);
     await page.goto(vm.base + "/ui" + hash);
-    await sampleMenu("active", ["Refresh conversation", "Open project", "New agent", "See diff",
-      "Conversation settings", "Loop session", "Edit agent", "Archive agent"]);
+    const labels = ["Refresh conversation", "Open project", "New agent", "See diff",
+      "Conversation settings", "Loop session", "Edit agent", "Archive agent"];
+    if (!reference) labels.splice(4, 0, "Review");
+    await sampleMenu("idle", labels);
     if (!reference) {
+      const system = page.locator(".task-event-group").filter({ hasText: "System context" });
+      const detail = (name, text) => item(name).locator("small").filter({ hasText: text }).waitFor();
+      await system.locator(":scope > summary").waitFor();
+      check("collapsed-context", await system.evaluate(group => !group.open));
+      await system.locator(":scope > summary").press("Enter");
+      await system.getByText(/Key: atlas/).waitFor();
+      await page.reload();
+      await system.locator(":scope > summary").waitFor();
+      check("one-context", await system.count(), 1);
+      await page.getByRole("button", { name: "Agent resources", exact: true }).waitFor();
       await trigger.press("ArrowDown");
+      const { git } = await vm.json(gitRoute + "status");
+      await detail("See diff", git.dirty_files + " dirty files");
+      await detail("Review", "No pull requests");
+      await detail("Open project", "Atlas");
+      await detail("New agent", "Atlas");
+      await detail("Conversation settings", "Custom");
+      await detail("Loop session", "Run on a short schedule");
+      await detail("Edit agent", agent.name);
+      await detail("Archive agent", agent.name);
+      check("icons", await menu.locator("svg[aria-hidden=true]").count(), 9);
+      check("archive-warning", await item("Archive agent").evaluate(node =>
+        getComputedStyle(node).color !== getComputedStyle(node.previousElementSibling).color));
       check("arrow-first-focus", await item("Refresh conversation").evaluate(element => document.activeElement === element));
       await page.keyboard.press("End");
       check("end-last-focus", await item("Archive agent").evaluate(element => document.activeElement === element));
@@ -387,6 +417,49 @@ async function checkConversationMenu(browser, vm, width, height) {
     await (reference ? page.getByRole("button", { name: "Close detail view", exact: true }).or(back) : back.first()).click();
     await waitForHash(hash);
     check("diff-returns-to-conversation", new URL(page.url()).hash, hash);
+    if (!reference) {
+      const state = path.dirname(vm.catalog);
+      const longName = "Long".repeat(40);
+      const { agent: other } = await vm.json("/agents", 201, { method: "POST",
+        data: { project_key: "nongit", name: longName, prompt: "Fixture prompt", agent: "codex", start: false } });
+      const record = readDocument(state, "agent", other.key);
+      delete record.project_context;
+      writeDocument(state, "agent", other.key, record);
+      const route = "/agents/" + other.key;
+      await vm.json(route + "/pull-requests", 201, { method: "POST",
+        data: { catalog_revision: 0, url: "https://github.com/example/fixture/pull/12" } });
+      await page.evaluate(key => { location.hash = "#agent/" + key; }, other.key);
+      await page.getByText("No messages yet.", { exact: true }).waitFor();
+      await sampleMenu("switched", labels);
+      await trigger.click();
+      await item("See diff").locator("small").filter({ hasText: "Workspace status unknown" }).waitFor();
+      await item("Review").locator("small").filter({ hasText: "1 pull request" }).waitFor();
+      check("new-target", await item("New agent").locator("small").textContent(), "Folder only");
+      check("long-name", await item("Archive agent").locator("small").textContent(), longName);
+      check("no-overflow", await menu.evaluate(node => node.scrollWidth === node.clientWidth));
+      await page.keyboard.press("Escape");
+      await vm.json(route + "/messages", 200, { method: "POST",
+        data: { prompt: "Lifecycle worker held", start: true, client_request_id: randomUUID() } });
+      await page.reload();
+      await trigger.waitFor();
+      await trigger.click();
+      await item("Archive agent").locator("small").filter({ hasText: "Stops run and archives" }).waitFor();
+      check("loop-disabled", await item("Loop session").getAttribute("aria-disabled"), "true");
+      check("edit-disabled", await item("Edit agent").getAttribute("aria-disabled"), "true");
+      await item("Review").locator("small").filter({ hasText: "1 pull request" }).waitFor();
+      await page.keyboard.press("Escape");
+      fs.writeFileSync(path.join(other.workspace, "release"), "");
+      await page.evaluate(key => { location.hash = "#agent/" + key; }, agent.key);
+      await page.getByRole("heading", { name: agent.name, exact: true }).waitFor();
+      await vm.json("/agents/" + agent.key + "/start", 200, { method: "POST", data: { client_request_id: randomUUID() } });
+      await page.reload();
+      await trigger.click();
+      await item("Conversation settings").locator("small").filter({ hasText: "Agent is running" }).waitFor();
+      await item("Review").locator("small").filter({ hasText: "No pull requests" }).waitFor();
+      await page.keyboard.press("Escape");
+      fs.writeFileSync(path.join(vm.workspace, "release"), "");
+      await page.getByText("Held result", { exact: true }).first().waitFor();
+    }
     await vm.json("/agents/" + agent.key, 200, { method: "DELETE" });
     await page.reload();
     await sampleMenu("archived", ["Refresh conversation", "Conversation settings"]);

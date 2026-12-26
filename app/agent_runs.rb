@@ -360,7 +360,9 @@ class TnextAgentRuns
     record = reconcile(record)
     events = live_run_events(record)
     snapshot = records
-    [200, [agent_with_links(record, projects, snapshot, events), run_blocks(record, projects, events, snapshot), project["name"] || project["key"]]]
+    agent = agent_with_links(record, projects, snapshot, events)
+    agent["template_name"] = TnextProjectDefaults.template(project, record["template_key"])&.fetch("name")
+    [200, [agent, run_blocks(record, projects, events, snapshot), project["name"] || project["key"]]]
   rescue JSON::ParserError, SystemCallError, IOError
     [503, { "error" => "Could not read agent results. Try again." }]
   end

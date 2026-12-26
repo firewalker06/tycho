@@ -1507,6 +1507,54 @@ module TnextTaskViews
           return panelPayload("conversation")?.body.querySelector("#task-conversation-settings");
         }
 
+        function updateSettingsLabel() {
+          byId("conversation-settings-label").textContent = conversationSettings()?.hidden === false
+            ? "Hide conversation settings" : "Conversation settings";
+        }
+
+        function updateMenuDetails(result) {
+          const { archived, projectKey, projectName, running, templateName, title, queued } = result.dataset;
+          const busy = running === "true";
+          const lifecycle = busy ? "Stops run and archives" : Number(queued) ? queued + " queued" : title;
+          byId("conversation-project-detail").textContent = projectName || projectKey;
+          byId("conversation-new-agent-detail").textContent = projectName || projectKey;
+          byId("conversation-settings-detail").textContent = archived === "true" ? "Archived read-only history"
+            : busy ? "Agent is running" : templateName || "Template";
+          byId("conversation-loop-detail").textContent = busy ? "Stop agent first" : "Run on a short schedule";
+          byId("conversation-edit-detail").textContent = busy ? "Stop agent first" : lifecycle;
+          byId("agent-archive-detail").textContent = lifecycle;
+        }
+
+        let menuRequest;
+        headerActions.addEventListener("toggle", () => {
+          menuRequest?.abort();
+          if (!headerActions.open) return;
+          menuRequest = new AbortController();
+          const { signal } = menuRequest;
+          const key = agentRoute(current)?.key;
+          const projectKey = fragment.firstElementChild?.dataset.projectKey;
+          const currentMenu = () => !signal.aborted && headerActions.open && agentRoute(current)?.key === key &&
+            fragment.firstElementChild?.dataset.projectKey === projectKey;
+          const diff = byId("conversation-diff-detail");
+          const review = byId("review-menu-detail");
+          if (headerAction("[data-conversation-diff]").getClientRects().length) {
+            diff.textContent = "Workspace status unknown";
+            request("/projects/" + segment(projectKey) + "/git/status", { signal }).then(({ git }) => {
+              if (!currentMenu() || git.truncated) return;
+              const count = git.dirty_files;
+              diff.textContent = git.dirty ? count + (count === 1 ? " dirty file" : " dirty files") : "Workspace clean";
+            }).catch(() => {});
+          }
+          if (headerAction("[data-review-menu]").getClientRects().length) {
+            review.textContent = "Pull requests unavailable";
+            request("/agents/" + segment(key) + "/pull-requests", { signal }).then(({ pull_requests }) => {
+              if (!currentMenu()) return;
+              const count = pull_requests.length;
+              review.textContent = count ? count + (count === 1 ? " pull request" : " pull requests") : "No pull requests · Attach one";
+            }).catch(() => {});
+          }
+        });
+
         function updateHeader() {
           const result = fragment.firstElementChild;
           heading.textContent = result?.dataset.title || "Agent";
@@ -1529,8 +1577,8 @@ module TnextTaskViews
           headerLink("[data-conversation-loop]", base && !peer && !scheduleKey ? base + "/loop" : "", running === "true");
           headerLink("[data-conversation-edit]", base && originalPeer !== "true" ? base + "/edit" : "", running === "true");
           headerAction("[data-agent-archive]").hidden = !base;
-          headerAction("[data-conversation-settings]").textContent = conversationSettings()?.hidden === false
-            ? "Hide conversation settings" : "Conversation settings";
+          updateSettingsLabel();
+          updateMenuDetails(result);
           const focused = document.activeElement;
           if (headerActions.open && focused.matches('[role="menuitem"]') && headerActions.contains(focused) &&
               (focused.hidden || focused.getAttribute("aria-disabled") === "true")) headerTrigger.focus({ preventScroll: true });
@@ -1575,7 +1623,7 @@ module TnextTaskViews
           closeHeaderActions();
           if (!settings) return;
           settings.hidden = !settings.hidden;
-          headerAction("[data-conversation-settings]").textContent = settings.hidden ? "Conversation settings" : "Hide conversation settings";
+          updateSettingsLabel();
           if (!settings.hidden) {
             panels.showConversation();
             settings.querySelector("#task-settings-title")?.focus({ preventScroll: true });

@@ -73,6 +73,8 @@ class TnextResultViews
     <<~HTML
       <div data-agent-result data-running="#{@agent["running"] == true}" data-title="#{escape(title)}" data-subtitle="#{escape(subtitle)}"
            data-archived="#{@agent["archived"] == true}" data-original-peer="#{@agent["original_peer"] == true}" data-recovery="#{@agent["context_replacement_pending"] || !@agent["context_replacement_recovery"].nil?}"
+           data-project-name="#{escape(@project_name)}" data-template-name="#{escape(@agent["template_name"] || @agent["template_key"])}"
+           data-queued="#{@agent.dig("prompt_queue", "pending_count").to_i}"
            data-project-key="#{escape(@agent["project_key"])}" data-schedule-key="#{escape(@schedule && @schedule["key"])}" data-status="#{escape(@agent["status"])}"
            data-revision="#{escape(@agent["state_revision"])}" data-run-id="#{escape(@agent["current_run_id"])}" data-unread-run="#{escape(unread_run)}"
            data-history-version="#{@history_version}"
