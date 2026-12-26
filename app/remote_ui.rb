@@ -147,10 +147,12 @@ class TnextUI
                 <summary role="button" aria-label="More actions" title="More actions" aria-haspopup="menu" aria-controls="shell-more-items" aria-expanded="false">#{icon("", '<circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle>')}</summary>
                 <div id="shell-more-items">
                   <div id="schedule-header-items"></div>
-                  <a id="more-settings" href="#settings" aria-label="Settings">#{icon(SETTINGS)}<span>Settings<small class="main-menu-note">Open app settings</small></span></a>
-                  <button id="shell-refresh" type="button" data-refresh>Refresh</button>
-                  <a id="more-hidden-projects" href="#settings/hidden" hidden>Hidden projects</a>
-                  <button id="recheck-settings" type="button" hidden>Recheck status</button>
+                  <a id="more-settings" href="#settings" aria-label="Settings">#{icon(SETTINGS)}<span>Settings<small>Open app settings</small></span></a>
+                  <button id="shell-refresh" type="button" data-refresh aria-label="Refresh">#{icon("M3 11a9 9 0 0 1 15-6l3 3 M21 2v6h-6 M21 13a9 9 0 0 1-15 6l-3-3 M3 22v-6h6")}<span>Refresh<small>Reload app data</small></span></button>
+                  <button id="more-notifications" type="button" aria-describedby="more-notifications-note" aria-label="Push notifications" hidden>#{icon("M5 10a7 7 0 0 1 14 0c0 5 2 6 2 7H3c0-1 2-2 2-7 M10 20a2 2 0 0 0 4 0")}<span>Push notifications<small id="more-notifications-note">Jump to browser alerts</small></span></button>
+                  <a id="more-hidden-projects" href="#settings/hidden" aria-label="Hidden projects" aria-describedby="hidden-project-count" hidden>#{icon("M2 2l20 20 M9 5a11 11 0 0 1 13 7l-3 4 M5 7l-3 5a11 11 0 0 0 14 6 M9 9a4 4 0 0 0 6 6")}<span>Hidden projects<small id="hidden-project-count">Manage visibility</small></span></a>
+                  <button id="more-catalogs" type="button" aria-describedby="more-catalogs-note" aria-label="Refresh harness catalogs" hidden>#{icon("M3 10a9 9 0 1 1 1 8 M3 4v6h6")}<span>Refresh harness catalogs<small id="more-catalogs-note">Reload models and efforts</small></span></button>
+                  <button id="recheck-settings" type="button" aria-label="Recheck status" aria-describedby="recheck-note" hidden>#{icon("M22 12h-4l-3 9L9 3l-3 9H2")}<span>Recheck status<small id="recheck-note">Refresh readiness</small></span></button>
                   <div id="shell-host-actions" hidden>
                     <button type="button" data-shell-host="update" hidden>#{icon("M12 3v12 M6 10l6 6 6-6 M4 17v4h16v-4")}<span>Update Tycho<small>Homebrew installation</small></span></button>
                     <button type="button" data-shell-host="restart" disabled>#{icon("M22 12a5 5 0 0 1-10 0 5 5 0 0 0-10 0 M7 20.7a5 5 0 0 1 5-8.7 5 5 0 0 0 5-8.6 M7 3.3a5 5 0 0 1 5 8.6 5 5 0 0 0 5 8.6", '<circle cx="12" cy="12" r="10"/>')}<span>Restart server<small>This host does not support restart</small></span></button>
@@ -629,7 +631,7 @@ class TnextUI
       let bootRetryTimer;
       let bootFailures = 0;
       const backdrop = mountBackdropSettings(byId("settings-view"), requestTask);
-      const shell = mountShellNavigation(requestTask, "/ui/fragments/settings", () => live.manual(), backdrop);
+      const shell = mountShellNavigation(requestTask, "/ui/fragments/settings", () => live.manual(), backdrop, checkAccess);
       const badge = mountUnreadBadge(byId("agent-switcher-trigger"));
       const createMenu = mountCreateMenu(() => runFeatureAction("agent", () => tasks.openQuickAgent()),
         () => !byId("agent-switcher").hidden);
@@ -704,13 +706,13 @@ class TnextUI
         settings() {
           const settings = byId("settings-view");
           mountConnectedServers(requestTask);
-          mountHarnessSettings(requestTask, settings);
+          const refreshCatalogs = mountHarnessSettings(requestTask, settings, shell.setHarnessBusy);
           mountConfigurationSettings(requestTask, settings);
           const refreshPush = mountPushSettings(settings, requestTask);
           mountSkillSettings(requestTask, settings);
           const syncAppearance = mountAppearanceSettings(settings);
           const syncStartup = mountStartupSettings(settings);
-          shell.setSettingsSync(() => { syncAppearance(); syncStartup(); }, refreshPush);
+          shell.setSettingsSync(() => { syncAppearance(); syncStartup(); }, refreshPush, refreshCatalogs);
         },
         schedules() {
           schedules = window.TnextScheduleBrowser({
@@ -776,6 +778,9 @@ class TnextUI
       }
 
       function paintFeatureStatus() {
+        if (routeFeatures.includes("settings") && !readyFeatures.has("settings")) {
+          shell.setSettingsFeaturePending(failedFeatures.has("settings"));
+        }
         const names = pendingAction ? [...routeFeatures, pendingAction.name] : routeFeatures;
         const failed = names.some(name => failedFeatures.has(name));
         const notificationFailed = routeFeatures.includes("notification") && failedFeatures.has("notification");
@@ -927,13 +932,16 @@ class TnextUI
         const key = projectRoute()?.key;
         const owned = /%2f/i.test(hash) || projects?.some(project => project.server_local === false);
         try {
-          const data = await requestTask(owned ? "/ui/fragments/catalog?view=projects" : "/projects");
+          let path = owned ? "/ui/fragments/catalog?view=projects" : "/projects";
+          if (app.dataset.view === "settings") path += (owned ? "&" : "?") + "include=hidden_count";
+          const data = await requestTask(path);
           if (revision !== projectRefresh || authorization !== credentialVersion || hash !== location.hash ||
               !projects || !Array.isArray(data.projects)) return;
           const gainedProjects = projects.length === 0 && data.projects.length > 0;
           const changedProject = key && projects.some(project => project.key === key) !==
             data.projects.some(project => project.key === key);
           projects = data.projects;
+          if (Number.isSafeInteger(data.hidden_count)) shell.setHiddenCount(data.hidden_count);
           tasks?.setProjects(projects.filter(project => !project.server_status || project.server_status === "online"));
           if (changedProject || (gainedProjects && app.dataset.view === "empty")) render();
         } catch { /* Retain the last successful catalog during transport recovery. */ }
@@ -956,7 +964,7 @@ class TnextUI
           jobs.push(tasks?.refresh(replace, !force && !catalog && !scheduleChanged, !force));
           jobs.push(changes?.refresh(Boolean(force)));
         }
-        if (force || (poll && !connected)) jobs.push(checkAccess());
+        if (force || catchUp || (poll && !connected && !checkingAccess)) jobs.push(checkAccess());
         if (force) jobs.push(shell.refreshSettings());
         await Promise.all(jobs);
         live.reschedule();
@@ -1217,6 +1225,7 @@ class TnextUI
         const promptWasHidden = auth.hidden || app.hidden;
         clearTimeout(bootRetryTimer);
         live.stop();
+        setSetupCapabilities(null);
         projects = null;
         failedFeatures.clear();
         catalogSubtitle = "";
@@ -1362,15 +1371,18 @@ class TnextUI
         shell.setHost(readiness?.setup?.server);
       }
       let checkingAccess = false;
+      let accessRevision = 0;
       async function checkAccess() {
-        if (!projects || pending || checkingAccess) return;
+        if (!projects || pending) return;
+        const revision = ++accessRevision;
+        const authorization = credentialVersion;
         checkingAccess = true;
-        try {
-          const response = await request("/setup/summary");
-          if (response.ok) setSetupCapabilities(await response.json());
-        }
-        catch { /* A connection fault can recover at the next check. */ }
-        finally { checkingAccess = false; }
+        const readiness = await requestTask("/setup/summary").catch(() => null);
+        if (revision !== accessRevision) return;
+        checkingAccess = false;
+        if (authorization !== credentialVersion || !projects) return;
+        if (readiness?.setup) setSetupCapabilities(readiness);
+        else shell.setHost(null, "Cannot check restart permission. Recheck status.");
       }
       addEventListener("storage", event => {
         if (event.key !== tokenKey && event.key !== null) return;

@@ -65,10 +65,11 @@ async function fixture({ codex = "/usr/bin/false", prompt = "Fixture only", tool
     assert.equal(response.status, status, `${method} ${route} ${JSON.stringify(payload).replaceAll(token, "[redacted]")}`);
     return payload;
   }
-  async function start() {
+  async function start({ restartable = false } = {}) {
     const command = reference ? [process.env.TYCHO_REFERENCE_RUBY || "ruby", path.join(source, "test/browser/project_creation_server.rb"),
       "serve", "--host", "127.0.0.1", "--port", String(port)]
       : target === "--ruby" ? [source, process.env.TYCHO_REBUILD_SOURCE || path.resolve(__dirname, "../../app/server.rb")] : [source];
+    if (!reference) env.TYCHO_ALLOW_RESTART = restartable ? "1" : "0";
     child = spawn(command[0], command.slice(1), { cwd: reference ? source : root, env });
     stopped = once(child, "close");
     for (const stream of [child.stdout, child.stderr]) stream.on("data", chunk => {

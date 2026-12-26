@@ -78,11 +78,9 @@ module TnextShellNavigation
         color: var(--muted); text-decoration: underline; font-size: 13px; border-radius: 8px;
       }
       #rail-settings[aria-current="page"] { color: var(--ink); }
-      #app:not([data-main-tab]) #more-settings { display: none; }
     }
     @media (prefers-reduced-motion: reduce) { #primary-nav { transition: none; } }
 
-    .main-menu-note { display: none; }
     #schedule-header-items { display: none; }
     #app[data-main-tab="schedules"] #schedule-header-items:not(:empty) { display: contents; }
     #app[data-main-tab] { --header-inset: 12px; }
@@ -112,27 +110,34 @@ module TnextShellNavigation
     #app[data-main-tab] #connection-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     #app[data-main-tab] #task-create-menu { top: calc(100% + 8px); width: min(210px, calc(100vw - 80px)); }
     #app[data-main-tab] #task-create-menu [role="menuitem"] { font-size: 15px; font-weight: 700; }
-    #app[data-main-tab] #shell-more-items {
-      display: grid; gap: 2px; top: calc(100% + 8px); right: 12px; min-width: 180px; max-width: min(64vw, 240px);
+    #app[data-view="settings"] > header:has(#shell-more[open]) { z-index: 4; }
+    #app:is([data-main-tab], [data-view="settings"]) #shell-more-items {
+      display: grid; gap: 2px; top: calc(100% + 8px); min-width: 180px;
       padding: 6px; background: color-mix(in srgb, var(--panel) 98%, transparent);
     }
-    #app[data-main-tab] #shell-more:not([open]) > #shell-more-items { display: none; }
-    #app[data-main-tab] #shell-more-items :is(a, button) {
+    #app[data-main-tab] #shell-more-items { right: 12px; max-width: min(64vw, 240px); }
+    #app[data-view="settings"] #shell-more-items {
+      width: min(260px, calc(100vw - 24px)); max-height: calc(100dvh - var(--top) - 66px);
+      overflow-y: auto; overscroll-behavior: contain;
+    }
+    #shell-more:not([open]) > #shell-more-items { display: none; }
+    #app:is([data-main-tab], [data-view="settings"]) #shell-more-items :is(a, button) {
       min-height: 42px; gap: 10px; text-align: left; background: transparent;
       font-size: 15px; font-weight: 700; line-height: 1.15;
     }
-    #app[data-main-tab] #shell-more-items :is(a, button):is(:hover, :focus-visible) { background: var(--selected); }
-    #app[data-main-tab] #shell-more-items :is(a, button) .icon { width: 20px; height: 20px; color: var(--muted); flex: 0 0 28px; }
+    #app[data-view="settings"] #shell-more-items :is(a, button) { min-height: 50px; padding-block: 8px; }
+    #app:is([data-main-tab], [data-view="settings"]) #shell-more-items :is(a, button):is(:hover, :focus-visible, [aria-current="page"]) { background: var(--selected); }
+    #app:is([data-main-tab], [data-view="settings"]) #shell-more-items .icon { width: 20px; height: 20px; color: var(--muted); flex: 0 0 28px; }
     #app[data-main-tab] #more-settings, #app[data-main-tab] #shell-host-actions button { min-height: 50px; }
-    #app[data-main-tab] #shell-more-items small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; font-weight: 400; }
+    #shell-more-items small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; font-weight: 400; }
     #shell-host-actions {
       --restart-danger: var(--theme-danger, #ff5555);
       border-top: 1px solid var(--border); padding-top: 4px; margin-top: 4px;
     }
     :root[data-appearance="light"] #shell-host-actions { --restart-danger: var(--theme-danger, #8c3045); }
-    #app[data-main-tab] #shell-host-actions [data-shell-host="restart"]:enabled,
-    #app[data-main-tab] #shell-host-actions [data-shell-host="restart"]:enabled .icon { color: var(--restart-danger); }
-    #shell-host-actions button:disabled { color: var(--muted); opacity: 1; cursor: default; }
+    #app:is([data-main-tab], [data-view="settings"]) #shell-host-actions [data-shell-host="restart"]:enabled,
+    #app:is([data-main-tab], [data-view="settings"]) #shell-host-actions [data-shell-host="restart"]:enabled .icon { color: var(--restart-danger); }
+    #shell-more-items button:disabled { color: var(--muted); opacity: 1; cursor: default; }
     #shell-host-dialog {
       width: min(420px, calc(100% - 24px)); padding: 18px; border: 1px solid var(--border);
       border-radius: 10px; color: var(--ink); background: var(--panel); box-shadow: var(--shadow);
@@ -161,7 +166,7 @@ module TnextShellNavigation
         error.status === 408 || error.status === 429;
     }
 
-    function mountShellNavigation(request, settingsPath, refresh, backdrop) {
+    function mountShellNavigation(request, settingsPath, refresh, backdrop, checkAccess) {
       const byId = id => document.getElementById(id);
       const app = byId("app");
       const header = app.querySelector("header");
@@ -174,20 +179,35 @@ module TnextShellNavigation
       const hostActions = byId("shell-host-actions");
       const hostDialog = byId("shell-host-dialog");
       const hostConfirm = byId("shell-host-confirm");
+      const hostMessage = byId("shell-host-message");
       let host;
+      let hostFailure = "";
+      let hostChangePending = false;
       const moreSettings = byId("more-settings");
+      const notifications = byId("more-notifications");
+      const catalogs = byId("more-catalogs");
       const moreHiddenProjects = byId("more-hidden-projects");
+      const hiddenCount = byId("hidden-project-count");
+      const shortcuts = [notifications, catalogs].map(button => {
+        const note = button.querySelector("small");
+        return { button, note, description: note.textContent };
+      });
       const recheck = byId("recheck-settings");
+      const recheckNote = byId("recheck-note");
+      let settingsReason = "";
+      let harnessReason = "";
       const refreshButton = byId("shell-refresh");
       const settings = byId("settings-view");
       let syncSettings;
       let refreshNotificationSettings;
+      let refreshCatalogs;
       const settingsStatus = byId("settings-status");
       const settingsRetry = byId("retry-settings");
       const mobile = matchMedia("(max-width: 1099px)");
       let lastScroll = 0;
       let activeSettings = false;
       let requestId = 0;
+      let countRevision = 0;
       let retryTimer;
       let failures = 0;
       let selectedScroll;
@@ -210,14 +230,60 @@ module TnextShellNavigation
         if (more.hidden) closeMore();
       }
 
-      function setHost(value) {
+      function hostBlocker(action) {
+        if (hostFailure) return hostFailure;
+        if (!host?.restartable) return "This host does not support restart";
+        if (action === "update" && !host.update?.available) return "Update unavailable on this host";
+        return "";
+      }
+
+      function updateHostConfirmation() {
+        if (hostChangePending) return;
+        const restart = hostConfirm.dataset.action === "restart";
+        const reason = hostBlocker(hostConfirm.dataset.action);
+        hostConfirm.disabled = Boolean(reason);
+        hostMessage.textContent = reason || (restart
+          ? "The Remote UI will disconnect briefly, reconnect when the server is ready, and preserve persisted agent state."
+          : "Update the host and reconnect to the Remote UI.");
+      }
+
+      function setHost(value, failure = "") {
         host = value;
+        hostFailure = failure;
         const restart = hostActions.querySelector('[data-shell-host="restart"]');
-        restart.disabled = !host?.restartable;
-        const note = host?.restartable ? "Reload Remote UI" : "This host does not support restart";
+        const reason = hostBlocker("restart");
+        restart.disabled = Boolean(reason);
+        const note = reason || "Reload Remote UI";
         if (restart.querySelector("small").textContent !== note) restart.querySelector("small").textContent = note;
         hostActions.querySelector('[data-shell-host="update"]').hidden = !host?.update?.available;
-        hostActions.hidden = !host || !app.hasAttribute("data-main-tab");
+        hostActions.hidden = (!host && !hostFailure) || (app.dataset.view !== "settings" && !app.hasAttribute("data-main-tab"));
+        if (!host && !hostFailure) {
+          hostConfirm.disabled = true;
+          hostDialog.close();
+        } else if (hostDialog.open) {
+          updateHostConfirmation();
+        }
+      }
+
+      function setHiddenCount(count) {
+        countRevision++;
+        hiddenCount.textContent = count == null ? "Manage visibility" : count + " hidden";
+      }
+
+      function setShortcutReason(reason) {
+        settingsReason = reason;
+        for (const { button, note, description } of shortcuts) {
+          const unavailable = reason || (button === catalogs && harnessReason);
+          button.disabled = Boolean(unavailable);
+          note.textContent = unavailable || description;
+        }
+      }
+
+      function setSettingsFeaturePending(failed) {
+        const reason = failed ? "Settings script failed. Select Retry." : "Loading Settings…";
+        recheck.disabled = true;
+        recheckNote.textContent = reason;
+        setShortcutReason(reason);
       }
 
       function update(tab, { detail, empty, ready }) {
@@ -228,7 +294,8 @@ module TnextShellNavigation
         const mainTab = headerNavVisible && !inSettings;
         if (mainTab) app.dataset.mainTab = tab;
         else delete app.dataset.mainTab;
-        hostActions.hidden = !mainTab || !host;
+        hostActions.hidden = (!host && !hostFailure) || (!mainTab && !inSettings);
+        moreSettings.querySelector("small").textContent = inSettings ? "Current view" : "Open app settings";
         refreshButton.hidden = mainTab;
         const menuLabel = mainTab ? tab === "schedules" ? "Schedules actions" : "Settings actions" : "More actions";
         moreButton.setAttribute("aria-label", menuLabel);
@@ -242,7 +309,12 @@ module TnextShellNavigation
           menu.removeAttribute("role");
           moreSettings.removeAttribute("role");
         }
+        hostActions.querySelectorAll("button").forEach(button => {
+          if (mainTab) button.setAttribute("role", "menuitem");
+          else button.removeAttribute("role");
+        });
         recheck.hidden = !inSettings;
+        notifications.hidden = catalogs.hidden = !inSettings;
         moreHiddenProjects.hidden = !inSettings;
         nav.querySelectorAll("a").forEach(link => current(link, link.hash === "#" + tab, "page"));
         current(railSettings, inSettings, "page");
@@ -254,15 +326,20 @@ module TnextShellNavigation
       async function readSettings(retain = false) {
         clearTimeout(retryTimer);
         const id = ++requestId;
+        const countAtStart = countRevision;
         if (!retain || settings.hidden) settingsStatus.hidden = false;
         settingsRetry.hidden = true;
         settingsStatus.querySelector("p").textContent = "Loading Settings…";
+        if (settings.hidden) setShortcutReason("Loading Settings…");
         try {
           const html = await request(settingsPath, { accept: "text/html" });
           if (id !== requestId) return;
           const template = document.createElement("template");
           template.innerHTML = html;
           if (!template.content.querySelector("#settings-connection")) throw new Error("Settings response is unavailable.");
+          if (countAtStart === countRevision) {
+            setHiddenCount(template.content.querySelector(".settings-section-nav")?.dataset.hiddenProjects);
+          }
           const selected = settings.querySelector('[aria-current="location"]')?.dataset.settingsJump;
           const appearance = settings.querySelector("#settings-appearance");
           // These panels maintain browser state between Settings reads.
@@ -275,6 +352,7 @@ module TnextShellNavigation
           }
           if (selected) markSection(selected);
           settings.hidden = false;
+          setShortcutReason("");
           settingsStatus.hidden = true;
           failures = 0;
           byId("connection-text").textContent = "Host / Connected / refreshed just now";
@@ -284,6 +362,7 @@ module TnextShellNavigation
           settingsStatus.querySelector("p").textContent = "Could not load Settings. " + error.message;
           settingsStatus.hidden = false;
           settingsRetry.hidden = false;
+          if (settings.hidden) setShortcutReason("Settings unavailable. Select Retry.");
           if (canRetryShellRead(error)) byId("connection-text").textContent = "Host / Offline";
           if (canRetryShellRead(error)) {
             const delay = Math.min(30000, 2000 * 2 ** Math.min(failures++, 4));
@@ -296,13 +375,19 @@ module TnextShellNavigation
         if (active === activeSettings) return;
         activeSettings = active;
         syncMore();
-        if (active) return readSettings();
+        if (active) {
+          recheck.disabled = false;
+          recheckNote.textContent = "Refresh readiness";
+          return readSettings();
+        }
         ++requestId;
         clearTimeout(retryTimer);
         clearTimeout(copyTimer);
         selectedScroll = undefined;
         failures = 0;
         settings.hidden = settingsStatus.hidden = true;
+        setShortcutReason("Loading Settings…");
+        setHiddenCount(null);
         settings.replaceChildren();
       }
 
@@ -399,38 +484,52 @@ module TnextShellNavigation
       document.addEventListener("visibilitychange", resumeSettings);
       addEventListener("online", resumeSettings);
       refreshButton.addEventListener("click", () => { closeMore(true); void refresh(); });
-      recheck.addEventListener("click", () => { closeMore(true); void readSettings(true); });
+      notifications.addEventListener("click", () => {
+        closeMore();
+        settings.querySelector('[data-settings-jump="notifications"]').click();
+      });
+      catalogs.addEventListener("click", () => {
+        closeMore();
+        settings.querySelector('[data-settings-jump="automation"]').click();
+        refreshCatalogs();
+      });
+      recheck.addEventListener("click", () => {
+        closeMore(true);
+        void checkAccess();
+        void readSettings(true);
+      });
       moreSettings.addEventListener("click", () => closeMore(true));
       hostActions.querySelectorAll("button").forEach(button => {
-        button.setAttribute("role", "menuitem");
         button.addEventListener("click", () => {
           closeMore(true);
           const restart = button.dataset.shellHost === "restart";
           hostConfirm.dataset.action = button.dataset.shellHost;
           hostConfirm.textContent = restart ? "Restart server" : "Update Tycho";
           byId("shell-host-title").textContent = restart ? "Restart Tycho Remote?" : "Update Tycho?";
-          byId("shell-host-message").textContent = restart
-            ? "The Remote UI will disconnect briefly, reconnect when the server is ready, and preserve persisted agent state."
-            : "Update the host and reconnect to the Remote UI.";
+          updateHostConfirmation();
           hostDialog.showModal();
         });
       });
       hostConfirm.addEventListener("click", async () => {
         const action = hostConfirm.dataset.action;
-        if (hostConfirm.disabled || !host?.restartable || (action === "update" && !host.update?.available)) return;
-        hostConfirm.disabled = true;
-        byId("shell-host-message").textContent = action === "restart" ? "Restarting Remote…" : "Updating Tycho…";
+        if (hostConfirm.disabled || hostBlocker(action)) return;
+        hostChangePending = hostConfirm.disabled = true;
+        hostMessage.textContent = action === "restart" ? "Restarting Remote…" : "Updating Tycho…";
         try { await applyHostChange(request, action, host.instance); }
-        catch (error) { byId("shell-host-message").textContent = error.message; }
-        finally { hostConfirm.disabled = false; }
+        catch (error) { hostMessage.textContent = error.message; }
+        finally {
+          hostChangePending = false;
+          if (hostBlocker(action)) updateHostConfirmation();
+          else hostConfirm.disabled = false;
+        }
       });
       const enabledItems = () => [...menu.querySelectorAll("a, button:not(:disabled)")].filter(el => el.checkVisibility());
       more.addEventListener("toggle", () => {
         moreButton.setAttribute("aria-expanded", String(more.open));
-        if (more.open && app.hasAttribute("data-main-tab") && document.activeElement === moreButton) enabledItems()[0]?.focus();
+        if (more.open && document.activeElement === moreButton) enabledItems()[0]?.focus();
       });
       more.addEventListener("keydown", event => {
-        if (!app.hasAttribute("data-main-tab") || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+        if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
         event.preventDefault();
         more.open = true;
         const items = enabledItems();
@@ -480,10 +579,15 @@ module TnextShellNavigation
       mobile.addEventListener("change", () => { syncMore(); syncSection(); });
       new ResizeObserver(() => app.style.setProperty("--shell-header-height", header.offsetHeight + "px")).observe(header);
       return {
-        update, setHost, showSettings,
-        setSettingsSync(sync, refreshNotifications) {
+        update, setHost, setHiddenCount, showSettings, setSettingsFeaturePending,
+        setHarnessBusy(reason) {
+          harnessReason = reason;
+          setShortcutReason(settingsReason);
+        },
+        setSettingsSync(sync, refreshNotifications, refreshHarnesses) {
           syncSettings = sync;
           refreshNotificationSettings = refreshNotifications;
+          refreshCatalogs = refreshHarnesses;
         },
         refreshSettings: () => activeSettings && readSettings(true)
       };

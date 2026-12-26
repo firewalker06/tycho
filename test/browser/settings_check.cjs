@@ -437,6 +437,95 @@ async function appearance(page, expectRoot, vm) {
     ["dracula", sample.id, "builtin:cyberpunk", 200, "WEBP"]);
 }
 
+async function settingsMenu(page, vm) {
+  const more = page.getByRole("button", { name: "More actions", exact: true });
+  const menu = page.locator("#shell-more-items");
+  const restart = menu.getByRole("button", { name: /^Restart server/ });
+  const current = menu.getByRole("link", { name: "Settings", exact: true });
+  const action = name => menu.getByRole("button", { name, exact: true });
+  const requests = [];
+  page.on("request", request => requests.push(new URL(request.url()).pathname));
+  const use = async (name, path) => {
+    await more.click();
+    const response = page.waitForResponse(reply => new URL(reply.url()).pathname === path && reply.ok());
+    await action(name).click();
+    await (await response).finished();
+  };
+  await page.goto(vm.base + "/ui#settings");
+  await page.locator(".settings-section-nav").waitFor();
+  await more.press("ArrowDown");
+  await current.waitFor();
+  assert.equal(await current.getAttribute("aria-current"), "page");
+  assert.equal(await current.evaluate(node => document.activeElement === node), true);
+  assert.equal(await menu.locator("svg:visible").count(), 7);
+  assert.equal(await menu.locator("small:visible").count(), 7);
+  assert.equal(await menu.getByRole("link", { name: "Hidden projects" }).innerText(), "Hidden projects\n0 hidden");
+  assert(await restart.isDisabled());
+  assert.match(await restart.innerText(), /This host does not support restart/);
+  await page.keyboard.press("Escape");
+  assert(await more.evaluate(node => document.activeElement === node));
+  await more.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  assert(await action("Push notifications").evaluate(node => document.activeElement === node));
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator('[aria-current="location"]').innerText(), "Notifications");
+  assert(await page.locator("#settings-notifications-heading").evaluate(node => document.activeElement === node));
+
+  await use("Recheck status", "/ui/fragments/settings");
+  await use("Refresh", "/projects");
+  assert(!requests.includes("/setup/harnesses/refresh"));
+  await use("Refresh harness catalogs", "/setup/harnesses/refresh");
+  await page.getByText("Harnesses refreshed.", { exact: true }).waitFor();
+  assert.equal(requests.filter(path => path === "/setup/harnesses/refresh").length, 1);
+  assert.equal(await page.locator('[aria-current="location"]').innerText(), "Automation");
+
+  await page.route("**/setup/summary", async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.setup.server.restartable = true;
+    await route.fulfill({ response, json });
+  });
+  await page.route("**/server/restart", route => route.fulfill({ status: 409, json: { error: "Fixture restart" } }));
+  await use("Recheck status", "/ui/fragments/settings");
+  await more.click();
+  await restart.getByText("Reload Remote UI").waitFor();
+  assert(await restart.isEnabled());
+  await page.keyboard.press("Escape");
+  await page.route("**/setup/summary", route => route.fulfill({ status: 503 }), { times: 1 });
+  await use("Recheck status", "/ui/fragments/settings");
+  await more.click();
+  await restart.getByText("Cannot check restart permission. Recheck status.").waitFor({ timeout: 5000 });
+  assert(await restart.isDisabled());
+  await page.keyboard.press("Escape");
+  await use("Recheck status", "/ui/fragments/settings");
+  await more.click();
+  await restart.getByText("Reload Remote UI").waitFor();
+  assert(await restart.isEnabled());
+  assert(await restart.evaluate(button => {
+    const color = getComputedStyle(button).color;
+    return color === getComputedStyle(button.querySelector(".icon")).color
+      && color !== getComputedStyle(button.querySelector("small")).color;
+  }));
+  await restart.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  assert(!requests.includes("/server/restart"));
+  await more.click();
+  await restart.click();
+  await dialog.getByRole("button", { name: "Restart server" }).click();
+  await dialog.getByText("Fixture restart").waitFor();
+  assert.equal(requests.filter(path => path === "/server/restart").length, 1);
+  await page.unroute("**/setup/summary");
+  await page.unroute("**/server/restart");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await use("Recheck status", "/ui/fragments/settings");
+  await more.click();
+  await restart.getByText("This host does not support restart").waitFor();
+  assert(await restart.isDisabled());
+  await page.keyboard.press("Escape");
+}
+
 async function automation(page, vm, results) {
   const goSettings = async () => {
     await page.goto(vm.base + "/ui#settings");
@@ -577,6 +666,7 @@ async function main() {
               await appearance(page, expectRoot, vm);
             }
             await automation(page, vm, results);
+            await settingsMenu(page, vm);
           } finally { await context.close(); }
         }
         const each = (name, observed, expected) =>

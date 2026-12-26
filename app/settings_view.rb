@@ -36,20 +36,22 @@ class TnextSettingsView
   end
 
   def render
+    state = TnextProjectCatalog.read_state(@catalog_path)
+    hidden = state.fetch("projects").count { |project| TnextProjectCatalog.hidden?(state, project) }
     jumps = SECTIONS.map do |pair|
       key, title = pair
       current = key == "connection" ? "location" : "false"
       %(<button type="button" data-settings-jump="#{key}" aria-controls="settings-#{key}" aria-current="#{current}">#{title}</button>)
     end.join
     <<~HTML
-      <nav class="settings-section-nav ui-section-nav" aria-label="Jump to Settings section">#{jumps}</nav>
+      <nav class="settings-section-nav ui-section-nav" aria-label="Jump to Settings section" data-hidden-projects="#{hidden}">#{jumps}</nav>
       <p class="settings-feedback" role="status" data-settings-feedback></p>
       #{section("connection", "Connection", @connection.connection)}
       #{TnextServerViews.section(@peers.metadata)}
       #{section("notifications", "Notifications", TnextPushBrowser::SETTINGS)}
       #{section("automation", "Automation", session_loops + TnextHarnessSettingsView.automation(self))}
       #{section("skills", "Skills", %(<div data-skill-settings>#{TnextSkillViews.render(TnextSkills.statuses(@harnesses))}</div>))}
-      #{section("configuration", "Configuration", configuration)}
+      #{section("configuration", "Configuration", configuration(state))}
     HTML
   end
 
@@ -71,14 +73,14 @@ class TnextSettingsView
 
   private
 
-  def configuration
+  def configuration(state)
     <<~HTML
       #{TnextAppearanceView.render}
       <div class="settings-config-grid">
-        <div>#{TnextHarnessSettingsView.quick_default(TnextSetupRoutes.quick_settings(@catalog_path))}</div>
+        <div>#{TnextHarnessSettingsView.quick_default(TnextSetupRoutes.quick_settings(@catalog_path, state))}</div>
         #{response_style}
       </div>
-      #{@connection.project_facts}
+      #{@connection.project_facts(state)}
       #{@connection.storage_details}
     HTML
   end
