@@ -4,6 +4,7 @@ require_relative "cli_client"
 require_relative "cli_harness_list"
 require_relative "backdrop_library"
 require_relative "asset_backup"
+require_relative "agent_runs"
 
 module TnextCLI
   HELP_HEADER = <<~TEXT
@@ -100,7 +101,15 @@ module TnextCLI
     if action == "doctor"
       setup = client.setup
       result = { "ok" => true, "doctor" => "host connectivity", "server" => server, "setup" => setup }
-      message = "Tycho Next doctor: #{server} reachable."
+      message = +"Tycho Next doctor: #{server} reachable."
+      if server == "local"
+        gaps = TnextAgentRuns.uncollected_worker_logs(TnextRuntimeConfig.state_dir)
+        result["uncollected_worker_logs"] = gaps
+        gaps.each do |gap|
+          message << "\nAgent #{gap['agent_key']} run #{gap['run_id']}\n#{gap['file']}\n" \
+                     "Saved offset #{gap['saved_offset']} bytes. #{gap['remaining_bytes']} bytes remaining."
+        end
+      end
     else
       path = action == "restart" ? "/server/restart" : "/update"
       reply = client.request("POST", path, action == "update" ? "12" : "5")
