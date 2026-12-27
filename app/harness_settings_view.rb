@@ -136,7 +136,7 @@ module TnextHarnessSettingsView
     end.join
     options += option(key, "#{key} · Unavailable", true) if key && projects.none? { |project| project["key"] == key }
     <<~HTML
-      <form id="setup-quick-default">
+      <form id="setup-quick-default" data-revision="#{config.fetch("revision")}">
         <h3>Quick Agent</h3>
         <label>Default project
           <select name="default_project_key">

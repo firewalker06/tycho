@@ -194,6 +194,7 @@ HOST_CHECKS = {
   ],
   "appearance" => [
     ["Appearance, palettes and gallery", "browser/appearance_browser.cjs", :executable],
+    offline_http("Asset backup CLI", "http/backup_cli.cjs", :executable),
     offline_http("Backdrop API and protected image files", "http/backdrop_http.cjs", :executable),
     ["Backdrop, boot and attachment appearance", "browser/backdrop_browser.cjs", :executable]
   ],

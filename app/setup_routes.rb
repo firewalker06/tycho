@@ -48,8 +48,7 @@ module TnextSetupRoutes
         raise TnextProjects::RequestError.new("Default project must be a project key or blank")
       end
 
-      save_default(catalog_path, key)
-      payload = { "quick_agent" => quick_settings(catalog_path) }
+      payload = { "quick_agent" => save_default(catalog_path, key, body["revision"]) }
     elsif method == "POST" && path == "/setup/welcome"
       object(client, request)
       TnextHost.write_json(client, 201, { "project" => TnextWelcome.create(catalog_path) })
@@ -91,8 +90,10 @@ module TnextSetupRoutes
     style = TnextResponseStyle.new(File.dirname(catalog_path))
     data = case request.method
     when "GET" then style.settings
-    when "DELETE" then style.remove
-    else style.save(object(client, request)["content"])
+    when "DELETE" then style.remove(object(client, request)["revision"])
+    else
+      body = object(client, request)
+      style.save(body["content"], body["revision"])
     end
     TnextHost.write_json(client, 200, { "response_style" => data })
     true
@@ -140,13 +141,17 @@ module TnextSetupRoutes
     choices = projects.sort_by { |project| [project["name"].downcase, project["key"]] }.map do |project|
       { "key" => project["key"], "name" => project["name"] }
     end
-    { "default_project_key" => saved, "effective_project_key" => chosen && chosen["key"], "projects" => choices }
+    { "revision" => Digest::SHA256.hexdigest(JSON.generate(saved)),
+      "default_project_key" => saved, "effective_project_key" => chosen && chosen["key"], "projects" => choices }
   end
 
-  def self.save_default(catalog_path, key)
+  def self.save_default(catalog_path, key, revision)
     TnextProjectCatalog.transaction(catalog_path) do
       key = key.to_s.strip
       state = TnextProjectCatalog.read_state(catalog_path)
+      unless revision == quick_settings(catalog_path, state)["revision"]
+        raise TnextProjects::RequestError.new("Settings changed. Reload saved settings to keep your draft.", 409)
+      end
       if !key.empty? && !eligible_projects(state).any? { |project| project["key"] == key }
         raise TnextProjects::RequestError.new("Choose a visible project with an available workspace")
       end
@@ -155,6 +160,7 @@ module TnextSetupRoutes
       config = {} unless config.is_a?(Hash)
       state["quick_agent"] = config.merge("default_project_key" => key.empty? ? nil : key)
       TnextProjects.save_catalog(catalog_path, state)
+      quick_settings(catalog_path, state)
     end
   end
 end
