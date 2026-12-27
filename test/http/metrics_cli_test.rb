@@ -56,6 +56,21 @@ def set_run_timestamps(host, agent_key, started_at, finished_at)
   state.save_agent(record)
 end
 
+def check_resumed_estimates(command)
+  with_host(command) do |host|
+    host.start
+    env = host.env.merge("TYCHO_PORT" => URI(host.origin).port.to_s)
+    { "gpt-5.6-luna" => 0.0000368, "gpt-5.6-terra" => 0.000368 }.each do |model, expected|
+      agent = host.terminal(host.create(model: model))
+      host.send_prompt(agent, "Resume")
+      resumed = host.terminal(agent, 2)
+      equal(agent["session_id"], resumed["session_id"])
+      summary = metrics_json(command, env, "query", "--agent", agent["key"]).fetch("summary")
+      close_amount(summary.fetch("known_estimated_cost_usd"), 2 * expected)
+    end
+  end
+end
+
 def check_metrics(command)
   with_host(command) do |host|
     host.start
@@ -196,5 +211,6 @@ if Gem.win_platform?
   exit
 end
 check_metrics(command)
+check_resumed_estimates(command)
 check_server(command)
 puts "PASS metrics CLI: query filters, time zone boundaries, JSON output and the retired backfill command"

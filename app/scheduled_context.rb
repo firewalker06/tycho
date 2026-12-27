@@ -31,7 +31,7 @@ module TnextScheduledContext
         validate_context_target(record, source)
         source = @runs.scheduled_context_source(options)
         system_message = record["system_message"].to_s
-        system_message = self.class.system_prompt(record["name"] || key) if system_message.empty?
+        system_message = system_prompt(record["name"] || key) if system_message.empty?
         operation = {
           "request_id" => id, "options" => options, "source_run_id" => source["current_run_id"],
           "params" => @runs.scheduled_context_parameters(source, options, id), "system_message" => system_message

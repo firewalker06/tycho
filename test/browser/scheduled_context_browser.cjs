@@ -24,7 +24,7 @@ require "securerandom"
 exit(puts("codex-fixture 1.0")) if ARGV.include?("--version")
 abort unless ARGV.first == "exec"
 $stdout.sync = true
-prompt = STDIN.read
+prompt = STDIN.read.force_encoding("UTF-8")
 resume = ARGV[1] == "resume"
 session = resume ? ARGV[-3] : SecureRandom.uuid
 handoff = prompt.include?("Continue from a fresh context.")
@@ -82,7 +82,7 @@ async function portNumber() {
   return port;
 }
 
-async function fixture() {
+async function fixture(hooks) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "tnext-scheduled-context-"));
   const home = path.join(root, "home");
   const state = path.join(root, "state");
@@ -98,6 +98,10 @@ async function fixture() {
   fs.writeFileSync(path.join(root, "hq.yml"), JSON.stringify(catalog));
   fs.writeFileSync(path.join(root, "schedules.yml"), "schedules: []\n");
   const env = { HOME: home, TMPDIR: root, PATH: toolPath, TZ: "UTC" };
+  if (hooks) {
+    env.TYCHO_HOOKS_PATH = path.join(root, "hooks.yml");
+    fs.writeFileSync(env.TYCHO_HOOKS_PATH, JSON.stringify({ hooks }));
+  }
   if (original) {
     Object.assign(env, {
       GEM_PATH: execFileSync(ruby, ["-e", 'puts Gem.path.join(":")'], { encoding: "utf8" }).trim(),
@@ -167,7 +171,41 @@ async function fixture() {
     else fs.rmSync(root, { force: true, recursive: true });
   };
   try { await start(); } catch (error) { await close(); throw error; }
-  return { api, origin, token, state, touch, launches, agent, schedule, settled, seed, start, stop, close };
+  return { api, origin, token, state, root, touch, launches, agent, schedule, settled, seed, start, stop, close };
+}
+
+async function hookCases() {
+  const handlers = ["valid", "invalid", "failure", "timeout"].map(mode => ({
+    command: "ruby handler.rb", env: { MODE: mode }, blocking: true, timeout: 1
+  }));
+  const f = await fixture({ "agent.inquiry.available": handlers });
+  try {
+    fs.writeFileSync(path.join(f.root, "handler.rb"), `
+      require "json"
+      data = JSON.parse(STDIN.read)
+      abort unless data["agent_key"] == ENV["TYCHO_AGENT_KEY"] && ENV["TYCHO_EVENT"] == "agent.inquiry.available"
+      mode = ENV["MODE"]
+      exit if File.read("mode") != mode
+      File.write("handled", mode)
+      sleep 8 if mode == "timeout"
+      puts(mode == "invalid" ? "invalid" : JSON.generate("answer" => "Continue"))
+      exit 1 if mode == "failure"
+    `);
+    for (const mode of ["failure", "invalid", "timeout", "valid"]) {
+      fs.writeFileSync(path.join(f.root, "mode"), mode);
+      const key = await f.seed(mode, "Ask fixture", false);
+      await until(mode, () => fs.existsSync(path.join(f.root, "handled")) && fs.readFileSync(path.join(f.root, "handled"), "utf8") === mode);
+      if (mode === "valid") {
+        await until("hook answer", async () => (await f.agent(key)).run_count === 2 && f.launches().some(row => row.resume));
+        assert.equal(f.launches().filter(row => row.resume && row.prompt.includes("Continue")).length, 1);
+      } else {
+        await delay(1200);
+        const agent = await f.agent(key);
+        assert.equal(agent.run_count, 1);
+        assert.equal(agent.latest_inquiry.message, "Which fixture option?");
+      }
+    }
+  } finally { await f.close(); }
 }
 
 function cloneRequest(key, handoff) {
@@ -254,6 +292,45 @@ async function browserCase(browser, width, handoff) {
     assert.deepEqual(errors, []);
     console.log(JSON.stringify({ case: name, width, clone: 201, history: "archived and readable", timingAndCounts: "preserved",
       plannedWorkerLaunches: f.launches().length, nextRun: handoff ? "resumed handoff session" : "started fresh session", pageErrors: errors.length }));
+  } finally {
+    await context.close();
+    await f.close();
+  }
+}
+
+async function keepPendingSource(browser, width, inquiry) {
+  const f = await fixture();
+  const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 },
+    isMobile: width === 390, hasTouch: width === 390, colorScheme: "dark", reducedMotion: "reduce" });
+  try {
+    const key = inquiry ? "question" : "queued";
+    const source = await f.seed(key, inquiry ? "Ask fixture" : "Recurring fixture", false);
+    await f.settled(source, inquiry ? "awaiting-input" : "succeeded");
+    if (!inquiry) await f.api("/agents/" + source + "/messages", { prompt: "Pending work", delay: 3600 }, 202);
+    const page = await context.newPage();
+    await page.goto(f.origin + "/ui#agent/" + source);
+    await page.getByLabel("Remote token").fill(f.token);
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    const action = page.getByText("Start New", { exact: true });
+    await action.waitFor();
+    await page.reload();
+    await action.waitFor();
+    const response = page.waitForResponse(r => r.url().endsWith("/agents/" + source + "/clone"));
+    await action.click();
+    const result = await response;
+    const request = result.request().postDataJSON();
+    assert.equal(request.archive_source, false);
+    assert.notEqual(request.replace_schedule_target, true);
+    assert.equal(result.status(), 201);
+    const candidate = (await result.json()).agent.key;
+    await page.waitForURL(url => url.hash.endsWith(candidate));
+    await page.reload();
+    const saved = await f.agent(source);
+    assert.equal(saved.archived, false);
+    assert.equal((await f.schedule(key)).last_target_key, source);
+    assert.equal((await f.api("/agents")).agents.length, 2);
+    if (inquiry) assert.equal(saved.latest_inquiry.message, "Which fixture option?");
+    else assert.equal(saved.prompt_queue.entries[0].prompt, "Pending work");
   } finally {
     await context.close();
     await f.close();
@@ -347,7 +424,7 @@ async function rebuildRecovery(lateWork, failStart = false) {
     if (lateWork || failStart) {
       await until("replacement requires recovery", async () => (await f.agent(candidate)).context_replacement_recovery);
       const retry = "/agents/" + candidate + "/context-replacement-recovery";
-      if (lateWork) await f.api(retry + "/clear", {}, 409);
+      if (lateWork) await f.settled(candidate, "stopped");
       await f.api(retry + "/retry", {});
       assert.equal((await f.agent(candidate)).running, false);
       assert.equal((await f.agent(candidate)).context_replacement_recovery, undefined);
@@ -533,13 +610,20 @@ async function cloneArchiveHold() {
 (async () => {
   assert(command, "Supply an absolute server command or --original with an exported checkout");
   const only = process.env.TYCHO_SCHEDULED_CONTEXT_CASE;
-  if (!only || only === "browser") {
+  if (!original && (!only || only === "hooks")) await hookCases();
+  if (!only || only === "browser" || only === "pending") {
     const { chromium } = require(process.env.TASK_PLAYWRIGHT || "playwright");
     const browser = await chromium.launch({ executablePath: chrome });
     try {
       console.log(JSON.stringify({ chrome: browser.version() }));
-      await browserCase(browser, 1440, false);
-      await browserCase(browser, 390, true);
+      if (only !== "pending") {
+        await browserCase(browser, 1440, false);
+        await browserCase(browser, 390, true);
+      }
+      if (!original) {
+        await keepPendingSource(browser, 390, true);
+        await keepPendingSource(browser, 1440, false);
+      }
     } finally { await browser.close(); }
   }
   if (!original && (!only || only === "archive-hold")) await cloneArchiveHold();

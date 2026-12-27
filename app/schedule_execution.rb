@@ -256,7 +256,7 @@ module TnextScheduleExecution
     system_message = nil
     if target.empty? || install_system_message
       system_message = record["system_message"].to_s
-      system_message = self.class.system_prompt(record["name"] || key) if system_message.empty?
+      system_message = system_prompt(record["name"] || key) if system_message.empty?
     end
     options = {
       "project_key" => record["project_key"], "name" => record["agent_name"] || record["name"] || key

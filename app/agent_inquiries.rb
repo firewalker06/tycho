@@ -32,6 +32,10 @@ module TnextAgentInquiries
       record
     end
     if payload.key?("answer_receipt")
+      receipt = payload["answer_receipt"]
+      if !payload["answer_rejection"] && !receipt["replayed"]
+        @hooks.publish("agent.inquiry.answered", current, "answer" => body["answer"])
+      end
       current = reconcile(current)
       payload["conversation"] = conversation(current, {}, projects)["conversation"]
     end

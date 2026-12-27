@@ -106,6 +106,7 @@ class AgentCliFixture
     assert(remote("create", "fixture", "Prompt", "--template", "bad", status: 1).fetch("error").include?("template"))
     assert(remote("create", "fixture", "Prompt", "--sandbox", "bad", status: 1).fetch("error").include?("sandbox"))
     assert(remote("create", "fixture", "Prompt", "--harness", "bad", status: 1).fetch("error").include?("harness"))
+    assert(remote("create", "fixture", "Prompt", "--reasoning-effort", "invalid", status: 1).fetch("error").include?("effort"))
     assert(remote("status", MISSING_AGENT, status: 1).fetch("error").include?("HTTP 404"))
 
     agent = remote("create", "fixture", "Hold initial turn", "--harness", "codex", "--model", "test-model",
@@ -121,7 +122,8 @@ class AgentCliFixture
     assert(remote("stop", key, status: 1).fetch("error").include?("not running"))
     assert(remote("run", key).fetch("run_id"))
     @host.wait_for("stub running") { (@workspace / "worker-started").exist? }
-    assert(remote("run", key, status: 1).fetch("error").include?("already running"))
+    error = remote("run", key, status: 1).fetch("error")
+    assert(error.include?("already running"), error)
     assert(remote("archive", key, status: 1).fetch("error").include?("HTTP 409"))
     assert(remote("stop", key).fetch("agent"))
     wait_agent(key, "status", "stopped")
@@ -155,6 +157,7 @@ class AgentCliFixture
 
   def queue_and_finalize
     agent = remote("create", "fixture", "Hold queue", "--run").fetch("agent")
+    equal(nil, agent["reasoning_effort"])
     key = agent.fetch("key")
     equal(1, agent.fetch("run_count"))
     queued = remote("send", key, "Send behind current run")
@@ -265,6 +268,9 @@ class AgentCliFixture
   end
 
   def minimal_requests
+    local = json("create", "fixture", "Local", "--reasoning-effort", "medium", "--json").fetch("agent")
+    equal("medium", local.fetch("reasoning_effort"))
+    json("archive", local.fetch("key"), "--json")
     [->(*args) { json(*args, "--json") }, ->(*args) { remote(*args) }].each do |command|
       key = command.call("create", "fixture", "Saved [reply Saved.]", "--minimal").dig("agent", "key")
       focus = json("focus", key, "--file=-", "--revision=0", input: '[{"title":"Keep this Focus","items":[]}]')
@@ -334,6 +340,9 @@ class AgentCliFixture
     assert(prompt.include?(text), prompt)
     assert(prompt.include?(TITLE_GUIDANCE), prompt)
     assert(prompt.include?(MINIMAL_GUIDANCE) == minimal, "Expected minimal=#{minimal}: #{prompt}")
+    equal(1, prompt.scan("Your agent key: #{key}").length)
+    equal(minimal ? 0 : 1, prompt.scan("Tycho has its own artifacts").length)
+    equal(inputs(key).length == 1 ? 1 : 0, prompt.scan("Project:\n- Key: fixture").length)
     assert((%w[status summary inquiry attachments agent_title_suggestion] - input.fetch("result_fields")).empty?, input.inspect)
   end
 

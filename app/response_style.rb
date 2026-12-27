@@ -74,13 +74,13 @@ class TnextResponseStyle
     "template"
   end
 
-  def apply(prompt, override)
+  def apply(prompt, override, prompts)
     return [prompt, "disabled"] if override == false
 
     style = override || global_text
     return [prompt, "disabled"] if style.empty?
 
-    text = prompt.include?(style) ? prompt : [prompt.rstrip, "RESPONSE STYLE:\n#{style}"].reject(&:empty?).join("\n\n")
+    text = prompt.include?(style) ? prompt : [prompt.rstrip, prompts.render("response_style", "response_style" => style)].join("\n\n")
     [text, override ? "custom" : "global"]
   end
 

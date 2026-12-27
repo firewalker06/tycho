@@ -267,7 +267,7 @@ module TnextScheduleViews
     value
   end
 
-  def self.create_form(project_key, projects, rows, profiles)
+  def self.create_form(project_key, projects, rows, store)
     project = projects.find { |item| item["key"] == project_key } || projects.first
     project_key = project ? project["key"] : ""
     stem = "#{project_key.empty? ? "project" : project_key}-schedule".gsub(/[^a-zA-Z0-9_-]/, "-")
@@ -279,10 +279,11 @@ module TnextScheduleViews
       suffix += 1
     end
     values = { "key" => key, "project_key" => project_key, "cron" => "0 9 * * 1-5", "timezone" => "local" }
-    form(values, projects, false, profiles)
+    form(values, projects, false, store)
   end
 
-  def self.form(row, projects, editing, profiles, file = nil)
+  def self.form(row, projects, editing, store, file = nil)
+    profiles = store.harnesses.profiles
     key = row["key"]
     title = editing ? "Edit schedule" : "Add schedule"
     action = editing ? "/schedules/#{segment(key)}" : "/schedules"
@@ -297,7 +298,7 @@ module TnextScheduleViews
       choices.unshift([row["project_key"], row["project_key"]])
     end
     system = row["system_message"].to_s
-    system = TnextScheduleStore.system_prompt(row["agent_name"] || row["name"] || key) if system.empty?
+    system = store.system_prompt(row["agent_name"] || row["name"] || key) if system.empty?
     message = file ? file["content"] : row["message"]
     file_link = file ? %(<a href="#schedule/#{segment(key)}/message">Edit message file</a>) : ""
     previous_target = row["previous_target_key"].to_s

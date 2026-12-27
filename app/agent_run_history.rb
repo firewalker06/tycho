@@ -13,7 +13,7 @@ module TnextAgentRunHistory
     run_prompt run_request_id run_adapter session_adapter auto_name_default
     run_request_fingerprint stop_requested_at result_details summary_sections
     stop_escalated_at queue_entries queue_batches queue_operations queue_only_ids queue_hold run_queue_id run_queue_batch_id run_system_message run_minimal archive_requested_at archive_receipt archive_intent archive_replacement
-    clone_pending clone_source clone_request_id clone_fingerprint project_hidden_at_archive
+    clone_pending clone_source clone_request_id clone_fingerprint clone_work_token project_hidden_at_archive
     delegation_edge delegation_outbox delegation_reports run_delegation delegation_creation_run_id delegation_start_run_id archived_queue
     inquiry inquiry_response inquiry_receipts pending_inquiry_answer_id
   ].freeze
@@ -194,7 +194,7 @@ module TnextAgentRunHistory
     children = projects ? delegated_children(record, snapshot || records) : []
     actions = delegated_summary_actions(children, runs, projects)
     if !runs.empty? || record["project_context"]
-      blocks << project_context_block(record, projects)
+      blocks << message("system", project_context_text(record, projects), record["created_at"])
     end
     if runs.empty? && !record["run_system_message"].to_s.empty?
       blocks << message("system", record["run_system_message"], record["created_at"])
@@ -203,7 +203,8 @@ module TnextAgentRunHistory
       instruction = run["run_system_message"].to_s
       blocks << message("system", instruction, run["started_at"]) unless instruction.empty?
       unless run["run_queue_id"]
-        input = message("user", (run["run_prompt"] || record["prompt"]).to_s, run["started_at"])
+        handoff = run["run_count"] == 1 && record.dig("context_options", 2)
+        input = message(handoff ? "system" : "user", (run["run_prompt"] || record["prompt"]).to_s, run["started_at"])
         input["metadata"] = run["inquiry_response"] if run["inquiry_response"]
         blocks << input
       end
@@ -252,12 +253,12 @@ module TnextAgentRunHistory
     queue_blocks(record, blocks)
   end
 
-  def project_context_block(record, projects)
+  def project_context_text(record, projects = nil)
     key = record["project_key"]
     context = record["project_context"] || {}
     name = context["name"] || project_for(Array(projects), key)&.fetch("name", nil) || key
     path = context["path"] || record["workspace"]
-    message("system", "Project:\n- Key: #{key}\n- Name: #{name}\n- Path: #{path}", record["created_at"])
+    @prompts.render("project_context", "project_key" => key, "project_name" => name, "project_path" => path)
   end
 
   def provider_turn_completed?(record, run)

@@ -189,6 +189,7 @@ module TnextPromptQueue
     end
 
     entry = queue_entries(current).find { |candidate| candidate["id"] == entry["id"] }
+    @hooks.publish("agent.message.user_added", current, "content" => entry["prompt"]) if source == "user" && !replayed
     queue_message_receipt(current, entry, replayed)
   end
 

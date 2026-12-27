@@ -71,6 +71,13 @@ module ParityProvider
     tokens = {input_tokens: 1000, cached_input_tokens: 100, output_tokens: 100, reasoning_output_tokens: 10}
     tier = "priority"
     telemetry = {}
+    if prompt.include?("rate-only")
+      tier = "standard"
+      tokens = {input_tokens: 0, cached_input_tokens: 0, output_tokens: 0}
+      tokens[:input_tokens] = 1_000_000 if prompt.include?("input")
+      tokens[:cached_input_tokens] = 1_000_000 if prompt.include?("cached")
+      tokens[:output_tokens] = 1_000_000 if prompt.include?("output")
+    end
     if prompt.include?("unpriced-retention")
       telemetry[:prompt_cache_retention] = "12h"
       tier = "standard"

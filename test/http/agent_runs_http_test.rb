@@ -28,7 +28,7 @@ FIXTURE = <<~'RUBY_FIXTURE'
   resume_session = args[1] == "resume" ? args[-3] : nil
   abort "Wrong workspace" unless resume_session || File.identical?(option(args, "-C"), Dir.pwd)
   abort "Wrong Codex home" unless File.identical?(ENV.fetch("CODEX_HOME"), File.join(File.dirname(Dir.pwd), "authorized profile"))
-  prompt = STDIN.read.force_encoding(Encoding::UTF_8).partition("\n\nFor this first prompt only, ").first
+  prompt = STDIN.read.force_encoding(Encoding::UTF_8).split(/\n\n(?:Project:|Tycho managed-agent context)/, 2).first
   if prompt.start_with?("Quick Agent")
     abort "Wrong default sandbox" unless args.include?("--dangerously-bypass-approvals-and-sandbox") && !args.include?("--sandbox")
     abort "Unexpected model or effort" if args.include?("--model") || args.include?("-c")

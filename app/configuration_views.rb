@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "result_markdown"
+require_relative "managed_prompts"
 
 module TnextConfigurationViews
   def self.response_style(policy)
@@ -36,6 +37,29 @@ module TnextConfigurationViews
         <p role="status" data-configuration-status hidden></p>
         <p role="alert" data-configuration-error hidden></p>
       </div>
+    HTML
+  end
+
+  def self.managed_prompts(values)
+    fields = values.map do |key, value|
+      placeholders = TnextManagedPrompts::PLACEHOLDERS.fetch(key, []).map { |name| "%{#{name}}" }
+      <<~HTML
+        <label>#{escape(key.tr("_", " ").capitalize)}
+          <small>#{escape(placeholders.join(" "))}</small>
+          <textarea name="#{key}" rows="5" required>#{escape(value)}</textarea>
+        </label>
+      HTML
+    end
+    <<~HTML
+      <details class="configuration-card settings-loop-card" id="managed-prompt-settings">
+        <summary><strong>Tycho added prompts</strong></summary>
+        <form id="managed-prompt-settings-form">
+          #{fields.join}
+          <button type="submit">Save Tycho prompts</button>
+          <p role="status" data-configuration-status hidden></p>
+          <p role="alert" data-configuration-error hidden></p>
+        </form>
+      </details>
     HTML
   end
 

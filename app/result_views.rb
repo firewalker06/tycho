@@ -46,7 +46,6 @@ class TnextResultViews
   def initialize(agent, blocks, project_name, summary_id, schedule, before = nil)
     @agent = agent
     @blocks = blocks
-    @initial_context_end = @blocks.index { |block| block["kind"] != "message" || block["role"] != "system" }
     @project_name = project_name
     @summary_route = !summary_id.nil?
     @summary_id = summary_id.to_s
@@ -184,9 +183,7 @@ class TnextResultViews
   end
 
   def conversation_grouped?(block, index)
-    return true if grouped?(block)
-    # Tycho treats the first instruction as part of the initial system context.
-    index.positive? && index == @initial_context_end && block["kind"] == "message" && block["role"] == "user"
+    grouped?(block)
   end
 
   def grouped?(block)
@@ -213,9 +210,6 @@ class TnextResultViews
                    end
     details = metadata(block)
     display_role = block["role"]
-    if display_role == "user" && conversation_grouped?(block, index)
-      display_role = "system"
-    end
     label = if result
               number = summary_run_number(block)
               number ? "Summary ##{number}" : "Summary"

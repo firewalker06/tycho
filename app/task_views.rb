@@ -458,7 +458,8 @@ module TnextTaskViews
       newProject.addEventListener("click", () => menuOpen(false));
       document.addEventListener("keydown", event => {
         if (event.key !== "c" || event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented ||
-            menu.hidden || document.querySelector("dialog:modal") || switcherOpen() ||
+            (menu.hidden && !document.getElementById("project-new-agent")?.getClientRects().length) ||
+            document.querySelector("dialog:modal") || switcherOpen() ||
             event.target.closest?.("input, textarea, select, [contenteditable]")) return;
         event.preventDefault();
         menuOpen(false);
@@ -1690,9 +1691,10 @@ module TnextTaskViews
             if (contextAttempt?.key !== key || contextAttempt?.action !== action) {
               contextAttempt = { key, action, id: crypto.randomUUID() };
             }
-            body = { archive_source: true, context_handoff: action === "handoff", start: action === "handoff", client_request_id: contextAttempt.id };
+            const archiveSource = fragment.querySelector("[data-context-pressure]")?.dataset.archiveSource === "true";
+            body = { archive_source: archiveSource, context_handoff: action === "handoff", start: action === "handoff", client_request_id: contextAttempt.id };
             const schedule = fragment.firstElementChild?.dataset.scheduleKey;
-            if (schedule) Object.assign(body, { replace_schedule_target: true, expected_schedule_key: schedule });
+            if (archiveSource && schedule) Object.assign(body, { replace_schedule_target: true, expected_schedule_key: schedule });
           }
           if (action === "clear" || action === "retry") target = source + "/context-replacement-recovery/" + action;
           contextPending = true;

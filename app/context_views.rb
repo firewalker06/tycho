@@ -20,7 +20,7 @@ module TnextContextViews
     end
     archive = pressure.dig("actions", "archive") == true
     <<~HTML
-      <section class="task-context-warning" data-context-pressure role="alert" aria-label="Context pressure">
+      <section class="task-context-warning" data-context-pressure data-archive-source="#{archive}" role="alert" aria-label="Context pressure">
         <button type="button" data-context-action="dismiss" aria-label="Dismiss compaction warning">×</button>
         <div class="task-context-copy">
           <strong>#{escape(pressure['summary'])}</strong>
@@ -38,7 +38,7 @@ module TnextContextViews
             </div>
           </details>
         </div>
-        #{archive ? '' : '<p>Archive is not available for this agent.</p>'}
+        #{archive ? '' : '<p>The source agent keeps its work and schedule.</p>'}
       </section>
     HTML
   end

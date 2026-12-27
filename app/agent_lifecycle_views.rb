@@ -47,6 +47,16 @@ module TnextAgentLifecycleViews
         </div>
       </form>
     </dialog>
+    <dialog id="agent-clone-confirmation" aria-labelledby="agent-clone-heading">
+      <form method="dialog" class="lifecycle-card">
+        <h2 id="agent-clone-heading">Clone and archive unanswered agent?</h2>
+        <p>Tycho will cancel this inquiry and keep it and any delegated reports in the archive.</p>
+        <div class="lifecycle-actions">
+          <button value="cancel" autofocus>Cancel</button>
+          <button value="archive" class="lifecycle-danger">Clone and archive</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="agent-delegation-confirmation" aria-labelledby="agent-delegation-heading">
       <form method="dialog" class="lifecycle-card">
         <h2 id="agent-delegation-heading">Disconnect reports from this agent?</h2>
@@ -253,8 +263,8 @@ module TnextAgentLifecycleViews
     .lifecycle-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .lifecycle-danger { color: var(--danger, #ff9d96); }
     #agent-delegation-confirmation { padding: 0; }
-    :is(#agent-archive-confirmation, #agent-delegation-confirmation) { width: min(36rem, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); color: var(--ink); }
-    :is(#agent-archive-confirmation, #agent-delegation-confirmation)::backdrop { background: rgb(0 0 0 / 60%); }
+    :is(#agent-archive-confirmation, #agent-clone-confirmation, #agent-delegation-confirmation) { width: min(36rem, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); color: var(--ink); }
+    :is(#agent-archive-confirmation, #agent-clone-confirmation, #agent-delegation-confirmation)::backdrop { background: rgb(0 0 0 / 60%); }
     #agent-archive-confirmation[open] { display: flex; flex-direction: column; overflow: hidden; }
     #agent-archive-confirmation form { min-height: 0; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 8px; }
     #agent-archive-confirmation h2 { margin: 0; }

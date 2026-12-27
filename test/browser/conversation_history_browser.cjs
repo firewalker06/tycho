@@ -22,7 +22,7 @@ require "json"
 require "time"
 require "net/http"
 $stdout.sync = true
-prompt = STDIN.read
+prompt = STDIN.read.force_encoding("UTF-8")
 purpose = prompt.lines.first.to_s.strip
 session = "synthetic-conversation-thread"
 resume = prompt.include?("Resume this fixture")
@@ -937,6 +937,9 @@ async function probeContext(context, origin, workspace, token, api) {
   await saved.waitFor();
   await page.reload();
   await saved.waitFor();
+  await page.getByText("Context exercise active", { exact: true }).waitFor();
+  assert.equal(await page.getByText("Tycho managed-agent context", { exact: false }).count(), 0);
+  assert.equal(await page.getByText("Project:", { exact: false }).filter({ visible: true }).count(), 0);
   assert.equal(await warning.count(), 0);
   await page.getByText(/Recovered from circuit breaker/).press("Enter");
   await page.getByText("Continue after synthetic circuit breaker recovery.").waitFor();
@@ -963,12 +966,17 @@ async function probeContext(context, origin, workspace, token, api) {
 
   const fresh = await open("fresh");
   await saved.waitFor();
+  await api(`/agents/${fresh.key}/messages`, { prompt: "Keep this work", delay: 3600, start: false });
+  await page.reload();
+  await warning.getByText("The source agent keeps its work and schedule.").waitFor();
   await action("Start New").press("Enter");
   await page.waitForURL(url => /^#agent\//.test(url.hash) && !url.hash.includes(fresh.key));
   const freshKey = new URL(page.url()).hash.split("/")[1];
   const newAgent = (await api(`/agents/${freshKey}`)).agent;
   assert.deepEqual([newAgent.status, newAgent.run_count, newAgent.session_id], ["idle", 0, null]);
-  assert.equal((await api(`/agents/${fresh.key}`)).agent.archived, true);
+  const kept = (await api(`/agents/${fresh.key}`)).agent;
+  assert.equal(kept.archived, false);
+  assert.equal(kept.prompt_queue.entries[0].prompt, "Keep this work");
 
   const successful = await open("success");
   await saved.waitFor();
@@ -1032,9 +1040,10 @@ async function probeContext(context, origin, workspace, token, api) {
   const interruptedSource = (await api(`/agents/${interrupted.key}`)).agent;
   assert.equal(interruptedSource.archived, false);
   assert.equal(interruptedSource.prompt_queue.pending_count, 1);
-  assert.equal((await api(`/agents/${interruptedKey}`)).agent.running, true);
-  await recovery.getByRole("button", { name: "Clear recovery" }).press("Enter");
-  await page.getByText("Stop the replacement and finish its queued work before clearing recovery.").waitFor();
+  await page.waitForFunction(async key => {
+    const response = await fetch("/agents/" + key);
+    return response.ok && (await response.json()).agent.status === "stopped";
+  }, interruptedKey);
   await recovery.getByRole("button", { name: "Retry recovery" }).press("Enter");
   await recovery.waitFor({ state: "hidden" });
   const stopped = (await api(`/agents/${interruptedKey}`)).agent;

@@ -46,9 +46,7 @@ module TnextAgentContext
 
   def context_archivable?(record)
     return false if record["archived"] || record["archive_requested_at"] || TnextAgentRunHistory::ACTIVE_PHASES.include?(record["phase"])
-    return false if current_inquiry(record) || pending_inquiry_answer(record)
-
-    queue_entries(record).none? { |entry| queue_visible?(entry) && entry["source"] != "delegation_callback" }
+    !archive_work_pending?(record)
   end
 
   def clone_context(source, body, projects)
@@ -106,7 +104,7 @@ module TnextAgentContext
     with_state(target) do |candidate|
       if candidate.delete("context_pending_at")
         unless archived
-          notice = started ? "The source agent remains active because new work arrived before its archive completed." :
+          notice = started ? @prompts.render("context_handoff_rejected") :
             "The replacement did not start. The source agent remains active."
           record_context_recovery(candidate, source_key, notice)
         end
@@ -117,6 +115,7 @@ module TnextAgentContext
   end
 
   def record_context_recovery(candidate, source_key, notice)
+    request_stop(candidate, candidate["current_run_id"]) if TnextAgentRunHistory::ACTIVE_PHASES.include?(candidate["phase"])
     recovery = {
       "source_agent_key" => source_key, "pending_actions" => TnextAgentRunHistory::ACTIVE_PHASES.include?(candidate["phase"]) ? ["stop_replacement"] : [],
       "notice" => notice, "recorded_at" => timestamp
@@ -148,18 +147,17 @@ module TnextAgentContext
       heading = "Handoff summary"
     end
     summary = "No completed-run summary is available." if summary.to_s.strip.empty?
-    state = if archive
-              "The source agent will be archived after this replacement starts. Its history remains available as read-only archived source history."
-            else
-              "Operational state remains on the source agent. Review the source before you resolve remaining work."
-            end
+    policy = archive ? "handoff_archived" : "handoff_active"
+    state = @prompts.render("#{policy}_state", "transfer" => "")
+    instruction = @prompts.render("#{policy}_instruction")
     <<~PROMPT.strip
-      Continue from a fresh context. This handoff was copied from managed agent #{source['key']}.
+      #{@prompts.render("context_handoff", "source_key" => source["key"])}
 
       #{heading}:
       #{limited_text(summary, 12 * 1024)}
 
       #{state}
+      #{instruction}
     PROMPT
   end
 

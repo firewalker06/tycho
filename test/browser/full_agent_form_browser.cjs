@@ -201,6 +201,13 @@ async function exercise(browser, product, width, height) {
     assert.equal(await style.inputValue(), "disabled");
     if (!original) assert.equal(await form.locator('[name="sandbox_mode"]').inputValue(), "read-only");
     assert.equal(await model.inputValue(), "gpt-5");
+    if (!original) {
+      await form.locator('[name="agent"]').selectOption("claude");
+      const choices = form.locator('[name="model"] option');
+      await form.locator('option[value="claude-fable-5-2"]').waitFor({ state: "attached" });
+      assert.deepEqual(await choices.evaluateAll(nodes => nodes.map(n => n.value).filter(s => s.startsWith("claude-"))),
+        ["claude-fable-5-2", "claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-6", "claude-haiku-5-5"]);
+    }
     await form.getByRole("button", { name: "Cancel", exact: true }).click();
     await waitAt(projectHash);
     await openFromProject();

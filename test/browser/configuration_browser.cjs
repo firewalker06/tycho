@@ -300,6 +300,25 @@ async function settingsFlow(page, vm, width, height) {
   const checkWidth = () => page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - innerWidth));
 
   await settings();
+  const prompts = page.locator("#managed-prompt-settings");
+  await prompts.locator("summary").click();
+  assert.equal(await prompts.locator("textarea").count(), 21);
+  const agentContext = prompts.locator('[name="agent_context"]');
+  await agentContext.fill("Agent %{unknown}");
+  await button(page, "Save Tycho prompts").click();
+  await prompts.getByRole("alert").getByText(/Unknown placeholder/).waitFor();
+  await agentContext.fill("Agent %{agent_key}");
+  await button(page, "Save Tycho prompts").click();
+  await prompts.getByRole("alert").getByText(/parent_context/).waitFor();
+  const savedContext = "Agent %{agent_key} and %{parent_context}";
+  await agentContext.fill(savedContext);
+  await button(page, "Save Tycho prompts").click();
+  await prompts.getByText("Tycho prompts saved.").waitFor();
+  await page.reload();
+  await prompts.locator("summary").click();
+  assert.equal(await agentContext.inputValue(), savedContext);
+  assert.equal(await checkWidth(), 0);
+  await prompts.locator("summary").click();
   await button(page, "Edit response style").click();
   const policy = page.getByRole("textbox", { name: "Global policy" });
   await policy.fill("cancel this draft");
@@ -466,7 +485,7 @@ async function settingsFlow(page, vm, width, height) {
 
   await page.goto(vm.base + "/ui#project/atlas");
   await page.locator("#project-new-agent").waitFor();
-  await page.keyboard.press("c");
+  await page.locator("#project-new-agent").press("c");
   await quickForm.getByRole("button", { name: "Options", exact: true }).click();
   await project.locator('option[value="atlas"]').waitFor({ state: "attached" });
   assert.equal(await project.inputValue(), "atlas");

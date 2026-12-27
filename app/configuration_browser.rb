@@ -172,6 +172,12 @@ module TnextConfigurationBrowser
           saveLoopSettings(form);
           return;
         }
+        if (form.id === "managed-prompt-settings-form") {
+          event.preventDefault();
+          const prompts = Object.fromEntries(new FormData(form));
+          void change(form, "/settings/managed-prompts", "PATCH", { prompts }, [...form.elements], () => "Tycho prompts saved.");
+          return;
+        }
         if (!form.matches("[data-style-form]")) return;
         event.preventDefault();
         const card = form.closest("[data-response-style]");
