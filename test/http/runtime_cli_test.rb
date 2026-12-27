@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../support/local_state"
+require_relative "../../app/state_logs"
 
 require "set"
 require "zlib"
@@ -340,6 +341,47 @@ def verify_catalog_probe_headings(command)
   end
 end
 
+def verify_worker_logs(command, host, local)
+  key = "fixture-agent-0123456789abcdef01234567"
+  run_id = "client-interrupted"
+  directory = host.state / "agent-runs" / key
+  directory.mkdir(0o700)
+  path = (directory / "#{run_id}-worker.log").to_s
+  state = TnextStateFixture.open(host.state)
+  state.save_agent({ "key" => key, "phase" => "finished", "current_run_id" => run_id, "revision" => 1 })
+  logs = TnextStateLogs.new(host.state)
+  prefix = "Private café\n"
+  suffix = "Private résumé\n"
+  File.binwrite(path, prefix)
+  logs.capture(path)
+  File.open(path, "ab") { |file| file.write(suffix) }
+  File.open(directory / "run.lock", "wb") do |lock|
+    lock.flock(File::LOCK_EX)
+    equal([], json_result(command, "doctor", env: local).fetch("uncollected_worker_logs"))
+  end
+
+  out, err = invoke(command, "doctor", env: local)
+  equal("", err)
+  assert(out.include?("SQLite database: #{host.state / 'state.sqlite3'}"))
+  assert(out.include?(key) && out.include?(run_id) && out.include?(path))
+  assert(out.include?("Saved offset #{prefix.bytesize} bytes") && out.include?("#{suffix.bytesize} bytes remaining"))
+  assert(!out.include?("Private"))
+  report = json_result(command, "doctor", env: local)
+  equal((host.state / "state.sqlite3").to_s, report.dig("database", "path"))
+  assert(!JSON.generate(report).include?("Private"))
+  equal([{ "agent_key" => key, "run_id" => run_id, "file" => path,
+           "saved_offset" => prefix.bytesize, "remaining_bytes" => suffix.bytesize }],
+        report.fetch("uncollected_worker_logs"))
+  equal(prefix.bytesize, logs.offset(path))
+
+  2.times { logs.capture(path) }
+  equal(0, File.size(path) - logs.offset(path))
+  chunks = []
+  logs.each_chunk(path) { |chunk| chunks << chunk }
+  equal([prefix.b, suffix.b], chunks)
+  equal([], verify_local_doctor(command, host, local).fetch("uncollected_worker_logs"))
+end
+
 def verify_local_doctor(command, host, env)
   path = (host.state / "state.sqlite3").realpath.to_s
   db = TnextSQLiteDatabase.new(path)
@@ -391,6 +433,7 @@ def verify_hosts(command)
       equal(true, setup.dig("auth", "required"))
       equal("Tycho Next Alpha", setup.dig("server", "version"))
       equal({ "valid" => true, "path" => schema.to_s }, setup.fetch("schema"))
+      verify_worker_logs(command, host, local)
       assert((host.state / "state.sqlite3").file?)
       equal(["remote-token"], stable.children.map { |path| path.basename.to_s })
       equal(401, host.response("/setup", nil, token: wrong.read).first)
@@ -445,6 +488,7 @@ def verify_hosts(command)
         equal(nil, details["database"])
         equal(true, details["ok"])
         equal("fixture", details["server"])
+        assert(!details.key?("uncollected_worker_logs"))
         equal("Fixture 121", details.dig("setup", "server", "version"))
         before = details.dig("setup", "server", "instance")
         assert(json_error(command, "doctor", "--server", "fixture-env", env: remote).include?("token is unavailable"))

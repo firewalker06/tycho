@@ -739,14 +739,45 @@ class TnextAgentRuns
     @logs.capture(worker_log(key, run_id), finished: true) if claimed
   end
 
-  private
+  def self.uncollected_worker_logs(state_dir)
+    root = File.join(File.expand_path(state_dir), "agent-runs")
+    logs = TnextStateLogs.new(state_dir)
+    gaps = []
+    each_worker_log(root) do |path, key, run_id|
+      next unless File.lstat(path).file? && File.lstat(File.dirname(path)).directory?
 
-  def recover_worker_logs
-    Dir.glob(File.join(@root, "*", "*-worker.log")).each do |path|
+      lock_path = File.join(root, key, "run.lock")
+      lock = File.open(lock_path, "rb") if File.exist?(lock_path)
+      next if lock && !lock.flock(File::LOCK_SH | File::LOCK_NB)
+
+      offset = logs.offset(path)
+      remaining = File.size(path) - offset
+      next unless remaining.positive?
+
+      gaps << { "agent_key" => key, "run_id" => run_id, "file" => path,
+                "saved_offset" => offset, "remaining_bytes" => remaining }
+    rescue Errno::ENOENT
+      next
+    ensure
+      lock.close if lock
+    end
+    gaps
+  end
+
+  def self.each_worker_log(root)
+    Dir.glob(File.join(root, "*", "*-worker.log")).each do |path|
       key = File.basename(File.dirname(path))
       run_id = File.basename(path).delete_suffix("-worker.log")
       next unless key.match?(KEY) && run_id.match?(REQUEST_ID)
 
+      yield path, key, run_id
+    end
+  end
+
+  private
+
+  def recover_worker_logs
+    self.class.each_worker_log(@root) do |path, key, run_id|
       TnextAgentRunPlatform.lock(run_file(key, "run.lock"), File::LOCK_EX | File::LOCK_NB) do
         record = read_record(key)
         if !record || record["current_run_id"] != run_id || !ACTIVE_PHASES.include?(record["phase"])
