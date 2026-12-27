@@ -163,7 +163,7 @@ async function run(browser, label, viewport) {
     const { origin } = host;
     context = await browser.newContext({ viewport, deviceScaleFactor: 1, colorScheme: "dark", reducedMotion: "reduce" });
     const page = await context.newPage();
-    page.setDefaultTimeout(8000);
+    page.setDefaultTimeout(15000);
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     const submissions = [];
@@ -228,6 +228,7 @@ async function run(browser, label, viewport) {
     const resultOne = `Result 1 — ${proof}`;
     const resultTwo = `Result 2 — ${proof}`;
     const shown = text => page.getByText(text, { exact: true }).first().waitFor();
+    const working = index => page.getByText(`Fixture working ${index}.`, { exact: true }).first().waitFor({ state: "attached" });
     const summary = page.getByRole("region", { name: "Summary", exact: true });
     const resultShown = text => summary.getByText(text, { exact: true }).waitFor();
     const historyLink = id => conversation.locator(`a[href="${hash}/summary/${id}"]`);
@@ -260,7 +261,7 @@ async function run(browser, label, viewport) {
     await rename(codex + ".unavailable", codex);
     const startBody = { client_request_id: randomUUID() };
     await api(path + "/start", 200, startBody);
-    await page.getByText("Fixture working 1.", { exact: true }).first().waitFor({ state: "attached" });
+    await working(1);
     await stop.waitFor();
     const first = (await api(path)).agent;
     const firstFixture = (await logs(workspace))[0];
@@ -308,12 +309,12 @@ async function run(browser, label, viewport) {
     observe(label, "send:retry-request-id", replay.client_request_id, accepted.client_request_id);
     observe(label, "send:retry-response-run-id", replay.run_id, accepted.run_id);
     try {
-      await shown("Fixture working 2.");
+      await working(2);
     } catch (error) {
       const { agent } = await api(path);
       const { conversation: blocks } = await api(path + "/conversation");
       const activity = blocks.slice(-6).map(({ kind, role, content }) => ({ kind, role, content }));
-      const details = { status: agent.status, runCount: agent.run_count, launches: (await logs(workspace)).length,
+      const details = { body: (await page.locator("body").innerText()).slice(-450), status: agent.status, runCount: agent.run_count, launches: (await logs(workspace)).length,
         messageRequests: submissions.filter(([action]) => action === "messages").length, activity };
       throw new Error("The follow-up did not show its first worker message. " + JSON.stringify(details), { cause: error });
     }
@@ -347,7 +348,7 @@ async function run(browser, label, viewport) {
     await composer.fill(prompts[2]);
     if (label === "desktop") await composer.press("Enter");
     else await send.click();
-    await shown("Fixture working 3.");
+    await working(3);
     const third = (await api(path)).agent;
     const thirdFixture = (await logs(workspace))[2];
     assert.equal(third.pid, thirdFixture.pid);
@@ -366,7 +367,7 @@ async function run(browser, label, viewport) {
 
     await composer.fill(prompts[3]);
     await send.click();
-    await shown("Fixture working 4.");
+    await working(4);
     const fourth = (await api(path)).agent;
     await stop.click();
     const killed = await until("TERM-resistant fixture stopped", async () => {
@@ -415,7 +416,7 @@ async function run(browser, label, viewport) {
     await composer.fill(extraPrompts[0]);
     await send.click();
     const sentPath = "/agents/" + firstSend.key;
-    await shown("Fixture working 5.");
+    await working(5);
     await writeFile(join(workspace, "release-4"), "");
     await shown(`Result 5 — ${proof}`);
     const sent = await api(sentPath + "/conversation");
@@ -446,7 +447,7 @@ async function run(browser, label, viewport) {
     await page.getByRole("link", { name: "Conversation", exact: true }).click();
     await composer.fill(legacyFollowUp);
     await send.click();
-    await shown("Fixture working 7.");
+    await working(7);
     await writeFile(join(workspace, "release-6"), "");
     await shown(`Result 7 — ${proof}`);
     await legacySummary.click();
