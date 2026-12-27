@@ -40,22 +40,48 @@ module TnextConfigurationViews
     HTML
   end
 
+  PROMPT_GROUPS = [
+    ["Every managed run", "Adds the agent identity and output instructions.", %w[agent_context run_output]],
+    ["Installed Tycho skill", "Identifies the installed skill.", %w[tycho_skill]],
+    ["Configured response style", "Applies the selected response style.", %w[response_style]],
+    ["Project context and native start", "Identifies the project on a fresh start.", %w[project_context]],
+    ["First managed run", "Provides the first title instruction.", %w[first_run_title]],
+    ["Later managed runs", "Controls later title changes.", %w[later_run_title]],
+    ["Native resume", "Provides a fallback instruction on resume.", %w[resume]],
+    ["Schedule setup", "Supplies the default instructions for a scheduled agent.", %w[schedule]],
+    ["Queued work", "Explains how to process a pending batch.", %w[queue_work]],
+    ["Child reports", "Introduces the reports delivered to a parent.", %w[delegated_reports]],
+    ["Context handoff", "Identifies the source and who owns its work.",
+     %w[context_handoff handoff_active_state handoff_archived_state handoff_active_instruction handoff_archived_instruction]],
+    ["Archive rejection", "Applies when new work prevents archive.", %w[context_handoff_rejected]],
+    ["Wait recovery", "Provides the delayed message command after repeated waits.", %w[sleep_recovery]],
+    ["Attachments", "Introduces available files and links.", %w[attachment_guidance]],
+    ["Structured output", "Introduces the required result schema.", %w[structured_output]],
+    ["Output correction", "Requests a corrected result after validation fails.", %w[validation_retry]]
+  ].freeze
+
   def self.managed_prompts(settings)
-    fields = settings.fetch("prompts").map do |key, value|
-      placeholders = TnextManagedPrompts::PLACEHOLDERS.fetch(key, []).map { |name| "%{#{name}}" }
-      <<~HTML
-        <label>#{escape(key.tr("_", " ").capitalize)}
-          <small>#{escape(placeholders.join(" "))}</small>
-          <textarea name="#{key}" rows="5" required>#{escape(value)}</textarea>
-        </label>
-      HTML
+    prompts = settings.fetch("prompts")
+    groups = PROMPT_GROUPS.map do |title, description, keys|
+      fields = keys.map do |key|
+        placeholders = TnextManagedPrompts::PLACEHOLDERS.fetch(key, []).map { |name| "%{#{name}}" }
+        hint = placeholders.empty? ? "" : "<small>#{escape(placeholders.join(" "))}</small>"
+        condition = case key
+                    when "handoff_active_state", "handoff_active_instruction" then "<small>Used when the source stays active.</small>"
+                    when "handoff_archived_state", "handoff_archived_instruction" then "<small>Used when the source is archived after the replacement starts.</small>"
+                    else ""
+                    end
+        %(<label>#{escape(key.tr("_", " "))}#{condition}#{hint}<textarea name="#{key}" rows="4" required>#{escape(prompts.fetch(key))}</textarea></label>)
+      end
+      %(<section class="managed-prompt-group"><h4>#{title}</h4><p>#{description}</p>#{fields.join}</section>)
     end
     <<~HTML
       <details class="configuration-card settings-loop-card" id="managed-prompt-settings">
-        <summary><strong>Tycho added prompts</strong></summary>
+        <summary><strong>Tycho added prompts</strong><small>Text added by Tycho to managed runs.</small></summary>
         <form id="managed-prompt-settings-form" data-revision="#{escape(settings.fetch("revision"))}">
-          #{fields.join}
-          <button type="submit">Save Tycho prompts</button>
+          <p>Changes apply to new launches and resumes.</p>
+          #{groups.join}
+          <div class="configuration-actions"><button type="submit">Save Tycho prompts</button></div>
           <p role="status" data-configuration-status hidden></p>
           <p role="alert" data-configuration-error hidden></p>
         </form>

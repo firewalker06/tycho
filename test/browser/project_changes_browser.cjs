@@ -550,6 +550,8 @@ async function checkBrowser(browser, vm, width, height) {
     await more().press("Enter");
     await exists(visible("Edit project"));
     if (!reference) {
+      assert.equal(await page.locator("#project-workspace-link-detail").textContent(), "Read-only files");
+      assert.equal(await page.locator("#project-edit-link-detail").textContent(), await page.locator("#title").textContent());
       await page.locator("#project-edit-link").focus();
       await page.keyboard.press("Escape");
       check("project-more-escape-focus", await more().evaluate(control => control === document.activeElement && !control.parentElement.open));

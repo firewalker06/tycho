@@ -69,7 +69,7 @@ class TnextResultViews
     collection = TnextAttachmentViews.collection(@attachments, @agent["key"], trigger_label: "Browse agent attachments")
     actions = agent_more(@summary_route) + collection
     controls = TnextAgentPanelViews.side_controls(escape(agent_hash), summary_href, project_link, actions)
-    panels = TnextAgentPanelViews.workspace(context_actions + conversation_settings + conversation(known_history_version), summary(latest))
+    panels = TnextAgentPanelViews.workspace(conversation_settings + conversation(known_history_version), summary(latest))
     <<~HTML
       <div data-agent-result data-running="#{@agent["running"] == true}" data-title="#{escape(title)}" data-subtitle="#{escape(subtitle)}"
            data-archived="#{@agent["archived"] == true}" data-original-peer="#{@agent["original_peer"] == true}" data-recovery="#{@agent["context_replacement_pending"] || !@agent["context_replacement_recovery"].nil?}"
@@ -145,6 +145,7 @@ class TnextResultViews
           <button type="button" data-older-messages #{first.zero? ? 'hidden' : ''}>Load older messages</button>
           <ol id="task-messages" data-first="#{first}" data-end="#{ending}" data-first-version="#{version}"#{unchanged ? ' data-history-unchanged' : ''}>#{history unless unchanged}</ol>
           <div data-conversation-state>#{state}</div>
+          #{context_actions}
         </div>
         <button type="button" data-catch-up hidden>Go to recent</button>
         <p data-conversation-feedback role="status"></p>

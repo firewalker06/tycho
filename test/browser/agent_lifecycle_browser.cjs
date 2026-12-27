@@ -611,6 +611,10 @@ async function trial(browser, vm, width, height) {
       await page.reload();
       await button("Clone and archive").click();
       await confirmation.waitFor();
+      const cancelRect = await confirmation.getByRole("button", { name: "Cancel" }).boundingBox();
+      const archiveRect = await confirmation.getByRole("button", { name: "Clone and archive" }).boundingBox();
+      if (width === 390) assert(archiveRect.y >= cancelRect.y + cancelRect.height);
+      else assert.equal(archiveRect.y, cancelRect.y);
       const approved = await vm.create("Approved inquiry", {
         project_key: "inquiry", agent: "fixture-harness", prompt: "Lifecycle inquiry task", start: true
       });

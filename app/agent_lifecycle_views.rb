@@ -49,6 +49,7 @@ module TnextAgentLifecycleViews
     </dialog>
     <dialog id="agent-clone-confirmation" aria-labelledby="agent-clone-heading">
       <form method="dialog" class="lifecycle-card">
+        <span class="clone-warning-mark" aria-hidden="true">!</span>
         <h2 id="agent-clone-heading">Clone and archive unanswered agent?</h2>
         <p>Tycho will cancel this inquiry and keep it and any delegated reports in the archive.</p>
         <div class="lifecycle-actions">
@@ -265,6 +266,17 @@ module TnextAgentLifecycleViews
     #agent-delegation-confirmation { padding: 0; }
     :is(#agent-archive-confirmation, #agent-clone-confirmation, #agent-delegation-confirmation) { width: min(36rem, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); color: var(--ink); }
     :is(#agent-archive-confirmation, #agent-clone-confirmation, #agent-delegation-confirmation)::backdrop { background: rgb(0 0 0 / 60%); }
+    #agent-clone-confirmation { width: min(30rem, calc(100% - 32px)); padding: 0; }
+    #agent-clone-confirmation form { grid-template-columns: auto minmax(0, 1fr); gap: 12px; border: 0; margin: 0; padding: 16px; }
+    #agent-clone-confirmation h2 { font-size: 1.125rem; margin: 0; align-self: center; }
+    #agent-clone-confirmation p { grid-column: 2; margin: 0; color: var(--muted); }
+    .clone-warning-mark { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid currentColor;
+      border-radius: 50%; color: var(--danger, #ff777d); font-weight: 700; }
+    #agent-clone-confirmation .lifecycle-actions { grid-column: 1 / -1; justify-content: flex-end; }
+    #agent-clone-confirmation .lifecycle-danger { border-color: currentColor; }
+    @media (max-width: 520px) {
+      #agent-clone-confirmation .lifecycle-actions { display: grid; grid-template-columns: 1fr; }
+    }
     #agent-archive-confirmation[open] { display: flex; flex-direction: column; overflow: hidden; }
     #agent-archive-confirmation form { min-height: 0; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 8px; }
     #agent-archive-confirmation h2 { margin: 0; }

@@ -313,7 +313,10 @@ async function settingsFlow(page, vm, width, height) {
   await settings();
   const prompts = page.locator("#managed-prompt-settings");
   await prompts.locator("summary").click();
-  assert.equal(await prompts.locator("textarea").count(), 21);
+  const promptFields = await prompts.locator(".managed-prompt-group textarea").evaluateAll(fields => fields.map(field => field.name));
+  const promptDefaults = (await vm.api("/settings/managed-prompts")).managed_prompts.defaults;
+  assert.deepEqual(promptFields.sort(), Object.keys(promptDefaults).sort());
+  assert.equal(promptFields.length, 21);
   const agentContext = prompts.locator('[name="agent_context"]');
   await agentContext.fill("Agent %{unknown}");
   await button(page, "Save Tycho prompts").click();

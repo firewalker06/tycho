@@ -139,7 +139,7 @@ class TnextUI
                     #{conversation_actions}
                   </div>
                 </details>
-                #{TnextWorkspaceBrowser::PROJECT_MENU}
+                #{TnextWorkspaceBrowser.project_menu}
               </div>
               #{TnextTaskViews.create_menu}
               #{TnextScheduleBrowser.create_action}
@@ -1071,6 +1071,11 @@ class TnextUI
           ["project-edit-link", "edit"],
           ["project-menu-new-agent", "agent/new"]
         ]) byId(id).href = projectHash(project.key, action);
+        for (const id of ["project-edit-link-detail", "project-menu-new-agent-detail"]) byId(id).textContent = projectName(project);
+        const known = project.git_metadata_known ?? (typeof project.dirty === "boolean");
+        const count = project.dirty_files;
+        byId("project-diff-link-detail").textContent = !known ? "Workspace status unknown" : project.dirty
+          ? count + (count === 1 ? " dirty file" : " dirty files") : "Workspace clean";
       }
 
       function renderProject(project) {

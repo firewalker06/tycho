@@ -9,6 +9,12 @@ module TnextConfigurationBrowser
     .configuration-card textarea, .configuration-card input { max-width: 100%; min-height: 44px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; color: var(--ink); background: var(--canvas); font: inherit; }
     .configuration-card textarea { width: 100%; resize: vertical; }
     .configuration-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    #managed-prompt-settings summary small { display: block; color: var(--muted); }
+    .managed-prompt-group { margin-block: 16px; }
+    .managed-prompt-group h4 { margin: 0; font-size: .8rem; text-transform: uppercase; }
+    .managed-prompt-group p { margin: 4px 0 8px; color: var(--muted); }
+    .managed-prompt-group label { padding: 8px; border: 1px solid var(--border); border-radius: 8px; }
+    #managed-prompt-settings .configuration-actions { justify-content: flex-end; }
     [data-style-preview] { white-space: pre-wrap; overflow-wrap: anywhere; }
     [data-style-preview]:empty { display: none; }
     [data-loop-row] summary { overflow-wrap: anywhere; }

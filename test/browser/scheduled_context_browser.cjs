@@ -497,6 +497,7 @@ async function keepPendingSource(browser, width, inquiry, queued = true) {
     await page.getByRole("button", { name: "Save", exact: true }).click();
     const action = page.getByText(inquiry ? "Start with Handoff" : "Start New", { exact: true });
     await page.getByText("Start New", { exact: true }).waitFor();
+    assert.equal(await page.locator(".task-conversation-scroll [data-context-pressure]").count(), 1);
     await page.reload();
     if (inquiry) await page.getByLabel("More context pressure actions").click();
     await action.waitFor();

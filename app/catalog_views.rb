@@ -259,6 +259,8 @@ module TnextCatalogViews
     :is(#catalog, #project-details) .catalog-row-mark[data-status="waiting"] { color: var(--theme-warning, var(--catalog-warning)); }
     :is(#catalog, #project-details) .catalog-row-mark[data-status="failed"],
     :is(#catalog, #project-details) .catalog-row-mark[data-status="blocked"] { color: var(--theme-danger, var(--catalog-danger)); }
+    :is(#catalog, #project-details) .catalog-row-mark[data-tone="success"] { color: var(--theme-success, var(--catalog-success)); }
+    [data-appearance="light"] :is(#catalog, #project-details) .catalog-row-mark[data-tone="success"] { color: var(--ink); }
     :is(#catalog, #project-details) .catalog-row-mark[data-status="running"] { color: var(--accent); }
     #catalog mark { padding: 0 1px; border-radius: 3px; color: inherit; background: var(--selected); }
     #catalog .empty-panel { border: 1px solid var(--subtle-border); background: var(--panel); }

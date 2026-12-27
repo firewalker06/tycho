@@ -138,7 +138,7 @@ module TnextAttachmentViews
       </details>
     HTML
     <<~HTML
-      <div data-agent-result data-attachment-page data-title="#{escape(direct ? record['name'] : item['title'])}" data-subtitle="#{escape(context || record['name'])}">
+      <div data-agent-result data-attachment-page#{direct ? " data-direct-attachment" : ""} data-title="#{escape(direct ? record['name'] : item['title'])}" data-subtitle="#{escape(context || record['name'])}">
         #{nav unless direct}
         <div class="attachment-layout-grid" data-layout="balanced">
           <aside class="attachment-sidebar">#{drawer}</aside>

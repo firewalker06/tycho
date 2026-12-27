@@ -1,18 +1,25 @@
 # frozen_string_literal: true
 
 module TnextWorkspaceBrowser
-  PROJECT_MENU = <<~HTML
-    <details id="project-more" hidden>
-      <summary aria-label="Project actions" title="More">⋯</summary>
-      <div class="workspace-menu">
-        <a id="project-workspace-link">Browse workspace</a>
-        <a id="project-diff-link">See diff</a>
-        <a id="project-edit-link">Edit project</a>
-        <a id="project-menu-new-agent">New agent</a>
-        <button id="project-menu-refresh" type="button" data-refresh>Refresh</button>
-      </div>
-    </details>
-  HTML
+  def self.project_menu
+    items = [
+      ["project-workspace-link", "Browse workspace", TnextUI::FOLDER, "Read-only files"],
+      ["project-diff-link", "See diff", "M5 3h9l5 5v13H5z M14 3v5h5 M8 12h8 M8 16h6", "Workspace status unknown"],
+      ["project-edit-link", "Edit project", "m4 16-1 5 5-1L20 8l-4-4z M13 7l4 4", ""],
+      ["project-menu-new-agent", "New agent", "M12 5v14 M5 12h14", ""]
+    ].map do |id, label, path, detail|
+      %(<a id="#{id}" aria-label="#{label}" aria-describedby="#{id}-detail">#{TnextUI.icon(path)}<span><strong>#{label}</strong><small id="#{id}-detail">#{detail}</small></span></a>)
+    end
+    <<~HTML
+      <details id="project-more" hidden>
+        <summary aria-label="Project actions" title="More">⋯</summary>
+        <div class="workspace-menu">
+          #{items.join}
+          <button id="project-menu-refresh" type="button" data-refresh>Refresh</button>
+        </div>
+      </details>
+    HTML
+  end
 
   STYLE = <<~CSS
     :is(#project-more, #task-conversation-actions) { margin-inline-start: auto; position: relative; flex: none; }
@@ -34,6 +41,10 @@ module TnextWorkspaceBrowser
       font: inherit; white-space: nowrap; text-align: start;
     }
     .workspace-menu > *:hover, .workspace-entry:hover, .workspace-button:hover { background: var(--selected); }
+    #project-more .workspace-menu { width: min(275px, calc(100vw - 32px)); }
+    #project-more .workspace-menu a { display: grid; grid-template-columns: 20px minmax(0,1fr); align-items: center; gap: 10px; }
+    #project-more .workspace-menu small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+    #project-menu-new-agent { border-top: 1px solid var(--border); }
     #workspace { min-width: 0; }
     #workspace .workspace-crumbs {
       display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px;

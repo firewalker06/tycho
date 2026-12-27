@@ -3,15 +3,20 @@
 module TnextConversationBrowser
   STYLE = <<~CSS
     .task-context-warning { position: relative; padding: 12px; margin-block-end: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
-    [data-context-pressure] { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 8px; }
+    [data-context-pressure] { margin: 12px 0; padding: 14px; border-color: var(--theme-warning, #c58d4b);
+      background: color-mix(in srgb, var(--theme-warning, #c58d4b) 10%, var(--panel)); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 8px; }
     [data-context-pressure] > [data-context-action="dismiss"] { grid-column: 2; grid-row: 1; }
-    .task-context-copy { grid-column: 1; grid-row: 1; overflow-wrap: anywhere; }
+    .task-context-hint { grid-column: 1 / -1; margin: 8px 0 0; font-size: 13px; }
+    .task-context-buttons > button { display: inline-flex; align-items: center; gap: 5px; }
+    .task-context-warning .icon { flex: none; width: 17px; height: 17px; }
+    .task-context-copy > .icon { color: var(--theme-warning); }
+    .task-context-copy { display: flex; align-items: start; gap: 8px; grid-column: 1; grid-row: 1; overflow-wrap: anywhere; }
     [data-context-pressure] > .task-context-buttons { grid-column: 1 / -1; }
     .task-context-warning > strong { display: block; padding-inline-end: 40px; }
+    .task-context-warning .task-context-buttons > button { background: var(--accent); color: var(--canvas); font-weight: 650; }
     .task-context-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
     .task-context-menu summary { cursor: pointer; padding: 6px 12px; }
-    .task-context-menu > div { position: absolute; z-index: 3; inset-inline-end: 12px; inline-size: max-content;
-      max-inline-size: calc(100% - 24px); display: grid; gap: 4px; padding: 8px;
+    .task-context-menu > div:popover-open { display: grid; gap: 4px; padding: 8px;
       border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
     .task-context-menu button { white-space: normal; overflow-wrap: anywhere; }
     .task-conversation-scroll { max-height: max(148px, calc(100dvh - 210px)); overflow-y: auto; overflow-anchor: none; overscroll-behavior-y: contain; }
@@ -135,7 +140,7 @@ module TnextConversationBrowser
     #task-outcome .icon { width: 16px; height: 16px; color: var(--result-tone, var(--muted)); }
     #task-result { display: grid; align-content: start; gap: 10px; min-width: 0; }
     .task-summary-sections { display: grid; gap: 10px; min-width: 0; }
-    #task-result .task-summary-text { min-width: 0; font: inherit; line-height: 1.5; }
+    #task-result .task-summary-text { min-width: 0; font-family: inherit; font-size: 14px; line-height: 1.65; }
     #task-result .task-summary-text > * { margin-block: 0 1.5em; }
     #task-result .task-summary-text > :last-child { margin-block-end: 0; }
     #task-result .task-attachment { margin: 0; }

@@ -897,7 +897,10 @@ async function probeContext(context, origin, workspace, token, api) {
   const menu = warning.getByLabel("More context pressure actions");
   const recovery = page.getByRole("alert", { name: "Context replacement recovery" });
   const saved = page.getByRole("link", { name: "Open full summary" });
-  const openMore = () => menu.press("Enter");
+  const openMore = async () => {
+    await menu.press("Enter");
+    await action("Start with Handoff").waitFor();
+  };
   const action = name => warning.getByRole("button", { name, exact: true });
   const archiveDialog = dialog => dialog.accept();
   async function assertWarningBounds() {
