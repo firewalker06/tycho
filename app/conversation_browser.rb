@@ -268,7 +268,8 @@ module TnextConversationBrowser
           if (start >= first || Number(previous.dataset.blockEnd) < first) return false;
           rows.prepend(...children(prefix).slice(0, first - start));
           group.dataset.block = previous.dataset.block;
-          group.querySelector("[data-event-count]").textContent = rows.childElementCount + " events";
+          const events = children(rows).filter(row => row.dataset.messageRole !== "user").length;
+          group.querySelector("[data-event-count]").textContent = events === 1 ? "1 event" : events + " events";
           const label = group.querySelector("[data-priority]");
           const oldLabel = previous.querySelector("[data-priority]");
           if (Number(oldLabel.dataset.priority) > Number(label.dataset.priority)) label.replaceWith(oldLabel);

@@ -168,7 +168,9 @@ class TnextResultViews
         label = GROUP_LABELS[priority]
         # The browser rebuilds groups from saved markup; normalize row whitespace for comparison.
         body = group.each_with_index.map { |item, offset| message(item, first + index + offset).strip }.join
-        count = "#{group.length} #{group.length == 1 ? 'event' : 'events'}"
+        # The initial prompt shares the context panel but is not a system event.
+        events = group.count { |item| item["role"] != "user" }
+        count = events.zero? ? "1 prompt" : "#{events} #{events == 1 ? 'event' : 'events'}"
         last = group.last
         last_label = last["tool_name"] || last["role"] || last["kind"].tr("_", " ")
         last_label = "system" if last["role"] == "user" && conversation_grouped?(last, first + ending - 1)
