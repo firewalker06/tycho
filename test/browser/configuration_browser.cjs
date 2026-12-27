@@ -333,7 +333,17 @@ async function settingsFlow(page, vm, width, height) {
   for (const method of ["PATCH", "DELETE"]) {
     await vm.api(endpoint, { method, body: { revision: stale, content: "Stale" }, status: 409 });
   }
+  await button(otherTab, "More actions").click();
+  const refresh = otherTab.waitForResponse(response => response.url() === vm.base + "/ui/fragments/settings");
+  await button(otherTab, "Recheck status").click();
+  await (await refresh).finished();
+  await otherTab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  if (!await styleDraft.isVisible()) await button(otherTab, "Edit response style").click();
+  assert.equal(await styleDraft.inputValue(), "Draft B");
+  const rejected = otherTab.waitForResponse(response => response.url() === vm.base + endpoint &&
+    response.request().method() === "PATCH");
   await button(otherTab, "Save response style").click();
+  assert.equal((await rejected).status(), 409);
   await otherTab.getByRole("alert").getByText(/Settings changed/).waitFor();
   assert.equal(await styleDraft.inputValue(), "Draft B");
   assert.equal((await style()).response_style.content, "Saved A");

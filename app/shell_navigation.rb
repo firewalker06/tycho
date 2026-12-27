@@ -345,6 +345,8 @@ module TnextShellNavigation
           // These panels maintain browser state between Settings reads.
           refreshChildren(settings, template.content, node => node === appearance ||
             node.id === "settings-push-notifications" ||
+            node.matches?.("[data-response-style]") && node.querySelector(
+              "[data-style-form]:not([hidden]), [data-style-confirm]:not([hidden]), [data-configuration-error]:not([hidden])") ||
             node.matches?.("[data-server-form]:not([hidden]), [data-server-confirm][open]"));
           if (!appearance) {
             syncSettings();
