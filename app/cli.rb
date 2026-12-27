@@ -102,9 +102,17 @@ module TnextCLI
       result = { "ok" => true, "doctor" => "host connectivity", "server" => server, "setup" => setup }
       message = "Tycho Next doctor: #{server} reachable."
       if server == "local"
-        database = TnextLocalState.new(TnextRuntimeConfig.state_dir).database_diagnostics
+        state = TnextLocalState.new(TnextRuntimeConfig.state_dir)
+        record = state.read("runtime", "database")
+        instance = setup.dig("server", "instance")
+        unless instance && record && record["instance"] == instance
+          raise TnextCliClient::Error, "Cannot confirm the host database. Check TYCHO_STATE_DIR."
+        end
+        database = record.slice("path", "user_version")
         result["database"] = database
         message += "\nSQLite database: #{database.fetch("path")}\nSchema version: #{database.fetch("user_version")}"
+      else
+        result["setup"] = setup.slice("server", "build", "counts", "refresh_intervals")
       end
     else
       path = action == "restart" ? "/server/restart" : "/update"

@@ -69,7 +69,8 @@ module TnextHost
     path = File.join(state_dir, "catalog.json")
     token = TnextRuntimeConfig.token(state_dir, token_file)
     digest = token.empty? ? "" : Digest::SHA256.digest(token)
-    TnextLocalState.new(state_dir).prepare
+    state = TnextLocalState.new(state_dir)
+    state.prepare
     command = worker_command
     runs = TnextAgentRuns.new(state_dir, codex_path, command)
     runs.result_schema.prepare
@@ -82,6 +83,7 @@ module TnextHost
     address.listening(server.addr)
     lifecycle = TnextServerLifecycle.new(command, ENV["TYCHO_ALLOW_RESTART"] == "1",
                                          ENV["TYCHO_UPDATER"].to_s, ENV["TYCHO_VERSION"].to_s)
+    state.write("runtime", "database", state.database_diagnostics.merge("instance" => lifecycle.metadata.fetch("instance")))
     peers = TnextConnectedServers.new(state_dir, address.server_origin, lifecycle)
     archive_review = TnextArchiveReview.new(path, runs, peers, schedules)
     review_store = TnextReviewStore.new(state_dir)

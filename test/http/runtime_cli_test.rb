@@ -369,6 +369,14 @@ def verify_hosts(command)
       assert(json_error(command, "doctor", env: host.env).include?("running host's port"))
       local = host.env.merge("TYCHO_PORT" => URI(host.origin).port.to_s)
       doctor = verify_local_doctor(command, host, local)
+      other = host.root / "other"
+      other.mkdir(0o700)
+      TnextStateFixture.open(other)
+      mismatch = local.merge("TYCHO_STATE_DIR" => other.to_s)
+      out, err = invoke(command, "doctor", env: mismatch, status: 1)
+      equal("", out)
+      assert(err.include?("Cannot confirm"))
+      assert(json_error(command, "doctor", env: mismatch).include?("Cannot confirm"))
       first_path = doctor.dig("database", "path")
       equal([true, "host connectivity", "local"], doctor.values_at("ok", "doctor", "server"))
       setup = doctor.fetch("setup")
@@ -405,6 +413,9 @@ def verify_hosts(command)
       failure = File.join(root, "fail-update")
       File.write(updater, "#!/bin/sh\n[ ! -f #{Shellwords.escape(failure)} ] || exit 5\nprintf updated > #{Shellwords.escape(marker)}\n")
       File.chmod(0o700, updater)
+      override = File.join(root, "schema.json")
+      File.write(override, "{}")
+      host.env["TYCHO_RESULT_SCHEMA_FILE"] = override
       host.env["TYCHO_UPDATER"] = updater
       host.start
       local = host.env.merge("TYCHO_HOST" => nil, "TYCHO_PORT" => URI(host.origin).port.to_s)
@@ -421,7 +432,7 @@ def verify_hosts(command)
       begin
         details = json_result(command, "doctor", "--server", "fixture", env: remote)
         remote_text = invoke(command, "doctor", "--server", "fixture", env: remote).first
-        [first_path, second_path].each do |path|
+        [first_path, second_path, host.state.to_s, override].each do |path|
           assert(!JSON.generate(details).include?(path))
           assert(!remote_text.include?(path))
         end
