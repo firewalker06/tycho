@@ -31,7 +31,9 @@ class TnextReviewStore
     path = agent["workspace"].to_s
     return "The agent has no saved workspace path." if path.empty?
     return "The workspace path is invalid." if path.include?("\0")
-    return "The workspace directory is missing or inaccessible. #{path}" unless File.directory?(path)
+    unless File.directory?(path) && File.readable?(path) && File.executable?(path)
+      return "The workspace directory is missing or inaccessible. #{path}"
+    end
 
     project_path = File.expand_path(agent.fetch("review_project_path"))
     return "The agent workspace #{path} differs from the project path #{project_path}." if path != project_path

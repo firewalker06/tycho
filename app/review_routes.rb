@@ -7,13 +7,13 @@ require_relative "review_comments"
 class TnextReviewRoutes
   API = %r{\A/agents/([a-zA-Z0-9_-]+)/pull-requests(?:/([^/]+)(?:/([^/]+))?)?\z}
   HTML_ROUTE = %r{\A/ui/fragments/agents/([a-zA-Z0-9_-]+)/review(?:/(comments))?\z}
-  MAX_PROVIDER_READS = 8
+  MAX_PROVIDER_JOBS = 8
 
   def initialize(catalog_path, runs, review)
     @catalog_path = catalog_path
     @runs = runs
     @review = review
-    @provider_reads = []
+    @provider_jobs = []
   end
 
   def dispatch(client, request)
@@ -34,6 +34,12 @@ class TnextReviewRoutes
     project = projects.find { |item| item["key"] == agent["project_key"] }
     agent["review_project_path"] = project.fetch("path")
     params = TnextHost.query_params(request.query)
+    if request.method == "POST" && %w[comments comments-confirmation comments-restore].include?(match[3])
+      input = object(client, request)
+      lane = [match[1], "submission", match[2], input["client_request_id"]]
+      return background(client, lane) { submit(client, agent, match[2], match[3], input) }
+    end
+
     lane = provider_read_lane(request.method, match, fragment, params)
     if lane
       TnextHost.discard_request_body(client, request)
@@ -56,26 +62,42 @@ class TnextReviewRoutes
   end
 
   def background(client, lane)
-    @provider_reads.reject! { |job| !job.last.alive? }
-    if @provider_reads.size >= MAX_PROVIDER_READS
+    @provider_jobs.reject! { |job| !job.last.alive? }
+    if @provider_jobs.size >= MAX_PROVIDER_JOBS
       TnextHost.write_json(client, 503, { "error" => "Review is busy. Try again." })
       return true
     end
 
-    # Keep refreshes for one agent in order so a slower read cannot replace newer metadata.
-    # A comment read for another pull request and the host loop can still make progress.
-    previous = @provider_reads.reverse.find { |job| job.first == lane }&.last
+    # Serialize refreshes per agent and submissions per request ID. Other PRs can still load.
+    previous = @provider_jobs.reverse.find { |job| job.first == lane }&.last
     worker = Thread.new do
       previous&.join
       yield
     rescue StandardError => error
-      warn "Review provider read failed: #{error.class}"
+      warn "Review provider request failed: #{error.class}"
       TnextHost.write_json(client, 503, { "error" => "Could not complete the review request. Try again." })
     ensure
       client.close
     end
-    @provider_reads << [lane, worker]
+    @provider_jobs << [lane, worker]
     :background
+  end
+
+  def submit(client, agent, id, action, input)
+    @review.provider.require_auth
+    comments = TnextReviewComments.new(@review, agent, id)
+    case action
+    when "comments"
+      TnextHost.write_json(client, 201, { "comment" => comments.post(input) })
+    when "comments-confirmation"
+      TnextHost.write_json(client, 200, { "comment" => comments.confirm(input) })
+    when "comments-restore"
+      TnextHost.write_json(client, 200, comments.restore(input))
+    end
+  rescue TnextReviewComments::ReceiptError => error
+    TnextHost.write_json(client, error.status, { "error" => error.message, "details" => { "uncertain" => true } })
+  rescue TnextReviewProvider::Error => error
+    TnextHost.write_json(client, error.status, { "error" => error.message })
   end
 
   def respond(client, request, match, fragment, agent, project_name, params)
@@ -112,17 +134,6 @@ class TnextReviewRoutes
       return [200, review.refresh_metadata(agent)] if id == "metadata" && action == "refresh"
       return [200, review.refresh_diffs(agent)] if id == "refresh" && !action
       return [200, { "diff" => review.refresh_diff(agent, id) }] if action == "refresh"
-      if action == "comments"
-        comment = TnextReviewComments.new(review, agent, id).post(object(client, request))
-        return [201, { "comment" => comment }]
-      end
-      if action == "comments-confirmation"
-        comment = TnextReviewComments.new(review, agent, id).confirm(object(client, request))
-        return [200, { "comment" => comment }]
-      end
-      if action == "comments-restore"
-        return [200, TnextReviewComments.new(review, agent, id).restore(object(client, request))]
-      end
       if action == "draft-context"
         raise TnextReviewProvider::Error.new("This agent is archived.", 409) if agent["archived"]
 

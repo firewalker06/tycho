@@ -492,7 +492,7 @@ module TnextReviewQueueBrowser
         if (field.value !== draft.body) field.value = draft.body;
         const stale = staleLineDraft(view, draft);
         const uncertain = Boolean(draft.ambiguous);
-        field.readOnly = stale || uncertain || Boolean(view.state.posting);
+        field.readOnly = stale || uncertain || draft.restoreFailed || Boolean(view.state.posting);
         query(panel, "[data-review-destination]").textContent = draft.label;
         query(panel, "[data-review-stale-draft]").hidden = !stale || uncertain;
         query(panel, "[data-review-post-error]").textContent = draft.error ||
@@ -501,8 +501,9 @@ module TnextReviewQueueBrowser
         const checking = view.state.posting === "comments-confirmation" || view.state.posting === "comments-restore";
         const posting = view.state.posting === "comments";
         submit.textContent = checking ? "Checking delivery…" : posting ? "Posting…" :
-          uncertain ? "Check delivery" : view.unavailable ? "Workspace unavailable" : draft.error ? "Retry post" : "Post to GitHub";
-        submit.disabled = (stale || view.unavailable) && !uncertain;
+          draft.restoreFailed ? "Retry restore" : uncertain ? "Check delivery" :
+          view.unavailable ? "Workspace unavailable" : draft.error ? "Retry post" : "Post to GitHub";
+        submit.disabled = (stale || view.unavailable) && !uncertain && !draft.restoreFailed;
         // Keep keyboard focus while post() blocks repeat requests.
         if (view.state.posting) submit.setAttribute("aria-disabled", "true");
         else submit.removeAttribute("aria-disabled");
@@ -609,6 +610,7 @@ module TnextReviewQueueBrowser
       async function post(view, restoring = false) {
         const draft = view.state.draft;
         if (!draft || !draft.body.trim() || view.state.posting) return;
+        restoring = restoring || Boolean(draft.restoreFailed);
         const confirming = restoring || Boolean(draft.ambiguous);
         if (!confirming && (staleLineDraft(view, draft) || view.unavailable)) return;
         const action = restoring ? "comments-restore" : confirming ? "comments-confirmation" : "comments";
@@ -622,16 +624,25 @@ module TnextReviewQueueBrowser
         paintEditor(view);
         try {
           const result = await request(api(view, action), { method: "POST", body: JSON.stringify(draft) });
-          if (restoring && result.draft === true && !draft.ambiguous) return;
+          if (restoring && result.draft === true && !draft.ambiguous) {
+            draft.error = result.error || (draft.restoreFailed ? "" : draft.error);
+            draft.restoreFailed = false;
+            return;
+          }
           if (!result.comment?.id) throw new Error("GitHub did not confirm the post.");
           view.state.draft = null;
           view.state.postStatus = confirming ? "GitHub confirmed the previous comment." : "Comment posted to GitHub.";
           if (current?.key === view.key) void readThreads(current);
         } catch (error) {
-          draft.error = error.message;
-          // Keep the original request and body when the provider outcome is uncertain.
-          draft.ambiguous = confirming || !error.status || error.status >= 500;
-          if (confirming && !restoring) draft.checked = true;
+          if (restoring && !error.details?.uncertain) {
+            draft.restoreFailed = true;
+            draft.error = "Could not check the saved draft. Retry restore before posting.";
+          } else {
+            draft.restoreFailed = false;
+            draft.error = error.message;
+            draft.ambiguous = confirming || !error.status || error.status >= 500;
+            if (confirming && !restoring) draft.checked = true;
+          }
         } finally {
           view.state.posting = false;
           persist(view.key, view.state);
@@ -700,8 +711,12 @@ module TnextReviewQueueBrowser
       mount.addEventListener("input", event => {
         if (!current?.state.draft || !event.target.matches("[data-review-post] textarea")) return;
         const draft = current.state.draft;
-        if (draft.ambiguous) return;
+        if (draft.ambiguous || draft.restoreFailed || current.state.posting) return;
         draft.body = event.target.value;
+        if (draft.error) {
+          draft.error = "";
+          paintEditor(current);
+        }
         persist(current.key, current.state);
       });
 
