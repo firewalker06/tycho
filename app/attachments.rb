@@ -211,6 +211,12 @@ class TnextAttachments
     nil
   end
 
+  def add_file_sizes(items, workspace)
+    items.each do |item|
+      item["size_bytes"] = file_size(item, workspace) if item["type"] == "file"
+    end
+  end
+
   def file_size(item, workspace)
     return item["size_bytes"] if item["inquiry_upload"]
 

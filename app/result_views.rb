@@ -357,7 +357,7 @@ class TnextResultViews
     rendered = []
     included = []
     sections.each do |section|
-      html, target = summary_section(section, attachments, rendered.length + 1)
+      html, target = summary_section(section, attachments, included.length + 1)
       rendered << html unless html.empty?
       included << target if target
     end
@@ -369,7 +369,7 @@ class TnextResultViews
              notice("No summary text was saved.")
            end
     remaining = attachments.reject { |item| included.include?(attachment_target(item)) }.each_with_index.map do |item, index|
-      attachment_row(item, true, index + 1).first
+      attachment_row(item, true, included.length + index + 1).first
     end.join
     actions = summary_delegated_rows(details)
     delegated = if actions.empty?
