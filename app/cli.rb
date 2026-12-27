@@ -3,6 +3,7 @@
 require_relative "cli_client"
 require_relative "cli_harness_list"
 require_relative "backdrop_library"
+require_relative "asset_backup"
 
 module TnextCLI
   HELP_HEADER = <<~TEXT
@@ -292,3 +293,19 @@ TnextCLI.register("harness", nil) { |args| TnextCLI.harness(args) }
 TnextCLI.register("appearance", nil) { |args| TnextCLI.appearance(args) }
 
 require_relative "cli_commands"
+
+TnextCLI.register("backup create|verify DIRECTORY", "Copy or verify local uploads and backdrops") do |args|
+  action, directory = args
+  if args.length != 2 || !%w[create verify].include?(action)
+    raise TnextCLI::UsageError, "Usage: tycho-next backup create|verify DIRECTORY"
+  end
+
+  begin
+    TnextAssetBackup.create(TnextRuntimeConfig.state_dir, directory) if action == "create"
+    TnextAssetBackup.verify(directory)
+    puts "Verified #{directory}"
+    0
+  rescue SystemCallError, RuntimeError, JSON::ParserError => error
+    TnextCLI.failure(error, false, 1)
+  end
+end
