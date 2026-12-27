@@ -2,6 +2,7 @@
 
 require_relative "welcome"
 require_relative "response_style"
+require_relative "managed_prompts"
 require_relative "project_defaults"
 require_relative "quick_agent_options"
 
@@ -32,6 +33,10 @@ module TnextSetupRoutes
       payload = TnextQuickAgentOptions.prepare({ "quick_agent" => options, "projects" => projects, "harnesses" => registry.profiles })
     elsif method == "GET" && (match = HARNESS_CATALOG.match(path))
       payload = TnextQuickAgentOptions.catalog(registry.catalog(match[1]))
+    elsif path == "/settings/managed-prompts" && %w[GET PATCH].include?(method)
+      catalog = TnextManagedPrompts.new(TnextLocalState.new(File.dirname(catalog_path)))
+      body = object(client, request) if method == "PATCH"
+      payload = { "managed_prompts" => body ? catalog.save(body["prompts"], body["revision"]) : catalog.settings }
     elsif path == STYLE_SETTINGS && %w[GET PATCH PUT DELETE].include?(method)
       return serve_response_style(client, request, catalog_path)
     elsif path == QUICK_SETTINGS && method == "GET"
@@ -66,6 +71,12 @@ module TnextSetupRoutes
     end
 
     TnextHost.write_json(client, 200, payload)
+    true
+  rescue TnextManagedPrompts::Conflict => error
+    TnextHost.write_json(client, 409, { "error" => error.message })
+    true
+  rescue ArgumentError => error
+    TnextHost.write_json(client, 400, { "error" => error.message })
     true
   rescue TnextProjects::RequestError => error
     TnextHost.write_json(client, error.status, { "error" => error.message })

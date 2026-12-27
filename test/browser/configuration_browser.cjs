@@ -294,6 +294,14 @@ async function styleFlow(page, vm, width, height) {
     style: records.map(({ mode, cold, resume }) => ({ mode, cold, resume })) };
 }
 
+async function recheckSettings(page, vm) {
+  await button(page, "More actions").click();
+  const refresh = page.waitForResponse(response => response.url() === vm.base + "/ui/fragments/settings");
+  await button(page, "Recheck status").click();
+  await (await refresh).finished();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
 async function settingsFlow(page, vm, width, height) {
   const settings = () => page.goto(vm.base + "/ui#settings");
   const style = () => vm.api("/settings/response-style");
@@ -303,6 +311,59 @@ async function settingsFlow(page, vm, width, height) {
   const checkWidth = () => page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - innerWidth));
 
   await settings();
+  const prompts = page.locator("#managed-prompt-settings");
+  await prompts.locator("summary").click();
+  const promptFields = await prompts.locator(".managed-prompt-group textarea").evaluateAll(fields => fields.map(field => field.name));
+  const promptDefaults = (await vm.api("/settings/managed-prompts")).managed_prompts.defaults;
+  assert.deepEqual(promptFields.sort(), Object.keys(promptDefaults).sort());
+  assert.equal(promptFields.length, 21);
+  const agentContext = prompts.locator('[name="agent_context"]');
+  await agentContext.fill("Agent %{unknown}");
+  await button(page, "Save Tycho prompts").click();
+  await prompts.getByRole("alert").getByText(/Unknown placeholder/).waitFor();
+  await agentContext.fill("Agent %{agent_key}");
+  await button(page, "Save Tycho prompts").click();
+  await prompts.getByRole("alert").getByText(/parent_context/).waitFor();
+  const promptTab = await page.context().newPage();
+  await promptTab.goto(vm.base + "/ui#settings");
+  const secondPrompts = promptTab.locator("#managed-prompt-settings");
+  await secondPrompts.locator("summary").click();
+  const resume = secondPrompts.locator('[name="resume"]');
+  const resumeDraft = "Resume this agent with its current state.";
+  await resume.fill(resumeDraft);
+  const promptEndpoint = "/settings/managed-prompts";
+  const staleRevision = (await vm.api(promptEndpoint)).managed_prompts.revision;
+  const savedContext = "Agent %{agent_key} and %{parent_context}";
+  await agentContext.fill(savedContext);
+  await button(page, "Save Tycho prompts").click();
+  await prompts.getByText("Tycho prompts saved.").waitFor();
+  for (const revision of [undefined, staleRevision]) {
+    await vm.api(promptEndpoint, { method: "PATCH", body: { revision, prompts: { resume: resumeDraft } }, status: 409 });
+  }
+  await recheckSettings(promptTab, vm);
+  assert.equal(await resume.inputValue(), resumeDraft);
+  await button(promptTab, "Save Tycho prompts").click();
+  await secondPrompts.getByRole("alert").getByText(/Settings changed/).waitFor();
+  assert.equal(await resume.inputValue(), resumeDraft);
+  const firstSave = (await vm.api(promptEndpoint)).managed_prompts.prompts;
+  assert.equal(firstSave.agent_context, savedContext);
+  assert.notEqual(firstSave.resume, resumeDraft);
+  await button(promptTab, "Reload saved settings").click();
+  await secondPrompts.getByText("Saved settings loaded. Review your draft before saving.").waitFor();
+  assert.equal(await secondPrompts.locator('[name="agent_context"]').inputValue(), savedContext);
+  assert.equal(await resume.inputValue(), resumeDraft);
+  await button(promptTab, "Save Tycho prompts").click();
+  await secondPrompts.getByText("Tycho prompts saved.").waitFor();
+  await promptTab.reload();
+  await secondPrompts.locator("summary").click();
+  assert.equal(await secondPrompts.locator('[name="agent_context"]').inputValue(), savedContext);
+  assert.equal(await resume.inputValue(), resumeDraft);
+  await promptTab.close();
+  await page.reload();
+  await prompts.locator("summary").click();
+  assert.equal(await agentContext.inputValue(), savedContext);
+  assert.equal(await checkWidth(), 0);
+  await prompts.locator("summary").click();
   await button(page, "Edit response style").click();
   const policy = page.getByRole("textbox", { name: "Global policy" });
   await policy.fill("cancel this draft");
@@ -333,14 +394,7 @@ async function settingsFlow(page, vm, width, height) {
   for (const method of ["PATCH", "DELETE"]) {
     await vm.api(endpoint, { method, body: { revision: stale, content: "Stale" }, status: 409 });
   }
-  const recheck = async () => {
-    await button(otherTab, "More actions").click();
-    const refresh = otherTab.waitForResponse(response => response.url() === vm.base + "/ui/fragments/settings");
-    await button(otherTab, "Recheck status").click();
-    await (await refresh).finished();
-    await otherTab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  };
-  await recheck();
+  await recheckSettings(otherTab, vm);
   if (!await styleDraft.isVisible()) await button(otherTab, "Edit response style").click();
   assert.equal(await styleDraft.inputValue(), "Draft B");
   const rejected = otherTab.waitForResponse(response => response.url() === vm.base + endpoint &&
@@ -384,11 +438,11 @@ async function settingsFlow(page, vm, width, height) {
   await button(page, "Save default").click();
   await page.getByText("Default project saved.", { exact: true }).waitFor();
   assert.equal((await quick()).default_project_key, "boreal");
-  await recheck();
+  await recheckSettings(otherTab, vm);
   assert.equal(await staleProject.inputValue(), "atlas");
   await button(otherTab, "Save default").click();
   await button(otherTab, "Reload saved settings").waitFor();
-  await recheck();
+  await recheckSettings(otherTab, vm);
   assert.equal(await staleProject.inputValue(), "atlas");
   await capture("default-conflict", "#setup-quick-default");
   await button(otherTab, "Reload saved settings").click();
@@ -418,14 +472,14 @@ async function settingsFlow(page, vm, width, height) {
   await time.fill("09:06");
   await defaults.getByRole("button", { name: "Save loop defaults" }).click();
   await defaults.getByText("Loop defaults saved.", { exact: true }).waitFor();
-  await recheck();
+  await recheckSettings(otherTab, vm);
   assert.equal(await otherInterval.inputValue(), "4");
   const staleDefaults = otherTab.waitForResponse(response => response.url().endsWith("/settings/session-loops/defaults"));
   await button(otherDefaults, "Save loop defaults").click();
   assert.equal((await staleDefaults).status(), 409);
   assert.equal((await loops()).interval_minutes, 2);
   await button(otherDefaults, "Reload saved settings").waitFor();
-  await recheck();
+  await recheckSettings(otherTab, vm);
   await capture("loop-conflict", "[data-loop-defaults]");
   await button(otherDefaults, "Reload saved settings").click();
   await otherDefaults.getByText(/Saved settings loaded/).waitFor();
@@ -463,7 +517,7 @@ async function settingsFlow(page, vm, width, height) {
   await saveTemplates.click();
   await row("Run fixture").waitFor();
   assert.equal((await loops()).prompt_templates.find(item => item.key === "run-fixture").prompt, "CONFIGURATION-TURN-STALE-LOOP");
-  await recheck();
+  await recheckSettings(otherTab, vm);
   assert.equal(await otherTemplates.getByLabel("Template name").last().inputValue(), "Draft template");
   assert.equal(await otherTemplates.getAttribute("data-version"), previousLoops.templates_version);
   await otherTab.close();
@@ -566,6 +620,15 @@ async function settingsFlow(page, vm, width, height) {
   await page.keyboard.press("Escape");
   await quickForm.waitFor({ state: "hidden" });
   await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Create");
+
+  await page.goto(vm.base + "/ui#project/atlas");
+  await page.locator("#project-new-agent").waitFor();
+  await page.locator("#project-new-agent").press("c");
+  await quickForm.getByRole("button", { name: "Options", exact: true }).click();
+  await project.locator('option[value="atlas"]').waitFor({ state: "attached" });
+  assert.equal(await project.inputValue(), "atlas");
+  await page.keyboard.press("Escape");
+  await quickForm.waitFor({ state: "hidden" });
 
   const scoped = await openForm(page, vm.base, "atlas");
   const scopedProject = scoped.locator('select[name="project_key"]');
@@ -687,7 +750,8 @@ async function settingsFlow(page, vm, width, height) {
   assert.equal(expired.status, "stopped");
   assert.equal(vm.captures().length, launches);
 
-  return { viewport: [width, height], styleEditor: ["cancel", "oversize 400", "remove confirms", "removed after restart"],
+  return { viewport: [width, height], managedPrompts: { fields: 21, staleSave: 409, draftMergedAfterReload: true },
+    styleEditor: ["cancel", "oversize 400", "remove confirms", "removed after restart"],
     quickDefault: ["save Boreal", "reject hidden", "retry options", "ordered projects", "keep old effort", "keep missing harness",
       "preserve draft and name", "scope Atlas", "fallback Atlas", "clear"],
     fullForm: ["optional name", "required prompt", "configured defaults", "cancel", "create idle", "start saved run"],

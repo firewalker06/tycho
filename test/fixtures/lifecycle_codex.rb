@@ -16,7 +16,7 @@ def option(name)
   ARGV.fetch(ARGV.index(name) + 1)
 end
 
-input = STDIN.read
+input = STDIN.read.force_encoding(Encoding::UTF_8)
 resume = ARGV[1] == "resume"
 session = resume ? ARGV[-3] : SecureRandom.uuid
 trace = File.join(Dir.pwd, "trace.jsonl")
@@ -43,7 +43,7 @@ attachment = { "type" => "link", "title" => "Fixture result link", "url" => "htt
                "path" => nil, "description" => nil, "mime_type" => nil }
 result.merge!("status" => "success", "summary" => label, "attachments" => [attachment],
   "summary_sections" => [{ "type" => "text", "text" => "## Structured fixture output", "url" => nil, "attachment" => nil }])
-if !resume && input.partition("\n\nFor this first prompt only, ").first.strip == "Lifecycle inquiry task"
+if !resume && input.split(/\n\n(?:Project:|For this first prompt only, )/, 2).first.strip == "Lifecycle inquiry task"
   File.write("prior-result.txt", "Saved prior result fixture
 ")
   result["attachments"] << attachment.merge("type" => "file", "title" => "Prior result file",

@@ -138,7 +138,7 @@ if %w[pi dsh opencode].include?(provider) && !native_id
   check_schema(guidance.lines.last)
 end
 
-prompt = prompt.split(/\n\n(?:For this first prompt only, |Return agent_title_suggestion only if )/, 2).first
+prompt = prompt.split(/\n\n(?:Project:|Tycho managed-agent context|For this first prompt only, |Return agent_title_suggestion only if )/, 2).first
 instruction, marker = prompt.split(" | ", 2)
 raise "Wrong access for #{provider}" unless provider == "agy" || !!full == marker.include?("\nfull-")
 raise "Wrong prompt bytes" unless %w[Start Resume Authenticate Stale Drift].include?(instruction) &&

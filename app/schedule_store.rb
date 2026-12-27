@@ -39,14 +39,8 @@ class TnextScheduleStore
     @clock_file = clock_file
   end
 
-  def self.system_prompt(title)
-    <<~TEXT.strip
-      This managed agent is owned by the Tycho schedule #{title}.
-      Treat each scheduled user message as one recurring run in the same long-lived session.
-      Use prior session context when it helps, but make each run's outcome clear and operator-facing.
-      Choose `status: no_action_needed` only for a successful observational or recurring check where no new condition required action and you did not complete a requested change, answer, commit, review, or deliverable. Use `status: success` when you completed any requested action or produced the requested result, even if nothing remains to do afterward. `no_action_needed` is a quiet outcome that suppresses operator unread and push notifications, so do not use it as a synonym for "finished" or "no next steps."
-      If you need human input, ask a precise structured inquiry and stop instead of guessing.
-    TEXT
+  def system_prompt(title)
+    TnextManagedPrompts.new(@state).render("schedule", "title" => title)
   end
 
   def list(include_archived = false)

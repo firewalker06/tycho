@@ -213,7 +213,7 @@ module TnextProviderResultValidation
     JSON.generate(
       "type" => "structured_output_validation_error", "correction_attempt" => attempt,
       "correction_limit" => limit, "errors" => errors,
-      "instruction" => "Return one complete corrected JSON payload matching the configured schema. Include every required field."
+      "instruction" => @prompts.render("validation_retry")
     )
   end
 end

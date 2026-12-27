@@ -64,15 +64,22 @@ module TnextPromptQueueViews
     HTML
   end
 
+  def queue_display_prompt(entry)
+    return "Automatic recovery" if entry["source"] == "sleep_circuit_breaker_recovery"
+
+    entry["prompt"]
+  end
+
   def queue_entry(entry)
     id = escape(entry["id"])
     state = entry["state"].tr("_", " ")
     source = case entry["source"]
              when "schedule" then "Schedule #{entry["source_key"]}"
              when "delegation_callback" then "Delegated reply"
+             when "sleep_circuit_breaker_recovery" then "Circuit-breaker recovery"
              else "User message"
              end
-    editable = entry["state"] == "queued" && !entry["protected"]
+    editable = entry["state"] == "queued" && !entry["protected"] && entry["source"] != "sleep_circuit_breaker_recovery"
     selection = if entry["state"] == "queued" && !@agent["running"]
                   %(<label><input id="queue-select-#{id}" type="checkbox" data-queue-select> Select entry #{entry["position"]}</label>)
                 end
@@ -97,7 +104,7 @@ module TnextPromptQueueViews
       <li data-queue-entry="#{id}" data-version="#{escape(entry["updated_at"])}"
           data-protected="#{entry["protected"] == true}">
         #{selection}
-        <p class="task-queue-prompt">#{escape(entry["prompt"])}</p>
+        <p class="task-queue-prompt">#{escape(queue_display_prompt(entry))}</p>
         <small>#{escape(source)} · #{escape(state)}#{entry["protected"] ? " · Protected" : ""}</small>
         #{entry["not_before"] ? %(<p class="task-queue-time">Eligible #{queue_time(entry["not_before"])}</p>) : ""}
         <div class="task-queue-actions">#{controls}</div>
@@ -119,6 +126,7 @@ module TnextPromptQueueViews
       label = case entry["source"]
               when "delegation_callback" then "Delegated reply"
               when "schedule" then "Scheduled prompt"
+              when "sleep_circuit_breaker_recovery" then "Circuit-breaker recovery"
               else "Queued message"
               end
       outcome = outcomes[entry["id"]]
@@ -133,7 +141,7 @@ module TnextPromptQueueViews
       <<~HTML
         <li data-read-entry="#{escape(entry["id"])}">
           <small>#{label} · #{escape(status)}</small>
-          <div class="task-markdown">#{markdown(entry["prompt"])}#{attachments}#{report}#{reason}</div>
+          <div class="task-markdown">#{markdown(queue_display_prompt(entry))}#{attachments}#{report}#{reason}</div>
         </li>
       HTML
     end.join

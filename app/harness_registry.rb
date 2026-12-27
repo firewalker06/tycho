@@ -16,7 +16,7 @@ class TnextHarnessRegistry
   MODEL = /\A[a-zA-Z0-9][a-zA-Z0-9._:\/-]{0,127}\z/
   EFFORT = /\A[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}\z/
   MODELS = {
-    "claude" => %w[claude-fable-5-1 claude-opus-5-5 claude-opus-5 claude-sonnet-5 claude-haiku-4-5],
+    "claude" => %w[claude-fable-5-2 claude-opus-5-6 claude-opus-5-5 claude-sonnet-5-6 claude-haiku-5-5],
     "agy" => %w[gemini-3.8-flash-medium gemini-3.8-flash-high gemini-3.8-flash-low
                 claude-sonnet-4-6 claude-opus-4-6-thinking gpt-oss-120b-medium],
     "dsh" => %w[deepseek-flash]

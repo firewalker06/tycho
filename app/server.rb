@@ -1,3 +1,4 @@
+#!/usr/bin/env ruby
 # frozen_string_literal: true
 
 require "digest"
@@ -89,6 +90,8 @@ module TnextHost
     settings = TnextSettingsView.new(address, path, runs, peers, lifecycle, schedules, review_store.provider)
     live = TnextLiveUpdates.new(address, state_dir)
     push = TnextPush.new(state_dir, runs, path)
+    Signal.trap("HUP") { runs.hooks.reload } if Signal.list.key?("HUP")
+    runs.hooks.sync_catalog
     runs.resume_pending
     begin
       schedules.recover_dispatches(TnextProjectCatalog.work_projects(path))
@@ -127,7 +130,7 @@ module TnextHost
   end
 
   def self.check_queues(runs, schedules, catalog_path)
-    projects = TnextProjectCatalog.work_projects(catalog_path)
+    projects = TnextProjectCatalog.work_projects(catalog_path, runs.hooks)
     begin
       schedules.recover_context(projects)
     rescue TnextScheduleStore::Error

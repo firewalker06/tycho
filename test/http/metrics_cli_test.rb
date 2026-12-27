@@ -56,6 +56,34 @@ def set_run_timestamps(host, agent_key, started_at, finished_at)
   state.save_agent(record)
 end
 
+def check_resumed_estimates(command)
+  with_host(command) do |host|
+    host.start
+    rates = { "gpt-5.6-luna" => [0.000184, 0.0000368], "gpt-5.6-terra" => [0.00046, 0.000368] }
+    rates.each do |model, (previous_cost, current_cost)|
+      agent = host.terminal(host.create(model: model))
+      close_amount(agent.fetch("cost_snapshot").fetch("run_amount_usd"), current_cost)
+      # Simulate a completed run saved at the prices used by Next 17d4b7c.
+      host.stop
+      state = TnextStateFixture.open(host.state)
+      record = state.read("agent", agent["key"])
+      record.fetch("cost_snapshot").merge!("amount_usd" => previous_cost, "run_amount_usd" => previous_cost)
+      record.fetch("run_usage")["cost_usd"] = previous_cost
+      state.save_agent(record)
+      host.start
+      host.send_prompt(agent, "Resume")
+      resumed = host.terminal(agent, 2)
+      equal(agent["session_id"], resumed["session_id"])
+      first, second = host.history(agent, "run_summary").map { |block| block.dig("metadata", "cost_snapshot") }
+      close_amount(first.fetch("run_amount_usd"), previous_cost)
+      close_amount(second.fetch("run_amount_usd"), current_cost)
+      env = host.env.merge("TYCHO_PORT" => URI(host.origin).port.to_s)
+      summary = metrics_json(command, env, "query", "--agent", agent["key"]).fetch("summary")
+      close_amount(summary.fetch("known_estimated_cost_usd"), previous_cost + current_cost)
+    end
+  end
+end
+
 def check_metrics(command)
   with_host(command) do |host|
     host.start
@@ -196,5 +224,6 @@ if Gem.win_platform?
   exit
 end
 check_metrics(command)
+check_resumed_estimates(command)
 check_server(command)
 puts "PASS metrics CLI: query filters, time zone boundaries, JSON output and the retired backfill command"

@@ -296,7 +296,10 @@ module TnextAgentPanelBrowser
           if (previous?.key === next.key && kind === "conversation" && previousKind !== "conversation") {
             state.mobileChat = previousKind !== "attachment" || !state.open.includes("focus");
           }
-          if (kind !== "conversation") open(kind);
+          if (next.review) {
+            state.conversation = true;
+            open("review", true);
+          } else if (kind !== "conversation") open(kind);
           update();
         }
 
@@ -569,12 +572,14 @@ module TnextAgentPanelBrowser
               state.summarySnapshot = payloads.get("summary")?.querySelector("[data-summary-id]")?.dataset.summaryId || "";
             }
           }
+          if (selection.review) peers.get("review")?.mountDirect?.(port("review"));
           update();
           return root;
         }
 
         function register(kind, peer) {
           peers.set(kind, peer);
+          if (route?.review && kind === "review") peer.mountDirect(port("review"));
           update();
         }
 

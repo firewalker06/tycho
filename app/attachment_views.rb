@@ -38,15 +38,22 @@ module TnextAttachmentViews
     "#{(bytes / 1048576.0).round(1)} MB"
   end
 
+  def self.metadata_line(item, number)
+    kind = label(item).downcase
+    target = kind == "link" ? item["url"].to_s.sub(%r{\Ahttps?://}i, "") : item["path"]
+    fields = [number && "##{number}", kind, size(item["size_bytes"]), target]
+    %(<small>#{escape(fields.compact.join(" / "))}</small>)
+  end
+
   def self.row(item, preview = false, current: nil, number: nil)
     title = escape(item["title"])
-    return %(<div class="task-attachment"><span>#{title} (unavailable)</span></div>) if item["removed"]
-
+    if item["removed"]
+      meta = metadata_line(item, number) if number
+      return %(<div class="task-attachment"><span>#{title} (unavailable)</span>#{meta}</div>)
+    end
     scoped = href(item)
     kind = label(item).downcase
     link = kind == "link"
-    target = link ? item["url"].to_s.sub(%r{\Ahttps?://}i, "") : item["path"]
-    meta = [number && "##{number}", kind, size(item["size_bytes"]), target].compact.join(" / ")
     open = if link
              TnextResultHTML.external_link(title, item["url"])
            else
@@ -69,7 +76,7 @@ module TnextAttachmentViews
     <<~HTML
       <div class="task-attachment attachment-row" data-refresh-key="attachment-#{item['id']}" data-attachment-kind="#{kind}s">
         #{icon(kind)}
-        <div class="attachment-copy">#{open}<small>#{escape(meta)}</small>#{description_html}</div>
+        <div class="attachment-copy">#{open}#{metadata_line(item, number)}#{description_html}</div>
         #{actions}
       </div>
     HTML
@@ -138,12 +145,12 @@ module TnextAttachmentViews
       </details>
     HTML
     <<~HTML
-      <div data-agent-result data-attachment-page data-title="#{escape(direct ? record['name'] : item['title'])}" data-subtitle="#{escape(context || record['name'])}">
+      <div data-agent-result data-attachment-page#{direct ? " data-direct-attachment" : ""} data-title="#{escape(direct ? record['name'] : item['title'])}" data-subtitle="#{escape(context || record['name'])}">
         #{nav unless direct}
         <div class="attachment-layout-grid" data-layout="balanced">
           <aside class="attachment-sidebar">#{drawer}</aside>
           <div class="attachment-main">
-            #{viewer(item, record, project, items, service, false, layout: layout)}
+            #{viewer(item, record, project, items, service, false, layout: layout, title_in_selector: direct && !drawer.empty?)}
           </div>
         </div>
         #{nav if direct}
@@ -151,7 +158,7 @@ module TnextAttachmentViews
     HTML
   end
 
-  def self.viewer(item, record, project, items, service, embedded, layout: "")
+  def self.viewer(item, record, project, items, service, embedded, layout: "", title_in_selector: false)
     id = item.fetch("id")
     title = escape(item["title"])
     link = item["type"] == "link"
@@ -186,7 +193,7 @@ module TnextAttachmentViews
     <<~HTML
       <section class="attachment-viewer" data-attachment-viewer="#{id}" data-agent="#{escape(record['key'])}" data-embedded="#{embedded}"#{link ? " data-link-attachment" : ""} aria-label="#{title}">
         <div class="attachment-heading">
-          <div><h2>#{title}</h2><small>#{kind}#{item["archived"] ? " · Archived" : ""}</small></div>
+          <div><h2#{title_in_selector ? ' class="sr-only"' : ''}>#{title}</h2><small>#{kind}#{item["archived"] ? " · Archived" : ""}</small></div>
           <div class="attachment-heading-actions">#{layout}#{affordance}#{actions}</div>
         </div>
         <p data-attachment-target>#{target}</p>

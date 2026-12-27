@@ -39,8 +39,9 @@ module TnextProjectCatalog
     projects(state, agents, false)
   end
 
-  def self.work_projects(path)
+  def self.work_projects(path, hooks = nil)
     state = read_state(path)
+    hooks.sync_catalog(state) if hooks
     visible_projects(state).reject { |project| deleting?(state, project["key"]) }
   end
 

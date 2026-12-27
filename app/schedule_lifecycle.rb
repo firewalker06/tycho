@@ -156,7 +156,7 @@ module TnextScheduleLifecycle
         "key" => key, "name" => name, "cron" => "*/#{interval} * * * *", "timezone" => "local", "ends_at" => ends_at,
         "agent_key" => agent_key, "agent_name" => agent["name"], "project_key" => agent["project_key"],
         "agent" => agent["agent"], "model" => agent["model"], "reasoning_effort" => agent["reasoning_effort"],
-        "system_message" => self.class.system_prompt(name), "message_source" => "inline", "message" => message
+        "system_message" => system_prompt(name), "message_source" => "inline", "message" => message
       }
       validate(record, projects)
       rows << record

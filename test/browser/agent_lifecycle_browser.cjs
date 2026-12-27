@@ -1,6 +1,6 @@
 "use strict";
 
-const { writeCatalog, writeSetting } = require("../support/local_state.cjs");
+const { readCatalog, writeCatalog, writeSetting } = require("../support/local_state.cjs");
 
 const assert = require("node:assert/strict");
 const { execFileSync, spawn } = require("node:child_process");
@@ -600,6 +600,43 @@ async function trial(browser, vm, width, height) {
         waiting.reasoning_effort === "deep" && vm.traces("inquiry").some(run => run.session === waiting.session_id && run.wrapper === "registry") &&
         waiting.latest_inquiry?.message === "Confirm the archive proof.");
 
+      const clonePath = route + "/clone";
+      const approval = { archive_source: true, archive_unresolved_inquiry: true, expected_work_token: waiting.archive_work_token };
+      await vm.api(clonePath, { archive_source: true }, "POST", 409);
+      await vm.api(clonePath, { ...approval, expected_work_token: "stale" }, "POST", 409);
+      await open(routeFor(working) + "/clone");
+      const confirmation = page.locator("#agent-clone-confirmation");
+      await button("Clone and archive").click();
+      await confirmation.getByRole("button", { name: "Cancel" }).click();
+      await page.reload();
+      await button("Clone and archive").click();
+      await confirmation.waitFor();
+      const cancelRect = await confirmation.getByRole("button", { name: "Cancel" }).boundingBox();
+      const archiveRect = await confirmation.getByRole("button", { name: "Clone and archive" }).boundingBox();
+      if (width === 390) assert(archiveRect.y >= cancelRect.y + cancelRect.height);
+      else assert.equal(archiveRect.y, cancelRect.y);
+      const approved = await vm.create("Approved inquiry", {
+        project_key: "inquiry", agent: "fixture-harness", prompt: "Lifecycle inquiry task", start: true
+      });
+      const ready = await vm.complete(approved.key, 1);
+      await vm.api(route + "/messages", { prompt: "Queued while an inquiry is active", start: true,
+        client_request_id: randomUUID() }, "POST", 202);
+      await confirmation.getByRole("button", { name: "Clone and archive" }).click();
+      await page.locator("[data-lifecycle-error]").getByText(/work changed/i).waitFor();
+      check(width, "stale-inquiry-approval", !await archived(working.key) && (await vm.detail(working.key)).latest_inquiry.id === waiting.latest_inquiry.id);
+      await vm.api(clonePath, { ...approval, expected_work_token: (await vm.detail(working.key)).archive_work_token }, "POST", 409);
+      await open(routeFor(approved) + "/clone");
+      await button("Clone and archive").click();
+      const approvedPath = "/agents/" + approved.key + "/clone";
+      const posted = page.waitForResponse(response => response.url() === vm.origin + approvedPath && response.request().method() === "POST");
+      await confirmation.getByRole("button", { name: "Clone and archive" }).click();
+      const response = await posted;
+      const intent = response.request().postDataJSON();
+      assert.equal(intent.expected_work_token, ready.archive_work_token);
+      const copy = await response.json();
+      const again = await vm.api(approvedPath, intent);
+      await page.waitForURL(where(routeFor(copy.agent)));
+      check(width, "confirmed-inquiry-clone-once", copy.agent.key === again.agent.key && await archived(approved.key));
       const resultHash = routeFor(working) + "/summary/" + waiting.current_run_id;
       await open(resultHash);
       const fileLink = page.locator("#task-result").getByRole("link", { name: "Prior result file", exact: true });
@@ -612,8 +649,6 @@ async function trial(browser, vm, width, height) {
       await vm.api("/schedules", { key: "while-inquiry", name: "Wait for the decision", cron: "0 9 * * *",
         timezone: "UTC", project_key: "inquiry", agent_key: working.key, agent: "fixture-harness",
         message: "Scheduled work must wait." });
-      await vm.api(route + "/messages", { prompt: "Queued while an inquiry is active", start: true,
-        client_request_id: randomUUID() }, "POST", 202);
       const missed = await vm.api(scheduled + "/run", {}, "POST", 409);
       check(width, "schedule-and-ordinary-queue-respect-active-inquiry", Boolean(missed.error) &&
         (await vm.detail(working.key)).run_count === 1 && (await vm.detail(working.key)).prompt_queue.pending_count === 1);
@@ -698,14 +733,14 @@ async function trial(browser, vm, width, height) {
         heldArchive.current_run_id === held.waiting.current_run_id && heldArchive.session_id === held.waiting.session_id &&
         heldHistory.some(block => block.metadata?.inquiry_intent_id === held.intent.client_request_id));
 
-      const backup = vm.catalog + ".test-backup";
-      fs.renameSync(vm.catalog, backup);
+      const backup = readCatalog(vm.catalog);
+      writeSetting(vm.catalog, "{}");
       try {
         await vm.api("/projects", undefined, "GET", 500);
         await vm.api("/setup/welcome", {}, "POST", 503);
-        check(width, "catalog-loss-does-not-create-a-new-catalog", !fs.existsSync(vm.catalog));
+        check(width, "catalog-loss-does-not-create-a-new-catalog", readCatalog(vm.catalog) === "{}");
       } finally {
-        fs.renameSync(backup, vm.catalog);
+        writeCatalog(vm.catalog, backup);
       }
       await vm.stop();
       await vm.start();

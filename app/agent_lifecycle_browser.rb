@@ -309,6 +309,20 @@ module TnextAgentLifecycleBrowser
         }
       });
 
+      async function confirmClone(path, data, hash) {
+        const { agent } = await request(path);
+        if (location.hash !== hash) return false;
+        if (!agent.latest_inquiry && !agent.suspended_inquiry) return true;
+        const modal = byId("agent-clone-confirmation");
+        modal.returnValue = "cancel";
+        modal.showModal();
+        await new Promise(resolve => modal.addEventListener("close", resolve, { once: true }));
+        if (modal.returnValue !== "archive" || location.hash !== hash) return false;
+        data.archive_unresolved_inquiry = true;
+        data.expected_work_token = agent.archive_work_token;
+        return true;
+      }
+
       fragment.addEventListener("submit", async event => {
         event.preventDefault();
         const form = event.target;
@@ -337,6 +351,7 @@ module TnextAgentLifecycleBrowser
         errorNode.textContent = "";
         try {
           const path = "/agents/" + segment(key);
+          if (data.archive_source && !await confirmClone(path, data, hash)) return;
           const reply = await write(editing ? path : path + "/clone", data, editing ? "PATCH" : "POST");
           if (!editing) {
             try { sessionStorage.removeItem("tycho.clone." + key); } catch {}

@@ -39,6 +39,16 @@ older = { "key" => "older", "name" => "Earlier note", "project_key" => "zeta", "
 newer = older.merge("key" => "newer", "name" => "Atlas note", "created_at" => "2026-01-02T00:00:00Z")
 retained = older.merge("key" => "retained", "archived" => true)
 populated = server("local", [atlas, zeta], [older, newer], [retained])
+[
+  ["succeeded", "success", "Succeeded", "success"],
+  ["succeeded", "no action", "No action", "default"],
+  ["partial", "partial", "Partial", "success"],
+  ["idle", "never run", "Never run", "default"]
+].each do |status, result, label, tone|
+  entry = older.merge("status" => status, "last_result" => result)
+  check("status color for #{label}", [server("local", [zeta], [entry])], ["#agent/older"],
+        message: %(data-tone="#{tone}" role="img" aria-label="#{label}"))
+end
 check("default populated order", [populated], %w[#agent/newer #agent/older])
 check("matching agent precedes empty project", [populated], %w[#agent/newer #project/atlas-work], query: "atlas")
 check("empty project group match", [populated], %w[#project/atlas-work], query: "FIELD NOTES")

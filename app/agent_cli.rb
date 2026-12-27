@@ -6,8 +6,8 @@ require_relative "worker_continuation"
 
 module TnextAgentCLI
   OPTIONS = {
-    "create" => ["PROJECT_KEY PROMPT [--model MODEL] [--harness HARNESS] [--name NAME] [--template KEY] [--sandbox MODE] [--run] [--minimal] [--parent-agent KEY|--root]",
-                 2, 2, %w[--model --harness --name --template --sandbox --run --minimal --parent-agent --root]],
+    "create" => ["PROJECT_KEY PROMPT [--model MODEL] [--reasoning-effort EFFORT] [--harness HARNESS] [--name NAME] [--template KEY] [--sandbox MODE] [--run] [--minimal] [--parent-agent KEY|--root]",
+                 2, 2, %w[--model --reasoning-effort --harness --name --template --sandbox --run --minimal --parent-agent --root]],
     "list" => ["[PROJECT_KEY] [--archived|--include-archived]", 0, 1, %w[--archived --include-archived]],
     "status" => ["AGENT_KEY", 1, 1, []],
     "focus" => ["AGENT_KEY [--file PATH --revision N]", 1, 1, %w[--file --revision]],
@@ -21,7 +21,7 @@ module TnextAgentCLI
     "pr-diff remove" => ["AGENT_KEY URL_OR_ID", 2, 2, []]
   }.freeze
   COMMON = "[--server KEY] [--json]"
-  CREATE_FIELDS = { "--model" => "model", "--harness" => "agent", "--name" => "name", "--template" => "template_key",
+  CREATE_FIELDS = { "--model" => "model", "--reasoning-effort" => "reasoning_effort", "--harness" => "agent", "--name" => "name", "--template" => "template_key",
                     "--sandbox" => "sandbox_mode" }.freeze
 
   def self.run(args)

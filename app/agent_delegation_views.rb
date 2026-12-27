@@ -70,7 +70,7 @@ module TnextAgentDelegationViews
   def local_delegation_message(block)
     fields = metadata(block)
     if block["kind"] == "archived_work"
-      work = list(fields["entries"]).map { |entry| "<li>#{markdown(entry['prompt'])}</li>" }.join
+      work = list(fields["entries"]).map { |entry| "<li>#{markdown(queue_display_prompt(entry))}</li>" }.join
       notice = block["content"].empty? ? "" : "<p>#{escape(block['content'])}</p><ul>#{work}</ul>"
       if fields["inquiry"]
         notice += "<p>Tycho cancelled the unanswered inquiry when it archived this agent.</p>"

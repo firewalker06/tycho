@@ -22,7 +22,7 @@ require "json"
 require "time"
 require "net/http"
 $stdout.sync = true
-prompt = STDIN.read
+prompt = STDIN.read.force_encoding("UTF-8")
 purpose = prompt.lines.first.to_s.strip
 session = "synthetic-conversation-thread"
 resume = prompt.include?("Resume this fixture")
@@ -897,7 +897,10 @@ async function probeContext(context, origin, workspace, token, api) {
   const menu = warning.getByLabel("More context pressure actions");
   const recovery = page.getByRole("alert", { name: "Context replacement recovery" });
   const saved = page.getByRole("link", { name: "Open full summary" });
-  const openMore = () => menu.press("Enter");
+  const openMore = async () => {
+    await menu.press("Enter");
+    await action("Start with Handoff").waitFor();
+  };
   const action = name => warning.getByRole("button", { name, exact: true });
   const archiveDialog = dialog => dialog.accept();
   async function assertWarningBounds() {
@@ -937,6 +940,17 @@ async function probeContext(context, origin, workspace, token, api) {
   await saved.waitFor();
   await page.reload();
   await saved.waitFor();
+  const group = page.locator(".task-event-group").filter({ hasText: "Context exercise active" });
+  const originalPrompt = group.locator('[data-message-role="user"]').getByText("Context exercise active", { exact: true });
+  await originalPrompt.waitFor({ state: "attached" });
+  assert.equal(await originalPrompt.isVisible(), false);
+  const systemContext = group.locator(":scope > summary");
+  await systemContext.press("Enter");
+  await originalPrompt.waitFor();
+  await systemContext.press("Space");
+  await originalPrompt.waitFor({ state: "hidden" });
+  assert.equal(await page.getByText("Tycho managed-agent context", { exact: false }).count(), 0);
+  assert.equal(await page.getByText("Project:", { exact: false }).filter({ visible: true }).count(), 0);
   assert.equal(await warning.count(), 0);
   await page.getByText(/Recovered from circuit breaker/).press("Enter");
   await page.getByText("Continue after synthetic circuit breaker recovery.").waitFor();
@@ -963,12 +977,17 @@ async function probeContext(context, origin, workspace, token, api) {
 
   const fresh = await open("fresh");
   await saved.waitFor();
+  await api(`/agents/${fresh.key}/messages`, { prompt: "Keep this work", delay: 3600, start: false });
+  await page.reload();
+  await warning.getByText("The source agent keeps its work and schedule.").waitFor();
   await action("Start New").press("Enter");
   await page.waitForURL(url => /^#agent\//.test(url.hash) && !url.hash.includes(fresh.key));
   const freshKey = new URL(page.url()).hash.split("/")[1];
   const newAgent = (await api(`/agents/${freshKey}`)).agent;
   assert.deepEqual([newAgent.status, newAgent.run_count, newAgent.session_id], ["idle", 0, null]);
-  assert.equal((await api(`/agents/${fresh.key}`)).agent.archived, true);
+  const kept = (await api(`/agents/${fresh.key}`)).agent;
+  assert.equal(kept.archived, false);
+  assert.equal(kept.prompt_queue.entries[0].prompt, "Keep this work");
 
   const successful = await open("success");
   await saved.waitFor();
@@ -1029,12 +1048,25 @@ async function probeContext(context, origin, workspace, token, api) {
   await action("Start with Handoff").press("Enter");
   await recovery.waitFor();
   const interruptedKey = new URL(page.url()).hash.split("/")[1];
+  const rejectedInstruction = "Do not continue this replacement.";
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await page.reload();
+    await recovery.waitFor();
+    const visibleText = await page.locator("body").innerText();
+    assert(!visibleText.includes(rejectedInstruction),
+      "the closed recovery details must hide the generated instruction");
+    await page.getByText("Recovery details", { exact: true }).click();
+    await page.getByText(rejectedInstruction, { exact: false }).filter({ visible: true }).waitFor();
+    await page.getByText("Recovery details", { exact: true }).click();
+  }
   const interruptedSource = (await api(`/agents/${interrupted.key}`)).agent;
   assert.equal(interruptedSource.archived, false);
   assert.equal(interruptedSource.prompt_queue.pending_count, 1);
-  assert.equal((await api(`/agents/${interruptedKey}`)).agent.running, true);
-  await recovery.getByRole("button", { name: "Clear recovery" }).press("Enter");
-  await page.getByText("Stop the replacement and finish its queued work before clearing recovery.").waitFor();
+  await page.waitForFunction(async key => {
+    const response = await fetch("/agents/" + key);
+    return response.ok && (await response.json()).agent.status === "stopped";
+  }, interruptedKey);
   await recovery.getByRole("button", { name: "Retry recovery" }).press("Enter");
   await recovery.waitFor({ state: "hidden" });
   const stopped = (await api(`/agents/${interruptedKey}`)).agent;

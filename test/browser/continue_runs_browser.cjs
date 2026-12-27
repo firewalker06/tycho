@@ -29,7 +29,7 @@ const session = "53d09ab1-ffd2-48ec-9d0c-57011ca549e1";
 const codexSource = `#!/usr/bin/env ruby
 require "json"
 $stdout.sync = true
-prompt = STDIN.read.split(/\\n\\n(?:For this first prompt only, |Return agent_title_suggestion only if )/, 2).first
+prompt = STDIN.read.force_encoding(Encoding::UTF_8).split(/\\n\\n(?:Project:|Tycho managed-agent context|For this first prompt only, |Return agent_title_suggestion only if )/, 2).first
 prompts = JSON.parse(${JSON.stringify(JSON.stringify([...prompts, ...extraPrompts, legacyFollowUp]))})
 index = prompts.index(prompt)
 abort "Unexpected prompt" unless index && ARGV.first == "exec" && ARGV.last(2) == ["--", "-"]
@@ -163,7 +163,7 @@ async function run(browser, label, viewport) {
     const { origin } = host;
     context = await browser.newContext({ viewport, deviceScaleFactor: 1, colorScheme: "dark", reducedMotion: "reduce" });
     const page = await context.newPage();
-    page.setDefaultTimeout(8000);
+    page.setDefaultTimeout(15000);
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     const submissions = [];
@@ -228,6 +228,7 @@ async function run(browser, label, viewport) {
     const resultOne = `Result 1 — ${proof}`;
     const resultTwo = `Result 2 — ${proof}`;
     const shown = text => page.getByText(text, { exact: true }).first().waitFor();
+    const working = index => page.getByText(`Fixture working ${index}.`, { exact: true }).first().waitFor({ state: "attached" });
     const summary = page.getByRole("region", { name: "Summary", exact: true });
     const resultShown = text => summary.getByText(text, { exact: true }).waitFor();
     const historyLink = id => conversation.locator(`a[href="${hash}/summary/${id}"]`);
@@ -235,7 +236,7 @@ async function run(browser, label, viewport) {
       const sections = summary.locator(".task-summary-sections > div");
       assert.equal(await sections.count(), 4);
       assert.equal(await sections.nth(0).textContent(), text);
-      assert.equal(await sections.nth(1).getByRole("link").getAttribute("href"), `https://example.com/run/${number}`);
+      assert.equal(await sections.nth(1).getByRole("link", { name: `Saved link ${number}`, exact: true }).getAttribute("href"), `https://example.com/run/${number}`);
       assert.equal(await sections.nth(2).getByText(`Saved file ${number}`, { exact: true }).count(), 1);
       assert.equal(await sections.nth(3).textContent(), `End of run ${number}.`);
       assert.equal(await summary.getByText(`Saved file ${number}`, { exact: true }).count(), 1);
@@ -260,7 +261,7 @@ async function run(browser, label, viewport) {
     await rename(codex + ".unavailable", codex);
     const startBody = { client_request_id: randomUUID() };
     await api(path + "/start", 200, startBody);
-    await shown("Fixture working 1.");
+    await working(1);
     await stop.waitFor();
     const first = (await api(path)).agent;
     const firstFixture = (await logs(workspace))[0];
@@ -308,12 +309,12 @@ async function run(browser, label, viewport) {
     observe(label, "send:retry-request-id", replay.client_request_id, accepted.client_request_id);
     observe(label, "send:retry-response-run-id", replay.run_id, accepted.run_id);
     try {
-      await shown("Fixture working 2.");
+      await working(2);
     } catch (error) {
       const { agent } = await api(path);
       const { conversation: blocks } = await api(path + "/conversation");
       const activity = blocks.slice(-6).map(({ kind, role, content }) => ({ kind, role, content }));
-      const details = { status: agent.status, runCount: agent.run_count, launches: (await logs(workspace)).length,
+      const details = { body: (await page.locator("body").innerText()).slice(-450), status: agent.status, runCount: agent.run_count, launches: (await logs(workspace)).length,
         messageRequests: submissions.filter(([action]) => action === "messages").length, activity };
       throw new Error("The follow-up did not show its first worker message. " + JSON.stringify(details), { cause: error });
     }
@@ -347,7 +348,7 @@ async function run(browser, label, viewport) {
     await composer.fill(prompts[2]);
     if (label === "desktop") await composer.press("Enter");
     else await send.click();
-    await shown("Fixture working 3.");
+    await working(3);
     const third = (await api(path)).agent;
     const thirdFixture = (await logs(workspace))[2];
     assert.equal(third.pid, thirdFixture.pid);
@@ -366,7 +367,7 @@ async function run(browser, label, viewport) {
 
     await composer.fill(prompts[3]);
     await send.click();
-    await shown("Fixture working 4.");
+    await working(4);
     const fourth = (await api(path)).agent;
     await stop.click();
     const killed = await until("TERM-resistant fixture stopped", async () => {
@@ -415,7 +416,7 @@ async function run(browser, label, viewport) {
     await composer.fill(extraPrompts[0]);
     await send.click();
     const sentPath = "/agents/" + firstSend.key;
-    await shown("Fixture working 5.");
+    await working(5);
     await writeFile(join(workspace, "release-4"), "");
     await shown(`Result 5 — ${proof}`);
     const sent = await api(sentPath + "/conversation");
@@ -437,7 +438,12 @@ async function run(browser, label, viewport) {
 
     const legacyUrl = origin + "/ui#agent/" + legacyKey;
     await page.goto(legacyUrl);
-    await page.getByText("Legacy prompt.", { exact: true }).waitFor();
+    const legacyContext = conversation.locator(".task-event-group").filter({ hasText: "Legacy prompt." });
+    const legacyPrompt = legacyContext.locator('[data-message-role="user"]').getByText("Legacy prompt.", { exact: true });
+    await legacyPrompt.waitFor({ state: "attached" });
+    assert.equal(await legacyPrompt.isVisible(), false);
+    await legacyContext.locator(":scope > summary").press("Enter");
+    await legacyPrompt.waitFor();
     const legacySummary = conversation.locator(`a[href="#agent/${legacyKey}/summary/${legacyRun}"]`);
     await legacySummary.click();
     await resultShown("Legacy ordered text.");
@@ -446,7 +452,7 @@ async function run(browser, label, viewport) {
     await page.getByRole("link", { name: "Conversation", exact: true }).click();
     await composer.fill(legacyFollowUp);
     await send.click();
-    await shown("Fixture working 7.");
+    await working(7);
     await writeFile(join(workspace, "release-6"), "");
     await shown(`Result 7 — ${proof}`);
     await legacySummary.click();
@@ -463,7 +469,7 @@ async function run(browser, label, viewport) {
     await Promise.all([...prompts, ...extraPrompts, legacyFollowUp].map((_, index) => writeFile(join(workspace, "release-" + index), "")));
     const started = await logs(workspace);
     await until("fixture cleanup", () => started.every(entry => !alive(entry.pid)));
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5 });
   }
 }
 

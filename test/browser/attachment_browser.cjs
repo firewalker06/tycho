@@ -188,6 +188,9 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
   await panel.waitFor({ state: "visible" });
   const bounds = await panel.boundingBox();
   assert(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width + 1, JSON.stringify(bounds));
+  const anchor = await collection.boundingBox();
+  assert(bounds.y + bounds.height <= anchor.y + 1, JSON.stringify({ bounds, anchor }));
+  assert(bounds.height <= 442, JSON.stringify(bounds));
   assert.deepEqual(await nav.getByRole("link").allTextContents(), [
     "Example reference", "Removed source", "Binary sample", "Sample image", "HTML card", "Sample data", "Field notes"
   ]);
@@ -314,8 +317,10 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
   await summary.getByRole("link", { name: "Field notes", exact: true }).waitFor();
   assert.equal(await summary.getByLabel("Choose summary attachment").count(), 0);
   assert.equal(await summary.locator("#task-result .attachment-row").count(), 7);
-  assert.match(await summary.innerText(), /#2 \/ file \/ 25 B \/ .*data.json/);
-  assert.match(await summary.innerText(), /#7 \/ link \/ example.invalid\/reference/);
+  assert.match(await summary.innerText(), /#2 \/ file \/ .*notes\.md/);
+  assert.match(await summary.innerText(), /#2 \/ file \/ .*card\.html/);
+  assert.match(await summary.innerText(), /#1 \/ file \/ 25 B \/ .*data.json/);
+  assert.match(await summary.innerText(), /#6 \/ link \/ example.invalid\/reference/);
   assert.equal(await summary.getByRole("button", { name: "Download Field notes" }).count(), 1);
   await summary.getByRole("link", { name: "Preview Field notes", exact: true }).press("Enter");
   assert.equal(new URL(page.url()).hash, summaryHash);
@@ -427,6 +432,9 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
   await page.reload();
   await heading("Second draft").waitFor();
   const selector = page.getByLabel("Attachments", { exact: true });
+  const selectorBox = await selector.boundingBox();
+  const viewerBox = await page.locator("[data-attachment-viewer]:visible").boundingBox();
+  assert(selectorBox.y + selectorBox.height <= viewerBox.y + 1, "the direct selector sits above the file");
   await selector.press("Enter");
   await nav.getByRole("link", { name: "Sample data" }).waitFor();
   await page.keyboard.press("Escape");
@@ -434,8 +442,17 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
   assert.equal(await resume.getAttribute("href"), agent);
   assert.equal(await page.locator("#title").innerText(), "Attachment check");
   assert.match(await page.locator("#connection-text").innerText(), /Host.*Atlas/);
-  await page.getByLabel("Attachment layout", { exact: true }).first().press("Enter");
-  await page.getByRole("button", { name: "Full view", exact: true }).click();
+  const widths = [viewerBox.width];
+  for (const choice of ["Widen detail", "Full view"]) {
+    await page.getByLabel("Attachment layout", { exact: true }).first().press("Enter");
+    await page.getByRole("button", { name: choice, exact: true }).click();
+    widths.push((await page.locator("[data-attachment-viewer]:visible").boundingBox()).width);
+  }
+  if (page.viewportSize().width >= 900) {
+    assert(widths[0] < widths[1] && widths[1] < widths[2], "each desktop layout widens the direct viewer: " + widths);
+  } else {
+    assert(widths.every(width => width === widths[0]), "all layouts keep the full phone width");
+  }
   await selector.press("Enter");
   await nav.getByRole("link", { name: "Sample data" }).waitFor();
   await page.keyboard.press("Escape");
@@ -650,6 +667,30 @@ async function checkWidth(browser, width, height) {
     await page.getByLabel("Show attachments", { exact: true }).waitFor();
     // The scoped viewer can also auto-open this link. Check the direct
     // address first so the initial open and its replay use the same document.
+    if (!original && !directLinkOnly) {
+      const group = page.locator("#task-conversation .task-event-group").first();
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate(mode => localStorage.setItem("hq.remote.appearance", mode), theme);
+        await page.reload();
+        await page.locator('html[data-appearance="' + theme + '"]').waitFor();
+        await group.locator(":scope > summary").waitFor();
+        await group.locator(":scope > summary").press("Enter");
+        const transcript = page.locator("#task-conversation");
+        const projectMessages = transcript.locator('[data-message-role="system"]').filter({ hasText: /Project:.*Atlas/s });
+        assert.equal(await projectMessages.count(), 1);
+        const initialRequest = transcript.getByText("Collect the attachment examples.", { exact: true });
+        assert.equal(await initialRequest.filter({ visible: true }).count(), 1);
+        assert.equal(await group.getByText("Collect the attachment examples.", { exact: true }).count(), 1);
+        await group.locator(":scope > summary").press("Enter");
+        assert.equal(await initialRequest.isVisible(), false);
+        await page.getByLabel("Show attachments", { exact: true }).press("Enter");
+        const navigation = page.getByRole("navigation", { name: "Attachment navigation" });
+        await navigation.waitFor();
+        assert.equal(await navigation.getByRole("link").count(), 7);
+        assert.equal(await navigation.locator("[data-remove-file]").count(), 7);
+        await page.getByLabel("Show attachments", { exact: true }).press("Enter");
+      }
+    }
     await checkDirectLink(context, page, key, items["Example reference"]);
     console.log(JSON.stringify({ width, height, chrome: browser.version(), directExternalLink: true }));
     if (directLinkOnly) return;
@@ -729,7 +770,7 @@ async function checkWidth(browser, width, height) {
     executablePath: process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   });
   try {
-    for (const [width, height] of [[1440, 1000], [390, 844]]) await checkWidth(browser, width, height);
+    for (const [width, height] of [[1440, 900], [390, 844]]) await checkWidth(browser, width, height);
   } finally {
     await browser.close();
   }

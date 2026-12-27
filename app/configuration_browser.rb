@@ -9,6 +9,12 @@ module TnextConfigurationBrowser
     .configuration-card textarea, .configuration-card input { max-width: 100%; min-height: 44px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; color: var(--ink); background: var(--canvas); font: inherit; }
     .configuration-card textarea { width: 100%; resize: vertical; }
     .configuration-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    #managed-prompt-settings summary small { display: block; color: var(--muted); }
+    .managed-prompt-group { margin-block: 16px; }
+    .managed-prompt-group h4 { margin: 0; font-size: .8rem; text-transform: uppercase; }
+    .managed-prompt-group p { margin: 4px 0 8px; color: var(--muted); }
+    .managed-prompt-group label { padding: 8px; border: 1px solid var(--border); border-radius: 8px; }
+    #managed-prompt-settings .configuration-actions { justify-content: flex-end; }
     [data-style-preview] { white-space: pre-wrap; overflow-wrap: anywhere; }
     [data-style-preview]:empty { display: none; }
     [data-loop-row] summary { overflow-wrap: anywhere; }
@@ -44,7 +50,7 @@ module TnextConfigurationBrowser
             reload.textContent = "Reload saved settings";
             alert.append(" ", reload);
             reload.onclick = () => {
-              const endpoint = card.matches("form") ? "/settings/session-loops" : url;
+              const endpoint = card.matches("[data-loop-defaults], [data-loop-templates]") ? "/settings/session-loops" : url;
               void change(card, endpoint, "GET", undefined, controls, result => {
                 if (result.response_style) {
                   const form = card.querySelector("[data-style-form]");
@@ -56,6 +62,8 @@ module TnextConfigurationBrowser
                     styleEditor(card, true);
                     return "Saved response style loaded. Your draft is still in the editor. Cancel to see the saved text.";
                   }
+                } else if (result.managed_prompts) {
+                  updatePrompts(card, result.managed_prompts, true);
                 } else {
                   const settings = result.session_loops;
                   if (card.matches("[data-loop-templates]")) {
@@ -98,6 +106,16 @@ module TnextConfigurationBrowser
         styleEditor(card, false);
       }
 
+      function updatePrompts(form, settings, keepDraft) {
+        form.dataset.revision = settings.revision;
+        for (const field of form.querySelectorAll("textarea")) {
+          const saved = settings.prompts[field.name];
+          const value = keepDraft && field.value !== field.defaultValue ? field.value : saved;
+          field.defaultValue = saved;
+          field.value = value;
+        }
+      }
+
       function templateRows(form, fromDefaults = false) {
         return [...form.querySelectorAll("[data-loop-row]")].map(row => Object.fromEntries(
           ["key", "name", "prompt"].map(field => [field, row.querySelector('[name="template_' + field + '"]')
@@ -124,7 +142,7 @@ module TnextConfigurationBrowser
       }
 
       root.addEventListener("input", event => {
-        const form = event.target.closest("[data-loop-defaults], [data-loop-templates]");
+        const form = event.target.closest("#managed-prompt-settings-form, [data-loop-defaults], [data-loop-templates]");
         if (form) form.dataset.draft = "true";
       });
 
@@ -214,6 +232,17 @@ module TnextConfigurationBrowser
         if (form.matches("[data-loop-defaults], [data-loop-templates]")) {
           event.preventDefault();
           saveLoopSettings(form);
+          return;
+        }
+        if (form.id === "managed-prompt-settings-form") {
+          event.preventDefault();
+          const prompts = Object.fromEntries(new FormData(form));
+          const data = { prompts, revision: form.dataset.revision };
+          void change(form, "/settings/managed-prompts", "PATCH", data, [...form.elements], result => {
+            updatePrompts(form, result.managed_prompts, false);
+            delete form.dataset.draft;
+            return "Tycho prompts saved.";
+          });
           return;
         }
         if (!form.matches("[data-style-form]")) return;

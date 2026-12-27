@@ -106,10 +106,12 @@ class AgentCliFixture
     assert(remote("create", "fixture", "Prompt", "--template", "bad", status: 1).fetch("error").include?("template"))
     assert(remote("create", "fixture", "Prompt", "--sandbox", "bad", status: 1).fetch("error").include?("sandbox"))
     assert(remote("create", "fixture", "Prompt", "--harness", "bad", status: 1).fetch("error").include?("harness"))
+    assert(remote("create", "fixture", "Prompt", "--reasoning-effort", "invalid", status: 1).fetch("error").include?("effort"))
     assert(remote("status", MISSING_AGENT, status: 1).fetch("error").include?("HTTP 404"))
 
     agent = remote("create", "fixture", "Hold initial turn", "--harness", "codex", "--model", "test-model",
-                   "--name", "Café fixture", "--template", "custom", "--root").fetch("agent")
+                   "--name", "Café fixture", "--template", "custom", "--reasoning-effort", "high", "--root").fetch("agent")
+    equal("high", agent.fetch("reasoning_effort"))
     key = agent.fetch("key")
     equal("danger-full-access", agent.fetch("sandbox_mode"))
     assert(invoke("status", key).first.include?("Sandbox\tdanger-full-access"))
@@ -120,7 +122,8 @@ class AgentCliFixture
     assert(remote("stop", key, status: 1).fetch("error").include?("not running"))
     assert(remote("run", key).fetch("run_id"))
     @host.wait_for("stub running") { (@workspace / "worker-started").exist? }
-    assert(remote("run", key, status: 1).fetch("error").include?("already running"))
+    error = remote("run", key, status: 1).fetch("error")
+    assert(error.include?("already running"), error)
     assert(remote("archive", key, status: 1).fetch("error").include?("HTTP 409"))
     assert(remote("stop", key).fetch("agent"))
     wait_agent(key, "status", "stopped")
@@ -154,6 +157,7 @@ class AgentCliFixture
 
   def queue_and_finalize
     agent = remote("create", "fixture", "Hold queue", "--run").fetch("agent")
+    equal(nil, agent["reasoning_effort"])
     key = agent.fetch("key")
     equal(1, agent.fetch("run_count"))
     queued = remote("send", key, "Send behind current run")
@@ -264,11 +268,19 @@ class AgentCliFixture
   end
 
   def minimal_requests
+    local = json("create", "fixture", "Local [reply Local.]", "--reasoning-effort", "medium", "--run", "--json").fetch("agent")
+    equal("medium", local.fetch("reasoning_effort"))
+    check_reply(local.fetch("key"), 1, "Local.", minimal: false)
+    json("archive", local.fetch("key"), "--json")
+    skill = @workspace / ".agents" / "skills" / "tycho"
+    skill.mkpath
+    (skill / "SKILL.md").write("Use Tycho for this task.")
     [->(*args) { json(*args, "--json") }, ->(*args) { remote(*args) }].each do |command|
       key = command.call("create", "fixture", "Saved [reply Saved.]", "--minimal").dig("agent", "key")
       focus = json("focus", key, "--file=-", "--revision=0", input: '[{"title":"Keep this Focus","items":[]}]')
       assert(command.call("run", key).fetch("run_id"))
       check_reply(key, 1, "Saved.", minimal: true)
+      equal(1, inputs(key).last.fetch("prompt").scan("This agent has no delegating parent.").length)
 
       # Each request sets its own mode, so a flagged one never changes the next.
       requests = [[], ["--minimal"], ["--delay=0"], ["--minimal", "--delay=0"], []]
@@ -278,6 +290,16 @@ class AgentCliFixture
         minimal = flags.include?("--minimal")
         equal(minimal ? true : nil, entry["minimal"])
         check_reply(key, index + 2, reply, minimal: minimal)
+        prompt = inputs(key).last.fetch("prompt")
+        previous_reply = index.zero? ? "Saved." : "Reply #{index}."
+        assert(!prompt.include?("[reply #{previous_reply}]"), prompt)
+        if flags.include?("--delay=0")
+          equal(1, prompt.scan("You own this entire batch.").length)
+          protocol = JSON.parse(prompt.lines.find { |line| line.start_with?('{"protocol":') })
+          equal([entry.fetch("id")], protocol.fetch("entry_ids"))
+          equal("tycho-next queue-work complete #{key} #{protocol.fetch('batch_id')} --dispositions-json '<JSON_ARRAY>'",
+                protocol.fetch("completion_command"))
+        end
       end
       equal(focus, command.call("focus", key))
       queued_modes(command)
@@ -302,9 +324,16 @@ class AgentCliFixture
   end
 
   def delegated_reply(command)
+    _, saved = @host.response("/settings/managed-prompts")
+    original = saved.dig("managed_prompts", "prompts", "delegated_reports")
+    _, updated = @host.response("/settings/managed-prompts", {
+      "prompts" => { "delegated_reports" => "Child results" }, "revision" => saved.dig("managed_prompts", "revision")
+    }, method: "PATCH")
+    equal("Child results", updated.dig("managed_prompts", "prompts", "delegated_reports"))
     parent = command.call("create", "fixture", "Receive short report").dig("agent", "key")
     child = command.call("create", "fixture", "Child [reply Short report.]", "--minimal", "--parent-agent", parent, "--run").fetch("agent")
     check_reply(child.fetch("key"), 1, "Short report.", minimal: true)
+    equal(1, inputs(child.fetch("key")).last.fetch("prompt").scan("Your delegating parent agent key: #{parent}").length)
     current = command.call("status", child.fetch("key")).dig("agent", "delegation", "parent")
     equal([parent, "parent", 1], current.values_at("key", "owner", "ownership_generation"))
     wait_agent(parent, "status", "succeeded")
@@ -314,6 +343,13 @@ class AgentCliFixture
     delivered = inputs(parent).map { |input| input.fetch("prompt") }
     equal(1, delivered.length)
     assert(delivered.first.include?("Short report.") && delivered.first.include?(TITLE_GUIDANCE), delivered.first)
+    equal(1, delivered.first.scan("Child results").length)
+    equal(1, delivered.first.scan("You own this entire batch").length)
+    report = delivered.first.lines.find { |line| line.start_with?('{"report_id":') }
+    equal(child.fetch("current_run_id"), JSON.parse(report).fetch("run_id"))
+    @host.response("/settings/managed-prompts", {
+      "prompts" => { "delegated_reports" => original }, "revision" => updated.dig("managed_prompts", "revision")
+    }, method: "PATCH")
   end
 
   def check_reply(key, count, reply, minimal:)
@@ -333,6 +369,13 @@ class AgentCliFixture
     assert(prompt.include?(text), prompt)
     assert(prompt.include?(TITLE_GUIDANCE), prompt)
     assert(prompt.include?(MINIMAL_GUIDANCE) == minimal, "Expected minimal=#{minimal}: #{prompt}")
+    equal(1, prompt.scan("Your agent key: #{key}").length)
+    skill = @workspace / ".agents" / "skills" / "tycho" / "SKILL.md"
+    equal(skill.file? ? 1 : 0, prompt.scan("The Tycho skill is installed and usable").length)
+    ["Focus is durable", "For Summary,", "Use `status: success`", "Before final structured output, check"].each do |guidance|
+      equal(minimal ? 0 : 1, prompt.scan(guidance).length)
+    end
+    equal(inputs(key).length == 1 ? 1 : 0, prompt.scan("Project:\n- Key: fixture").length)
     assert((%w[status summary inquiry attachments agent_title_suggestion] - input.fetch("result_fields")).empty?, input.inspect)
   end
 
