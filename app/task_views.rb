@@ -211,7 +211,7 @@ module TnextTaskViews
     #task-composer .task-composer-input textarea { display: block; min-height: 92px; padding: 10px 54px 10px 12px; resize: none; }
     .task-composer-field-actions { position: absolute; inset: 3px 4px auto auto; display: grid; justify-items: center; color: var(--muted); }
     #task-composer > [aria-label="Prompt actions"] { justify-content: space-between; }
-    #task-composer button[type=submit] { margin-left: auto; margin-inline-end: 1px; }
+    #task-composer button[type=submit] { margin-left: auto; }
     #task-running-indicator { display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; margin-left: auto; color: var(--accent); }
     #task-running-indicator .icon { width: 17px; height: 17px; animation: task-running-spin .9s linear infinite; }
     #task-running-indicator:not([hidden]) + #task-send-prompt { margin-left: 0; }
@@ -224,13 +224,14 @@ module TnextTaskViews
     #task-composer :is(#task-upload, #task-speech, #task-skill-button, #task-editor-open, #task-discard-draft) .icon { width: 17px; height: 17px; }
     .task-editor-vertical { display: none; }
     #task-composer #task-upload { color: var(--theme-pink, #ff79c6); }
-    [data-appearance="light"] #task-composer #task-upload { color: var(--theme-accent, var(--accent)); }
+    [data-appearance="light"] #task-composer #task-upload { color: var(--muted); }
     #task-composer #task-skill-button { color: var(--accent); }
-    #task-composer [aria-label="Prompt actions"] { gap: 3px; }
-    #task-composer #task-editor-attachments { flex: none; width: 40px; --composer-clip: #8be9fd; }
-    [data-appearance="light"] #task-composer #task-editor-attachments { --composer-clip: #256977; }
+    #task-composer [aria-label="Prompt actions"] { gap: 8px; }
+    #task-composer :is(#task-upload, #task-skill-button) { width: 36px; min-width: 36px; }
+    #task-composer #task-editor-attachments { flex: none; width: 36px; --composer-clip: #8be9fd; }
+    [data-appearance="light"] #task-composer #task-editor-attachments { --composer-clip: var(--muted); }
     #task-editor-attachments .attachment-collection > summary {
-      display: grid; place-items: center; position: relative; width: 40px; min-height: 44px; padding: 0; list-style: none;
+      display: grid; place-items: center; position: relative; width: 36px; min-height: 44px; padding: 0; list-style: none;
       border-color: transparent; background: transparent; color: var(--composer-clip);
     }
     #task-editor-attachments .attachment-collection > summary::-webkit-details-marker { display: none; }

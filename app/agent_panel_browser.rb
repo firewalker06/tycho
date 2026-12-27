@@ -173,6 +173,7 @@ module TnextAgentPanelBrowser
       #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) .header-text { max-width: min(160px, calc(100vw - 215px)); }
       [data-panel-workspace] #task-agent-dock > nav { padding: 10px 6px 12px 0; }
       [data-panel-workspace] #task-agent-dock .task-side-controls > [data-panel-toggle] { padding-inline: 9px; }
+      [data-panel-workspace] #task-agent-dock .task-side-controls > [data-panel-toggle="conversation"] { padding-inline-start: 10px; }
       [data-panel-workspace]:has([data-agent-pane="review"]:not([hidden])) #task-agent-dock #task-composer { display: none; }
       [data-panel-workspace] #task-agent-dock:has(#task-stop:not([hidden])) > nav .task-side-controls { width: calc(100% - 80px); }
       [data-panel-workspace] #task-agent-dock:has(#task-stop:not([hidden])) .task-turn-actions {
