@@ -22,7 +22,7 @@ const observations = {};
 const fixture = `#!/usr/bin/env ruby
 require "json"
 $stdout.sync = true
-prompt = STDIN.read.force_encoding(Encoding::UTF_8).split(/\\n\\n(?:For this first prompt only, |Return agent_title_suggestion only if )/, 2).first
+prompt = STDIN.read.force_encoding(Encoding::UTF_8).split(/\\n\\n(?:Project:|Tycho managed-agent context|For this first prompt only, |Return agent_title_suggestion only if )/, 2).first
 resume = ARGV[1] == "resume"
 abort "Wrong fixture workspace" unless File.exist?("fixture-root")
 abort "Wrong Codex command" unless ARGV.first == "exec" && ARGV.last(2) == ["--", "-"]

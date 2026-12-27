@@ -100,7 +100,9 @@ async function fixture(hooks) {
   const env = { HOME: home, TMPDIR: root, PATH: toolPath, TZ: "UTC" };
   if (hooks) {
     env.TYCHO_HOOKS_PATH = path.join(root, "hooks.yml");
-    fs.writeFileSync(env.TYCHO_HOOKS_PATH, JSON.stringify({ hooks }));
+    const yaml = Object.entries(hooks).map(([event, handlers]) =>
+      "  " + event + ":\n" + handlers.map(handler => "    - " + JSON.stringify(handler)).join("\n")).join("\n");
+    fs.writeFileSync(env.TYCHO_HOOKS_PATH, "hooks:\n" + yaml + "\n");
   }
   if (original) {
     Object.assign(env, {
@@ -191,13 +193,24 @@ async function hookCases() {
       puts(mode == "invalid" ? "invalid" : JSON.generate("answer" => "Continue"))
       exit 1 if mode == "failure"
     `);
-    for (const mode of ["failure", "invalid", "timeout", "valid"]) {
+    const directory = path.join(f.root, "home", ".claude", "hq-hooks");
+    fs.mkdirSync(directory, { recursive: true });
+    fs.writeFileSync(path.join(directory, "test.rb"), `
+      HQ::Hooks.on("agent.inquiry.available") do |payload|
+        next unless File.read("mode") == "ruby"
+        File.write("handled", "ruby")
+        { "answer" => "Ruby choice" }
+      end
+    `);
+    for (const mode of ["failure", "invalid", "timeout", "valid", "ruby"]) {
       fs.writeFileSync(path.join(f.root, "mode"), mode);
       const key = await f.seed(mode, "Ask fixture", false);
       await until(mode, () => fs.existsSync(path.join(f.root, "handled")) && fs.readFileSync(path.join(f.root, "handled"), "utf8") === mode);
-      if (mode === "valid") {
-        await until("hook answer", async () => (await f.agent(key)).run_count === 2 && f.launches().some(row => row.resume));
-        assert.equal(f.launches().filter(row => row.resume && row.prompt.includes("Continue")).length, 1);
+      if (mode === "valid" || mode === "ruby") {
+        const answer = mode === "ruby" ? "Ruby choice" : "Continue";
+        const resumes = () => f.launches().filter(row => row.resume && row.prompt.includes(answer));
+        await until("hook answer", async () => (await f.agent(key)).run_count === 2 && resumes().length === 1);
+        assert.equal(resumes().length, 1);
       } else {
         await delay(1200);
         const agent = await f.agent(key);

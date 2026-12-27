@@ -27,7 +27,7 @@ require "json"
 require "securerandom"
 $stdout.sync = true
 abort "Unexpected launch" unless ARGV.first == "exec" && ARGV.last(2) == ["--", "-"] && Dir.pwd.end_with?("/atlas")
-prompt = STDIN.read.split(/\\n\\n(?:For this first prompt only, |Return agent_title_suggestion only if )/, 2).first
+prompt = STDIN.read.split(/\\n\\n(?:Project:|Tycho managed-agent context|For this first prompt only, |Return agent_title_suggestion only if )/, 2).first
 resume = ARGV[1] == "resume"
 session = resume ? ARGV[-3] : SecureRandom.uuid
 count = File.exist?("launches.jsonl") ? File.readlines("launches.jsonl").length + 1 : 1
@@ -341,7 +341,7 @@ async function exercise(width) {
     const firstKey = (await schedule()).last_target_key;
     await row("daily").getByRole("link", { name: "Open scheduled session" }).click();
     await page.waitForURL("**/ui#agent/" + firstKey);
-    await result("Run in progress.");
+    await page.locator("[data-conversation-marker=running]").waitFor();
     await writeFile(join(workspace, "release"), "");
     await result("Fixture result 1 (success).");
     await agentScheduleMenu().click();
@@ -358,7 +358,7 @@ async function exercise(width) {
     await row("daily").getByRole("link", { name: "Open scheduled session" }).click();
     await agentScheduleMenu().click();
     await menuItem(page, "Resume and run now").click();
-    await result("Run in progress.");
+    await page.locator("[data-conversation-marker=running]").waitFor();
     await page.getByRole("link", { name: "Summary", exact: true }).click();
     const summary = page.locator("#task-summary");
     await summary.getByText("Fixture result 2 (failed).", { exact: true }).waitFor();
@@ -703,7 +703,7 @@ async function exercise(width) {
           (await queued()).length, (await log()).length - launchOffset];
       };
       await row(key).getByRole("link", { name: "Open scheduled session" }).click();
-      await result("Run in progress.");
+      await page.locator("[data-conversation-marker=running]").waitFor();
       check(width, "initial occurrence starts one native process", await state(),
         ["scheduled", "started", null, 1, 0, 0, 1]);
 
@@ -736,7 +736,7 @@ async function exercise(width) {
       await server.stop();
       server = await host(root, new URL(origin).port);
       await page.reload();
-      await result("Run in progress.");
+      await page.locator("[data-conversation-marker=running]").waitFor();
       await runFromConversation();
       await result(skipError);
       check(width, "browser retried the same request after a host restart",
@@ -754,7 +754,7 @@ async function exercise(width) {
       await scheduleMenu.click();
       const pendingPrompt = "Pending on scheduled session";
       const queuedFragment = page.waitForResponse(async response =>
-        response.url() === origin + "/ui/fragments/agents/" + agent && response.ok() &&
+        new URL(response.url()).pathname === "/ui/fragments/agents/" + agent && response.ok() &&
         (await response.text()).includes(pendingPrompt));
       const pending = await api(agentPath + "/messages", "POST", { prompt: pendingPrompt, delay: 3600,
         client_request_id: randomUUID() }, 202);

@@ -29,7 +29,7 @@ const session = "53d09ab1-ffd2-48ec-9d0c-57011ca549e1";
 const codexSource = `#!/usr/bin/env ruby
 require "json"
 $stdout.sync = true
-prompt = STDIN.read.split(/\\n\\n(?:For this first prompt only, |Return agent_title_suggestion only if )/, 2).first
+prompt = STDIN.read.force_encoding(Encoding::UTF_8).split(/\\n\\n(?:Project:|Tycho managed-agent context|For this first prompt only, |Return agent_title_suggestion only if )/, 2).first
 prompts = JSON.parse(${JSON.stringify(JSON.stringify([...prompts, ...extraPrompts, legacyFollowUp]))})
 index = prompts.index(prompt)
 abort "Unexpected prompt" unless index && ARGV.first == "exec" && ARGV.last(2) == ["--", "-"]
@@ -235,7 +235,7 @@ async function run(browser, label, viewport) {
       const sections = summary.locator(".task-summary-sections > div");
       assert.equal(await sections.count(), 4);
       assert.equal(await sections.nth(0).textContent(), text);
-      assert.equal(await sections.nth(1).getByRole("link").getAttribute("href"), `https://example.com/run/${number}`);
+      assert.equal(await sections.nth(1).getByRole("link", { name: `Saved link ${number}`, exact: true }).getAttribute("href"), `https://example.com/run/${number}`);
       assert.equal(await sections.nth(2).getByText(`Saved file ${number}`, { exact: true }).count(), 1);
       assert.equal(await sections.nth(3).textContent(), `End of run ${number}.`);
       assert.equal(await summary.getByText(`Saved file ${number}`, { exact: true }).count(), 1);
@@ -260,7 +260,7 @@ async function run(browser, label, viewport) {
     await rename(codex + ".unavailable", codex);
     const startBody = { client_request_id: randomUUID() };
     await api(path + "/start", 200, startBody);
-    await shown("Fixture working 1.");
+    await page.getByText("Fixture working 1.", { exact: true }).first().waitFor({ state: "attached" });
     await stop.waitFor();
     const first = (await api(path)).agent;
     const firstFixture = (await logs(workspace))[0];
@@ -463,7 +463,7 @@ async function run(browser, label, viewport) {
     await Promise.all([...prompts, ...extraPrompts, legacyFollowUp].map((_, index) => writeFile(join(workspace, "release-" + index), "")));
     const started = await logs(workspace);
     await until("fixture cleanup", () => started.every(entry => !alive(entry.pid)));
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 5 });
   }
 }
 

@@ -309,6 +309,10 @@ class AgentCliFixture
   end
 
   def delegated_reply(command)
+    _, saved = @host.response("/settings/managed-prompts")
+    original = saved.dig("managed_prompts", "prompts", "delegated_reports")
+    _, updated = @host.response("/settings/managed-prompts", { "prompts" => { "delegated_reports" => "Child results" } }, method: "PATCH")
+    equal("Child results", updated.dig("managed_prompts", "prompts", "delegated_reports"))
     parent = command.call("create", "fixture", "Receive short report").dig("agent", "key")
     child = command.call("create", "fixture", "Child [reply Short report.]", "--minimal", "--parent-agent", parent, "--run").fetch("agent")
     check_reply(child.fetch("key"), 1, "Short report.", minimal: true)
@@ -321,6 +325,11 @@ class AgentCliFixture
     delivered = inputs(parent).map { |input| input.fetch("prompt") }
     equal(1, delivered.length)
     assert(delivered.first.include?("Short report.") && delivered.first.include?(TITLE_GUIDANCE), delivered.first)
+    equal(1, delivered.first.scan("Child results").length)
+    equal(1, delivered.first.scan("You own this entire batch").length)
+    report = delivered.first.lines.find { |line| line.start_with?('{"report_id":') }
+    equal(child.fetch("current_run_id"), JSON.parse(report).fetch("run_id"))
+    @host.response("/settings/managed-prompts", { "prompts" => { "delegated_reports" => original } }, method: "PATCH")
   end
 
   def check_reply(key, count, reply, minimal:)

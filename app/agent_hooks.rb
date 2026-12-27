@@ -5,6 +5,28 @@ require "securerandom"
 require_relative "project_catalog"
 
 class TnextAgentHooks
+  RUBY_HANDLER = <<~'RUBY'
+    module HQ
+      module Hooks
+        def self.on(pattern)
+          event = ENV.fetch("TYCHO_EVENT")
+          pattern = pattern.to_s
+          return unless pattern == event || pattern == "*" || (pattern.end_with?(".*") && event.start_with?(pattern.chop))
+
+          result = yield @payload
+          @answer ||= result if result.is_a?(Hash) && (result.key?("answer") || result.key?(:answer))
+        end
+
+        def self.run(paths)
+          @payload = JSON.parse(STDIN.read).freeze
+          paths.each { |path| load(path) }
+          puts JSON.generate(@answer) if @answer
+        end
+      end
+    end
+    HQ::Hooks.run(ARGV)
+  RUBY
+
   def initialize(root)
     @root = root
     @path = ENV["TYCHO_HOOKS_PATH"].to_s
@@ -20,10 +42,10 @@ class TnextAgentHooks
   def publish(event, record, fields = {})
     workspace = record["workspace"]
     payload = { "agent_key" => record["key"], "project_key" => record["project_key"] }.merge(fields)
-    handlers = global_handlers + project_handlers(record)
+    handlers = global_handlers + project_handlers(record) + ruby_handlers(workspace)
     handlers.each do |pattern, handler|
       next unless pattern == event || pattern == "*" || (pattern.end_with?(".*") && event.start_with?(pattern.chop))
-      next unless handler.is_a?(Hash) && handler["command"].is_a?(String)
+      next unless handler.is_a?(Hash) && (handler["command"].is_a?(String) || handler["files"])
 
       blocking = handler["blocking"] == true && event == "agent.inquiry.available"
       if blocking
@@ -40,6 +62,12 @@ class TnextAgentHooks
   end
 
   private
+
+  def ruby_handlers(workspace)
+    paths = Dir.glob(File.expand_path("~/.claude/hq-hooks/*.rb")).sort
+    paths.concat(Dir.glob(File.join(workspace, ".hq", "hooks", "*.rb")).sort) if workspace
+    paths.empty? ? [] : [["*", { "files" => paths, "blocking" => true }]]
+  end
 
   def global_handlers
     return [] unless File.file?(@path)
@@ -81,13 +109,14 @@ class TnextAgentHooks
                "TYCHO_PROJECT_KEY" => payload["project_key"], "TYCHO_PROJECT_PATH" => workspace,
                "TYCHO_BIN" => File.expand_path($0))
     command = handler["command"]
-    command = File.expand_path(command) if command.start_with?("~/")
+    command = File.expand_path(command) if command && command.start_with?("~/")
+    args = command ? [command] : ["ruby", "-rjson", "-e", RUBY_HANDLER, *handler["files"]]
     input = File.join(@root, "hook-#{SecureRandom.hex(16)}")
     output = input + ".out"
     pid = nil
     File.open(input, "wx", 0o600) { |file| file.write(JSON.generate(payload)) }
     File.open(output, "wx", 0o600) do |file|
-      pid = Process.spawn(env, command, in: input, out: file, err: File::NULL, pgroup: true)
+      pid = Process.spawn(env, *args, in: input, out: file, err: File::NULL, pgroup: true)
     end
     waiter = Process.detach(pid)
     unless waiter.join(timeout)
