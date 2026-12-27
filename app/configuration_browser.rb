@@ -13,7 +13,26 @@ module TnextConfigurationBrowser
     .managed-prompt-group { margin-block: 16px; }
     .managed-prompt-group h4 { margin: 0; font-size: .8rem; text-transform: uppercase; }
     .managed-prompt-group p { margin: 4px 0 8px; color: var(--muted); }
-    .managed-prompt-group label { padding: 8px; border: 1px solid var(--border); border-radius: 8px; }
+    .managed-prompt {
+      padding: var(--ds-space-2);
+      border: 1px solid var(--ds-border-default);
+      border-radius: 8px;
+      overflow-wrap: anywhere;
+    }
+    .managed-prompt + .managed-prompt { margin-top: var(--ds-space-2); }
+    .managed-prompt-values { display: flex; flex-wrap: wrap; gap: var(--ds-space-3); }
+    .managed-prompt-values > div { flex: 1 1 18rem; min-width: 0; }
+    .managed-prompt-values pre {
+      margin: 0;
+      padding: var(--ds-space-2);
+      max-height: 14rem;
+      overflow: auto;
+      white-space: pre-wrap;
+      font: inherit;
+      background: var(--ds-background-surface-raised);
+      border-radius: 6px;
+    }
+    .managed-prompt button { margin-top: var(--ds-space-2); }
     #managed-prompt-settings .configuration-actions { justify-content: flex-end; }
     [data-style-preview] { white-space: pre-wrap; overflow-wrap: anywhere; }
     [data-style-preview]:empty { display: none; }
@@ -106,14 +125,36 @@ module TnextConfigurationBrowser
         styleEditor(card, false);
       }
 
-      function updatePrompts(form, settings, keepDraft) {
+      function updatePrompts(form, settings, keepDraft, resetKey) {
         form.dataset.revision = settings.revision;
         for (const field of form.querySelectorAll("textarea")) {
           const saved = settings.prompts[field.name];
-          const value = keepDraft && field.value !== field.defaultValue ? field.value : saved;
+          const preserve = keepDraft && field.name !== resetKey && field.value !== field.defaultValue;
+          const value = preserve ? field.value : saved;
           field.defaultValue = saved;
           field.value = value;
+          const row = field.closest(".managed-prompt");
+          const baseline = settings.defaults[field.name];
+          row.querySelector("[data-prompt-default]").textContent = baseline;
+          row.querySelectorAll("[data-prompt-override], [data-prompt-comparison], [data-prompt-reset]")
+            .forEach(node => { node.hidden = saved === baseline; });
         }
+      }
+
+      function savePrompts(form, resetKey) {
+        const prompts = resetKey
+          ? { [resetKey]: form.elements[resetKey].closest(".managed-prompt").querySelector("[data-prompt-default]").textContent }
+          : Object.fromEntries(new FormData(form));
+        const data = { prompts, revision: form.dataset.revision };
+        void change(form, "/settings/managed-prompts", "PATCH", data, [...form.elements], result => {
+          updatePrompts(form, result.managed_prompts, Boolean(resetKey), resetKey);
+          if (![...form.querySelectorAll("textarea")].some(field => field.value !== field.defaultValue)) {
+            delete form.dataset.draft;
+          }
+          if (!resetKey) return "Tycho prompts saved.";
+          form.elements[resetKey].focus();
+          return "Reset " + resetKey.replaceAll("_", " ") + " to default.";
+        });
       }
 
       function templateRows(form, fromDefaults = false) {
@@ -170,6 +211,10 @@ module TnextConfigurationBrowser
       root.addEventListener("click", event => {
         const card = event.target.closest("[data-response-style]");
         const button = event.target.closest("button");
+        if (button?.hasAttribute("data-prompt-reset")) {
+          savePrompts(button.form, button.dataset.promptReset);
+          return;
+        }
         const loopTemplates = button?.closest("[data-loop-templates]");
         if (loopTemplates) loopTemplateAction(loopTemplates, button);
         if (!card || !button || card.dataset.saving) return;
@@ -236,13 +281,7 @@ module TnextConfigurationBrowser
         }
         if (form.id === "managed-prompt-settings-form") {
           event.preventDefault();
-          const prompts = Object.fromEntries(new FormData(form));
-          const data = { prompts, revision: form.dataset.revision };
-          void change(form, "/settings/managed-prompts", "PATCH", data, [...form.elements], result => {
-            updatePrompts(form, result.managed_prompts, false);
-            delete form.dataset.draft;
-            return "Tycho prompts saved.";
-          });
+          savePrompts(form);
           return;
         }
         if (!form.matches("[data-style-form]")) return;
