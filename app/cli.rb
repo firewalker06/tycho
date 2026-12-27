@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "cli_client"
+require_relative "local_state"
 require_relative "cli_harness_list"
 require_relative "backdrop_library"
 
@@ -100,6 +101,11 @@ module TnextCLI
       setup = client.setup
       result = { "ok" => true, "doctor" => "host connectivity", "server" => server, "setup" => setup }
       message = "Tycho Next doctor: #{server} reachable."
+      if server == "local"
+        database = TnextLocalState.new(TnextRuntimeConfig.state_dir).database_diagnostics
+        result["database"] = database
+        message += "\nSQLite database: #{database.fetch("path")}\nSchema version: #{database.fetch("user_version")}"
+      end
     else
       path = action == "restart" ? "/server/restart" : "/update"
       reply = client.request("POST", path, action == "update" ? "12" : "5")

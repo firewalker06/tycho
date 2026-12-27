@@ -337,7 +337,18 @@ def verify_catalog_probe_headings(command)
   end
 end
 
+def verify_local_doctor(command, host, env)
+  path = (host.state / "state.sqlite3").realpath.to_s
+  out, err = invoke(command, "doctor", env: env)
+  equal("Tycho Next doctor: local reachable.\nSQLite database: #{path}\nSchema version: 1\n", out)
+  equal("", err)
+  doctor = json_result(command, "doctor", "--server=local", env: env)
+  equal({ "path" => path, "user_version" => 1 }, doctor.fetch("database"))
+  doctor
+end
+
 def verify_hosts(command)
+  first_path = nil
   Dir.mktmpdir("tnext-cli-default-") do |root|
     IsolatedHost.open(root, command) do |host|
       isolate_tools(host)
@@ -357,10 +368,8 @@ def verify_hosts(command)
       host.start
       assert(json_error(command, "doctor", env: host.env).include?("running host's port"))
       local = host.env.merge("TYCHO_PORT" => URI(host.origin).port.to_s)
-      out, err = invoke(command, "doctor", env: local)
-      equal("Tycho Next doctor: local reachable.\n", out)
-      equal("", err)
-      doctor = json_result(command, "doctor", "--server=local", env: local)
+      doctor = verify_local_doctor(command, host, local)
+      first_path = doctor.dig("database", "path")
       equal([true, "host connectivity", "local"], doctor.values_at("ok", "doctor", "server"))
       setup = doctor.fetch("setup")
       claude = setup.fetch("harnesses").find { |harness| harness["name"] == "claude" }
@@ -399,6 +408,8 @@ def verify_hosts(command)
       host.env["TYCHO_UPDATER"] = updater
       host.start
       local = host.env.merge("TYCHO_HOST" => nil, "TYCHO_PORT" => URI(host.origin).port.to_s)
+      second_path = verify_local_doctor(command, host, local).dig("database", "path")
+      assert(first_path != second_path)
       state = File.join(root, "cli-state")
       Dir.mkdir(state, 0o700)
       peers = [
@@ -409,6 +420,12 @@ def verify_hosts(command)
       remote = local.merge("TYCHO_STATE_DIR" => state, "TYCHO_PORT" => nil)
       begin
         details = json_result(command, "doctor", "--server", "fixture", env: remote)
+        remote_text = invoke(command, "doctor", "--server", "fixture", env: remote).first
+        [first_path, second_path].each do |path|
+          assert(!JSON.generate(details).include?(path))
+          assert(!remote_text.include?(path))
+        end
+        equal(nil, details["database"])
         equal(true, details["ok"])
         equal("fixture", details["server"])
         equal("Fixture 121", details.dig("setup", "server", "version"))

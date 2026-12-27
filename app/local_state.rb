@@ -50,6 +50,11 @@ class TnextLocalState
     db.close if db
   end
 
+  def database_diagnostics
+    version = query("PRAGMA user_version").first.first.to_i
+    { "path" => File.realpath(@path), "user_version" => version }
+  end
+
   def read(kind, key)
     value = nil
     query("SELECT body FROM documents WHERE kind = ? AND key = ?", [kind, key]).each do |row|

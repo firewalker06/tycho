@@ -45,7 +45,7 @@ async function trial(browser, width, height) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "tnext-readiness-")));
   const home = path.join(root, "home");
   const state = path.join(root, "state");
-  const schemaPath = path.join(state, "state.sqlite3");
+  const schemaPath = "SQLite database";
   const executable = path.join(root, "fixture-codex");
   const missing = path.join(root, "fixture-missing");
   const claude = path.join(root, "fixture-claude");
