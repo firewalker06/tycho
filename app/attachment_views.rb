@@ -143,7 +143,7 @@ module TnextAttachmentViews
         <div class="attachment-layout-grid" data-layout="balanced">
           <aside class="attachment-sidebar">#{drawer}</aside>
           <div class="attachment-main">
-            #{viewer(item, record, project, items, service, false, layout: layout)}
+            #{viewer(item, record, project, items, service, false, layout: layout, title_in_selector: direct && !drawer.empty?)}
           </div>
         </div>
         #{nav if direct}
@@ -151,7 +151,7 @@ module TnextAttachmentViews
     HTML
   end
 
-  def self.viewer(item, record, project, items, service, embedded, layout: "")
+  def self.viewer(item, record, project, items, service, embedded, layout: "", title_in_selector: false)
     id = item.fetch("id")
     title = escape(item["title"])
     link = item["type"] == "link"
@@ -186,7 +186,7 @@ module TnextAttachmentViews
     <<~HTML
       <section class="attachment-viewer" data-attachment-viewer="#{id}" data-agent="#{escape(record['key'])}" data-embedded="#{embedded}"#{link ? " data-link-attachment" : ""} aria-label="#{title}">
         <div class="attachment-heading">
-          <div><h2>#{title}</h2><small>#{kind}#{item["archived"] ? " · Archived" : ""}</small></div>
+          <div><h2#{title_in_selector ? ' class="sr-only"' : ''}>#{title}</h2><small>#{kind}#{item["archived"] ? " · Archived" : ""}</small></div>
           <div class="attachment-heading-actions">#{layout}#{affordance}#{actions}</div>
         </div>
         <p data-attachment-target>#{target}</p>

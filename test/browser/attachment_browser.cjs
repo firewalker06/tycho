@@ -440,8 +440,17 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
   assert.equal(await resume.getAttribute("href"), agent);
   assert.equal(await page.locator("#title").innerText(), "Attachment check");
   assert.match(await page.locator("#connection-text").innerText(), /Host.*Atlas/);
-  await page.getByLabel("Attachment layout", { exact: true }).first().press("Enter");
-  await page.getByRole("button", { name: "Full view", exact: true }).click();
+  const widths = [viewerBox.width];
+  for (const choice of ["Widen detail", "Full view"]) {
+    await page.getByLabel("Attachment layout", { exact: true }).first().press("Enter");
+    await page.getByRole("button", { name: choice, exact: true }).click();
+    widths.push((await page.locator("[data-attachment-viewer]:visible").boundingBox()).width);
+  }
+  if (page.viewportSize().width >= 900) {
+    assert(widths[0] < widths[1] && widths[1] < widths[2], "each desktop layout widens the direct viewer: " + widths);
+  } else {
+    assert(widths.every(width => width === widths[0]), "all layouts keep the full phone width");
+  }
   await selector.press("Enter");
   await nav.getByRole("link", { name: "Sample data" }).waitFor();
   await page.keyboard.press("Escape");

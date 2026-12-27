@@ -616,6 +616,9 @@ class TnextUI
       document.addEventListener("click", event => {
         if (projectMore.open && !projectMore.contains(event.target)) projectMore.open = false;
       });
+      projectMore.addEventListener("toggle", () => {
+        if (projectMore.open) byId("project-workspace-link").focus({ preventScroll: true });
+      });
       projectMore.addEventListener("keydown", event => {
         if (event.key !== "Escape" || !projectMore.open) return;
         event.preventDefault();

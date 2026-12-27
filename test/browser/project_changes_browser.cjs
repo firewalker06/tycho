@@ -550,6 +550,7 @@ async function checkBrowser(browser, vm, width, height) {
     await more().press("Enter");
     await exists(visible("Edit project"));
     if (!reference) {
+      await page.waitForFunction(() => document.activeElement === document.getElementById("project-workspace-link"));
       assert.equal(await page.locator("#project-workspace-link-detail").textContent(), "Read-only files");
       assert.equal(await page.locator("#project-edit-link-detail").textContent(), await page.locator("#title").textContent());
       await page.locator("#project-edit-link").focus();

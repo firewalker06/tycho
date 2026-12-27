@@ -102,9 +102,11 @@ module TnextAttachmentBrowser
     .attachment-confirm::backdrop { background: rgb(0 0 0 / 70%); }
     .attachment-danger { color: var(--danger, #ff777d); }
     @media (min-width: 900px) {
-      [data-direct-attachment] .attachment-layout-grid[data-layout="balanced"] { grid-template-columns: minmax(0, 1fr); }
+      [data-direct-attachment] .attachment-layout-grid { grid-template-columns: minmax(0, 1fr); margin-inline: auto; }
+      [data-direct-attachment] .attachment-layout-grid[data-layout="balanced"] { width: 90%; }
+      [data-direct-attachment] .attachment-layout-grid[data-layout="wide"] { width: 96%; }
       [data-attachment-page]:not([data-direct-attachment]) .attachment-layout-grid:has(.attachment-sidebar:not(:empty))[data-layout="balanced"] { grid-template-columns: minmax(140px, 1fr) minmax(0, 2fr); }
-      .attachment-layout-grid:has(.attachment-sidebar:not(:empty))[data-layout="wide"] { grid-template-columns: minmax(130px, 1fr) minmax(0, 4fr); }
+      [data-attachment-page]:not([data-direct-attachment]) .attachment-layout-grid:has(.attachment-sidebar:not(:empty))[data-layout="wide"] { grid-template-columns: minmax(130px, 1fr) minmax(0, 4fr); }
       .attachment-layout-grid[data-layout="full"] { grid-template-columns: minmax(0, 1fr); }
       .attachment-layout-grid[data-layout="full"] .attachment-sidebar { min-width: 0; }
       .task-result-layout:has(> #task-attachment-preview:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }

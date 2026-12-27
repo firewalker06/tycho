@@ -41,7 +41,7 @@ module TnextWorkspaceBrowser
       font: inherit; white-space: nowrap; text-align: start;
     }
     .workspace-menu > *:hover, .workspace-entry:hover, .workspace-button:hover { background: var(--selected); }
-    #project-more .workspace-menu { width: min(275px, calc(100vw - 32px)); }
+    #project-more .workspace-menu { width: min(240px, calc(100vw - 32px)); }
     #project-more .workspace-menu a { display: grid; grid-template-columns: 20px minmax(0,1fr); align-items: center; gap: 10px; }
     #project-more .workspace-menu small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
     #project-menu-new-agent { border-top: 1px solid var(--border); }
