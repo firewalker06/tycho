@@ -40,7 +40,6 @@ class TnextResultSchema
 
   def initialize(state_dir)
     @state = TnextLocalState.new(state_dir)
-    @database = File.join(File.expand_path(state_dir), TnextLocalState::DATABASE_NAME)
     @override = ENV.fetch("TYCHO_RESULT_SCHEMA_FILE", "")
   end
 
@@ -56,7 +55,7 @@ class TnextResultSchema
   end
 
   def readiness
-    path = @override.empty? ? @database : @override
+    path = @override.empty? ? "SQLite database" : @override
     read
     { "valid" => true, "path" => path }
   rescue Unavailable => error

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "cli_client"
+require_relative "local_state"
 require_relative "cli_harness_list"
 require_relative "backdrop_library"
 require_relative "asset_backup"
@@ -101,6 +102,19 @@ module TnextCLI
       setup = client.setup
       result = { "ok" => true, "doctor" => "host connectivity", "server" => server, "setup" => setup }
       message = "Tycho Next doctor: #{server} reachable."
+      if server == "local"
+        state = TnextLocalState.new(TnextRuntimeConfig.state_dir)
+        record = state.read("runtime", "database")
+        instance = setup.dig("server", "instance")
+        unless instance && record && record["instance"] == instance
+          raise TnextCliClient::Error, "Cannot confirm the host database. Check TYCHO_STATE_DIR."
+        end
+        database = record.slice("path", "user_version")
+        result["database"] = database
+        message += "\nSQLite database: #{database.fetch("path")}\nSchema version: #{database.fetch("user_version")}"
+      else
+        result["setup"] = setup.slice("server", "build", "counts", "refresh_intervals")
+      end
     else
       path = action == "restart" ? "/server/restart" : "/update"
       reply = client.request("POST", path, action == "update" ? "12" : "5")

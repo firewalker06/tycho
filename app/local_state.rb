@@ -56,6 +56,11 @@ class TnextLocalState
     db.close if db
   end
 
+  def database_diagnostics
+    version = query("PRAGMA user_version").first.first.to_i
+    { "path" => File.realpath(@path), "user_version" => version }
+  end
+
   def migrate(db, version)
     MIGRATIONS[version].each { |statement| db.statement_rows(statement) }
     db.statement_rows("PRAGMA user_version = #{version + 1}")

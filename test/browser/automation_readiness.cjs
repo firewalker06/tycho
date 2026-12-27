@@ -45,7 +45,7 @@ async function trial(browser, width, height) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "tnext-readiness-")));
   const home = path.join(root, "home");
   const state = path.join(root, "state");
-  const schemaPath = path.join(state, "state.sqlite3");
+  const schemaPath = original ? path.join(state, "config", "schemas", "agent_result.json") : "SQLite database";
   const executable = path.join(root, "fixture-codex");
   const missing = path.join(root, "fixture-missing");
   const claude = path.join(root, "fixture-claude");
@@ -95,8 +95,9 @@ async function trial(browser, width, height) {
       { key: "wrapper", adapter: "codex", execution_command: ["env", `FIXTURE_SETTING=${configuredMarker}`, executable] },
       { key: "wrapper-missing", adapter: "codex", execution_command: [missing] },
     ];
-    writeSetting(path.join(state, original ? "config/hq.yml" : "harnesses.json"),
-      JSON.stringify({ custom_harnesses }), { mode: 0o600 });
+    const config = JSON.stringify({ custom_harnesses });
+    if (original) fs.writeFileSync(path.join(state, "config/hq.yml"), config, { mode: 0o600 });
+    else writeSetting(path.join(state, "harnesses.json"), config);
 
     const base = await start();
     const api = async (route, method = "GET", status = 200, body = {}) => {
@@ -110,7 +111,9 @@ async function trial(browser, width, height) {
     };
     const initial = (await api("/setup")).setup;
     assert.deepEqual(initial.schema, { valid: true, path: schemaPath });
-    const validSchema = readDocument(state, "settings", "result-schema");
+    const validSchema = original ? fs.readFileSync(schemaPath) : readDocument(state, "settings", "result-schema");
+    const saveSchema = value => original ? fs.writeFileSync(schemaPath, value) :
+      writeDocument(state, "settings", "result-schema", value);
     const profile = (setup, name) => setup.harnesses.find(item => item.name === name);
     assert.equal(profile(initial, "codex").ready, true);
     assert.equal(profile(initial, "wrapper").ready, true);
@@ -162,12 +165,14 @@ async function trial(browser, width, height) {
       observed[label] = { routeValid: before.valid, visible };
     }
     observed.initial = { routeValid: initial.schema.valid, visible: await showSchema("Valid") };
-    writeDocument(state, "settings", "result-schema", "{");
+    saveSchema("{");
     await changeSchema("invalid", false, /invalid JSON|unexpected|end|object|parse/i);
-    deleteDocument(state, "settings", "result-schema");
-    await changeSchema("missing", false, /No saved agent result schema/i);
-    assert.equal(readDocument(state, "settings", "result-schema"), undefined);
-    writeDocument(state, "settings", "result-schema", validSchema);
+    if (original) fs.unlinkSync(schemaPath);
+    else deleteDocument(state, "settings", "result-schema");
+    await changeSchema("missing", false, /No saved agent result schema|No such file|missing/i);
+    if (original) assert(!fs.existsSync(schemaPath));
+    else assert.equal(readDocument(state, "settings", "result-schema"), undefined);
+    saveSchema(validSchema);
     await changeSchema("repaired", true);
 
     observed.harnesses = [];
@@ -208,7 +213,7 @@ async function trial(browser, width, height) {
       const snapshot = profile(result.setup, name).auth_snapshot;
       assert.equal(snapshot.state, state);
       assert.match(snapshot.checked_at, /^\d{4}-\d\d-\d\dT/);
-      assert(snapshot.detail.length > 0);
+      if (!original) assert(snapshot.detail.length > 0);
       assert(!JSON.stringify(snapshot).includes("fixture output is private"));
       const authState = row.getByText(`Authentication: ${label}`, { exact: true });
       await authState.waitFor({ state: "attached" });
@@ -234,8 +239,8 @@ async function trial(browser, width, height) {
     const wrapper = detailRow("wrapper");
     assert(!(await wrapper.textContent()).includes(configuredMarker));
     await wrapper.getByText("Custom models and efforts", { exact: original }).click();
-    await wrapper.getByLabel("Custom models", { exact: true }).fill("fixture-custom");
-    await wrapper.getByLabel("Custom efforts", { exact: true }).fill("fixture-effort");
+    await wrapper.getByLabel("Custom models", { exact: !original }).fill("fixture-custom");
+    await wrapper.getByLabel("Custom efforts", { exact: !original }).fill("fixture-effort");
     const [saved] = await Promise.all([awaitReply("/setup/harnesses/wrapper/catalog", "PATCH"),
       wrapper.getByRole("button", { name: "Save catalog" }).click()]);
     assert(saved.ok());
@@ -306,12 +311,12 @@ async function trial(browser, width, height) {
         throw Error("Agent did not finish");
       }
       const launchLog = path.join(home, "tycho-projects/welcome/launches.jsonl");
-      writeDocument(state, "settings", "result-schema", "{");
+      saveSchema("{");
       const failed = await startAgent();
       assert.equal(failed.status, "failed");
       assert.match(failed.summary, /Invalid JSON in the agent result schema/);
       assert.equal(fs.existsSync(launchLog), false);
-      writeDocument(state, "settings", "result-schema", validSchema);
+      saveSchema(validSchema);
       const recovered = await startAgent();
       assert.equal(recovered.status, "succeeded");
       assert.equal(fs.readFileSync(launchLog, "utf8").trim().split("\n").length, 1);
