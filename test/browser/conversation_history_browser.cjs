@@ -940,7 +940,15 @@ async function probeContext(context, origin, workspace, token, api) {
   await saved.waitFor();
   await page.reload();
   await saved.waitFor();
-  await page.getByText("Context exercise active", { exact: true }).waitFor();
+  const group = page.locator(".task-event-group").filter({ hasText: "Context exercise active" });
+  const originalPrompt = group.locator('[data-message-role="user"]').getByText("Context exercise active", { exact: true });
+  await originalPrompt.waitFor({ state: "attached" });
+  assert.equal(await originalPrompt.isVisible(), false);
+  const systemContext = group.locator(":scope > summary");
+  await systemContext.press("Enter");
+  await originalPrompt.waitFor();
+  await systemContext.press("Space");
+  await originalPrompt.waitFor({ state: "hidden" });
   assert.equal(await page.getByText("Tycho managed-agent context", { exact: false }).count(), 0);
   assert.equal(await page.getByText("Project:", { exact: false }).filter({ visible: true }).count(), 0);
   assert.equal(await warning.count(), 0);

@@ -324,10 +324,12 @@ async function sample(browser, vm, original, size, theme, empty) {
         const control = group.locator(":scope > summary");
         await control.press("Enter");
         await group.getByText(/Key: atlas/).first().waitFor();
+        const originalPrompt = group.locator('[data-message-role="user"]').getByText(
+          "Verify Atlas shipping and prepare the delivery report.", { exact: true });
+        await originalPrompt.waitFor();
         await control.press("Space");
         assert.equal(await group.getAttribute("open"), null);
-        await conversation.locator('[data-message-role="user"]').getByText(
-          "Verify Atlas shipping and prepare the delivery report.", { exact: true }).waitFor();
+        await originalPrompt.waitFor({ state: "hidden" });
       }
       const card = conversation.locator(s.savedCard).last();
       await card.getByText("Success", { exact: true }).waitFor();
