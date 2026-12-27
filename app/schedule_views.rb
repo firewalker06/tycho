@@ -58,7 +58,7 @@ module TnextScheduleViews
 
   def self.list(rows, daemon)
     needs_attention = %w[stopped stale untracked].include?(daemon["status"])
-    attention, upcoming = rows.partition { |row| needs_attention || %w[paused stopped].include?(row["status"]) }
+    attention, upcoming = rows.partition { |row| needs_attention || row["missing_message_file"] || %w[paused stopped].include?(row["status"]) }
     upcoming.sort_by! { |row| [time_number(row["next_due_at"]), row["key"].downcase, row["key"]] }
     html = rows.empty? ? first_schedule : list_rows(attention + upcoming)
     error = daemon["last_error"].to_s
@@ -85,7 +85,7 @@ module TnextScheduleViews
     summary = DAEMON_SUMMARIES.fetch(status, "Scheduler daemon status is unavailable")
     actions = if %w[running stale untracked starting].include?(status)
                 menu_command("/schedules/daemon/restart", "Restart daemon", :restart,
-                  confirmation: ["Restart scheduler daemon?", "The scheduler process will restart; configured schedules remain unchanged.", "warning"]) +
+                  confirmation: ["Restart scheduler daemon?", "Schedules with missing message files will skip runs until you restore the files.", "warning"]) +
                   SEPARATOR + menu_command("/schedules/daemon/stop", "Stop daemon", :stop,
                     confirmation: ["Stop scheduler daemon?", "Scheduled runs will not start until the daemon is started again.", "danger"])
               else
@@ -105,6 +105,13 @@ module TnextScheduleViews
       status = row["status"]
       name = row["name"]
       count = row["session_run_count"]
+      missing = row["missing_message_file"]
+      waiting = missing && status == "scheduled"
+      style = waiting ? "paused" : status
+      label = waiting ? "Waiting for file" : status.capitalize
+      warning = if missing
+                  %(<span data-status="paused">Missing message file for #{escape(row["key"])}: #{escape(missing)}</span>)
+                end
       count_style = count >= 50 ? "stopped" : count >= 30 ? "paused" : "info"
       target = row["last_target_key"].to_s
       session = if !target.empty?
@@ -116,14 +123,15 @@ module TnextScheduleViews
         accessible: "Archive #{name} session", confirmation: confirmation, confirm_label: "Archive session")
       <<~HTML
         <article class="schedule-row" data-live-row="schedule:#{escape(row["key"])}">
-          <span class="schedule-mark" data-status="#{escape(status)}">#{icon(:calendar)}</span>
+          <span class="schedule-mark" data-status="#{escape(style)}">#{icon(:calendar)}</span>
           <div class="schedule-row-main">
             <div class="schedule-row-title">
               <strong>#{escape(name)}</strong>
-              <span class="schedule-pill" data-status="#{escape(status)}">#{escape(status.capitalize)}</span>
+              <span class="schedule-pill" data-status="#{escape(style)}">#{escape(label)}</span>
               <span class="schedule-pill" data-status="#{count_style}" title="Runs in current session">#{count} #{count == 1 ? "run" : "runs"}</span>
             </div>
             <span>#{escape(row["project_key"] || "unknown project")} / next #{time_markup(row["next_due_at"])}#{row["ends_at"] ? " / ends #{time_markup(row["ends_at"])}" : ""}#{row["last_resume_reason"] == "user_message" ? " / resumed after your reply" : ""} / #{escape(TnextScheduleCron.hint(row["cron"]))}</span>
+            #{warning}
           </div>
           <div class="schedule-row-actions">
             #{toggle(row)}

@@ -1224,8 +1224,13 @@ def verify_schedules(command)
       message_file.unlink
       error = json_error(command, "schedule", "validate", "--server=fixture", env: named)
       assert(error.include?("message_file does not exist"))
-      assert(json_error(command, "schedule", "restart", env: env).include?("message_file does not exist"))
-      equal("stopped", host.response("/schedules").last.dig("daemon", "status"))
+      assert(json_error(command, "schedule", "daemon", "start", env: env).include?("message_file does not exist"))
+      equal(["Scheduler daemon restart accepted.\nMissing message file for validate: schedules/message.md\n", ""],
+            invoke(command, "schedule", "restart", env: env))
+      host.wait_for("restart with a missing message file") do
+        host.response("/schedules").last.dig("daemon", "status") == "running"
+      end
+      json_result(command, "schedule", "daemon", "stop", env: env)
       inline = json_result(command, "schedule", "update", "validate", "--message=Recovered inline",
                            "--server=fixture", env: named).fetch("schedule")
       equal(["inline", "Recovered inline"], inline.values_at("message_source", "message"))
@@ -1253,6 +1258,49 @@ def verify_schedules(command)
   end
 end
 
+def verify_missing_files_on_restart(command)
+  Dir.mktmpdir("tnext-schedule-restart-") do |root|
+    IsolatedHost.open(root, command) do |host|
+      env, clock, workspace = start_schedule_fixture(host)
+      directory = host.state / "schedules"
+      directory.mkdir
+      %w[missing working other].each do |key|
+        (directory / "#{key}.md").write("Original #{key}")
+        attrs = { "key" => key, "project_key" => "atlas", "cron" => "* * * * *",
+                  "message_file" => "schedules/#{key}.md" }
+        equal(201, host.response("/schedules", attrs).first)
+      end
+      json_result(command, "schedule", "pause", "other", env: env)
+      json_result(command, "schedule", "daemon", "start", "--interval", "1", env: env)
+      host.wait_for("initial tick") { host.response("/schedules").last.dig("daemon", "last_result") }
+      (directory / "missing.md").unlink
+      (directory / "other.md").unlink
+      restarted = json_result(command, "schedule", "restart", env: env)
+      equal(%w[missing other].map { |key| { "key" => key, "path" => "schedules/#{key}.md" } },
+            restarted.fetch("missing_message_files").sort_by { |file| file["key"] })
+      clock.write("2026-06-01T02:01:00Z")
+      rows = host.wait_for("working schedule") do
+        rows = host.response("/schedules").last["schedules"].to_h { |row| [row["key"], row] }
+        rows if rows["working"]["last_status"] == "succeeded" && rows["missing"]["skip_count"] == 1
+      end
+      equal(["scheduled", 0, "schedules/missing.md"], rows["missing"].values_at("status", "run_count", "missing_message_file"))
+      equal(["paused", 0], rows["other"].values_at("status", "run_count"))
+      json_result(command, "schedule", "pause", "working", env: env)
+      (directory / "missing.md").write("Restored message")
+      clock.write("2026-06-01T02:02:00Z")
+      recovered = host.wait_for("restored schedule") do
+        row = host.response("/schedules/missing").last["schedule"]
+        row if row["last_status"] == "succeeded"
+      end
+      equal([1, 1, "2026-06-01T09:03:00+07:00"], recovered.values_at("run_count", "skip_count", "next_due_at"))
+      json_result(command, "schedule", "daemon", "stop", env: env)
+      prompts = (workspace / "schedule-prompts.jsonl").each_line.map { |line| JSON.parse(line) }
+      equal(2, prompts.size)
+      assert(prompts.first.include?("Original working") && prompts.last.include?("Restored message"))
+    end
+  end
+end
+
 command = case ARGV
 when []
   [RbConfig.ruby, File.join(ROOT, "app/server.rb")]
@@ -1272,6 +1320,7 @@ verify_hosts(command)
 verify_appearance(command)
 verify_slow_doctor(command)
 verify_schedules(command)
+verify_missing_files_on_restart(command)
 verify_inherited_schedule_settings(command)
 verify_archived_schedule_target(command)
 verify_schedule_retargeting(command)
