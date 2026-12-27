@@ -201,7 +201,7 @@ module TnextReviewBrowser
           }
           peerHeader.hidden = true;
         }
-        mount.hidden = !value;
+        mount.hidden = !value || Boolean(workspaceReviewRoute(value) && mount.parentElement === parking);
         if (value) showRoute(value);
         else if (route) reset();
         return Boolean(value);
@@ -253,6 +253,7 @@ module TnextReviewBrowser
           mountDirect(port) {
             if (!port || !workspaceReviewRoute(location.hash)) return;
             if (mount.parentElement !== port) port.append(mount);
+            mount.hidden = false;
             peerHeader.hidden = false;
             if (route) title(route);
           },
