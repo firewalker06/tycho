@@ -109,7 +109,8 @@ class AgentCliFixture
     assert(remote("status", MISSING_AGENT, status: 1).fetch("error").include?("HTTP 404"))
 
     agent = remote("create", "fixture", "Hold initial turn", "--harness", "codex", "--model", "test-model",
-                   "--name", "Café fixture", "--template", "custom", "--root").fetch("agent")
+                   "--name", "Café fixture", "--template", "custom", "--reasoning-effort", "high", "--root").fetch("agent")
+    equal("high", agent.fetch("reasoning_effort"))
     key = agent.fetch("key")
     equal("danger-full-access", agent.fetch("sandbox_mode"))
     assert(invoke("status", key).first.include?("Sandbox\tdanger-full-access"))
