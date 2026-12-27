@@ -10,6 +10,13 @@ module TnextAgentPanelViews
     "full" => ["Full view", "M9 4H4v5 M15 4h5v5 M20 15v5h-5 M4 15v5h5"]
   }.freeze
 
+  def self.subtitle(agent, project_name)
+    status = agent["awaiting_input"] || agent["status"] == "awaiting-input" ? "Answer required" : agent["status"]
+    status = status.to_s.tr("_-", " ").split.map(&:capitalize).join(" ")
+    parts = [status, agent["server_name"] || "Host", project_name, agent["agent"]]
+    parts.select { |part| part.is_a?(String) && !part.strip.empty? }.join(" / ")
+  end
+
   def self.layout_menu(kind)
     items = MODES.map do |mode, (label, path)|
       %(<button type="button" role="menuitemradio" data-panel-mode="#{mode}" aria-checked="#{mode == "balanced"}">

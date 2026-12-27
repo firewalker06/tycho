@@ -44,6 +44,7 @@ module TnextAttachmentRoutes
       service = runs.attachments
       detail = service.detail(item, record["workspace"], record)
       service.add_file_sizes(items, record["workspace"]) unless embedded
+      record = record.merge("status" => runs.agent_status(record)) if scope.nil? && !embedded
       html = TnextAttachmentViews.detail(detail, record, project, items, service, embedded, scope.nil?)
     else
       foreign = scope && runs.attachment_data(id, projects)

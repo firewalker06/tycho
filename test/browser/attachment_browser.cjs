@@ -445,7 +445,15 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
   const resume = page.getByRole("link", { name: "Continue conversation" });
   assert.equal(await resume.getAttribute("href"), agent);
   assert.equal(await page.locator("#title").innerText(), "Attachment check");
-  assert.match(await page.locator("#connection-text").innerText(), /Host.*Atlas/);
+  const { project } = await vm.json("/projects/atlas");
+  assert.equal(await page.locator("#connection-text").innerText(), "Succeeded / Host / " + project.name + " / codex");
+  const codeMenu = page.getByLabel("Code actions", { exact: true }).first();
+  await codeMenu.scrollIntoViewIfNeeded();
+  const target = await codeMenu.boundingBox();
+  assert(target.width >= 44 && target.height >= 44);
+  await codeMenu.press("Enter");
+  await page.getByRole("button", { name: "Copy code", exact: true }).first().waitFor();
+  await page.keyboard.press("Escape");
   const widths = [viewerBox.width];
   for (const choice of ["Widen detail", "Full view"]) {
     await page.getByLabel("Attachment layout", { exact: true }).first().press("Enter");
