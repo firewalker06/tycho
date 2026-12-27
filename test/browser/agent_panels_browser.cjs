@@ -383,13 +383,17 @@ async function sample(browser, fixture, original) {
       await button(focusPane, "Collapse group: Handoff").click();
       const collapsed = button(focusPane, "Expand group: Handoff");
       const selectedControl = await collapsed.elementHandle();
-      await followup(key, "Audit Atlas totals following the release.");
+      const update = "Audit Atlas totals following the release.";
+      await followup(key, update);
       await waitRun(key, 3);
-      const observed = await page.waitForResponse(response => response.status() === 200 && response.request().method() === "GET" &&
-        (original ? new URL(response.url()).pathname.includes("/agents") :
-          new URL(response.url()).pathname === "/ui/fragments/agents/" + key));
-      await observed.finished();
-      if (!original) assert.match(await observed.text(), /Audit Atlas totals following the release/);
+      if (original) {
+        const observed = await page.waitForResponse(response => response.ok() && response.request().method() === "GET" &&
+          new URL(response.url()).pathname.includes("/agents"));
+        await observed.finished();
+      } else {
+        // Polls can reuse history. Check the rendered update even when the next fragment omits it.
+        await page.locator('[data-agent-pane="conversation"]').getByText(update, { exact: true }).first().waitFor();
+      }
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       assert.equal(await port.evaluate(node => node.scrollTop), scroll);
       assert.equal(await board.isVisible(), true);
