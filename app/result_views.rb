@@ -59,9 +59,7 @@ class TnextResultViews
 
   def render(known_history_version: nil)
     title = present?(@agent["name"]) ? @agent["name"] : @agent["key"]
-    status = @agent["awaiting_input"] ? "Answer required" : @agent["status"]
-    status = status.to_s.tr("_-", " ").split.map(&:capitalize).join(" ")
-    subtitle = [status, @agent["server_name"] || "Host", @project_name, @agent["agent"]].select { |part| present?(part) }.join(" / ")
+    subtitle = TnextAgentPanelViews.subtitle(@agent, @project_name)
     latest = @summaries.last
     summary_href = escape(summary_hash(metadata(latest)["summary_id"]))
     unread_run = !@agent["archived"] && @agent["unread"] ? @agent["current_run_id"].to_s : ""

@@ -67,9 +67,14 @@ module TnextAttachmentBrowser
     .attachment-viewer { min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
     #task-agent-view .attachment-heading { position: static; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 8px; color: var(--ink); }
     [data-direct-attachment] .attachment-heading h2 { font-size: 1rem; }
-    [data-direct-attachment] .attachment-heading small { display: block; order: -1; font-size: 0.75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+    [data-direct-attachment] .attachment-heading small { display: block; order: -1; font-weight: 700; text-transform: uppercase; }
     [data-direct-attachment] .attachment-heading > div:first-child { display: flex; flex-direction: column; }
-    [data-direct-attachment] [data-attachment-target] { overflow-wrap: anywhere; }
+    [data-direct-attachment] [data-attachment-target] { overflow-wrap: anywhere; margin-block: 10px 12px; }
+    [data-direct-attachment] .attachment-heading small { color: var(--ink); font-size: 13px; letter-spacing: normal; }
+    [data-direct-attachment] .attachment-heading-actions { gap: 4px; }
+    [data-direct-attachment] .attachment-code-actions > summary { background: transparent; border-color: transparent; }
+    [data-direct-attachment] .attachment-code-actions > summary:is(:hover, :focus-visible),
+    [data-direct-attachment] .attachment-code-actions[open] > summary { background: var(--selected); }
     .attachment-heading h2 { margin: 0; }
     .attachment-heading small, [data-attachment-target] { color: var(--muted); }
     [data-attachment-target] { margin-block: 8px; font-size: 13px; }

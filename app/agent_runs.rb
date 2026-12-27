@@ -376,6 +376,17 @@ class TnextAgentRuns
     [503, { "error" => "Could not read agent results. Try again." }]
   end
 
+  def agent_status(record, inquiry = active_inquiry(record))
+    return "running" if ACTIVE_PHASES.include?(record["phase"].to_s)
+    return "idle" if record["phase"] == "idle"
+    return "succeeded" if %w[success no_action_needed].include?(record["result"])
+    return "awaiting-input" if inquiry && !inquiry["dismissed"]
+    return "inquiry-dismissed" if inquiry
+    return "awaiting-input" if pending_inquiry_answer(record)
+
+    record["result"].to_s
+  end
+
   def attachment_data(id, projects, key = nil)
     return nil unless id.match?(/\A[0-9a-f]{32}\z/)
 
@@ -1646,28 +1657,18 @@ class TnextAgentRuns
     events
   end
 
+  def active_inquiry(record)
+    current_inquiry(record) unless record["archived"] || record["archive_requested_at"]
+  end
+
   def public_agent(record, events = nil)
     events ||= live_run_events(record)
     phase = record["phase"].to_s
     result = record["result"].to_s
     running = ACTIVE_PHASES.include?(phase)
-    inquiry = current_inquiry(record) unless record["archived"] || record["archive_requested_at"]
+    inquiry = active_inquiry(record)
     waiting = inquiry && !inquiry["dismissed"]
-    status = if running
-               "running"
-             elsif phase == "idle"
-               "idle"
-             elsif %w[success no_action_needed].include?(result)
-               "succeeded"
-             elsif waiting
-               "awaiting-input"
-             elsif inquiry
-               "inquiry-dismissed"
-             elsif pending_inquiry_answer(record)
-               "awaiting-input"
-             else
-               result
-             end
+    status = agent_status(record, inquiry)
     label = case status
     when "running" then "in progress"
     when "idle" then "never run"

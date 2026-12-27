@@ -129,7 +129,7 @@ module TnextAttachmentViews
     nav = %(<div class="task-agent-nav" role="navigation" aria-label="Agent views"><a href="#{agent_href(record['key'])}">Conversation</a><a href="#{agent_href(record['key'])}/summary">Summary</a></div>)
     drawer = collection(items, record["key"], item["id"])
     if direct
-      context = [record["server_name"] || "Host", project["name"] || project["key"], record["agent"]].compact.join(" / ")
+      context = TnextAgentPanelViews.subtitle(record, project["name"] || project["key"])
       nav = %(<nav class="attachment-return" aria-label="Agent views">
         <a href="#{agent_href(record['key'])}/summary">Summary</a>
         <a href="#{agent_href(record['key'])}">Continue conversation</a></nav>)
