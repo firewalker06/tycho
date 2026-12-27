@@ -38,15 +38,22 @@ module TnextAttachmentViews
     "#{(bytes / 1048576.0).round(1)} MB"
   end
 
+  def self.metadata_line(item, number)
+    kind = label(item).downcase
+    target = kind == "link" ? item["url"].to_s.sub(%r{\Ahttps?://}i, "") : item["path"]
+    fields = [number && "##{number}", kind, size(item["size_bytes"]), target]
+    %(<small>#{escape(fields.compact.join(" / "))}</small>)
+  end
+
   def self.row(item, preview = false, current: nil, number: nil)
     title = escape(item["title"])
-    return %(<div class="task-attachment"><span>#{title} (unavailable)</span></div>) if item["removed"]
-
+    if item["removed"]
+      meta = metadata_line(item, number) if number
+      return %(<div class="task-attachment"><span>#{title} (unavailable)</span>#{meta}</div>)
+    end
     scoped = href(item)
     kind = label(item).downcase
     link = kind == "link"
-    target = link ? item["url"].to_s.sub(%r{\Ahttps?://}i, "") : item["path"]
-    meta = [number && "##{number}", kind, size(item["size_bytes"]), target].compact.join(" / ")
     open = if link
              TnextResultHTML.external_link(title, item["url"])
            else
@@ -69,7 +76,7 @@ module TnextAttachmentViews
     <<~HTML
       <div class="task-attachment attachment-row" data-refresh-key="attachment-#{item['id']}" data-attachment-kind="#{kind}s">
         #{icon(kind)}
-        <div class="attachment-copy">#{open}<small>#{escape(meta)}</small>#{description_html}</div>
+        <div class="attachment-copy">#{open}#{metadata_line(item, number)}#{description_html}</div>
         #{actions}
       </div>
     HTML

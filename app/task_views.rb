@@ -1522,7 +1522,12 @@ module TnextTaskViews
         }
 
         function revealReviewDraft() {
-          if (!focusDraftKey || focusDraftKey !== currentAgentKey() || composer.hidden) return;
+          if (!focusDraftKey) return;
+          if (location.hash !== agentHash(focusDraftKey)) {
+            focusDraftKey = "";
+            return;
+          }
+          if (focusDraftKey !== currentAgentKey() || composer.hidden) return;
           panels.showConversation();
           if (!turnPrompt.getClientRects().length) return;
           focusDraftKey = "";

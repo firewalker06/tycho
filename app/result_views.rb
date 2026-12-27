@@ -415,7 +415,7 @@ class TnextResultViews
       link = summary_link(section)
       target = attachment_target(link)
       index = attachments.index { |item| attachment_target(item) == target }
-      return attachment_row(link) unless index
+      return attachment_row(link, true, number) unless index
 
       saved = attachments[index]
       title = present?(link["title"]) ? link["title"] : saved["title"]
@@ -424,6 +424,11 @@ class TnextResultViews
       item = section["attachment"]
       return ["", nil] unless item.is_a?(Hash)
 
+      target = attachment_target(item)
+      saved = attachments.find { |entry| attachment_target(entry) == target }
+      if saved && !item["id"] && !item["removed"]
+        item = saved.merge("title" => present?(item["title"]) ? item["title"] : saved["title"])
+      end
       attachment_row(item, true, number)
     else
       ["", nil]
@@ -461,7 +466,7 @@ class TnextResultViews
 
     target = attachment_target(item)
     return ["", nil] unless target
-    if item["id"]
+    if item["id"] || item["removed"]
       item = item.merge("size_bytes" => @attachment_sizes[item["id"]]) if number && !item["size_bytes"]
       return [TnextAttachmentViews.row(item, preview, number: number), target]
     end
@@ -481,7 +486,8 @@ class TnextResultViews
       return ["", nil]
     end
     description = present?(item["description"]) ? "<small>#{escape(item["description"])}</small>" : ""
-    [%(<div class="task-attachment">#{content}#{description}</div>), target]
+    meta = TnextAttachmentViews.metadata_line(item, number) if number
+    [%(<div class="task-attachment">#{content}#{meta}#{description}</div>), target]
   end
 
   def metadata(block)
