@@ -50,6 +50,7 @@ module TnextPromptOutboxBrowser
       function submissionFor(attempt) {
         return { id: attempt.body.client_request_id, draft_stamp: attempt.draft_stamp, draft_tab: attempt.draft_tab,
           draft_files_id: attempt.draft_files_id, missing_files_id: attempt.missing_files_id,
+          upload_names: attempt.body.attachments?.map(file => file.filename) || attempt.upload_names,
           review_context_ids: attempt.review_context_ids };
       }
 

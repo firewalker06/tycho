@@ -14,7 +14,7 @@ const bytes = Buffer.from([0, 128, 255, 3, 10, 13, 10]);
 const upload = name => ({ name, mimeType: "application/octet-stream", buffer: bytes });
 const composer = page => page.locator("#task-composer");
 const box = page => composer(page).getByRole("textbox", { name: "Prompt", exact: true });
-const file = (page, name) => composer(page).getByText(name, { exact: true });
+const file = (page, name) => page.locator("#task-upload-list").getByText(name, { exact: true });
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const warning = (page, count) => composer(page).getByText(new RegExp("Reload cleared " + count + " unsent"));
 const list = page => composer(page).locator("#task-upload-list li span").allTextContents();
@@ -348,8 +348,11 @@ async function retry(vm, page) {
   await draftRecord(page, key, "evict");
   await page.reload();
   await warning(page, 1).waitFor();
+  const uploadStatus = page.locator("#task-upload-status li").filter({ hasText: "retry.bin" });
+  await uploadStatus.getByText("Saved only in this browser").waitFor();
   await button(page, "Retry action").click();
   await button(page, "Retry action").waitFor({ state: "hidden" });
+  await uploadStatus.getByText("Saved on the host").waitFor();
   await warning(page, 1).waitFor({ state: "hidden" });
   assert.equal(await box(page).inputValue(), "Keep this newer prompt.");
   assert.equal(requests.length, 2);
@@ -369,6 +372,62 @@ async function retry(vm, page) {
   assert.equal(await box(page).inputValue(), "Keep this newer prompt.");
   assert.deepEqual(await list(page), []);
   assert.equal(await warning(page, 1).count(), 0);
+}
+
+async function uploadStorage(vm, page, width, height) {
+  const key = await vm.create("Upload storage", { start: false });
+  const url = "**/agents/" + key + "/messages";
+  const filenames = ["report.bin", "notes.bin"];
+  const browserOnly = page.getByText("Saved only in this browser", { exact: true });
+  const onHost = page.getByText("Saved on the host", { exact: true });
+  const capture = async state => {
+    if (process.env.UPLOAD_SCREENSHOTS) {
+      await page.screenshot({ path: path.join(process.env.UPLOAD_SCREENSHOTS, width + "x" + height + "-" + state + ".png") });
+    }
+  };
+  await openDraft(vm, page, key);
+  await box(page).fill("Read these composer files.");
+  await select(page, ...filenames);
+  await page.route(url, route => route.abort("internetdisconnected"));
+  await button(page, "Send prompt").click();
+  await button(page, "Retry action").waitFor();
+  await page.reload();
+  await button(page, "Retry action").waitFor();
+  await browserOnly.nth(1).waitFor();
+  assert.equal(await browserOnly.count(), 2);
+  assert.equal(await onHost.count(), 0);
+  await capture("offline");
+  await page.unroute(url);
+  const gate = Promise.withResolvers();
+  const responseReady = Promise.withResolvers();
+  await page.route("**/agents/" + key + "/message-receipts/**", route => route.fulfill({ status: 404, json: {} }));
+  await page.route(url, async route => {
+    const response = await route.fetch().catch(error => {
+      responseReady.reject(error);
+      throw error;
+    });
+    responseReady.resolve(response);
+    await gate.promise;
+    await route.fulfill({ response });
+  });
+  await button(page, "Retry action").click();
+  try {
+    assert((await responseReady.promise).ok());
+    assert.equal(await browserOnly.count(), 2);
+    assert.equal(await onHost.count(), 0);
+    await capture("awaiting");
+  } finally {
+    gate.resolve();
+  }
+  await onHost.nth(1).waitFor();
+  await browserOnly.first().waitFor({ state: "hidden" });
+  await capture("confirmed");
+  await page.reload();
+  await onHost.nth(1).waitFor();
+  assert.equal(await onHost.count(), 2);
+  const done = await vm.completed(key, 1, 0);
+  assert.equal(done.run_count, 1);
+  for (const name of filenames) assert.equal(done.attachments.filter(item => item.title === name).length, 1);
 }
 
 async function quotaReplacement(vm, page) {
@@ -2002,6 +2061,7 @@ async function queue(vm, page) {
     assert.equal(accepted.status(), 202);
     assert.equal((await accepted.json()).queued, true);
     await file(page, "queue.bin").waitFor({ state: "hidden" });
+    await page.locator("#task-upload-status li").filter({ hasText: "queue.bin" }).getByText("Saved on the host").waitFor();
     await untilRecord(page, key, record => !record);
     await page.reload();
     await box(page).waitFor();
@@ -2029,6 +2089,7 @@ async function queue(vm, page) {
         page.setDefaultTimeout(10000);
         const errors = [];
         page.on("pageerror", error => errors.push(error.message));
+        await uploadStorage(vm, page, width, height);
         await isolation(vm, context, page);
         // Use the browser's real navigation timing before the shared clock is installed.
         await fullSessionAtStartup(vm, context);

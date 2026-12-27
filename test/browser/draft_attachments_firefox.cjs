@@ -126,6 +126,9 @@ async function check(send, version, width, height) {
         disabled: document.querySelector("#task-send-prompt")?.disabled,
         text: document.querySelector("#task-turn-prompt")?.value,
         files: [...document.querySelectorAll("#task-upload-list li span")].map(item => item.textContent),
+        locations: [...document.querySelectorAll(".upload-location")].map(item => item.textContent),
+        retry: !document.querySelector("#task-action-retry")?.hidden,
+        waiting: Boolean(window.releaseUpload),
         id: window.reviewStart?.origin === location.origin ? sessionStorage.getItem("tycho-next.prompt-draft-tab") : null,
         initialName: window.reviewStart?.name,
         initialTab: window.reviewStart?.tab, initialDeparture: window.reviewStart?.departure, referrer: document.referrer,
@@ -198,6 +201,7 @@ async function check(send, version, width, height) {
     const reloaded = await waitFor(context, state => state.ready && state.disabled === false);
     assert.equal(reloaded.text, prompt);
     assert.deepEqual(reloaded.files, [filename]);
+    assert.deepEqual(reloaded.locations, ["Saved only in this browser"]);
 
     for (const method of ["link", "noreferrer", "address"]) {
       await evaluate(context, `setTimeout(() => location.assign(${JSON.stringify(outside)}), 0)`);
@@ -319,6 +323,44 @@ async function check(send, version, width, height) {
       await send("browsingContext.close", { context: returned });
     }
     assert.deepEqual(nativeResults.discard, nativeResults.duplicate);
+
+    const { context: upload } = await send("browsingContext.create", { type: "tab" });
+    await stage(upload);
+    await evaluate(upload, `(() => {
+      const prompt = document.querySelector("#task-turn-prompt");
+      prompt.value = "Read these composer files.";
+      prompt.dispatchEvent(new Event("input", { bubbles: true }));
+      const fetch = window.fetch;
+      window.fetch = (url, options) => url.endsWith("/messages") ?
+        Promise.reject(new TypeError("Offline")) : fetch(url, options);
+      document.querySelector("#task-send-prompt").click();
+    })()`);
+    await waitFor(upload, state => state.retry);
+    await send("browsingContext.reload", { context: upload, wait: "complete" });
+    const offline = await waitFor(upload, state => state.retry && state.locations.length);
+    assert.deepEqual(offline.locations, ["Saved only in this browser"]);
+    await evaluate(upload, `(() => {
+      const fetch = window.fetch;
+      window.fetch = async (url, options) => {
+        if (url.includes("/message-receipts/")) return new Response("{}", { status: 404 });
+        const response = await fetch(url, options);
+        if (url.endsWith("/messages")) await new Promise(resolve => { window.releaseUpload = resolve; });
+        return response;
+      };
+      document.querySelector("#task-action-retry").click();
+    })()`);
+    const waiting = await waitFor(upload, state => state.waiting);
+    assert.deepEqual(waiting.locations, offline.locations);
+    await evaluate(upload, "window.releaseUpload()");
+    const confirmed = await waitFor(upload, state => !state.disabled && !state.files.length);
+    assert.deepEqual(confirmed.locations, ["Saved on the host"]);
+    await send("browsingContext.reload", { context: upload, wait: "complete" });
+    const refreshed = await waitFor(upload, state => state.ready && !state.disabled);
+    assert.deepEqual(refreshed.locations, confirmed.locations);
+    const done = await vm.completed(key, 1, 0);
+    assert.equal(done.run_count, 1);
+    assert.equal(done.attachments.filter(item => item.title === filename).length, 1);
+    await send("browsingContext.close", { context: upload });
     console.log(JSON.stringify({ firefox: version, width, height, originReturn: true, noReferrerReturn: true,
       addressReturn: true, exactStoredBytes: true, freshTab: true, foreignPopupIsolated: true, nativeResults }));
   } finally {
