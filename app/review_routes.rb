@@ -31,6 +31,8 @@ class TnextReviewRoutes
     end
 
     agent = details[0]
+    project = projects.find { |item| item["key"] == agent["project_key"] }
+    agent["review_project_path"] = project.fetch("path")
     params = TnextHost.query_params(request.query)
     lane = provider_read_lane(request.method, match, fragment, params)
     if lane
@@ -117,6 +119,9 @@ class TnextReviewRoutes
       if action == "comments-confirmation"
         comment = TnextReviewComments.new(review, agent, id).confirm(object(client, request))
         return [200, { "comment" => comment }]
+      end
+      if action == "comments-restore"
+        return [200, TnextReviewComments.new(review, agent, id).restore(object(client, request))]
       end
       if action == "draft-context"
         raise TnextReviewProvider::Error.new("This agent is archived.", 409) if agent["archived"]

@@ -102,6 +102,69 @@ async function trial(browser, scenario, width = 320) {
     const text = "Synthetic " + scenario + " on Amber's original line.";
     await field.fill(text);
 
+    if (scenario === "restored") {
+      const moved = vm.workspace + "-moved";
+      const warning = page.locator("[data-review-workspace-error]");
+      const capturePage = async state => {
+        await queue.locator("[data-review-reload-comments]:not([aria-disabled])").waitFor();
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+        if (output) await page.screenshot({ path: path.join(output, state + "-" + width + ".png") });
+      };
+      const reload = async () => {
+        await page.reload();
+        await showRevision(vm.headOne);
+        await queue.waitFor();
+      };
+      fs.renameSync(vm.workspace, moved);
+      try {
+        await reload();
+        await warning.waitFor();
+        await button.filter({ hasText: "Workspace unavailable" }).waitFor();
+        assert(await button.isDisabled());
+        assert.equal(await field.inputValue(), text);
+        await capturePage("unavailable");
+      } finally {
+        fs.renameSync(moved, vm.workspace);
+      }
+      await warning.getByRole("button", { name: "Check workspace" }).click();
+      await warning.waitFor({ state: "hidden" });
+      vm.control.lost = true;
+      vm.control.hidePostedInline = true;
+      await button.click();
+      await button.filter({ hasText: "Check delivery" }).waitFor();
+      const key = "tycho-next.review:" + agent + "/" + amber + "/" + oldId;
+      // A restored browser copy can predate the response from the previous post.
+      await page.evaluate(key => {
+        const saved = JSON.parse(sessionStorage.getItem(key));
+        delete saved.draft.ambiguous;
+        delete saved.draft.error;
+        sessionStorage.setItem(key, JSON.stringify(saved));
+      }, key);
+      await reload();
+      await button.filter({ hasText: "Check delivery" }).waitFor();
+      assert(await field.evaluate(node => node.readOnly));
+      assert.equal(await field.inputValue(), text);
+      await error.filter({ hasText: "did not confirm the comment" }).waitFor();
+      await button.click();
+      await button.filter({ hasText: "Check delivery" }).waitFor();
+      await editor.evaluate(node => node.scrollIntoView({ block: "center" }));
+      await capturePage("unresolved");
+      vm.control.hidePostedInline = false;
+      await reload();
+      await posted.filter({ hasText: "GitHub confirmed the previous comment." }).waitFor();
+      await field.waitFor({ state: "hidden" });
+      await queue.locator("[data-review-thread]").waitFor();
+      await posted.evaluate(node => node.scrollIntoView({ block: "center" }));
+      await capturePage("restored");
+      await reload();
+      await posted.filter({ hasText: "GitHub confirmed the previous comment." }).waitFor();
+      assert.equal(await field.isVisible(), false);
+      assert.equal(providerPosts(), 1);
+      assert.equal(attemptLog.filter(item => item.pathname === commentPath).length, 1);
+      assert.deepEqual(errors, []);
+      return;
+    }
+
     if (scenario === "current") {
       const selection = await queue.locator('[data-review-line][aria-pressed="true"]').getAttribute("data-review-line");
       const [hunk_index, line_index] = selection.split(":").map(Number);
@@ -165,7 +228,7 @@ async function trial(browser, scenario, width = 320) {
         await reloading;
         assert.equal(await appReply.promise, 502);
         await showRevision(vm.headOne);
-        assert.equal(await button.textContent(), "Check delivery");
+        await button.filter({ hasText: "Check delivery" }).waitFor();
         heldBrowserReply.resolve();
         await select(cobalt);
       } else {
@@ -250,7 +313,7 @@ async function trial(browser, scenario, width = 320) {
         await capture("still-unknown");
         await page.reload();
         await showRevision(vm.headOne);
-        await field.waitFor();
+        await button.filter({ hasText: "Check delivery" }).waitFor();
         assert.equal(await field.inputValue(), text);
         assert.equal(await editor.locator("[data-review-stale-draft]").isVisible(), false);
         if (absent) {
@@ -296,7 +359,7 @@ async function trial(browser, scenario, width = 320) {
   });
   try {
     const trials = ["switch", "reload", "unresolved", "absent", "unsent", "current"].map(scenario => [scenario, 320]);
-    trials.push(["denied-read", 1440], ["denied-read", 390]);
+    trials.push(["denied-read", 1440], ["denied-read", 390], ["restored", 1440], ["restored", 390]);
     for (const [scenario, width] of trials) {
       try {
         await trial(browser, scenario, width);

@@ -129,6 +129,22 @@ async function checkSwitchDuringRefresh(vm, api, htmlRoute, pr, refresh, id) {
       await vm.stop();
       await vm.start();
       assert.equal((await vm.json(pr + "/comments", 201, discussion)).comment.id, reconciled.comment.id);
+      const moved = vm.workspace + "-moved";
+      fs.renameSync(vm.workspace, moved);
+      try {
+        const html = await (await vm.request(htmlRoute)).text();
+        assert.match(html, /Workspace unavailable/);
+        assert(html.includes(vm.workspace));
+        assert.match(html, /data-review-queue/);
+        const fresh = { method: "POST", data: { ...discussion.data, client_request_id: randomUUID() } };
+        const blocked = await vm.json(pr + "/comments", 409, fresh);
+        assert(blocked.error.includes(vm.workspace));
+        assert.equal((await vm.json(pr + "/comments", 201, discussion)).comment.id, reconciled.comment.id);
+        assert.equal(vm.posts.length, 2);
+      } finally {
+        fs.renameSync(moved, vm.workspace);
+      }
+      assert.doesNotMatch(await (await vm.request(htmlRoute)).text(), /Workspace unavailable/);
       assert.equal(vm.posts.length, 2);
     }
     vm.control.head = vm.headTwo;

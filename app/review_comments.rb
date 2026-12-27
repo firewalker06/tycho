@@ -28,13 +28,26 @@ class TnextReviewComments
   def post(input)
     with_submission(input, input["client_request_id"] || SecureRandom.uuid) do |path, body, fingerprint|
       receipt = @store.read_receipt(path)
-      receipt ? confirm_receipt(path, receipt, input, fingerprint) : deliver(path, input, body, fingerprint)
+      if receipt.nil?
+        deliver(path, input, body, fingerprint)
+      else
+        confirm_receipt(path, receipt, input, fingerprint)
+      end
     end
   end
 
   def confirm(input)
     with_submission(input, input["client_request_id"]) do |path, _body, fingerprint|
       confirm_receipt(path, @store.read_receipt(path), input, fingerprint)
+    end
+  end
+
+  def restore(input)
+    with_submission(input, input["client_request_id"]) do |path, _body, fingerprint|
+      receipt = @store.read_receipt(path)
+      next { "draft" => true } if receipt.nil? && !input["ambiguous"]
+
+      { "comment" => confirm_receipt(path, receipt, input, fingerprint) }
     end
   end
 
@@ -120,6 +133,9 @@ class TnextReviewComments
   end
 
   def deliver(path, input, body, fingerprint)
+    error = @store.workspace_error(@agent)
+    raise TnextReviewProvider::Error.new("Workspace unavailable. #{error}", 409) if error
+
     source, destination, payload, target = prepare(input, body)
     account = @provider.get("/user")
     login = account.is_a?(Hash) && account["login"]

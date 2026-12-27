@@ -115,6 +115,7 @@ module TnextReviewQueueBrowser
         const { pr, snapshot, file } = root.dataset;
         const prKey = agent + "/" + pr;
         const key = prKey + "/" + snapshot;
+        const restored = !memory.has(key);
         const state = memory.get(key) || { reviewed: [], tab: "code", lines: {}, draft: null, unconfirmed: [],
           ...saved(key), posting: false };
         memory.set(key, state);
@@ -122,7 +123,8 @@ module TnextReviewQueueBrowser
           preferred.set(prKey, file);
           persist(prKey, { file });
         }
-        const view = { root, agent, pr, prKey, snapshot, file, state, key, thread: -1, commentsVersion: 0 };
+        const unavailable = Boolean(query(mount, "[data-review-workspace-error]"));
+        const view = { root, agent, pr, prKey, snapshot, file, state, key, unavailable, thread: -1, commentsVersion: 0 };
         current = view;
         const target = root.dataset.reviewTarget &&
           query(root, '[data-review-line="' + CSS.escape(root.dataset.reviewTarget) + '"]');
@@ -134,6 +136,7 @@ module TnextReviewQueueBrowser
           });
         }
         paint(view);
+        if (restored && state.draft?.body.trim()) void post(view, true);
         paintRecovery(view);
         void highlightCode(root);
         void readThreads(view);
@@ -495,11 +498,11 @@ module TnextReviewQueueBrowser
         query(panel, "[data-review-post-error]").textContent = draft.error ||
           (uncertain && !view.state.posting ? "Delivery is not confirmed. Check the previous submission." : "");
         const submit = query(panel, "[data-review-submit]");
-        const checking = view.state.posting === "comments-confirmation";
+        const checking = view.state.posting === "comments-confirmation" || view.state.posting === "comments-restore";
         const posting = view.state.posting === "comments";
         submit.textContent = checking ? "Checking delivery…" : posting ? "Posting…" :
-          uncertain ? "Check delivery" : draft.error ? "Retry post" : "Post to GitHub";
-        submit.disabled = stale && !uncertain;
+          uncertain ? "Check delivery" : view.unavailable ? "Workspace unavailable" : draft.error ? "Retry post" : "Post to GitHub";
+        submit.disabled = (stale || view.unavailable) && !uncertain;
         // Keep keyboard focus while post() blocks repeat requests.
         if (view.state.posting) submit.setAttribute("aria-disabled", "true");
         else submit.removeAttribute("aria-disabled");
@@ -603,20 +606,23 @@ module TnextReviewQueueBrowser
         }
       }
 
-      async function post(view) {
+      async function post(view, restoring = false) {
         const draft = view.state.draft;
         if (!draft || !draft.body.trim() || view.state.posting) return;
-        const confirming = Boolean(draft.ambiguous);
-        if (!confirming && staleLineDraft(view, draft)) return;
-        const action = confirming ? "comments-confirmation" : "comments";
+        const confirming = restoring || Boolean(draft.ambiguous);
+        if (!confirming && (staleLineDraft(view, draft) || view.unavailable)) return;
+        const action = restoring ? "comments-restore" : confirming ? "comments-confirmation" : "comments";
         view.state.posting = action;
-        draft.error = "";
-        // A reload can lose the response. Keep this request in confirmation mode until its result is known.
-        draft.ambiguous = true;
-        persist(view.key, { ...view.state, posting: false });
+        if (!restoring) {
+          draft.error = "";
+          // A reload can lose the response. Keep this request in confirmation mode until its result is known.
+          draft.ambiguous = true;
+          persist(view.key, { ...view.state, posting: false });
+        }
         paintEditor(view);
         try {
           const result = await request(api(view, action), { method: "POST", body: JSON.stringify(draft) });
+          if (restoring && result.draft === true && !draft.ambiguous) return;
           if (!result.comment?.id) throw new Error("GitHub did not confirm the post.");
           view.state.draft = null;
           view.state.postStatus = confirming ? "GitHub confirmed the previous comment." : "Comment posted to GitHub.";
@@ -625,7 +631,7 @@ module TnextReviewQueueBrowser
           draft.error = error.message;
           // Keep the original request and body when the provider outcome is uncertain.
           draft.ambiguous = confirming || !error.status || error.status >= 500;
-          if (confirming) draft.checked = true;
+          if (confirming && !restoring) draft.checked = true;
         } finally {
           view.state.posting = false;
           persist(view.key, view.state);

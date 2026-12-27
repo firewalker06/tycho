@@ -16,6 +16,7 @@ class TnextReviewViews
   def render(params)
     title = @agent["name"].to_s
     title = @key if title.empty?
+    error = @review.workspace_error(@agent)
     body = if @review.provider.capability["enabled"]
              listing(params)
            else
@@ -25,6 +26,7 @@ class TnextReviewViews
     <<~HTML
       <section class="review-content" aria-label="Pull request review" data-review-content
                data-title="#{escape(title)}" data-subtitle="#{escape(@project_name)}">
+        #{workspace_notice(error) if error}
         #{body}
       </section>
     HTML
@@ -35,6 +37,17 @@ class TnextReviewViews
   end
 
   private
+
+  def workspace_notice(error)
+    <<~HTML
+      <section class="empty-panel review-empty" data-review-workspace-error role="alert">
+        <strong>Workspace unavailable</strong>
+        <p>#{escape(error)}</p>
+        <p>Restore the workspace to post new comments. You can still check previous posts.</p>
+        <button type="button" data-review-retry>Check workspace</button>
+      </section>
+    HTML
+  end
 
   def listing(params)
     data = @review.listing(@agent)

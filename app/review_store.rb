@@ -27,6 +27,18 @@ class TnextReviewStore
       "catalog_revision" => data.fetch("revision") }
   end
 
+  def workspace_error(agent)
+    path = agent["workspace"].to_s
+    return "The agent has no saved workspace path." if path.empty?
+    return "The workspace path is invalid." if path.include?("\0")
+    return "The workspace directory is missing or inaccessible. #{path}" unless File.directory?(path)
+
+    project_path = File.expand_path(agent.fetch("review_project_path"))
+    return "The agent workspace #{path} differs from the project path #{project_path}." if path != project_path
+
+    nil
+  end
+
   def add(agent, input)
     reference = TnextReviewStore.manual_reference(input["url"])
     raise TnextReviewProvider::Error.new("Use an exact GitHub pull request URL such as https://github.com/owner/repo/pull/123.") unless reference

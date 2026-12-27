@@ -95,6 +95,39 @@ assert(["--ruby", "--binary"].includes(target) && product, "Pass --ruby APP or -
         confirmed: body.comment?.id, attemptedProviderPosts: providerPosts() - before, passed: response.status === expected && sameId });
     }
 
+    const before = providerPosts();
+    vm.control.lost = true;
+    vm.control.hidePostedInline = true;
+    const snapshot = await refresh(vm.headOne);
+    const inline = { kind: "inline", body: "Restored inline", client_request_id: randomUUID(),
+      snapshot_id: snapshot.snapshot_id, path: "first.rb", hunk_index: 0, line_index: 1 };
+    assert.deepEqual(await (await write("/comments-restore", inline)).json(), { draft: true });
+    assert.equal((await write("/comments-restore", { ...inline, ambiguous: true })).status, 409);
+    assert.equal(providerPosts(), before);
+    assert.equal((await write("/comments", inline)).status, 502);
+    await vm.stop();
+    await vm.start();
+    const movedWorkspace = vm.workspace + "-moved";
+    fs.renameSync(vm.workspace, movedWorkspace);
+    try {
+      assert.equal((await write("/comments-restore", inline)).status, 502);
+      assert.equal((await write("/comments", inline)).status, 502);
+      assert.equal(providerPosts(), before + 1);
+      vm.control.hidePostedInline = false;
+      const confirmed = await (await write("/comments-restore", inline)).json();
+      assert.equal(confirmed.comment.id, vm.inline.at(-1).id);
+      vm.inline.length = 0;
+      const reads = vm.requests.length;
+      assert.deepEqual(await (await write("/comments-restore", inline)).json(), confirmed);
+      assert.deepEqual(await (await write("/comments", inline)).json(), confirmed);
+      assert.equal(vm.requests.length, reads);
+      assert.equal((await write("/comments-restore", { ...inline, body: "Changed body" })).status, 409);
+      assert.equal((await write("/comments", { ...inline, body: "Changed body" })).status, 409);
+      assert.equal(providerPosts(), before + 1);
+    } finally {
+      fs.renameSync(movedWorkspace, vm.workspace);
+    }
+
     for (const kind of ["inline","reply","discussion"]) {
       vm.inline.length = 0;
       vm.discussion.length = 0;
