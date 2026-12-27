@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../support/local_state"
+require_relative "local_state_migration_test"
 
 require "fileutils"
 require "json"
