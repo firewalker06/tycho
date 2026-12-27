@@ -650,6 +650,28 @@ async function checkWidth(browser, width, height) {
     await page.getByLabel("Show attachments", { exact: true }).waitFor();
     // The scoped viewer can also auto-open this link. Check the direct
     // address first so the initial open and its replay use the same document.
+    if (!original && !directLinkOnly) {
+      const group = page.locator("#task-conversation .task-event-group").first();
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate(mode => localStorage.setItem("hq.remote.appearance", mode), theme);
+        await page.reload();
+        await page.locator('html[data-appearance="' + theme + '"]').waitFor();
+        await group.locator(":scope > summary").waitFor();
+        assert.equal(await group.locator("[data-event-count]").textContent(), "2 events");
+        await group.locator(":scope > summary").press("Enter");
+        const messages = group.locator('[data-message-role="system"]');
+        assert.equal(await messages.count(), 2);
+        assert.match(await messages.first().innerText(), /Project:.*Atlas/s);
+        assert.match(await messages.last().innerText(), /Collect the attachment examples\./);
+        await group.locator(":scope > summary").press("Enter");
+        await page.getByLabel("Show attachments", { exact: true }).press("Enter");
+        const navigation = page.getByRole("navigation", { name: "Attachment navigation" });
+        await navigation.waitFor();
+        assert.equal(await navigation.getByRole("link").count(), 7);
+        assert.equal(await navigation.locator("[data-remove-file]").count(), 7);
+        await page.getByLabel("Show attachments", { exact: true }).press("Enter");
+      }
+    }
     await checkDirectLink(context, page, key, items["Example reference"]);
     console.log(JSON.stringify({ width, height, chrome: browser.version(), directExternalLink: true }));
     if (directLinkOnly) return;
@@ -729,7 +751,7 @@ async function checkWidth(browser, width, height) {
     executablePath: process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   });
   try {
-    for (const [width, height] of [[1440, 1000], [390, 844]]) await checkWidth(browser, width, height);
+    for (const [width, height] of [[1440, 900], [390, 844]]) await checkWidth(browser, width, height);
   } finally {
     await browser.close();
   }
