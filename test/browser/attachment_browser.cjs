@@ -434,6 +434,15 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
   await page.reload();
   await heading("Second draft").waitFor();
   const selector = page.getByLabel("Attachments", { exact: true });
+  const markdown = page.getByRole("region", { name: "Attachment preview" });
+  assert.equal(await heading("Second draft").evaluate(node => getComputedStyle(node).fontSize), "22px");
+  const paragraphStyle = await markdown.locator("p").first().evaluate(node => {
+    const style = getComputedStyle(node);
+    return [style.fontSize, style.lineHeight, style.marginBottom];
+  });
+  assert.deepEqual(paragraphStyle, ["14px", "23.1px", "14px"]);
+  const reference = markdown.getByRole("link", { name: "Reference", exact: true });
+  assert.equal(await reference.evaluate(node => getComputedStyle(node).color), "rgb(255, 121, 198)");
   const selectorBox = await selector.boundingBox();
   const viewerBox = await page.locator("[data-attachment-viewer]:visible").boundingBox();
   assert(selectorBox.y + selectorBox.height <= viewerBox.y + 1, "the direct selector sits above the file");
@@ -695,6 +704,8 @@ async function checkWidth(browser, width, height) {
         await group.locator(":scope > summary").waitFor();
         await group.locator(":scope > summary").press("Enter");
         const transcript = page.locator("#task-conversation");
+        const message = transcript.locator('[data-message-role="assistant"] .task-message-content').first();
+        assert.equal(await message.evaluate(node => getComputedStyle(node).fontSize), "14px");
         const projectMessages = transcript.locator('[data-message-role="system"]').filter({ hasText: /Project:.*Atlas/s });
         assert.equal(await projectMessages.count(), 1);
         const initialRequest = transcript.getByText("Collect the attachment examples.", { exact: true });

@@ -92,6 +92,10 @@ module TnextConversationBrowser
     .task-message-header .task-message-actions button { position: absolute; inset: 100% 0 auto auto; width: max-content; }
     .task-message-main { display: flex; align-items: start; gap: 10px; min-width: 0; }
     .task-message-main .task-message-content { flex: 1; min-width: 0; }
+    .task-message-card:not([data-message-role="summary"]) .task-message-content { font-size: 14px; line-height: 1.65; }
+    .task-message-content :is(h3, h4) { margin: 0 0 9px; font-size: 16px; line-height: 1.25; }
+    .task-message-content :is(h5, h6) { margin: 14px 0 7px; font-size: 14px; }
+    .task-message-content :is(p, ul, ol, blockquote, pre, table, hr) { margin-block: 0 10px; }
     .task-message-main .task-message-content > :first-child { margin-block-start: 0; }
     .task-message-main .task-message-content > :last-child { margin-block-end: 0; }
     .task-summary-card-actions { display: grid; gap: 8px; justify-items: center; }

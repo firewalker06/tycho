@@ -198,7 +198,7 @@ module TnextAttachmentViews
         </div>
         <p data-attachment-target>#{target}</p>
         <p data-attachment-message role="status"></p>
-        <div class="attachment-document task-markdown" tabindex="0" role="region" aria-label="Attachment preview">
+        <div class="attachment-document task-markdown"#{item["format"] == "markdown" ? " data-markdown" : ""} tabindex="0" role="region" aria-label="Attachment preview">
           #{content(item, record, project, items, service)}
         </div>
       </section>

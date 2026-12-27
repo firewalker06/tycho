@@ -81,6 +81,17 @@ module TnextAttachmentBrowser
     [data-attachment-message]:empty { display: none; }
     .attachment-heading-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .attachment-document { min-width: 0; overflow: auto; max-height: min(66dvh, 820px); padding-right: 4px; }
+    .attachment-document[data-markdown] { font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
+    .attachment-document[data-markdown] :is(p, ul, ol, blockquote, table, hr) { margin: 0 0 14px; }
+    .attachment-document[data-markdown] h3 { margin: 0 0 12px; font-size: 22px; line-height: 1.2; }
+    .attachment-document[data-markdown] h4 { margin: 22px 0 10px; font-size: 18px; line-height: 1.25; }
+    .attachment-document[data-markdown] :is(h5, h6) { margin: 18px 0 8px; font-size: 15px; line-height: 1.3; }
+    :is(#task-agent-view, #task-editor-preview) .attachment-document[data-markdown] a {
+      color: var(--theme-pink, #ff79c6); font-weight: 650; text-underline-offset: 3px;
+      text-decoration-color: color-mix(in srgb, currentColor 62%, transparent);
+    }
+    [data-appearance="light"] :is(#task-agent-view, #task-editor-preview) .attachment-document[data-markdown] a { color: var(--muted); }
+    :is(#task-agent-view, #task-editor-preview) .attachment-document[data-markdown] a:is(:hover, :focus-visible) { color: var(--accent); text-decoration-color: currentColor; }
     .attachment-document img:not([hidden]) { display: block; max-width: 100%; height: auto; }
     .attachment-document iframe { width: 100%; min-height: min(48dvh, 640px); border: 1px solid var(--border); border-radius: 6px; background: white; }
     .attachment-code { margin-block: 12px; }
