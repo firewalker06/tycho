@@ -180,6 +180,7 @@ module TnextSetupBrowser
         busy = true;
         setHarnessBusy(control.dataset.authCheck ? "Checking authentication…" : "Updating settings…");
         control.disabled = true;
+        if (url === "/settings/quick-agent") control.form.dataset.saving = "true";
         showMessage(alert, "");
         showMessage(status, "Working…");
         try {
@@ -204,7 +205,15 @@ module TnextSetupBrowser
               else row.querySelector("form button")?.focus({ preventScroll: true });
             }
           }
-          if (result.quick_agent) control.form.dataset.revision = result.quick_agent.revision;
+          if (result.quick_agent) {
+            control.form.dataset.revision = result.quick_agent.revision;
+            const select = control.form.elements.default_project_key;
+            const draft = select.value;
+            for (const option of select.options) {
+              option.defaultSelected = option.value === (result.quick_agent.default_project_key || "");
+            }
+            select.value = draft;
+          }
           showMessage(status, typeof message === "function" ? message(result) : message);
         } catch (error) {
           showMessage(status, "");
@@ -217,6 +226,7 @@ module TnextSetupBrowser
             reload.onclick = () => apply(url, "GET", undefined, control, "Saved settings loaded. Review your draft before saving.", false);
           }
         } finally {
+          if (url === "/settings/quick-agent") delete control.form.dataset.saving;
           control.disabled = false;
           busy = false;
           setHarnessBusy("");

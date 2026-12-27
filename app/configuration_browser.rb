@@ -123,9 +123,15 @@ module TnextConfigurationBrowser
         form.closest("details").querySelector("[data-loop-template-count]").textContent = "(" + rows.length + ")";
       }
 
+      root.addEventListener("input", event => {
+        const form = event.target.closest("[data-loop-defaults], [data-loop-templates]");
+        if (form) form.dataset.draft = "true";
+      });
+
       function loopTemplateAction(form, button) {
         if (form.dataset.saving) return;
         if (!savedTemplates.has(form)) savedTemplates.set(form, templateRows(form, true));
+        form.dataset.draft = "true";
         if (button.hasAttribute("data-loop-add")) {
           const row = appendTemplate(form);
           row.open = true;
@@ -136,6 +142,7 @@ module TnextConfigurationBrowser
           form.querySelector("[data-loop-add]").focus();
         }
         if (button.hasAttribute("data-loop-cancel")) {
+          delete form.dataset.draft;
           renderTemplates(form, savedTemplates.get(form));
           feedback(form, "error", "");
           feedback(form, "status", "");
@@ -178,6 +185,7 @@ module TnextConfigurationBrowser
         const data = templates ? { prompt_templates: templateRows(form) } : Object.fromEntries(new FormData(form));
         data.version = form.dataset.version;
         void change(form, endpoint, "PATCH", data, [...form.elements], ({ session_loops: settings }) => {
+          delete form.dataset.draft;
           if (templates) {
             savedTemplates.set(form, settings.prompt_templates);
             form.dataset.version = settings.templates_version;
@@ -196,6 +204,7 @@ module TnextConfigurationBrowser
       root.addEventListener("reset", event => {
         const form = event.target;
         if (!form.matches("[data-loop-defaults]")) return;
+        delete form.dataset.draft;
         feedback(form, "error", "");
         feedback(form, "status", "");
       });
