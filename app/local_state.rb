@@ -5,9 +5,8 @@ require "time"
 require_relative "sqlite_database"
 
 class TnextLocalState
-  SCHEMA_VERSION = 1
   DATABASE_NAME = "state.sqlite3"
-  SCHEMA = [
+  MIGRATIONS = [[
     "CREATE TABLE documents (kind TEXT NOT NULL, key TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (kind, key))",
     "CREATE TABLE revisions (kind TEXT PRIMARY KEY, revision INTEGER NOT NULL)",
     "CREATE TABLE logs (key TEXT PRIMARY KEY, length INTEGER NOT NULL)",
@@ -19,7 +18,11 @@ class TnextLocalState
     "CREATE INDEX schedule_work_due ON schedule_work (due_at, schedule_key)",
     "CREATE TABLE conversation_pages (agent_key TEXT NOT NULL, position INTEGER NOT NULL, block TEXT NOT NULL, PRIMARY KEY (agent_key, position)) WITHOUT ROWID",
     "CREATE TABLE conversation_versions (agent_key TEXT PRIMARY KEY, version TEXT NOT NULL, size INTEGER NOT NULL, digest TEXT NOT NULL, summaries TEXT NOT NULL)"
-  ].freeze
+  ], [
+    # Support document scans in insertion order within each kind.
+    "CREATE INDEX documents_kind ON documents (kind)"
+  ]].freeze
+  SCHEMA_VERSION = MIGRATIONS.length
 
   def initialize(root)
     @path = File.join(File.expand_path(root), DATABASE_NAME)
@@ -35,20 +38,29 @@ class TnextLocalState
       raise IOError, "State database must be a regular, private file." unless File.file?(@path) && private_mode
     end
     db = TnextSQLiteDatabase.new(@path, create: true)
-    db.statement_rows("BEGIN IMMEDIATE")
-    version = 0
-    db.statement_rows("PRAGMA user_version").each { |row| version = row[0].to_i }
-    if version.zero?
-      SCHEMA.each { |statement| db.statement_rows(statement) }
-      db.statement_rows("PRAGMA user_version = #{SCHEMA_VERSION}")
-    elsif version != SCHEMA_VERSION
-      raise IOError, "Unsupported state database schema version #{version}."
+    loop do
+      db.statement_rows("BEGIN IMMEDIATE")
+      version = db.statement_rows("PRAGMA user_version").first.first.to_i
+      if version.negative? || version > SCHEMA_VERSION
+        raise IOError, "Unsupported state database schema version #{version}."
+      end
+      if version == SCHEMA_VERSION
+        db.statement_rows("COMMIT")
+        break
+      end
+      migrate(db, version)
+      db.statement_rows("COMMIT")
     end
-    db.statement_rows("COMMIT")
     nil
   ensure
     db.close if db
   end
+
+  def migrate(db, version)
+    MIGRATIONS[version].each { |statement| db.statement_rows(statement) }
+    db.statement_rows("PRAGMA user_version = #{version + 1}")
+  end
+  private :migrate
 
   def read(kind, key)
     value = nil
