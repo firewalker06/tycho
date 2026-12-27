@@ -39,9 +39,43 @@ class TnextAgentHooks
     @workers.clear
   end
 
+  def sync_catalog(state = nil)
+    path = File.join(@root, "catalog.json")
+    state ||= TnextProjectCatalog.read_state(path)
+    projects = state.fetch("projects").to_h { |project| [project["key"], project] }
+    return if @projects == projects
+
+    previous = @projects
+    @projects = projects
+    configuration = { "path" => path, "project_count" => projects.length }
+    publish("config.loaded", {}, configuration)
+    publish("config.reloaded", {}, configuration) if previous
+    projects.each_value do |project|
+      record = { "project_key" => project["key"], "workspace" => project["path"] }
+      payload = { "project_path" => project["path"] }
+      publish("project.loaded", record, payload)
+      next unless previous
+
+      old = previous[project["key"]]
+      if !old
+        publish("project.added", record, payload)
+      elsif old != project
+        fields = (old.keys | project.keys).select { |field| old[field] != project[field] }
+        publish("project.updated", record, "fields" => fields)
+      end
+    end
+    return unless previous
+
+    (previous.keys - projects.keys).each do |key|
+      publish("project.archived", "project_key" => key, "workspace" => previous[key]["path"])
+    end
+  rescue TnextProjectCatalog::InvalidData, IOError, SystemCallError
+    nil
+  end
+
   def publish(event, record, fields = {})
     workspace = record["workspace"]
-    payload = { "agent_key" => record["key"], "project_key" => record["project_key"] }.merge(fields)
+    payload = { "agent_key" => record["key"], "project_key" => record["project_key"] }.compact.merge(fields)
     handlers = global_handlers + project_handlers(record) + ruby_handlers(workspace)
     handlers.each do |pattern, handler|
       next unless pattern == event || pattern == "*" || (pattern.end_with?(".*") && event.start_with?(pattern.chop))

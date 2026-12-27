@@ -363,6 +363,7 @@ module TnextAgentLifecycle
     record["archived"] = true
     record["archived_at"] = timestamp
     advance(record)
+    @hooks.publish("agent.deleted", record, "name" => record["name"])
   end
 
   def commit_archive(key, token)

@@ -100,6 +100,11 @@ async function fixture(hooks) {
   const env = { HOME: home, TMPDIR: root, PATH: toolPath, TZ: "UTC" };
   if (hooks) {
     env.TYCHO_HOOKS_PATH = path.join(root, "hooks.yml");
+    fs.writeFileSync(path.join(root, "events.rb"), `
+      require "json"
+      payload = JSON.parse(STDIN.read)
+      File.open("hook-events", "a") { |file| file.puts JSON.generate([ENV.fetch("TYCHO_EVENT"), payload]) }
+    `);
     const yaml = Object.entries(hooks).map(([event, handlers]) =>
       "  " + event + ":\n" + handlers.map(handler => "    - " + JSON.stringify(handler)).join("\n")).join("\n");
     fs.writeFileSync(env.TYCHO_HOOKS_PATH, "hooks:\n" + yaml + "\n");
@@ -174,6 +179,44 @@ async function fixture(hooks) {
   };
   try { await start(); } catch (error) { await close(); throw error; }
   return { api, origin, token, state, root, touch, launches, agent, schedule, settled, seed, start, stop, close };
+}
+
+async function lifecycleHooks() {
+  const observer = [{ command: "ruby events.rb" }];
+  const f = await fixture({ "agent.*": observer, "config.*": observer, "project.*": observer });
+  const events = () => {
+    const file = path.join(f.root, "hook-events");
+    return fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map(JSON.parse) : [];
+  };
+  const event = (name, key) => until(name, () => events().find(([type, data]) =>
+    type === name && (!key || data.agent_key === key || data.project_key === key))?.[1]);
+  try {
+    const config = await event("config.loaded");
+    assert.equal(config.project_count, 1);
+    assert.equal(config.path, path.join(f.state, "catalog.json"));
+    assert.equal((await event("project.loaded", "atlas")).project_path, path.join(f.root, "atlas"));
+    const agent = (await f.api("/agents", { project_key: "atlas", name: "Hook test", prompt: "Test hooks", start: true }, 201)).agent;
+    await f.settled(agent.key);
+    assert.equal((await event("agent.run.finalized", agent.key)).status, "success");
+    assert.equal((await event("agent.memory.captured", agent.key)).status, "success");
+    await f.api("/agents/" + agent.key + "/archive", {});
+    const deleted = await event("agent.deleted", agent.key);
+    assert.equal(deleted.name, agent.name);
+    assert.equal(deleted.project_key, "atlas");
+    const workspace = path.join(f.root, "home", "new-project");
+    fs.mkdirSync(workspace);
+    const project = { key: "new-project", name: "New", path: workspace, creation_request_id: randomUUID() };
+    await f.api("/projects", project, 201);
+    await f.api("/projects", project, 201);
+    assert.equal((await event("project.added", project.key)).project_path, fs.realpathSync(workspace));
+    await f.api("/projects/new-project", { name: "Renamed" }, 200, "PATCH");
+    assert.deepEqual((await event("project.updated", project.key)).fields, ["name"]);
+    await f.api("/projects/new-project/deletion", { confirmation: project.key, request_id: randomUUID() }, 202);
+    await event("project.archived", project.key);
+    await until("configuration reload", () => events().some(([type, data]) => type === "config.reloaded" && data.project_count === 1));
+    assert.equal(events().filter(([type]) => type === "project.added").length, 1);
+    assert.equal(events().filter(([type]) => type === "agent.deleted").length, 1);
+  } finally { await f.close(); }
 }
 
 async function hookCases() {
@@ -287,6 +330,7 @@ async function browserCase(browser, width, handoff) {
       assert.equal(launch.resume, false);
       assert.equal(launch.handoff, true);
       assert(launch.prompt.includes("Scheduled fixture result"), launch.prompt);
+      if (!original) assert.match(launch.prompt, /- queued work: none\n- unresolved inquiry: none\n- replaced schedule: handoff/);
       assert(launch.prompt.includes("Custom schedule contract."), launch.prompt);
     } else {
       assert.equal((await f.agent(candidate)).run_count, 0);
@@ -319,14 +363,15 @@ async function keepPendingSource(browser, width, inquiry) {
     const key = inquiry ? "question" : "queued";
     const source = await f.seed(key, inquiry ? "Ask fixture" : "Recurring fixture", false);
     await f.settled(source, inquiry ? "awaiting-input" : "succeeded");
-    if (!inquiry) await f.api("/agents/" + source + "/messages", { prompt: "Pending work", delay: 3600 }, 202);
+    await f.api("/agents/" + source + "/messages", { prompt: "Pending work", delay: 3600 }, 202);
     const page = await context.newPage();
     await page.goto(f.origin + "/ui#agent/" + source);
     await page.getByLabel("Remote token").fill(f.token);
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    const action = page.getByText("Start New", { exact: true });
-    await action.waitFor();
+    const action = page.getByText(inquiry ? "Start with Handoff" : "Start New", { exact: true });
+    await page.getByText("Start New", { exact: true }).waitFor();
     await page.reload();
+    if (inquiry) await page.getByLabel("More context pressure actions").click();
     await action.waitFor();
     const response = page.waitForResponse(r => r.url().endsWith("/agents/" + source + "/clone"));
     await action.click();
@@ -342,8 +387,13 @@ async function keepPendingSource(browser, width, inquiry) {
     assert.equal(saved.archived, false);
     assert.equal((await f.schedule(key)).last_target_key, source);
     assert.equal((await f.api("/agents")).agents.length, 2);
-    if (inquiry) assert.equal(saved.latest_inquiry.message, "Which fixture option?");
-    else assert.equal(saved.prompt_queue.entries[0].prompt, "Pending work");
+    if (inquiry) {
+      assert.equal(saved.latest_inquiry.message, "Which fixture option?");
+      await f.settled(candidate);
+      const input = f.launches().at(-1).prompt;
+      assert.match(input, /- queued work: 1\n- unresolved inquiry: yes\n- schedule: question/);
+    }
+    assert.equal(saved.prompt_queue.entries[0].prompt, "Pending work");
   } finally {
     await context.close();
     await f.close();
@@ -623,6 +673,7 @@ async function cloneArchiveHold() {
 (async () => {
   assert(command, "Supply an absolute server command or --original with an exported checkout");
   const only = process.env.TYCHO_SCHEDULED_CONTEXT_CASE;
+  if (!original && (!only || only === "events")) await lifecycleHooks();
   if (!original && (!only || only === "hooks")) await hookCases();
   if (!only || only === "browser" || only === "pending") {
     const { chromium } = require(process.env.TASK_PLAYWRIGHT || "playwright");

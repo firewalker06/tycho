@@ -49,6 +49,7 @@ module TnextProjectRoutes
       raise TnextHost::RequestError.new(400) unless body.is_a?(Hash)
 
       project = TnextProjects.create(catalog_path, body, runs.harnesses)
+      runs.hooks.sync_catalog
       TnextHost.write_json(client, 201, { "project" => project })
     else
       return false
@@ -86,6 +87,7 @@ module TnextProjectRoutes
     catalog = TnextAgentCatalog.new(catalog_path, runs)
     counts = catalog.projects.find { |item| item["key"] == key }
     project = TnextProjects.update(catalog_path, key, fields, runs.harnesses)
+    runs.hooks.sync_catalog
     if counts
       %w[agent_count unread_agent_count running_agent_count].each { |field| project[field] = counts[field] }
     end

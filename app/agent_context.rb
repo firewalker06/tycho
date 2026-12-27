@@ -49,7 +49,7 @@ module TnextAgentContext
     !archive_work_pending?(record)
   end
 
-  def clone_context(source, body, projects)
+  def clone_context(source, body, projects, schedule_key)
     raise TnextAgentRuns::RequestError.new(400, "Expected a JSON object") unless body.is_a?(Hash)
 
     archive = body["archive_source"] == true
@@ -69,7 +69,7 @@ module TnextAgentContext
         raise TnextAgentRuns::RequestError.new(409, "The source cannot be archived while it has an active run, question, or queued work.")
       end
       params = {
-        "project_key" => source["project_key"], "prompt" => handoff ? context_handoff(source, archive) : source["prompt"],
+        "project_key" => source["project_key"], "prompt" => handoff ? context_handoff(source, archive, schedule_key) : source["prompt"],
         "agent" => source["agent"], "name" => source["name"], "model" => source["model"], "start" => start,
         "reasoning_effort" => source["reasoning_effort"], "sandbox_mode" => TnextProjectDefaults.saved_sandbox(source),
         "template_key" => source["template_key"], "response_style_mode" => source["response_style_mode"], "client_request_id" => request_id
@@ -131,7 +131,7 @@ module TnextAgentContext
     !live_run_events(record)["session_id"].to_s.empty?
   end
 
-  def context_handoff(source, archive)
+  def context_handoff(source, archive, schedule_key, transfer = false)
     saved = Array(source["history"]).reverse.find { |run| !run["summary"].to_s.strip.empty? }
     last = source["finished_at"] ? source : saved
     summary = last && last["summary"]
@@ -148,8 +148,21 @@ module TnextAgentContext
     end
     summary = "No completed-run summary is available." if summary.to_s.strip.empty?
     policy = archive ? "handoff_archived" : "handoff_active"
-    state = @prompts.render("#{policy}_state", "transfer" => "")
+    move = transfer ? "The schedule connection moves to this replacement agent. " : ""
+    state = @prompts.render("#{policy}_state", "transfer" => move)
+    pending = archive_pending_entries(source)
+    queued = pending.length
+    inquiry = current_inquiry(source) || pending_inquiry_answer(source) ? "yes" : "no"
+    if archive
+      noun = pending.length == 1 ? "report" : "reports"
+      queued = pending.empty? ? "none" : "#{pending.length} callback-only #{noun} preserved in archived history"
+      inquiry = "none"
+    end
+    label = transfer ? "replaced schedule" : "schedule"
     instruction = @prompts.render("#{policy}_instruction")
+    if archive
+      instruction = "If this replacement does not start, the source stays active with its current state.\n#{instruction}"
+    end
     <<~PROMPT.strip
       #{@prompts.render("context_handoff", "source_key" => source["key"])}
 
@@ -157,6 +170,10 @@ module TnextAgentContext
       #{limited_text(summary, 12 * 1024)}
 
       #{state}
+      - queued work: #{queued}
+      - unresolved inquiry: #{inquiry}
+      - #{label}: #{schedule_key || "none"}
+
       #{instruction}
     PROMPT
   end

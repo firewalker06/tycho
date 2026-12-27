@@ -82,7 +82,7 @@ class TnextAgentRuns
     end
   end
 
-  attr_reader :harnesses, :result_schema, :logs
+  attr_reader :harnesses, :result_schema, :logs, :hooks
 
   def initialize(state_dir, codex_path, worker_command)
     raise ArgumentError, "Agent runs require an existing private state directory" unless directory_available?(state_dir)
@@ -156,13 +156,16 @@ class TnextAgentRuns
       if body["replace_schedule_target"] == true && schedules
         return [201, schedules.replace_scheduled_context(source, body, projects)]
       end
-      if body["archive_source"] == true && schedules
+      if schedules && body["archive_source"] == true
         schedules.require_context_archive_safe(source["key"])
-        if schedules.schedule_for_agent(source["key"], source["project_key"])
-          raise RequestError.new(409, "A schedule target replacement requires the expected schedule key.")
-        end
       end
-      return [201, with_lifecycle_lock { clone_context(source, body, projects) }]
+      if schedules && (body["context_handoff"] == true || body["archive_source"] == true)
+        schedule = schedules.schedule_for_agent(source["key"], source["project_key"])
+      end
+      if schedule && body["archive_source"] == true
+        raise RequestError.new(409, "A schedule target replacement requires the expected schedule key.")
+      end
+      return [201, with_lifecycle_lock { clone_context(source, body, projects, schedule && schedule["key"]) }]
     end
     if TnextAgentLifecycle.lifecycle_route?(method, parts)
       return lifecycle_request(method, parts, body, projects, schedules)
@@ -1216,6 +1219,9 @@ class TnextAgentRuns
 
     outcome = { "status" => record["result"], "exit_code" => record["last_exit_code"] }
     @hooks.publish("agent.run.finished", record, outcome)
+    if record["result_details"]
+      @hooks.publish("agent.memory.captured", record, "status" => record["result"])
+    end
     @hooks.publish("agent.message.assistant_added", record, "content" => record["summary"])
     if record["session_id"] && !record["provider_resumed"]
       @hooks.publish("agent.session.captured", record, "session_id" => record["session_id"])

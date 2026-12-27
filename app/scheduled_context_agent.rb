@@ -30,10 +30,7 @@ module TnextScheduledContextAgent
 
   def scheduled_context_parameters(source, options, id)
     _, archive, handoff, start, schedule = options
-    handoff_prompt = if handoff
-                       context_handoff(source, archive) +
-                         "\n\nThe schedule connection moves to this replacement agent when it is ready. Schedule: #{schedule}."
-                     end
+    handoff_prompt = context_handoff(source, archive, schedule, true) if handoff
     {
       "project_key" => source["project_key"], "prompt" => source["prompt"], "handoff_prompt" => handoff_prompt,
       "agent" => source["agent"], "name" => source["name"], "model" => source["model"], "start" => start,
