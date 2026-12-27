@@ -201,9 +201,19 @@ module TnextAgentDelegation
     return true unless entries.any? { |entry| entry["source"] == "delegation_callback" }
 
     records.none? do |other|
-      other["key"] != record["key"] && other["workspace"] == record["workspace"] &&
-        TnextAgentRunHistory::ACTIVE_PHASES.include?(other["phase"])
+      next unless other["key"] != record["key"] && other["workspace"] == record["workspace"]
+
+      workspace_worker_active?(other)
     end
+  end
+
+  def workspace_worker_active?(record)
+    return false unless TnextAgentRunHistory::ACTIVE_PHASES.include?(record["phase"])
+    return true unless record["phase"] == "pending" && @recovery_holds.key?(record["key"])
+
+    # A worker can still own the lock between spawn and claim.
+    path = run_file(record["key"], "run.lock")
+    !TnextAgentRunPlatform.lock(path, File::LOCK_EX | File::LOCK_NB) { true }
   end
 
   def agent_with_links(record, projects, snapshot = records, events = {})
