@@ -14,7 +14,7 @@ const bytes = Buffer.from([0, 128, 255, 3, 10, 13, 10]);
 const upload = name => ({ name, mimeType: "application/octet-stream", buffer: bytes });
 const composer = page => page.locator("#task-composer");
 const box = page => composer(page).getByRole("textbox", { name: "Prompt", exact: true });
-const file = (page, name) => composer(page).getByText(name, { exact: true });
+const file = (page, name) => page.locator("#task-upload-list").getByText(name, { exact: true });
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const warning = (page, count) => composer(page).getByText(new RegExp("Reload cleared " + count + " unsent"));
 const list = page => composer(page).locator("#task-upload-list li span").allTextContents();
@@ -2061,6 +2061,7 @@ async function queue(vm, page) {
     assert.equal(accepted.status(), 202);
     assert.equal((await accepted.json()).queued, true);
     await file(page, "queue.bin").waitFor({ state: "hidden" });
+    await page.locator("#task-upload-status li").filter({ hasText: "queue.bin" }).getByText("Saved on the host").waitFor();
     await untilRecord(page, key, record => !record);
     await page.reload();
     await box(page).waitFor();
