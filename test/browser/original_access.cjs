@@ -88,10 +88,14 @@ async function checkAccess(browser, fixture, width, height) {
   console.log(width + "x" + height + " passed: missing and wrong bearer, Tab and Enter, Save, saved reload, fresh context, live 401, reconnect, missing project");
 }
 
-function startFixture(target, executable, root, projects, token, port, codex, peerCA, trackWorkers) {
+function startFixture(target, executable, root, projects, token, port, codex, peerCA, trackWorkers, scheduleClock) {
   const env = { PATH: TOOL_PATH, HOME: root, TMPDIR: root,
     ...(peerCA ? { SSL_CERT_FILE: peerCA, CURL_CA_BUNDLE: peerCA } : {}) };
   if (target) {
+    if (scheduleClock) {
+      env.TYCHO_SCHEDULE_CLOCK_FILE = path.join(root, "clock");
+      if (!fs.existsSync(env.TYCHO_SCHEDULE_CLOCK_FILE)) fs.writeFileSync(env.TYCHO_SCHEDULE_CLOCK_FILE, scheduleClock);
+    }
     writeCatalog(path.join(root, "catalog.json"), JSON.stringify({ projects }), { mode: 0o600 });
     if (token) fs.writeFileSync(path.join(root, "remote-token"), token, { mode: 0o600 });
     const args = target === "--ruby" ? [path.resolve(__dirname, "../../app/server.rb")] : [];
@@ -183,7 +187,7 @@ async function stopFixtureWorkers(sessions, failed) {
   if (pending) throw Error("Fixture processes still running: " + pending.replaceAll("\n", ", "));
 }
 
-async function withFixture(target, executable, protectedAccess, check, projectCount, worker, peerCA, trackWorkers) {
+async function withFixture(target, executable, protectedAccess, check, projectCount, worker, peerCA, trackWorkers, scheduleClock) {
   const socket = net.createServer().listen(0, "127.0.0.1");
   await once(socket, "listening");
   const port = socket.address().port;
@@ -214,7 +218,7 @@ async function withFixture(target, executable, protectedAccess, check, projectCo
   let child, stopped;
   async function start(value) {
     fs.writeFileSync(path.join(root, "schedules.yml"), "schedules: []\n");
-    child = startFixture(target, executable, root, projects, value, port, codex, peerCA, trackWorkers);
+    child = startFixture(target, executable, root, projects, value, port, codex, peerCA, trackWorkers, scheduleClock);
     if (child.pid) sessions?.add(child.pid);
     let spawnError;
     child.once("error", error => { spawnError = error; });
@@ -287,9 +291,9 @@ async function run(args, checks, { trackWorkers = false } = {}) {
       env: fixtureChromeEnvironment(root, TOOL_PATH) });
     console.log(`${mode} Chrome ${browser.version()} on ${os.type()} ${os.release()} ${os.arch()}`);
     const trackFixtureWorkers = trackWorkers && process.platform !== "win32";
-    await checks(browser, (protectedAccess, check, projectCount = 1, worker, peerCA) =>
+    await checks(browser, (protectedAccess, check, projectCount = 1, worker, peerCA, scheduleClock) =>
       withFixture(mode === "--original" ? null : mode, executable, protectedAccess, check,
-        projectCount, worker, peerCA, trackFixtureWorkers), mode === "--original");
+        projectCount, worker, peerCA, trackFixtureWorkers, scheduleClock), mode === "--original");
   }, async () => {
     await browser?.close();
     fs.rmSync(root, { recursive: true, force: true });

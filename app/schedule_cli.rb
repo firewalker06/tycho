@@ -137,7 +137,11 @@ module TnextCLI
     when "run" then puts "#{reply['queued'] ? 'Queued' : 'Started'} schedule #{key}."
     when "start" then puts "Scheduler daemon start accepted."
     when "stop" then puts(reply["stopped"] ? "Scheduler daemon stopped." : "Scheduler daemon is already stopped.")
-    when "restart" then puts "Scheduler daemon restart accepted."
+    when "restart"
+      puts "Scheduler daemon restart accepted."
+      reply["missing_message_files"].to_a.each do |file|
+        puts "Missing message file for #{file['key']}: #{file['path']}"
+      end
     else puts "#{SCHEDULE_ACTION_LABELS.fetch(action)} #{reply.dig('schedule', 'key')}."
     end
   end

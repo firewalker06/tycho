@@ -24,6 +24,8 @@ class TnextScheduleStore
     end
   end
 
+  class MissingMessageFile < Error; end
+
   attr_reader :harnesses
 
   FIELDS = %w[name cron timezone ends_at project_key agent_name agent_key agent model reasoning_effort
@@ -51,7 +53,13 @@ class TnextScheduleStore
       now = schedule_now
       changed = rows.map { |record| record["archived"] != true && reconcile_run(record, now) }.any?
       persist(data) if changed
-      [rows.map { |record| payload(record, now) }, @daemon.status(data.fetch("daemon", { "status" => "stopped" }))]
+      schedules = rows.map do |record|
+        row = payload(record, now)
+        missing = record["archived"] ? nil : missing_message_file(record)
+        row["missing_message_file"] = missing if missing
+        row
+      end
+      [schedules, @daemon.status(data.fetch("daemon", { "status" => "stopped" }))]
     end
   end
 
@@ -67,21 +75,20 @@ class TnextScheduleStore
   end
 
   def daemon_control(action, attrs)
-    unless action == "stop"
-      synchronize do
-        read_data.fetch("schedules").each do |record|
-          next if record["archived"] == true
+    return @daemon.control(action, attrs) if action == "stop"
 
-          cron_expression(record)
-          begin
-            validate_message_file(record)
-          rescue Error => error
-            raise Error.new(error.message)
-          end
-        end
+    missing = synchronize do
+      read_data.fetch("schedules").filter_map do |record|
+        next if record["archived"] == true
+
+        cron_expression(record)
+        path = missing_message_file(record, action)
+        { "key" => record["key"], "path" => path } if path
       end
     end
-    @daemon.control(action, attrs)
+    result = @daemon.control(action, attrs)
+    result["missing_message_files"] = missing if action == "restart"
+    result
   end
 
   def validate_definitions(projects)
@@ -329,6 +336,17 @@ class TnextScheduleStore
     due&.iso8601
   end
 
+  def missing_message_file(record, action = nil)
+    validate_message_file(record)
+    nil
+  rescue MissingMessageFile => error
+    raise Error.new(error.message) if action == "start"
+
+    record["message_file"]
+  rescue Error => error
+    raise Error.new(error.message) if action
+  end
+
   def validate_message_file(record)
     reference = record["message_file"].to_s
     source = record["message_source"]
@@ -349,7 +367,7 @@ class TnextScheduleStore
       raise Error.new("Schedule message cannot use a symbolic link") if File.symlink?(path)
     end
     unless File.file?(path)
-      raise Error.new("Schedule #{key.inspect} message_file does not exist: #{reference}", 404)
+      raise MissingMessageFile.new("Schedule #{key.inspect} message_file does not exist: #{reference}", 404)
     end
 
     path
@@ -360,7 +378,9 @@ class TnextScheduleStore
     raise Error.new("Run message file must contain UTF-8 text") unless content.valid_encoding?
 
     content
-  rescue Errno::ENOENT, Errno::EACCES
+  rescue Errno::ENOENT
+    raise MissingMessageFile.new("Run message file unavailable", 404)
+  rescue Errno::EACCES
     raise Error.new("Run message file unavailable", 404)
   end
 end
