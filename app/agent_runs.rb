@@ -99,6 +99,7 @@ class TnextAgentRuns
     @result_schema = TnextResultSchema.new(state_dir)
     @attachments = TnextAttachments.new(state_dir)
     @worker_command = worker_command
+    @recovery_holds = {}
     make_directory(@root)
   end
 
@@ -689,17 +690,26 @@ class TnextAgentRuns
     true
   end
 
-  # Call once before accepting HTTP requests when the server opens existing state.
+  def agent_recovery_holds
+    @recovery_holds.values
+  end
+
+  def check_agent_recovery
+    @recovery_holds = @state.agent_recovery_holds.to_h { |hold| [hold.fetch("agent_key"), hold] }
+  end
+
   def launch_scheduled_run(key)
     record = read_record(key)
     launch(record) if record && record["phase"] == "pending"
   end
 
+  # Call once before accepting HTTP requests when the server opens existing state.
   def resume_pending
+    check_agent_recovery
     @attachments.recover_removals
     recover_lifecycle
     recover_worker_logs
-    records.each { |record| launch(record) if record["phase"] == "pending" && !record["clone_pending"] }
+    records.each { |record| launch(record) if record["phase"] == "pending" }
   end
 
   # The server entry point calls this in a separate process before opening HTTP.
@@ -717,6 +727,8 @@ class TnextAgentRuns
     completed = TnextAgentRunPlatform.with_worker_lock(run_file(key, "run.lock"), inherited_fd) do |lock|
       claimed = with_state(key) do |record|
         if record && record["phase"] == "pending" && record["current_run_id"] == run_id
+          next if @state.agent_recovery_reason(record)
+
           # Commit the claim before starting the provider. A lost worker must never replay it.
           record["phase"] = "claimed"
           advance(record)
@@ -739,14 +751,45 @@ class TnextAgentRuns
     @logs.capture(worker_log(key, run_id), finished: true) if claimed
   end
 
-  private
+  def self.uncollected_worker_logs(state_dir)
+    root = File.join(File.expand_path(state_dir), "agent-runs")
+    logs = TnextStateLogs.new(state_dir)
+    gaps = []
+    each_worker_log(root) do |path, key, run_id|
+      next unless File.lstat(path).file? && File.lstat(File.dirname(path)).directory?
 
-  def recover_worker_logs
-    Dir.glob(File.join(@root, "*", "*-worker.log")).each do |path|
+      lock_path = File.join(root, key, "run.lock")
+      lock = File.open(lock_path, "rb") if File.exist?(lock_path)
+      next if lock && !lock.flock(File::LOCK_SH | File::LOCK_NB)
+
+      offset = logs.offset(path)
+      remaining = File.size(path) - offset
+      next unless remaining.positive?
+
+      gaps << { "agent_key" => key, "run_id" => run_id, "file" => path,
+                "saved_offset" => offset, "remaining_bytes" => remaining }
+    rescue Errno::ENOENT
+      next
+    ensure
+      lock.close if lock
+    end
+    gaps
+  end
+
+  def self.each_worker_log(root)
+    Dir.glob(File.join(root, "*", "*-worker.log")).each do |path|
       key = File.basename(File.dirname(path))
       run_id = File.basename(path).delete_suffix("-worker.log")
       next unless key.match?(KEY) && run_id.match?(REQUEST_ID)
 
+      yield path, key, run_id
+    end
+  end
+
+  private
+
+  def recover_worker_logs
+    self.class.each_worker_log(@root) do |path, key, run_id|
       TnextAgentRunPlatform.lock(run_file(key, "run.lock"), File::LOCK_EX | File::LOCK_NB) do
         record = read_record(key)
         if !record || record["current_run_id"] != run_id || !ACTIVE_PHASES.include?(record["phase"])
@@ -1007,7 +1050,7 @@ class TnextAgentRuns
   end
 
   def launch(record)
-    return if record["clone_pending"]
+    return if record["clone_pending"] || @recovery_holds.key?(record["key"])
     return if @state.write_transaction_open?
 
     key = record["key"].to_s
@@ -1033,6 +1076,8 @@ class TnextAgentRuns
 
   def reconcile_run(record)
     key = record["key"].to_s
+    return record if @recovery_holds.key?(key)
+
     if record["phase"] == "pending"
       launch(record)
       return read_record(key)
@@ -1710,6 +1755,9 @@ class TnextAgentRuns
   end
 
   def save_record(record)
+    if @recovery_holds.key?(record["key"])
+      raise RequestError.new(409, "Agent recovery is on hold. Check doctor --json.")
+    end
     @state.save_agent(record)
   end
 

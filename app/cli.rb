@@ -5,6 +5,7 @@ require_relative "local_state"
 require_relative "cli_harness_list"
 require_relative "backdrop_library"
 require_relative "backup"
+require_relative "agent_runs"
 
 module TnextCLI
   HELP_HEADER = <<~TEXT
@@ -103,7 +104,8 @@ module TnextCLI
       result = { "ok" => true, "doctor" => "host connectivity", "server" => server, "setup" => setup }
       message = "Tycho Next doctor: #{server} reachable."
       if server == "local"
-        state = TnextLocalState.new(TnextRuntimeConfig.state_dir)
+        state_dir = TnextRuntimeConfig.state_dir
+        state = TnextLocalState.new(state_dir)
         record = state.read("runtime", "database")
         instance = setup.dig("server", "instance")
         unless instance && record && record["instance"] == instance
@@ -112,6 +114,12 @@ module TnextCLI
         database = record.slice("path", "user_version")
         result["database"] = database
         message += "\nSQLite database: #{database.fetch("path")}\nSchema version: #{database.fetch("user_version")}"
+        gaps = TnextAgentRuns.uncollected_worker_logs(state_dir)
+        result["uncollected_worker_logs"] = gaps
+        gaps.each do |gap|
+          message << "\nAgent #{gap['agent_key']} run #{gap['run_id']}\n#{gap['file']}\n" \
+                     "Saved offset #{gap['saved_offset']} bytes. #{gap['remaining_bytes']} bytes remaining."
+        end
       else
         result["setup"] = setup.slice("server", "build", "counts", "refresh_intervals")
       end

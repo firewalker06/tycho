@@ -105,12 +105,14 @@ class TnextLocalState
     key = record.fetch("key")
     transaction = begin_write
     write("agent", key, record)
-    if self.class.delegation_work?(record)
+    delegated = self.class.delegation_work?(record)
+    if delegated
       query("INSERT OR IGNORE INTO delegation_work (agent_key) VALUES (?)", [key])
     else
       query("DELETE FROM delegation_work WHERE agent_key = ?", [key])
     end
     due_at = self.class.next_agent_work(record)
+    save_recovery_checkpoint(record, due_at || delegated || record["archive_intent"] || record["clone_pending"])
     if due_at
       query("INSERT INTO agent_work (agent_key, due_at) VALUES (?, ?) ON CONFLICT (agent_key) DO UPDATE SET due_at = excluded.due_at", [key, due_at])
     else
@@ -124,6 +126,7 @@ class TnextLocalState
   def delete_agent(key)
     transaction = begin_write
     delete("agent", key)
+    delete("agent-recovery", key)
     query("DELETE FROM delegation_work WHERE agent_key = ?", [key])
     query("DELETE FROM agent_work WHERE agent_key = ?", [key])
     query("DELETE FROM conversation_pages WHERE agent_key = ?", [key])
@@ -131,6 +134,28 @@ class TnextLocalState
     commit_write(transaction)
   ensure
     finish_write(transaction)
+  end
+
+  def agent_recovery_holds
+    transaction = begin_write
+    holds = query("SELECT key, body FROM documents WHERE kind = 'agent-recovery' ORDER BY key").filter_map do |key, body|
+      reason = recovery_reason(key, JSON.parse(body), read("agent", key))
+      { "agent_key" => key, "reason" => reason } if reason
+    rescue JSON::ParserError
+      { "agent_key" => key, "reason" => "Invalid recovery checkpoint" }
+    end
+    commit_write(transaction)
+    holds
+  ensure
+    finish_write(transaction)
+  end
+
+  def agent_recovery_reason(record)
+    key = record.fetch("key")
+    checkpoint = read("agent-recovery", key)
+    recovery_reason(key, checkpoint, record) if checkpoint
+  rescue JSON::ParserError
+    "Invalid recovery checkpoint"
   end
 
   # Drive these joins from the work tables so SQLite can bound the due-time scan.
@@ -326,6 +351,49 @@ class TnextLocalState
   end
 
   private
+
+  # Save the expected revisions in the transaction that publishes resumable work.
+  def save_recovery_checkpoint(record, pending)
+    key = record.fetch("key")
+    if pending
+      write("agent-recovery", key, {
+        "agent_revision" => record["revision"], "queue_revision" => record["queue_revision"] || 0,
+        "focus_revision" => focus_revision(key)
+      })
+    elsif read("agent-recovery", key)
+      delete("agent-recovery", key)
+    end
+  end
+
+  def focus_revision(key)
+    focus = read("focus", key)
+    return 0 unless focus
+
+    revision = focus["revision"] if focus.is_a?(Hash)
+    revision if revision.is_a?(Integer) && revision >= 0
+  rescue JSON::ParserError
+    nil
+  end
+
+  def recovery_reason(key, checkpoint, record)
+    return "Invalid recovery checkpoint" unless checkpoint.is_a?(Hash)
+    return "Missing agent record" unless record
+    return "Invalid agent record" unless record.is_a?(Hash) && record["key"] == key
+    return "Agent revision mismatch" unless revision_matches?(record["revision"], checkpoint["agent_revision"])
+    return "Queue revision mismatch" unless revision_matches?(record.fetch("queue_revision", 0), checkpoint["queue_revision"])
+
+    # A separate Focus edit may advance the document after this operation committed.
+    revision = focus_revision(key)
+    expected = checkpoint["focus_revision"]
+    return "Invalid Focus revision" unless revision && expected.is_a?(Integer) && expected >= 0
+    return "Focus revision moved back" if revision < expected
+
+    nil
+  end
+
+  def revision_matches?(actual, expected)
+    actual.is_a?(Integer) && actual >= 0 && actual.eql?(expected)
+  end
 
   def increment_revision(kind)
     query("INSERT INTO revisions (kind, revision) VALUES (?, 1) ON CONFLICT (kind) DO UPDATE SET revision = revision + 1", [kind])

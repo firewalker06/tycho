@@ -229,6 +229,8 @@ module TnextAgentLifecycle
   def recover_lifecycle
     with_lifecycle_lock do
       records.each do |record|
+        next if @recovery_holds.key?(record["key"]) || @recovery_holds.key?(record["clone_source"])
+
         if record["clone_pending"]
           with_state(record["clone_source"]) do |source|
             if source && source["archive_replacement"] == record["key"]

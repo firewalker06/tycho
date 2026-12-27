@@ -29,7 +29,7 @@ module TnextPromptQueue
 
   def dispatch_ready_queues(projects)
     @state.due_agents(timestamp).each do |record|
-      next if record["archived"] || record["clone_pending"]
+      next if record["archived"] || record["clone_pending"] || @recovery_holds.key?(record["key"])
       next unless project_for(projects, record["project_key"])
 
       prune_delegated_queue(record["key"]) if queue_entries(record).any? { |entry| entry["source"] == "delegation_callback" && queue_visible?(entry) }

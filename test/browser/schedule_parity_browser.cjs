@@ -9,7 +9,7 @@ const { run, browserContext } = require("./original_access.cjs");
 const worker = path.join(__dirname, "../fixtures/schedule_codex.rb");
 const mode = process.argv[2];
 const original = mode === "--original";
-const cases = [[1440, 1000], [390, 844]];
+const cases = [[1440, 900], [390, 844]];
 const findings = {};
 const failures = [];
 const selectedStages = process.env.SCHEDULE_PARITY_STAGES?.split(",");
@@ -40,7 +40,7 @@ async function exercise(browser, fixture, peer, width, height) {
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   page.setDefaultTimeout(12000);
-  const report = findings[width] = {};
+  const report = findings[width] ||= {};
   const open = hash => page.goto(fixture.base + "/ui" + hash);
   const heading = name => page.getByRole("heading", { name, exact: true });
   const button = name => page.getByRole("button", { name, exact: true });
@@ -83,6 +83,72 @@ async function exercise(browser, fixture, peer, width, height) {
     await button("Save").click();
     await page.getByLabel("Remote token", { exact: true }).waitFor({ state: "hidden" });
 
+    if (!peer) {
+      await stage("restart with missing files", async () => {
+        const directory = path.join(fixture.root, "schedules");
+        const clock = path.join(fixture.root, "clock");
+        const advance = async time => {
+          await fs.writeFile(clock + ".next", time);
+          await fs.rename(clock + ".next", clock);
+        };
+        const capture = async state => {
+          const output = process.env.SCHEDULE_PARITY_SCREENSHOTS;
+          if (output) await page.screenshot({ path: path.join(output, state + "-" + width + "x" + height + ".png") });
+        };
+        const missing = "missing-check";
+        const working = "working-check";
+        await fs.mkdir(directory, { recursive: true });
+        for (const key of [missing, working]) {
+          const file = key + ".md";
+          await fs.writeFile(path.join(directory, file), "Prompt for " + key);
+          const cron = key === working ? "1 * * * *" : "* * * * *";
+          await create(key, "", { cron, message_source: "file", message_file: "schedules/" + file });
+        }
+        const started = await api(daemon + "start", "POST", { interval: 1 });
+        assert.equal(started.status, 202);
+        await until(async () => (await api("/schedules")).body.daemon.last_result);
+        await fs.unlink(path.join(directory, missing + ".md"));
+        await open("#schedules");
+        await row(working).waitFor();
+        await scheduleMore().click();
+        await action("Restart daemon").click();
+        const response = page.waitForResponse(fixture.base + daemon + "restart");
+        await page.locator("#schedule-confirmation").getByRole("button", { name: "Restart daemon" }).click();
+        const restarted = await response;
+        assert.equal(restarted.status(), 202);
+        const result = await restarted.json();
+        assert.notEqual(result.pid, started.body.pid);
+        assert.deepEqual(result.missing_message_files, [{ key: missing, path: "schedules/missing-check.md" }]);
+        await advance("2031-03-10T10:01:00Z");
+        const warning = row(missing).getByText("Missing message file for missing-check: schedules/missing-check.md");
+        const checkRows = async count => {
+          await row(working).getByText("1 run", { exact: true }).waitFor();
+          await row(missing).getByText(count + (count === 1 ? " run" : " runs"), { exact: true }).waitFor();
+          await warning.waitFor({ state: count ? "hidden" : "visible" });
+          await row(missing).getByText(count ? "Scheduled" : "Waiting for file", { exact: true }).waitFor();
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+        };
+        await until(async () => (await api(schedulePath(working))).body.schedule.last_status === "succeeded");
+        await page.reload();
+        await checkRows(0);
+        await capture("missing");
+        await fs.writeFile(path.join(directory, missing + ".md"), "Restored prompt");
+        await advance("2031-03-10T10:02:00Z");
+        await until(async () => (await api(schedulePath(missing))).body.schedule.last_status === "succeeded");
+        await checkRows(1);
+        await page.reload();
+        await checkRows(1);
+        await capture("recovered");
+        await api(daemon + "stop", "POST", {});
+        const prompts = (await fs.readFile(path.join(fixture.workspace, "schedule-prompts.jsonl"), "utf8")).trim().split("\n");
+        assert.equal(prompts.length, 2);
+        assert.ok(prompts[0].includes("Prompt for working-check") && prompts[1].includes("Restored prompt"));
+        note("missingRestart", { missing: result.missing_message_files, recoveredRuns: 1 });
+      });
+      assert.deepEqual(errors, []);
+      return;
+    }
+
     await stage("now", async () => {
       await create("paused-check", "Paused definition fixture.");
       assert.equal((await api(schedulePath("paused-check") + "/pause", "POST", {})).status, 200);
@@ -93,7 +159,7 @@ async function exercise(browser, fixture, peer, width, height) {
         console.error("Schedule inquiry state", (await api(schedulePath("waiting-check"))).body.schedule?.last_status, (await agent(waiting))?.status);
         throw error;
       });
-      const answer = page.getByRole(original ? "button" : "link", { name: "Answer Scheduled inquiry", exact: true });
+      const answer = page.getByRole("button", { name: "Answer Scheduled inquiry", exact: true });
       await answer.waitFor();
       await answer.click();
       await page.waitForURL(url => url.hash === agentHash(waiting));
@@ -350,6 +416,9 @@ async function exercise(browser, fixture, peer, width, height) {
 run(process.argv.slice(2), async (browser, fixture) => {
   for (const [width, height] of cases) {
     let hostRoot, peerRoot;
+    if (!original && (!selectedStages || selectedStages.includes("restart with missing files"))) {
+      await fixture(true, host => exercise(browser, host, null, width, height), 1, worker, undefined, "2031-03-10T10:00:00Z");
+    }
     await fixture(true, host => {
       hostRoot = host.root;
       return fixture(true, peer => {

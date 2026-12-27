@@ -912,12 +912,6 @@ class TnextUI
       let projectOverview;
       const live = mountLiveUpdates({ request: requestTask, refresh: refreshSurface, delay: refreshDelay });
       mountPullRefresh(() => live.manual());
-      byId("project-menu-refresh").addEventListener("click", () => {
-        projectMore.open = false;
-        projectMore.querySelector("summary").focus({ preventScroll: true });
-        void live.manual();
-      });
-
       const working = () => tasks?.running() || projects?.some(project => project.running_agent_count > 0);
       function refreshDelay(connected) {
         if (!projects) return 0;

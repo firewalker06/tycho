@@ -109,6 +109,12 @@ module TnextScheduleExecution
             phase = %w[skipped queued started].find { |label| dispatch[label] }
             result[phase] += 1 if phase
           end
+        rescue TnextScheduleStore::MissingMessageFile
+          # Drop this occurrence and check the file again at the next due time.
+          record["next_due_at"] = next_due(record, now)
+          record["skip_count"] = record["skip_count"].to_i + 1
+          persist(data)
+          result["skipped"] += 1
         rescue TnextScheduleStore::Error => error
           raise if error.status >= 500
 
@@ -248,11 +254,8 @@ module TnextScheduleExecution
   def start_dispatch(data, record, projects, now, install_system_message: false, automatic: false, action: nil, manual_id: nil)
     key = record.fetch("key")
     target, = dispatch_target(record)
-    prompt = if record["message_source"] == "file" || (record["message_source"].nil? && record["message_file"])
-               read_message(message_path(key, record["message_file"].to_s)).strip
-             else
-               record["message"].to_s.strip
-             end
+    path = validate_message_file(record)
+    prompt = path ? read_message(path).strip : record["message"].to_s.strip
     system_message = nil
     if target.empty? || install_system_message
       system_message = record["system_message"].to_s

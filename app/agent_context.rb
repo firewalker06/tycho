@@ -81,6 +81,7 @@ module TnextAgentContext
   end
 
   def reconcile_context_replacement(record)
+    return record if @recovery_holds.key?(record["key"])
     return record unless record["context_pending_at"] && !record["context_options"][4]
 
     started = context_candidate_started?(record)
@@ -89,6 +90,8 @@ module TnextAgentContext
 
     target = record["key"]
     source_key = record["context_options"].first
+    return record if @recovery_holds.key?(source_key)
+
     archived = false
     if started
       archived = with_state(source_key) do |source|

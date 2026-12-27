@@ -551,6 +551,11 @@ async function checkBrowser(browser, vm, width, height) {
     await exists(visible("Edit project"));
     if (!reference) {
       await page.waitForFunction(() => document.activeElement === document.getElementById("project-workspace-link"));
+      const actions = page.locator("#project-more .workspace-menu");
+      assert.deepEqual(await actions.locator("a, button").evaluateAll(items => items.map(item => item.ariaLabel)),
+        ["Browse workspace", "See diff", "Edit project", "New agent"]);
+      assert.equal(await more().evaluate(control => getComputedStyle(control).borderWidth), "0px");
+      assert.equal(await more().evaluate(control => control.offsetWidth), 44);
       assert.equal(await page.locator("#project-workspace-link-detail").textContent(), "Read-only files");
       assert.equal(await page.locator("#project-edit-link-detail").textContent(), await page.locator("#title").textContent());
       await page.locator("#project-edit-link").focus();
