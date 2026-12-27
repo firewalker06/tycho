@@ -66,12 +66,18 @@ try {
       db = TnextLocalState.new(state)
       db.prepare
       TnextResultSchema.new(state).prepare
-      db.write("settings", "catalog", { "projects" => [{ "key" => "fixture", "path" => state }] })
+      db.write("settings", "catalog", {
+        "projects" => [{ "key" => "fixture", "path" => state }],
+        "archived_projects" => [{ "project" => { "key" => "old", "path" => state }, "agent_keys" => ["archived"] }]
+      })
       TnextBackdropLibrary.new(state).put("sky", { "name" => "Sky", "data" => STDIN.read })
       upload = TnextAttachments.new(state).store_uploads({ "key" => "agent" }, "entry", [["message.txt", "Message upload"]])
       entry = { "id" => "entry", "source" => "user", "state" => "queued", "message_uploads" => upload }
-      db.save_agent({ "key" => "agent", "project_key" => "fixture", "phase" => "pending", "queue_entries" => [entry] })
-      db.save_schedule({ "key" => "daily", "next_due_at" => "2000-01-01T00:00:00Z" })
+      db.save_agent({ "key" => "agent", "project_key" => "fixture", "phase" => "idle", "queue_entries" => [entry] })
+      db.save_agent({ "key" => "parent", "project_key" => "fixture", "delegation_outbox" => [{ "id" => "reply" }] })
+      db.save_schedule({ "key" => "daily", "project_key" => "fixture", "next_due_at" => "2000-01-01T00:00:00Z" })
+      db.save_agent({ "key" => "archived", "project_key" => "old", "archived" => true })
+      db.save_schedule({ "key" => "past", "project_key" => "old", "archived" => true })
       puts upload.first.fetch("id")
     `, state,
   ], { input: image.toString("base64"), encoding: "utf8" });
@@ -90,6 +96,19 @@ try {
   run("restore", "Invalid manifest.json");
   fs.writeFileSync(manifestFile, savedManifest);
   const original = fs.readFileSync(database);
+  for (const [sql, error] of [
+    ["DELETE FROM agent_work WHERE agent_key = 'agent'", "Missing agent_work/agent"],
+    ["DELETE FROM delegation_work WHERE agent_key = 'parent'", "Missing delegation_work/parent"],
+    ["DELETE FROM schedule_work WHERE schedule_key = 'daily'", "Missing schedule_work/daily"],
+    [`UPDATE documents SET body = '{"projects":[1]}' WHERE key = 'catalog'`, "Invalid settings/catalog"],
+    [`UPDATE documents SET body = '{"projects":[]}' WHERE key = 'catalog'`, "Missing project/fixture"],
+    [`UPDATE documents SET body = '{"key":"daily","project_key":"missing"}' WHERE key = 'daily'`, "Missing project/missing"],
+    [`UPDATE documents SET body = '{"key":"daily","project_key":"old"}' WHERE key = 'daily'`, "Missing project/old"],
+  ]) {
+    damage(sql);
+    run("restore", error);
+    fs.writeFileSync(database, original);
+  }
   fs.writeFileSync(database, "corrupt");
   run("restore", "Invalid state.sqlite3");
   fs.unlinkSync(database);

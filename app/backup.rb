@@ -3,6 +3,7 @@
 require "tmpdir"
 require_relative "asset_backup"
 require_relative "local_state"
+require_relative "project_catalog"
 
 module TnextBackup
   DATABASE = TnextLocalState::DATABASE_NAME
@@ -90,20 +91,55 @@ module TnextBackup
     raise "Missing settings/result-schema" unless records.key?("settings/result-schema")
     raise "Invalid settings/result-schema" unless records["settings/result-schema"].is_a?(Hash)
 
+    managed = records.select { |name, _| name.start_with?("agent/", "schedule/") }
+    verify_work(db, managed)
+    verify_catalog(records, managed)
+
+    managed.each do |name, record|
+      verify_uploads(record, removed, manifest) if name.start_with?("agent/")
+    end
+  end
+
+  def self.verify_work(db, records)
+    work = {}
     { "agent_work" => "agent", "delegation_work" => "agent", "schedule_work" => "schedule" }.each do |table, kind|
+      work[table] = {}
       db.statement_rows("SELECT #{kind}_key FROM #{table}").each do |key,|
         raise "Missing #{kind}/#{key}" unless records.key?("#{kind}/#{key}")
+
+        work[table][key] = true
       end
-    end
-    if records.keys.any? { |name| name.start_with?("agent/", "schedule/") }
-      raise "Missing settings/catalog" unless records.key?("settings/catalog")
-      catalog = records["settings/catalog"]
-      raise "Invalid settings/catalog" unless catalog.is_a?(Hash) && catalog["projects"].is_a?(Array)
     end
 
     records.each do |name, record|
-      verify_uploads(record, removed, manifest) if name.start_with?("agent/")
+      key = record["key"]
+      if name.start_with?("agent/")
+        raise "Missing agent_work/#{key}" if TnextLocalState.next_agent_work(record) && !work["agent_work"][key]
+        raise "Missing delegation_work/#{key}" if TnextLocalState.delegation_work?(record) && !work["delegation_work"][key]
+      else
+        raise "Missing schedule_work/#{key}" if TnextLocalState.next_schedule_work(record) && !work["schedule_work"][key]
+      end
+    rescue ArgumentError, TypeError, NoMethodError
+      raise "Invalid #{name}"
     end
+  end
+
+  def self.verify_catalog(records, managed)
+    return if managed.empty? && !records.key?("settings/catalog")
+    raise "Missing settings/catalog" unless records.key?("settings/catalog")
+
+    catalog = TnextProjectCatalog.validate_state(records["settings/catalog"])
+    projects = TnextProjectCatalog.projects(catalog, catalog.fetch("agents", []))
+    keys = projects.to_h { |project| [project["key"], true] }
+    managed.each do |name, record|
+      next if record["archived"]
+
+      key = record["project_key"]
+      raise "Invalid #{name}" unless key.is_a?(String) && !key.empty?
+      raise "Missing project/#{key}" unless keys.key?(key)
+    end
+  rescue TnextProjectCatalog::InvalidData
+    raise "Invalid settings/catalog"
   end
 
   def self.verify_uploads(agent, removed, manifest)

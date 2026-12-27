@@ -17,14 +17,18 @@ module TnextProjectCatalog
 
   def self.read_state(path)
     state = store(path).read("settings", "catalog") || { "projects" => [] }
+    validate_state(state)
+  rescue JSON::ParserError, SystemCallError, IOError
+    raise InvalidData
+  end
+
+  def self.validate_state(state)
     raise InvalidData unless state.is_a?(Hash)
     unless state["projects"].is_a?(Array) && state.fetch("groups", {}).is_a?(Hash) && state.fetch("agents", []).is_a?(Array)
       raise InvalidData
     end
 
     state
-  rescue JSON::ParserError, SystemCallError, IOError
-    raise InvalidData
   end
 
   def self.write(path, state)
