@@ -111,6 +111,21 @@ class TnextHarnessRegistry
     profile_execution(key, configuration).take(6)
   end
 
+  def export_settings(credentials)
+    data = configuration
+    profiles = data["custom_harnesses"].map do |key, profile|
+      _, env = split_command(profile["execution_command"])
+      credentials.concat(env.keys)
+      profile.slice("adapter", "prompt_transport").merge("key" => key)
+    end
+    catalogs = data["harness_catalogs"].map do |key, catalog|
+      adapter_for(key, data)
+      { "key" => key, "models" => normalized(catalog["models"], MODEL, "model", false),
+        "reasoning_efforts" => normalized(catalog["reasoning_efforts"], EFFORT, "effort", true) }
+    end
+    { "custom_harnesses" => profiles, "harness_catalogs" => catalogs }
+  end
+
   def valid_effort?(key, effort)
     return true if effort.empty?
     return false unless effort.match?(EFFORT)
@@ -235,14 +250,7 @@ class TnextHarnessRegistry
     custom = data["custom_harnesses"][key]
     env = {}
     if custom
-      parts = command_parts(custom["execution_command"])
-      if parts[0] == "env"
-        parts.shift
-        while parts[0] && parts[0].match?(/\A[A-Za-z_][A-Za-z0-9_]*=/)
-          name, value = parts.shift.split("=", 2)
-          env[name] = value
-        end
-      end
+      parts, env = split_command(custom["execution_command"])
       resolved = resolve(parts.first.to_s, env.fetch("PATH", ENV["PATH"].to_s))
       source = resolved ? "path" : "missing"
       display = parts.dup
@@ -407,6 +415,19 @@ class TnextHarnessRegistry
     raise Error.new("Could not save harness configuration. Try again.", 503)
   ensure
     @state.finish_write(transaction)
+  end
+
+  def split_command(command)
+    parts = command_parts(command)
+    env = {}
+    if parts[0] == "env"
+      parts.shift
+      while parts[0] && parts[0].match?(/\A[A-Za-z_][A-Za-z0-9_]*=/)
+        name, value = parts.shift.split("=", 2)
+        env[name] = value
+      end
+    end
+    [parts, env]
   end
 
   def command_parts(command)
