@@ -539,6 +539,7 @@ module TnextTaskViews
         const draftBackups = new Map();
         const readingDraftBackups = new Map();
         const draftSaveWarning = "The browser could not save the full draft for reload. Keep this page open to keep your draft.";
+        const discardWarning = "The browser could not discard this draft. Try again.";
         let draftExpiryTimer;
         const draftStorage = window.TnextDraftAttachments;
         const discardDraft = byId("task-discard-draft");
@@ -1221,7 +1222,7 @@ module TnextTaskViews
         function expireDraftFiles(key) {
           const state = draftFiles.get(key);
           const cutoff = Date.now();
-          if (state?.restoring || !state?.expiresAt || state.expiresAt > cutoff) return false;
+          if (state?.discarding || state?.restoring || !state?.expiresAt || state.expiresAt > cutoff) return false;
           stagedFiles.clear(key);
           const expired = { id: state.id, ids: [], count: state.count, revision: state.revision,
             missing: { id: state.missing?.id || crypto.randomUUID(), count: state.count } };
@@ -1292,7 +1293,7 @@ module TnextTaskViews
         }
 
         function saveDraft(key = currentAgentKey(), open = Boolean(editorKey)) {
-          if (!key || readingDraftBackups.has(key)) return;
+          if (!key || readingDraftBackups.has(key) || draftFiles.get(key)?.discarding) return;
           try {
             const preview = speech.draft();
             const [start, end, direction] = preview?.selection || promptSelection();
@@ -1301,6 +1302,7 @@ module TnextTaskViews
               skills: skills.snapshot(), review_context: reviewContext, focus: composer.contains(document.activeElement) ? document.activeElement.id : "" };
             void Promise.resolve(writeDraftMetadata(key, value)).then(saved => {
               if (currentAgentKey() !== key || draftStamp !== value.stamp) return;
+              if (byId("task-upload-error").textContent === discardWarning) return;
               if (!saved && value.file_count) stagedFiles.showError(draftSaveWarning);
               else if (saved && byId("task-upload-error").textContent === draftSaveWarning) stagedFiles.showError("");
             });
@@ -1371,6 +1373,7 @@ module TnextTaskViews
         }
 
         function changeDraft(touchFiles = true) {
+          if (byId("task-upload-error").textContent === discardWarning) stagedFiles.showError("");
           draftStamp = crypto.randomUUID();
           const key = currentAgentKey();
           const state = draftFiles.get(key);
@@ -1396,21 +1399,36 @@ module TnextTaskViews
           discardConfirmation.returnValue = "";
           if (discardKey) discardConfirmation.showModal();
         });
-        discardConfirmation.addEventListener("close", () => {
+        discardConfirmation.addEventListener("close", async () => {
           const key = discardKey;
           discardKey = null;
           if (!key || currentAgentKey() !== key || discardConfirmation.returnValue !== "discard") return;
           speech.finish({ focus: false });
+          const previous = draftFiles.get(key);
+          if (!previous?.count || previous.discarding) return;
+          previous.discarding = true;
+          const state = { count: 0, revision: (previous.revision || 0) + 1 };
+          showControls();
+          // A reload can interrupt the queued delete and restore the old backup.
+          const confirmed = await draftStorage.remove(key, draftFileFields(state), {
+            discarded: true, clearSession: () => draftFiles.get(key) === previous && clearDraftSession(key)
+          });
+          previous.discarding = false;
+          if (draftFiles.get(key) !== previous) return;
+          if (!confirmed) {
+            if (currentAgentKey() === key) {
+              showControls();
+              stagedFiles.showError(discardWarning);
+            }
+            return;
+          }
+          draftFiles.set(key, state);
+          draftBackups.set(key, null);
+          stagedFiles.clear(key);
+          if (currentAgentKey() !== key) return;
           turnPrompt.value = "";
           reviewContext = [];
           showReviewContext();
-          const state = { count: 0, revision: (draftFiles.get(key)?.revision || 0) + 1 };
-          draftFiles.set(key, state);
-          stagedFiles.clear(key);
-          // An empty draft can occupy more space than an older session record.
-          const sessionCleared = clearDraftSession(key);
-          draftBackups.set(key, null);
-          void draftStorage.remove(key, draftFileFields(state), { discarded: true, sessionCleared });
           changeDraft(false);
           focusPrompt();
         });
@@ -1794,15 +1812,19 @@ module TnextTaskViews
           const shared = submission?.body && submission;
           const sending = messageRequests.has(selected?.key);
           const submitted = outbox.draftSubmission(selected?.key);
-          const disabled = pending || Boolean(turnAttempt) || Boolean(shared || submitted) || sending || preparingFiles.has(selected?.key);
           const key = selected?.key;
+          const discarding = draftFiles.get(key)?.discarding;
+          const disabled = pending || Boolean(turnAttempt) || Boolean(shared || submitted) || sending || preparingFiles.has(key) || discarding;
           const readingBackup = readingDraftBackups.has(key);
           const checkingDraft = checkingDrafts.has(key) || readingBackup;
-          turnPrompt.readOnly = readingBackup;
+          turnPrompt.readOnly = readingBackup || discarding;
           expireDraftFiles(key);
           const files = draftFiles.get(key);
           clearTimeout(draftExpiryTimer);
-          if (files?.expiresAt && !files.restoring) draftExpiryTimer = setTimeout(showControls, Math.max(0, files.expiresAt - Date.now()));
+          // Discard completion refreshes the controls and checks expiry again on failure.
+          if (files?.expiresAt && !files.restoring && !discarding) {
+            draftExpiryTimer = setTimeout(showControls, Math.max(0, files.expiresAt - Date.now()));
+          }
           const readOnly = Boolean(selected?.attachment || agent?.archived === "true");
           stop.hidden = Boolean(selected?.attachment) || (agent?.stoppable !== "true" && !stopping);
           stop.textContent = stopping ? "Stopping…" : "Stop";

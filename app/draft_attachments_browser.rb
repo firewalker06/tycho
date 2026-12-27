@@ -397,27 +397,47 @@ module TnextDraftAttachmentsBrowser
         }));
       }
 
-      function remove(key, manifest, { discarded = false, sessionCleared = true } = {}) {
-        return change(key, async () => {
+      function remove(key, manifest, { discarded = false, clearSession } = {}) {
+        let cancelled = false;
+        let transaction;
+        const write = operation => forDraft(key, "readwrite", (store, id) => {
+          if (cancelled) return store.transaction.abort();
+          transaction = store.transaction;
+          return operation(store, id);
+        });
+        const removal = change(key, async () => {
+          if (cancelled) return false;
           try {
             const record = manifest && !discarded ? { manifest } : null;
-            await forDraft(key, "readwrite", (store, id) => {
+            await write((store, id) => {
               if (discarded) {
+                // Protect the session draft until the caller can clear it.
+                store.put({ discardRevision: draftRevision(manifest) }, discardId(id));
                 store.delete(metadataId(id));
-                if (sessionCleared) store.delete(discardId(id));
-                else store.put({ discardRevision: draftRevision(manifest) }, discardId(id));
               }
               return removeFiles(store, id, record);
             });
             return Boolean(claimedTab);
           } catch {
             // A failed delete must not make the old files eligible for restore.
-            if (manifest) await forDraft(key, "readwrite", (store, id) => {
+            if (cancelled || !manifest) return false;
+            await write((store, id) => {
               if (discarded) store.put({ discardRevision: draftRevision(manifest) }, discardId(id));
               return store.put({ manifest, discarded, cleanup: true }, manifestId(id));
             });
+            return discarded && Boolean(claimedTab);
+          }
+        });
+        if (!discarded) return removal;
+        return boundedRead(removal).then(confirmed => {
+          if (!confirmed) {
+            // A queued delete must not run after the user can edit the draft again.
+            cancelled = true;
+            try { transaction?.abort(); } catch {}
             return false;
           }
+          if (clearSession()) void finishDiscard(key, draftRevision(manifest));
+          return true;
         });
       }
 
