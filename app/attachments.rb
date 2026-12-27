@@ -211,13 +211,6 @@ class TnextAttachments
     nil
   end
 
-  def file_source_available?(item, workspace)
-    # Inquiry attachments store their bytes with the answer.
-    return true if item["inquiry_upload"]
-
-    !file_size(item, workspace).nil?
-  end
-
   def file_size(item, workspace)
     return item["size_bytes"] if item["inquiry_upload"]
 

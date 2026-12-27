@@ -4,7 +4,8 @@ module TnextAgentPanelBrowser
   STYLE = <<~CSS
     .task-side-controls { display: flex; width: fit-content; max-width: 100%; overflow-x: auto; scrollbar-width: none;
       border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
-    .task-side-controls[data-action-strip] { gap: 0; padding: 0; }
+    .task-side-controls[data-action-strip] { gap: 0; padding: 0; scroll-padding-inline: 0; }
+    .task-side-controls[data-action-strip][data-strip-scrolled] { mask-image: none; }
     .task-side-controls > :is(button, a) { display: inline-flex; flex: none; align-items: center;
       gap: 6px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 0; text-decoration: none;
       background: transparent; color: var(--ink); font-weight: 700; }
@@ -12,7 +13,9 @@ module TnextAgentPanelBrowser
     #app .task-side-controls > :is(button, a):is([aria-pressed="true"], [aria-current="page"]) {
       background: var(--selected); color: var(--accent); }
     .task-side-controls > :is(button, a):focus-visible { outline-offset: -3px; }
-    .task-side-controls > :is(button, a) .icon { width: 15px; height: 15px; }
+    .task-side-controls > :is(button, a) .icon { width: 16px; height: 16px; }
+    :root[data-appearance="light"] #app .task-side-controls > :is([aria-pressed="true"], [aria-current="page"]) {
+      background: var(--canvas); }
     #agent-header-views:empty, #agent-header-layout:empty, #agent-header-schedule:empty { display: none; }
     #agent-header-views:has(> *) { flex: 0 1 auto; min-width: 0; margin-inline-start: auto; }
     #agent-header-layout { flex: none; }
@@ -168,24 +171,24 @@ module TnextAgentPanelBrowser
       #app:has(#task-agent-view[data-agent-selected="summary"]:not([hidden])) .header-row { min-height: 65px; }
       #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) .header-mark { flex-basis: 42px; }
       #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) .header-text { max-width: min(160px, calc(100vw - 215px)); }
-      [data-panel-workspace] #task-agent-dock > nav { padding: 10px 6px 12px; }
+      [data-panel-workspace] #task-agent-dock > nav { padding: 10px 6px 12px 0; }
+      [data-panel-workspace] #task-agent-dock .task-side-controls > [data-panel-toggle] { padding-inline: 9px; }
       [data-panel-workspace]:has([data-agent-pane="review"]:not([hidden])) #task-agent-dock #task-composer { display: none; }
       [data-panel-workspace] #task-agent-dock:has(#task-stop:not([hidden])) > nav .task-side-controls { width: calc(100% - 80px); }
-      [data-panel-workspace] #task-agent-dock .task-side-controls > [data-panel-toggle] { padding-inline: 8px; }
       [data-panel-workspace] #task-agent-dock:has(#task-stop:not([hidden])) .task-turn-actions {
         position: absolute; right: 12px; top: 16px; margin: 0; }
-      [data-panel-workspace] #task-agent-dock { margin-top: 12px; border: 0; border-top: 1px solid var(--border); padding: 0 12px 6px; background: var(--panel); }
+      [data-panel-workspace] #task-agent-dock { margin-top: 12px; border: 0; border-top: 1px solid var(--border); padding: 0 6px 6px; background: var(--panel); }
     }
     @media (min-width: 900px) {
       #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) > main { padding-top: 8px; }
       [data-panel-workspace] .agent-panel-grid { padding-bottom: 12px; }
       [data-panel-workspace] .agent-pane[data-agent-pane="conversation"] { margin-top: -8px; }
       [data-panel-workspace] .agent-pane:not([data-agent-pane="conversation"]) { grid-row: 1 / span 2; }
-      [data-panel-workspace] #task-focus { border: 0; border-radius: 0; }
+      [data-panel-workspace] #task-focus:has(.focus-groups) { border: 0; border-radius: 0; }
       [data-panel-workspace] :is(#task-focus, #task-summary) { margin-inline-end: 4px; }
     }
     @media (min-width: 1100px) {
-      #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) { grid-template-columns: 58px minmax(0, 1fr); }
+      #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) { grid-template-columns: 56px minmax(0, 1fr); }
       #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) #primary-nav a { grid-template-columns: 1fr; justify-items: center; }
       #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) #rail-settings { justify-content: center; }
       #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) :is(#primary-nav, #rail-settings) span {
@@ -243,6 +246,7 @@ module TnextAgentPanelBrowser
         const kindFor = selection => selection?.review ? "review" : selection?.attachment ? "attachment" : selection?.summary ? "summary" : "conversation";
 
         function paneScroll(element) {
+          if (element.dataset.agentPane === "focus") return element.querySelector(".focus-groups") || element.firstElementChild;
           if (element.dataset.agentPane === "conversation") {
             return element.querySelector(".task-conversation-scroll") || element.firstElementChild;
           }

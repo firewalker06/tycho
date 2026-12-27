@@ -18,6 +18,26 @@ const sections = () => [
 ];
 const button = (root, name) => root.getByRole("button", { name, exact: true });
 const item = (root, name) => root.getByRole("checkbox", { name: "Complete item: " + name, exact: true });
+
+async function checkBoardControls(focus) {
+  const check = item(focus, "Inspect the export");
+  const geometry = await check.evaluate(input => {
+    const box = node => [node.offsetWidth, node.offsetHeight];
+    const label = input.labels[0];
+    return { target: label && box(label), checkbox: box(input), aboveGuide: getComputedStyle(input).zIndex !== "auto" };
+  });
+  assert.deepEqual(geometry, { target: [44, 44], checkbox: [16, 16], aboveGuide: true });
+  for (const [name, expanded] of [["Collapse group: Release checks", true], ["Expand group: Preparation", false]]) {
+    const disclosure = button(focus, name);
+    const caret = await disclosure.evaluate(node => {
+      const [status, arrow] = node.querySelectorAll("svg");
+      const size = icon => { const { width, height } = icon.getBoundingClientRect(); return [width, height]; };
+      return [size(status), size(arrow.parentElement), size(arrow), getComputedStyle(arrow).transform];
+    });
+    assert.deepEqual(caret, [[18, 18], [18, 18], [16, 16], expanded ? "matrix(0, 1, -1, 0, 0, 0)" : "none"]);
+  }
+}
+
 // Compare the link card with its item text, the vertical guide and the panel.
 async function checkLinkCard(page, focus, sizes, state) {
   const viewport = page.viewportSize();
@@ -120,6 +140,15 @@ async function main(browser, fixture, original, width) {
     const trigger = focus(view).getByLabel("Actions for group " + title, { exact: true });
     await trigger.click();
     const menuItem = focus(view).getByRole("menuitem", { name, exact: true });
+    if (!original) {
+      await menuItem.waitFor();
+      const menu = menuItem.locator("..");
+      await view.waitForFunction(node => {
+        const bounds = node.closest(".focus-groups").getBoundingClientRect();
+        const box = node.getBoundingClientRect();
+        return box.top >= bounds.top && box.bottom <= bounds.bottom;
+      }, await menu.elementHandle());
+    }
     await menuItem.click();
   }
 
@@ -520,6 +549,11 @@ async function main(browser, fixture, original, width) {
     assert.equal(await empty(page).isVisible(), false);
     await toggle(page).click();
     await empty(page).waitFor();
+    if (!original) {
+      const image = focus(page).locator('img[alt=""]');
+      await image.evaluate(node => node.decode());
+      assert.equal(await image.evaluate(node => node.width), 192);
+    }
     const initial = await write(sections());
     assert.equal(initial.revision, 1);
     const retry = await api(path, "PUT", { revision: 0, sections: sections() });
@@ -536,6 +570,7 @@ async function main(browser, fixture, original, width) {
     assert.equal(await guide.getAttribute("href"), "https://example.test/atlas-guide");
     assert.equal(await guide.getAttribute("target"), "_blank");
     if (!original) {
+      await checkBoardControls(focus(page));
       await checkLinkCard(page, focus(page), linkSizes, "editable");
       await button(focus(page), "Delete item: Inspect the export").focus();
       await page.keyboard.press("Tab");
@@ -601,7 +636,15 @@ async function main(browser, fixture, original, width) {
     await response;
     assert.equal((await read()).sections[0].items.at(-1).completed, true);
     response = saved(page);
-    await added.click();
+    if (original) await added.click();
+    else {
+      const label = focus(page).locator("label").filter({ has: item(page, "Confirm final checksum") });
+      const title = button(focus(page), "Edit item: Confirm final checksum").locator("strong");
+      await focus(page).getByRole("checkbox", { name: "Complete item: Confirm final checksum", checked: true }).waitFor();
+      assert.equal(await title.evaluate(node => getComputedStyle(node).textDecorationLine), "line-through");
+      assert.match(await added.evaluate(node => getComputedStyle(node).backgroundImage), /svg/);
+      await label.click({ position: { x: 4, y: 22 } });
+    }
     await response;
     assert.equal((await read()).sections[0].items.at(-1).completed, undefined);
 
