@@ -57,6 +57,97 @@ def isolate_tools(host)
   end
 end
 
+def verify_migration_report(command)
+  env = ENV.slice("PATH", "SystemRoot", "WINDIR")
+  args = %w[migration report]
+  equal("", invoke(command, *args, env: env, status: 64).first)
+  assert(json_error(command, *args, "--config", env: env, status: 64).include?("--config"))
+  Dir.mktmpdir("tycho-migration-") do |root|
+    path = File.join(root, "legacy config.yml")
+    source = <<~YAML
+      projects:
+      - key: alpha
+        name: Alpha
+        path: /tmp/alpha
+        pr_url: https://example.org/pull/1?token=private-review-value
+        response_style: /tmp/private-style-path
+        hidden: true
+      - key: beta
+        name: Beta
+        path: /tmp/beta
+      groups: {}
+      custom_harnesses:
+      - key: wrapper
+        adapter: codex
+        execution_command: "env TOKEN=fixture-secret wrapper"
+      harness_catalogs:
+        codex: {models: [example]}
+      quick_agent: {default_project_key: null}
+      remote_servers:
+      - key: peer
+        url: https://example.org
+        token: fixture-secret
+      - key: other
+        token_env: FIXTURE_SECRET_ENV
+    YAML
+    File.write(path, source)
+    credentials = File.join(root, "remote_credentials.json")
+    File.write(credentials, '{"token":"fixture-secret"}')
+    files = Dir.children(root).sort
+    modified = File.mtime(path)
+    text, err = invoke(command, *args, "--config", path, env: env)
+    equal("", err)
+    report = json_result(command, *args, "--config=#{path}", env: env)
+    commands = report.fetch("commands")
+    equal("tycho-next metrics query", commands.fetch("tycho metrics backfill"))
+    equal("tycho-next schedule restart", commands.fetch("tycho schedule reload"))
+    equal("Settings > Automation > Claude Code > Check authentication", commands.fetch("tycho doctor --claude"))
+    equal(nil, commands.fetch("tycho agent store restore"))
+    equal(nil, commands.fetch("tycho queue-work cleanup-migrations"))
+    project_options = {
+      "--pr-url" => "Add the PR URL on the agent's Review page",
+      "--response-style" => "Set the global response style or use the agent's response-style settings",
+      "--hidden" => "Change visibility in Settings > Hidden projects"
+    }
+    %w[create update].each do |action|
+      project_options.each do |option, guidance|
+        name = "tycho project #{action} PROJECT_KEY #{option}"
+        equal(guidance, commands.fetch(name))
+        assert(text.lines.include?("#{name} -> #{guidance}\n"))
+      end
+    end
+    commands.each do |name, replacement|
+      assert(text.lines.include?("#{name} -> #{replacement || 'Unavailable'}\n"))
+    end
+    transfers = report.fetch("manual_transfer")
+    equal({ "projects" => 2, "custom_harnesses" => 1, "harness_catalogs" => 1, "remote_servers" => 2 },
+          transfers.to_h { |row| [row.fetch("section"), row.fetch("count")] })
+    transfers.each do |row|
+      assert(text.lines.include?("#{row['section']} (#{row['count']}) - #{row.fetch('action')}\n"))
+    end
+    [text, JSON.generate(report)].each do |output|
+      %w[fixture-secret FIXTURE_SECRET_ENV private-review-value private-style-path].each do |value|
+        assert(!output.include?(value))
+      end
+    end
+    equal(files, Dir.children(root).sort)
+    equal(modified, File.mtime(path))
+    equal(source, File.read(path))
+    equal('{"token":"fixture-secret"}', File.read(credentials))
+
+    File.write(path, "projects: []\nquick_agent: {default_project_key: ' '}\n")
+    equal([], json_result(command, *args, "--config", path, env: env).fetch("manual_transfer"))
+    ["projects: [fixture-secret", "projects: scalar", "- fixture-secret"].each do |invalid|
+      File.write(path, invalid)
+      out, err = invoke(command, *args, "--config", path, env: env, status: 1)
+      equal("", out)
+      equal(err.strip, json_error(command, *args, "--config", path, env: env))
+      assert(!err.include?("fixture-secret"))
+    end
+    assert(json_error(command, *args, "--config", File.join(root, "missing"), env: env).include?("configuration"))
+  end
+end
+
 def verify_arguments(command)
   env = ENV.slice("PATH", "SystemRoot", "WINDIR")
   %w[-h --help].each do |flag|
@@ -65,7 +156,9 @@ def verify_arguments(command)
     equal("", err)
   end
   [%w[serve], %w[serve restart], %w[update], %w[doctor], %w[harness], %w[harness list],
-   %w[settings], %w[settings export], %w[appearance], %w[appearance images],
+   %w[migration], %w[migration report],
+   %w[settings], %w[settings export],
+   %w[appearance], %w[appearance images],
    %w[appearance images list], %w[appearance images upload], %w[appearance images remove]].each do |args|
     assert(invoke(command, *args, "--help", env: env).first.start_with?("Usage:"))
   end
@@ -1414,6 +1507,7 @@ else
   [File.realpath(ARGV[1])]
 end
 verify_arguments(command)
+verify_migration_report(command)
 verify_settings_export(command)
 verify_schedule_arguments(command)
 if Gem.win_platform?
