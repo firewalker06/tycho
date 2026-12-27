@@ -137,6 +137,7 @@ module TnextTaskViews
                   </summary>
                   <ul id="task-upload-list" aria-label="Attached files"></ul>
                 </details>
+                <ul id="task-upload-status" aria-label="Upload status" aria-live="polite"></ul>
                 <div class="task-queue-actions" data-action-strip role="group" aria-label="Prompt actions">
                   <input id="task-upload-input" type="file" multiple hidden>
                   <button id="task-upload" type="button" title="Upload file">
@@ -1788,7 +1789,8 @@ module TnextTaskViews
           const running = agent?.running === "true";
           const stopping = agent?.stopping === "true";
           const pending = actionPending.has(selected?.key);
-          const shared = messageAttempt(selected?.key);
+          const submission = selected?.key && outbox.read(selected.key);
+          const shared = submission?.body && submission;
           const sending = messageRequests.has(selected?.key);
           const submitted = outbox.draftSubmission(selected?.key);
           const disabled = pending || Boolean(turnAttempt) || Boolean(shared || submitted) || sending || preparingFiles.has(selected?.key);
@@ -1814,7 +1816,7 @@ module TnextTaskViews
           }
           if (composer.hidden && editorKey) closeEditor(false);
           send.disabled = disabled || checkingDraft || Boolean(files?.restoring);
-          stagedFiles.render(checkingDraft ? undefined : key, send.disabled);
+          stagedFiles.render(checkingDraft ? undefined : key, send.disabled, submission, files?.id);
           discardDraft.hidden = !files?.count;
           discardDraft.disabled = disabled || checkingDraft;
           const missingCount = files?.missing?.count;
@@ -2052,6 +2054,7 @@ module TnextTaskViews
               receipt => settleDraft(key, receipt, attempt.draft_tab)
             );
             if (!sending) return;
+            if (currentAgentKey() === key) showControls();
             const reply = await sending.response;
             if (!validMessageReply(reply, key, id)) throw new Error("The action reply could not be confirmed.");
             await resolveMessage(key, id, "accepted");
