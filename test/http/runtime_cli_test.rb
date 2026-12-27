@@ -69,6 +69,9 @@ def verify_migration_report(command)
       - key: alpha
         name: Alpha
         path: /tmp/alpha
+        pr_url: https://example.org/pull/1?token=private-review-value
+        response_style: /tmp/private-style-path
+        hidden: true
       - key: beta
         name: Beta
         path: /tmp/beta
@@ -101,6 +104,18 @@ def verify_migration_report(command)
     equal("Settings > Automation > Claude Code > Check authentication", commands.fetch("tycho doctor --claude"))
     equal(nil, commands.fetch("tycho agent store restore"))
     equal(nil, commands.fetch("tycho queue-work cleanup-migrations"))
+    project_options = {
+      "--pr-url" => "Add the PR URL on the agent's Review page",
+      "--response-style" => "Set the global response style or use the agent's response-style settings",
+      "--hidden" => "Change visibility in Settings > Hidden projects"
+    }
+    %w[create update].each do |action|
+      project_options.each do |option, guidance|
+        name = "tycho project #{action} PROJECT_KEY #{option}"
+        equal(guidance, commands.fetch(name))
+        assert(text.lines.include?("#{name} -> #{guidance}\n"))
+      end
+    end
     commands.each do |name, replacement|
       assert(text.lines.include?("#{name} -> #{replacement || 'Unavailable'}\n"))
     end
@@ -111,7 +126,9 @@ def verify_migration_report(command)
       assert(text.lines.include?("#{row['section']} (#{row['count']}) - #{row.fetch('action')}\n"))
     end
     [text, JSON.generate(report)].each do |output|
-      assert(!output.include?("fixture-secret") && !output.include?("FIXTURE_SECRET_ENV"))
+      %w[fixture-secret FIXTURE_SECRET_ENV private-review-value private-style-path].each do |value|
+        assert(!output.include?(value))
+      end
     end
     equal(files, Dir.children(root).sort)
     equal(modified, File.mtime(path))
