@@ -423,14 +423,21 @@ async function check(browser, width) {
       assert(path.isAbsolute(received[name].path) && path.normalize(received[name].path).startsWith(vm.root + path.sep));
       assert.equal(done.attachments.filter(item => item.title === name).length, 1);
     }
-    await composer.getByText(filenames[0], { exact: true }).waitFor({ state: "hidden" });
     if (!original) {
+      await composer.locator("#task-upload-list").waitFor({ state: "hidden" });
+      const uploads = composer.locator("#task-upload-status li");
+      assert.equal(await uploads.count(), filenames.length);
+      for (const name of filenames) {
+        await uploads.filter({ hasText: name }).getByText("Saved on the host").waitFor();
+      }
       await page.reload();
       await box.waitFor();
       assert.equal(await box.inputValue(), "Keep the next draft.");
       assert.equal(await composer.locator("#task-upload-error").textContent(), "");
       await checkLegacyFileWarning(vm, page);
       await checkSendRowStaysVisible(vm, page);
+    } else {
+      await composer.getByText(filenames[0], { exact: true }).waitFor({ state: "hidden" });
     }
     assert.equal(sends, 1);
     assert.deepEqual(errors, []);
