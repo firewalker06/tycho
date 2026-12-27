@@ -43,6 +43,7 @@ module TnextAttachmentRoutes
       item, record, project, items = target
       service = runs.attachments
       detail = service.detail(item, record["workspace"], record)
+      service.add_file_sizes(items, record["workspace"]) unless embedded
       html = TnextAttachmentViews.detail(detail, record, project, items, service, embedded, scope.nil?)
     else
       foreign = scope && runs.attachment_data(id, projects)
@@ -53,7 +54,9 @@ module TnextAttachmentRoutes
         return
       end
 
-      html = TnextAttachmentViews.missing(navigation[0], navigation[1], id, message)
+      record, items = navigation
+      runs.attachments.add_file_sizes(items, record["workspace"])
+      html = TnextAttachmentViews.missing(record, items, id, message)
     end
     TnextHost.write_response(client, 200, TnextHost::HTML, html, method == "HEAD", NO_STORE)
   rescue JSON::ParserError, SystemCallError, IOError
