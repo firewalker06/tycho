@@ -43,7 +43,8 @@ class TnextManagedPrompts
   end
 
   def settings(prompts = values)
-    { "prompts" => prompts, "defaults" => DEFAULTS, "revision" => Digest::SHA256.hexdigest(JSON.generate(prompts)) }
+    revision = Digest::SHA256.hexdigest(JSON.generate([prompts, DEFAULTS]))
+    { "prompts" => prompts, "defaults" => DEFAULTS, "revision" => revision }
   end
 
   def save(changes, revision)

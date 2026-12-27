@@ -262,6 +262,29 @@ class TnextConnectedServers
     [peer.fetch("url"), credential(peer)]
   end
 
+  def self.export_settings(state, credentials)
+    load_peers(state, nil).values.map do |peer|
+      raise TypeError if peer["credential"] && !peer["credential"].is_a?(Hash)
+
+      case credential_source(peer)
+      when "external"
+        name = peer["token_env"]
+        # The host looks up the exact ENV key without shell expansion.
+        unless name.is_a?(String) && !name.empty? && !name.include?("=") && !name.include?("\0")
+          raise Error.new(500, "Invalid token environment name.")
+        end
+
+        credentials << name
+      when "inline", "stored"
+        credentials << "peer:#{peer["key"]}"
+      end
+      fields = peer.slice("key", "url", "name", "icon")
+      raise Error.new(500, "Invalid connected server settings.") unless fields.values.all? { |value| value.is_a?(String) }
+
+      fields
+    end
+  end
+
   def update(key, supplied)
     peer = @lock.synchronize do
       entry = find(key)
@@ -292,7 +315,11 @@ class TnextConnectedServers
   def self.load_peers(state, local_port)
     data = state.read("settings", "connected-servers")
     return {} unless data
+    raise TypeError unless data.is_a?(Hash) && data["peers"].is_a?(Array)
+
     data.fetch("peers").to_h do |peer|
+      raise TypeError unless peer.is_a?(Hash)
+
       key = peer.fetch("key")
       unless key.is_a?(String) && key.match?(KEY) && key != "local"
         raise Error.new(500, "Invalid connected server key.")

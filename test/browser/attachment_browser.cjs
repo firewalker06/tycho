@@ -317,10 +317,12 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
   await summary.getByRole("link", { name: "Field notes", exact: true }).waitFor();
   assert.equal(await summary.getByLabel("Choose summary attachment").count(), 0);
   assert.equal(await summary.locator("#task-result .attachment-row").count(), 7);
-  assert.match(await summary.innerText(), /#2 \/ file \/ .*notes\.md/);
-  assert.match(await summary.innerText(), /#2 \/ file \/ .*card\.html/);
-  assert.match(await summary.innerText(), /#1 \/ file \/ 25 B \/ .*data.json/);
-  assert.match(await summary.innerText(), /#6 \/ link \/ example.invalid\/reference/);
+  const numbers = await summary.locator("#task-result .attachment-row .attachment-copy small").allTextContents();
+  assert.deepEqual(numbers.map(text => text.split(" / ")[0]), ["#1", "#2", "#3", "#4", "#5", "#6", "#7"]);
+  assert.match(await summary.innerText(), /#1 \/ file \/ .*notes\.md/);
+  assert.match(await summary.innerText(), /#3 \/ file \/ .*card\.html/);
+  assert.match(await summary.innerText(), /#2 \/ file \/ 25 B \/ .*data.json/);
+  assert.match(await summary.innerText(), /#7 \/ link \/ example.invalid\/reference/);
   assert.equal(await summary.getByRole("button", { name: "Download Field notes" }).count(), 1);
   await summary.getByRole("link", { name: "Preview Field notes", exact: true }).press("Enter");
   assert.equal(new URL(page.url()).hash, summaryHash);
@@ -437,6 +439,8 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
   assert(selectorBox.y + selectorBox.height <= viewerBox.y + 1, "the direct selector sits above the file");
   await selector.press("Enter");
   await nav.getByRole("link", { name: "Sample data" }).waitFor();
+  assert.match(await nav.innerText(), /file \/ 11 B \/ .*data.json/);
+  assert.match(await nav.innerText(), /image \/ 67 B \/ .*pixel.png/);
   await page.keyboard.press("Escape");
   const resume = page.getByRole("link", { name: "Continue conversation" });
   assert.equal(await resume.getAttribute("href"), agent);
@@ -455,6 +459,8 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
   }
   await selector.press("Enter");
   await nav.getByRole("link", { name: "Sample data" }).waitFor();
+  assert.match(await nav.innerText(), /file \/ 11 B \/ .*data.json/);
+  assert.match(await nav.innerText(), /image \/ 67 B \/ .*pixel.png/);
   await page.keyboard.press("Escape");
   await resume.press("Enter");
   await collection.press("Enter");

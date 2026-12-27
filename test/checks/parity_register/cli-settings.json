@@ -1,0 +1,9 @@
+{
+  "behavior": "Export local settings and list credential names without copying access to the original accounts.",
+  "setup": "Use a temporary state directory with peers, disposable tokens and a custom harness.",
+  "ci_scope": "Check exact peer environment names, duplicate harness variables, selected settings and both output streams.",
+  "ci_gap": "None for the local export.",
+  "checks": [
+    {"group": "runtime", "fixture": "test/http/cli/settings_test.rb"}
+  ]
+}

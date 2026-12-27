@@ -140,6 +140,7 @@ def verify_arguments(command)
   end
   [%w[serve], %w[serve restart], %w[update], %w[doctor], %w[harness], %w[harness list],
    %w[migration], %w[migration report],
+   %w[settings], %w[settings export],
    %w[appearance], %w[appearance images],
    %w[appearance images list], %w[appearance images upload], %w[appearance images remove]].each do |args|
     assert(invoke(command, *args, "--help", env: env).first.start_with?("Usage:"))
@@ -201,6 +202,67 @@ def verify_arguments(command)
   equal(["", "--json takes no value.\n"], invoke(command, "harness", "list", "--json=false", env: env, status: 64))
   [%w[--model], %w[--model=], %w[--model --discover], %w[--model -fixture-model]].each do |filters|
     equal("--model requires MODEL.", json_error(command, "harness", "list", *filters, env: env, status: 64))
+  end
+end
+
+def verify_settings_export(command)
+  Dir.mktmpdir("tycho-settings-") do |root|
+    host = IsolatedHost.new(root, command)
+    args = %w[settings export --json]
+    empty = json_result(command, "settings", "export", env: host.env)
+    equal([], empty.fetch("required_credentials"))
+    equal([], empty.dig("settings", "peers"))
+    assert(!(host.state / TnextLocalState::DATABASE_NAME).exist?)
+    invoke(command, "settings", "export", env: host.env, status: 64)
+    invoke(command, *args, "--server", "office", env: host.env, status: 64)
+
+    state = TnextStateFixture.open(host.state)
+    secrets = Array.new(14) { SecureRandom.hex(24) }
+    env = host.env.merge("OFFICE-TOKEN" => secrets[0], "WEB_PUSH_VAPID_PRIVATE_KEY" => secrets[1])
+    office = { "key" => "office", "url" => "https://office.example:443", "name" => "Office", "icon" => "computer" }
+    saved = { "key" => "saved", "url" => "http://localhost:7584" }
+    legacy = { "key" => "legacy", "url" => "http://localhost:7585" }
+    peers = [office.merge("token_env" => "OFFICE-TOKEN", "snapshot" => { "token" => secrets[2] }),
+             saved.merge("credential" => { "url" => saved["url"], "token" => secrets[3] }),
+             legacy.merge("token" => secrets[4])]
+    state.write("settings", "connected-servers", { "peers" => peers })
+    project = { "key" => "demo", "path" => "/work/demo", "agent" => "custom", "model" => "vendor/model" }
+    state.write("settings", "catalog", { "projects" => [project.merge("hooks" => { "env" => { "KEY" => secrets[5] } })],
+                                         "quick_agent" => { "default_project_key" => "demo" } })
+    loop_settings = { "interval_minutes" => 15, "end_time" => "18:00" }
+    state.write("settings", "loop-settings", loop_settings.merge("prompt_templates" => [{ "prompt" => secrets[6] }]))
+    profile = { "key" => "custom", "adapter" => "codex" }
+    command_line = "env API_KEY='#{secrets[7]} value' OFFICE_TOKEN=#{secrets[8]} missing-tool --token=#{secrets[9]}"
+    catalog = { "models" => ["vendor/model"], "reasoning_efforts" => ["high"] }
+    state.write("settings", "harnesses", {
+      "custom_harnesses" => [profile.merge("execution_command" => command_line)],
+      "harness_catalogs" => { "custom" => catalog }
+    })
+    state.write("settings", "web-push-vapid", { "private_key" => secrets[10] })
+    state.write("settings", "push-subscriptions", {
+      "browser" => { "endpoint" => "https://push.example/#{secrets[11]}", "auth" => secrets[12], "p256dh" => secrets[13] }
+    })
+    revision = state.revisions(["settings"])
+    out, err = invoke(command, *args, env: env)
+    file = File.join(root, "export.json")
+    File.write(file, out)
+    [out, err, File.read(file)].each do |text|
+      assert(secrets.none? { |secret| text.include?(secret) }, "Settings export leaked a secret")
+    end
+    equal("", err)
+    equal(revision, state.revisions(["settings"]))
+    result = JSON.parse(out)
+    equal(1, result.fetch("schema_version"))
+    equal(%w[API_KEY OFFICE-TOKEN OFFICE_TOKEN peer:legacy peer:saved], result.fetch("required_credentials"))
+    equal({ "projects" => [project.merge("hidden" => false)], "default_project_key" => "demo", "loop_settings" => loop_settings,
+            "peers" => [office, saved, legacy], "custom_harnesses" => [profile],
+            "harness_catalogs" => [catalog.merge("key" => "custom")] }, result.fetch("settings"))
+
+    peers.first["url"] = "https://user:#{secrets[0]}@office.example"
+    state.write("settings", "connected-servers", { "peers" => peers })
+    out, err = invoke(command, *args, env: env, status: 1)
+    assert(secrets.none? { |secret| out.include?(secret) || err.include?(secret) })
+    equal(false, JSON.parse(out).fetch("ok"))
   end
 end
 
@@ -1429,6 +1491,7 @@ else
 end
 verify_arguments(command)
 verify_migration_report(command)
+verify_settings_export(command)
 verify_schedule_arguments(command)
 if Gem.win_platform?
   puts "PASS runtime CLI arguments. Provider and lifecycle fixtures require POSIX."
@@ -1448,4 +1511,4 @@ verify_utf8_schedule_values(command)
 verify_schedule_validation_recovery
 verify_dispatch_restart(command)
 verify_scheduler_context_recovery(command)
-puts "PASS runtime CLI: help, version, harness catalogs, startup, diagnostics, restart, update, backdrop images and schedule lifecycle"
+puts "PASS runtime CLI: help, version, settings export, harness catalogs, startup, diagnostics, restart, update, backdrop images and schedule lifecycle"

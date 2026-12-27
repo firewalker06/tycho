@@ -318,6 +318,12 @@ async function settingsFlow(page, vm, width, height) {
   assert.deepEqual(promptFields.sort(), Object.keys(promptDefaults).sort());
   assert.equal(promptFields.length, 21);
   const agentContext = prompts.locator('[name="agent_context"]');
+  assert.equal(await prompts.locator("h4").first().textContent(), "Every managed run");
+  const output = prompts.locator('[name="run_output"]');
+  const reset = button(prompts, "Reset agent context");
+  const comparison = field => field.locator("xpath=ancestor::div[@class='managed-prompt']").locator("[data-prompt-default]");
+  assert.equal(await reset.isVisible(), false);
+  assert.equal(await comparison(agentContext).isVisible(), false);
   await agentContext.fill("Agent %{unknown}");
   await button(page, "Save Tycho prompts").click();
   await prompts.getByRole("alert").getByText(/Unknown placeholder/).waitFor();
@@ -335,8 +341,13 @@ async function settingsFlow(page, vm, width, height) {
   const staleRevision = (await vm.api(promptEndpoint)).managed_prompts.revision;
   const savedContext = "Agent %{agent_key} and %{parent_context}";
   await agentContext.fill(savedContext);
+  await output.fill("Report the result.");
   await button(page, "Save Tycho prompts").click();
   await prompts.getByText("Tycho prompts saved.").waitFor();
+  for (const field of [agentContext, output]) {
+    assert(await comparison(field).isVisible());
+    assert.equal(await comparison(field).textContent(), promptDefaults[await field.getAttribute("name")]);
+  }
   for (const revision of [undefined, staleRevision]) {
     await vm.api(promptEndpoint, { method: "PATCH", body: { revision, prompts: { resume: resumeDraft } }, status: 409 });
   }
@@ -359,9 +370,28 @@ async function settingsFlow(page, vm, width, height) {
   assert.equal(await secondPrompts.locator('[name="agent_context"]').inputValue(), savedContext);
   assert.equal(await resume.inputValue(), resumeDraft);
   await promptTab.close();
+  await reset.click();
+  await prompts.getByRole("alert").getByText(/Settings changed/).waitFor();
+  assert.equal((await vm.api(promptEndpoint)).managed_prompts.prompts.agent_context, savedContext);
   await page.reload();
   await prompts.locator("summary").click();
   assert.equal(await agentContext.inputValue(), savedContext);
+  const otherDraft = "Keep this draft.";
+  await output.fill(otherDraft);
+  await reset.click();
+  await prompts.getByText("Reset agent context to default.").waitFor();
+  assert.equal(await agentContext.inputValue(), promptDefaults.agent_context);
+  assert.equal(await reset.isVisible(), false);
+  assert.equal(await comparison(agentContext).isVisible(), false);
+  assert.equal(await output.inputValue(), otherDraft);
+  await recheckSettings(page, vm);
+  assert.equal(await output.inputValue(), otherDraft);
+  await page.reload();
+  await prompts.locator("summary").click();
+  assert.equal(await agentContext.inputValue(), promptDefaults.agent_context);
+  assert.equal(await output.inputValue(), "Report the result.");
+  assert(await comparison(output).isVisible());
+  assert.equal(await prompts.locator("[data-prompt-reset]:visible").count(), 2);
   assert.equal(await checkWidth(), 0);
   await prompts.locator("summary").click();
   await button(page, "Edit response style").click();
