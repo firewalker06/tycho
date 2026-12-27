@@ -330,7 +330,7 @@ module TnextShellNavigation
           return form.dataset.saving || !select.selectedOptions[0]?.defaultSelected ||
             node.querySelector("[data-harness-error]:not([hidden])");
         }
-        if (node.matches?.("[data-loop-defaults], [data-loop-templates]")) {
+        if (node.matches?.("#managed-prompt-settings-form, [data-loop-defaults], [data-loop-templates]")) {
           return node.dataset.saving || node.dataset.draft || node.querySelector("[data-configuration-error]:not([hidden])");
         }
         return node.matches?.("[data-response-style]") && (node.dataset.saving || node.querySelector(

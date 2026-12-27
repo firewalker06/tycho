@@ -35,8 +35,8 @@ module TnextSetupRoutes
       payload = TnextQuickAgentOptions.catalog(registry.catalog(match[1]))
     elsif path == "/settings/managed-prompts" && %w[GET PATCH].include?(method)
       catalog = TnextManagedPrompts.new(TnextLocalState.new(File.dirname(catalog_path)))
-      prompts = method == "GET" ? catalog.values : catalog.save(object(client, request)["prompts"])
-      payload = { "managed_prompts" => { "prompts" => prompts, "defaults" => TnextManagedPrompts::DEFAULTS } }
+      body = object(client, request) if method == "PATCH"
+      payload = { "managed_prompts" => body ? catalog.save(body["prompts"], body["revision"]) : catalog.settings }
     elsif path == STYLE_SETTINGS && %w[GET PATCH PUT DELETE].include?(method)
       return serve_response_style(client, request, catalog_path)
     elsif path == QUICK_SETTINGS && method == "GET"
@@ -71,6 +71,9 @@ module TnextSetupRoutes
     end
 
     TnextHost.write_json(client, 200, payload)
+    true
+  rescue TnextManagedPrompts::Conflict => error
+    TnextHost.write_json(client, 409, { "error" => error.message })
     true
   rescue ArgumentError => error
     TnextHost.write_json(client, 400, { "error" => error.message })

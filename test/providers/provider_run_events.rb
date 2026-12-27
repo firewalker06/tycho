@@ -113,7 +113,8 @@ end
 def exercise(host, rendered)
   host.start
   marker_text = "RECOVERY-MARKER"
-  host.response("/settings/managed-prompts", { "prompts" => {
+  _, settings = host.response("/settings/managed-prompts")
+  host.response("/settings/managed-prompts", { "revision" => settings.dig("managed_prompts", "revision"), "prompts" => {
     "sleep_recovery" => "#{marker_text} Continue without blocking waits. %{command}"
   } }, method: "PATCH")
   recovery = host.terminal(host.create(prompt: "wait-recovery"))
@@ -174,7 +175,7 @@ def exercise(host, rendered)
   again = host.terminal(recovery, 2, timeout: 70)
   equal(["Recovered run", recovery["session_id"]], again.values_at("summary", "session_id"))
   input = host.launches.find { |row| row["session"] == recovery["session_id"] && row["resume"] }.fetch("recovery_input")
-  command = 'tycho-next agent send "$TYCHO_AGENT_KEY" "Continue the work" --delay 60'
+  command = %(tycho-next agent send #{recovery.fetch("key")} "Continue the work" --delay 60)
   equal(1, input.scan(command).length)
   recoveries = host.history(recovery, "circuit_breaker_recovery")
   equal(1, recoveries.size)

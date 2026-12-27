@@ -713,7 +713,8 @@ class TnextAgentRuns
       # worker stays in its own group to keep the group ID reserved.
       Signal.trap("TERM") {}
     end
-    TnextAgentRunPlatform.with_worker_lock(run_file(key, "run.lock"), inherited_fd) do |lock|
+    claimed = nil
+    completed = TnextAgentRunPlatform.with_worker_lock(run_file(key, "run.lock"), inherited_fd) do |lock|
       claimed = with_state(key) do |record|
         if record && record["phase"] == "pending" && record["current_run_id"] == run_id
           # Commit the claim before starting the provider. A lost worker must never replay it.
@@ -722,20 +723,20 @@ class TnextAgentRuns
           record
         end
       end
-      if claimed
-        begin
-          execute(claimed, lock)
-        rescue StandardError => error
-          warn "#{error.class}: #{error.message}"
-          fail_turn(key)
-        else
-          finalize_hooks(key, run_id)
-          @hooks.drain
-        ensure
-          @logs.capture(worker_log(key, run_id), finished: true)
-        end
+      next unless claimed
+
+      begin
+        execute(claimed, lock)
+      rescue StandardError => error
+        warn "#{error.class}: #{error.message}"
+        fail_turn(key)
       end
     end
+    # Handlers can wait or submit a follow-up. They must not hold the provider's run lock.
+    finalize_hooks(completed) if completed && completed["current_run_id"] == run_id && completed["finished_at"]
+    @hooks.drain
+  ensure
+    @logs.capture(worker_log(key, run_id), finished: true) if claimed
   end
 
   private
@@ -1113,7 +1114,7 @@ class TnextAgentRuns
       continuation = TnextWorkerContinuation.new
       begin
         launched = start_turn(key, schema, output, input, events_path, errors, lock, style_source, continuation)
-        return unless launched
+        return launched if launched.is_a?(Hash)
 
         pid, adapter = launched
         circuit ||= TnextProviderWaitCircuit.new(adapter)
@@ -1133,12 +1134,10 @@ class TnextAgentRuns
       @logs.capture(errors, finished: true)
       TnextHarnessAdapters.clean_files(directory)
       record, styled_prompt = finish_turn(key, events, output, exit_code, limit)
-      return unless styled_prompt
+      return record unless styled_prompt
     end
-  rescue TnextResultSchema::Unavailable => error
-    with_state(key) { |current| finish(current, "failed", error.message) }
-  rescue TnextProcessGroup::TerminationError => error
-    with_state(key) { |current| finish(current, "failed", error.message) }
+  rescue TnextResultSchema::Unavailable, TnextProcessGroup::TerminationError => error
+    fail_turn(key, error.message)
   rescue SystemCallError, IOError, ArgumentError
     fail_turn(key)
   ensure
@@ -1149,7 +1148,7 @@ class TnextAgentRuns
     prepared = with_state(key) do |current|
       if current["stop_requested_at"]
         finish(current, "stopped", "Run stopped.")
-        nil
+        current
       else
         agent = current["agent"] || "codex"
         execution = harness_execution(agent)
@@ -1175,7 +1174,7 @@ class TnextAgentRuns
         [command, stdin, turn.workspace, env, adapter]
       end
     end
-    return nil unless prepared
+    return prepared if prepared.is_a?(Hash)
 
     command, stdin, workspace, env, adapter = prepared
     environment = provider_environment(env).merge("TYCHO_AGENT_KEY" => key, "TYCHO_STATE_DIR" => File.dirname(@root))
@@ -1200,8 +1199,7 @@ class TnextAgentRuns
     @hooks.publish("agent.run.started", running, "workspace" => workspace, "session_id" => running["session_id"], "pid" => child)
     [child, adapter]
   rescue RequestError => error
-    with_state(key) { |current| finish(current, "failed", error.message) }
-    nil
+    fail_turn(key, error.message)
   end
 
   def provider_environment(env)
@@ -1214,9 +1212,9 @@ class TnextAgentRuns
     cleared
   end
 
-  def finalize_hooks(key, run_id)
-    record = read_record(key)
-    return unless record && record["current_run_id"] == run_id && record["finished_at"]
+  def finalize_hooks(record)
+    key = record["key"]
+    run_id = record["current_run_id"]
 
     outcome = { "status" => record["result"], "exit_code" => record["last_exit_code"] }
     @hooks.publish("agent.run.finished", record, outcome)
@@ -1326,9 +1324,11 @@ class TnextAgentRuns
     events["session_changed"] || (previous && session && previous != session)
   end
 
-  def fail_turn(key)
+  def fail_turn(key, message = nil)
     with_state(key) do |current|
-      finish(current, "failed", "Could not start or read the configured #{provider_label(current)} process. Check the executable and workspace.")
+      message ||= "Could not start or read the configured #{provider_label(current)} process. Check the executable and workspace."
+      finish(current, "failed", message)
+      current
     end
   end
 

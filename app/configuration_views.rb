@@ -40,8 +40,8 @@ module TnextConfigurationViews
     HTML
   end
 
-  def self.managed_prompts(values)
-    fields = values.map do |key, value|
+  def self.managed_prompts(settings)
+    fields = settings.fetch("prompts").map do |key, value|
       placeholders = TnextManagedPrompts::PLACEHOLDERS.fetch(key, []).map { |name| "%{#{name}}" }
       <<~HTML
         <label>#{escape(key.tr("_", " ").capitalize)}
@@ -53,7 +53,7 @@ module TnextConfigurationViews
     <<~HTML
       <details class="configuration-card settings-loop-card" id="managed-prompt-settings">
         <summary><strong>Tycho added prompts</strong></summary>
-        <form id="managed-prompt-settings-form">
+        <form id="managed-prompt-settings-form" data-revision="#{escape(settings.fetch("revision"))}">
           #{fields.join}
           <button type="submit">Save Tycho prompts</button>
           <p role="status" data-configuration-status hidden></p>

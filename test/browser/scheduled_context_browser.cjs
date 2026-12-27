@@ -249,6 +249,33 @@ async function lifecycleHooks() {
   } finally { await f.close(); }
 }
 
+async function slowFinalizedHook() {
+  const f = await fixture({ "agent.run.finalized": [{ command: "ruby wait-for-release.rb", timeout: 40 }] });
+  const release = path.join(f.root, "release-finalized");
+  let key;
+  try {
+    fs.writeFileSync(path.join(f.root, "wait-for-release.rb"), `
+      File.write("finalized-started", "")
+      sleep 0.03 until File.exist?("release-finalized")
+    `);
+    key = (await f.api("/agents", { project_key: "atlas", prompt: "First hook run", start: true }, 201)).agent.key;
+    await until("finalized hook started", () => fs.existsSync(path.join(f.root, "finalized-started")));
+    await f.api("/agents/" + key + "/messages", { prompt: "Next hook run", start: true });
+    await until("next provider starts while finalized hook is waiting", async () => {
+      await f.agent(key);
+      return f.launches().some(row => row.resume && row.prompt.includes("Next hook run"));
+    });
+  } finally {
+    fs.writeFileSync(release, "");
+    if (key) {
+      await f.settled(key);
+      await until("finalized hooks drained", () =>
+        fs.readdirSync(path.join(f.state, "agent-runs", key)).every(name => !name.endsWith("-worker.log")));
+    }
+    await f.close();
+  }
+}
+
 async function hookCases() {
   const handlers = ["valid", "invalid", "failure", "timeout", "race"].map(mode => ({
     command: "ruby handler.rb", env: { MODE: mode }, blocking: true, timeout: mode === "race" ? 10 : 1
@@ -775,6 +802,7 @@ async function cloneArchiveHold() {
   const only = process.env.TYCHO_SCHEDULED_CONTEXT_CASE;
   if (!original && (!only || only === "schedule-prompt")) await schedulePromptAfterArchive();
   if (!original && (!only || only === "events")) await lifecycleHooks();
+  if (!original && (!only || only === "async-hook")) await slowFinalizedHook();
   if (!original && (!only || only === "hooks")) await hookCases();
   if (!only || only === "browser" || only === "pending") {
     const { chromium } = require(process.env.TASK_PLAYWRIGHT || "playwright");

@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "digest"
 require_relative "local_state"
 
 class TnextManagedPrompts
@@ -38,7 +39,14 @@ class TnextManagedPrompts
     DEFAULTS.merge(@state.read("settings", "managed-prompts") || {})
   end
 
-  def save(changes)
+  class Conflict < StandardError
+  end
+
+  def settings(prompts = values)
+    { "prompts" => prompts, "defaults" => DEFAULTS, "revision" => Digest::SHA256.hexdigest(JSON.generate(prompts)) }
+  end
+
+  def save(changes, revision)
     raise ArgumentError, "Enter managed prompts." unless changes.is_a?(Hash)
 
     changes.each do |key, value|
@@ -53,10 +61,14 @@ class TnextManagedPrompts
       raise ArgumentError, "Include #{missing.join(', ')} in #{key}." unless missing.empty?
     end
     transaction = @state.begin_write
-    prompts = values.merge(changes)
+    current = settings
+    unless revision == current["revision"]
+      raise Conflict, "Settings changed. Reload saved settings to keep your draft."
+    end
+    prompts = current.fetch("prompts").merge(changes)
     @state.write("settings", "managed-prompts", prompts.reject { |key, value| DEFAULTS[key] == value })
     @state.commit_write(transaction)
-    prompts
+    settings(prompts)
   ensure
     @state.finish_write(transaction) if transaction
   end
