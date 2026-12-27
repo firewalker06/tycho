@@ -152,6 +152,8 @@ HOST_CHECKS = {
   ],
   "history" => [
     ["Active Conversation parity", "browser/conversation_active_parity.cjs", :entry],
+    ["Initial context across pages", "browser/conversation_active_parity.cjs", :entry, [],
+      { "TYCHO_SPLIT_CONTEXT" => "1" }],
     ["Selected Summary updates and delegated actions", "browser/summary_parity_browser.cjs", :entry],
     ["Delegated inquiry sends and starts in the selected Summary", "browser/delegated_inquiry_summary_browser.cjs", :entry],
     ["Conversation history, paging and saved context", "browser/conversation_history_browser.cjs", :command, ["--"]],

@@ -14,6 +14,8 @@ const { fixture } = require("../support/attachment_fixture.cjs");
   let browser;
   try {
     host.write("hold-initial", "");
+    const split = process.env.TYCHO_SPLIT_CONTEXT === "1";
+    if (split) host.write("split-context", "");
     await host.start();
     const key = await host.create("Atlas release report");
     for (let i = 0; i < 100 && !fs.existsSync(host.workspace + "/fixture-launch"); i++) await delay(80);
@@ -47,11 +49,22 @@ const { fixture } = require("../support/attachment_fixture.cjs");
       const connected = nextStream();
       await page.goto(host.base + "/ui#agent/" + key);
       const [[stream]] = await Promise.all([connected]);
+      await page.locator("[data-agent-panel-controls] > :not([hidden])").first().waitFor();
       const names = await page.locator("[data-agent-panel-controls] > :not([hidden])").allTextContents();
       assert.deepEqual(names.map(name => name.trim()).slice(0, 4), ["Conversation", "Summary", "Focus", "Review"]);
       const pane = page.locator("#task-conversation");
       const group = pane.locator(".task-event-group").first();
       await group.waitFor();
+      if (split) {
+        await pane.getByText("Page message 48", { exact: true }).waitFor();
+        assert.equal(await group.locator("[data-event-count]").textContent(), "1 prompt");
+        await group.locator(":scope > summary").click();
+        await page.locator(".task-conversation-scroll").evaluate(node => { node.scrollTop = 0; });
+        await pane.locator('#task-messages[data-first="0"]').waitFor();
+        assert.equal(await pane.locator(".task-event-group").count(), 1);
+        await group.getByText("Collect the attachment examples.", { exact: true }).waitFor();
+        await group.locator(":scope > summary").click();
+      }
       assert.match(await group.locator(":scope > summary").textContent(), /System context.*1 event \/ system/is);
       assert.equal(await pane.locator('.task-message-card[data-message-role="user"]:visible').count(), 0);
       assert.equal(await group.locator('[data-message-role="system"]').count(), 1);

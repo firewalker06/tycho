@@ -82,6 +82,11 @@ end
 File.write("fixture-launch", Process.pid.to_s)
 puts JSON.generate(type: "thread.started", thread_id: "attachment-fixture-session")
 puts JSON.generate(type: "turn.started")
+if File.exist?("split-context")
+  49.times do |index|
+    puts JSON.generate(type: "item.completed", item: { type: "agent_message", id: "page-#{index}", text: "Page message #{index}" })
+  end
+end
 gate = initial ? "initial" : later ? "later" : nil
 if gate && File.exist?("hold-#{gate}")
   deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 50
