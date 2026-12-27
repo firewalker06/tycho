@@ -46,20 +46,23 @@ module TnextAssetBackup
     File.binread(file)
   end
 
-  def self.create(state, destination)
-    paths = assets(state)
-    Dir.mkdir(destination, 0o700)
-    manifest = {}
-    paths.each do |path|
-      bytes = read(state, path)
+  def self.copy_assets(source, destination)
+    assets(source).each do |path|
+      bytes = read(source, path)
       directory = destination
       File.dirname(path).split("/").each do |folder|
         directory = File.join(directory, folder)
         Dir.mkdir(directory, 0o700) unless File.directory?(directory)
       end
       File.binwrite(File.join(destination, path), bytes)
-      manifest[path] = metadata(bytes)
+      yield path, bytes if block_given?
     end
+  end
+
+  def self.create(state, destination)
+    Dir.mkdir(destination, 0o700)
+    manifest = {}
+    copy_assets(state, destination) { |path, bytes| manifest[path] = metadata(bytes) }
     File.binwrite(File.join(destination, MANIFEST), JSON.generate(manifest))
   end
 
@@ -74,5 +77,9 @@ module TnextAssetBackup
     end
     extra = paths.keys - manifest.keys
     raise "Unexpected #{extra.first}" unless extra.empty?
+
+    manifest
+  rescue JSON::ParserError
+    raise "Invalid #{MANIFEST}"
   end
 end

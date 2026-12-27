@@ -4,7 +4,7 @@ require_relative "cli_client"
 require_relative "local_state"
 require_relative "cli_harness_list"
 require_relative "backdrop_library"
-require_relative "asset_backup"
+require_relative "backup"
 
 module TnextCLI
   HELP_HEADER = <<~TEXT
@@ -37,7 +37,7 @@ module TnextCLI
                     "--type" => "TYPE", "--delay" => "SECONDS", "--interval" => "SECONDS",
                     "--path" => "PATH" }.freeze
   FLAG_OPTIONS = %w[--json --daemon --run --root --archived --include-archived --handoff --dry-run
-                    --discover --minimal].freeze
+                    --discover --minimal --verify-only].freeze
   BACKGROUND_UNAVAILABLE = "Background startup is unavailable. Run tycho-next serve under a service manager."
 
   class UsageError < StandardError; end
@@ -308,18 +308,29 @@ TnextCLI.register("appearance", nil) { |args| TnextCLI.appearance(args) }
 
 require_relative "cli_commands"
 
-TnextCLI.register("backup create|verify DIRECTORY", "Copy or verify local uploads and backdrops") do |args|
-  action, directory = args
-  if args.length != 2 || !%w[create verify].include?(action)
-    raise TnextCLI::UsageError, "Usage: tycho-next backup create|verify DIRECTORY"
+TnextCLI.register("backup COMMAND", "Create a backup or verify it before restore") do |args|
+  usage = "Usage: tycho-next backup create|verify DIRECTORY\n       tycho-next backup restore --verify-only DIRECTORY"
+  next puts(usage) if args.length == 1 && TnextCLI::HELP_FLAGS.include?(args.first)
+
+  action = args.first
+  positional = []
+  options = TnextCLI.parse(args.drop(1), %w[--verify-only], positional: positional)
+  directory = positional.first
+  unless %w[create verify restore].include?(action) && positional.length == 1 && !directory.empty? &&
+         options.key?("--verify-only") == (action == "restore")
+    raise TnextCLI::UsageError, usage
   end
 
   begin
-    TnextAssetBackup.create(TnextRuntimeConfig.state_dir, directory) if action == "create"
-    TnextAssetBackup.verify(directory)
+    if action == "restore"
+      TnextBackup.with_verified_stage(directory) { }
+    else
+      TnextBackup.create(TnextRuntimeConfig.state_dir, directory) if action == "create"
+      TnextAssetBackup.verify(directory)
+    end
     puts "Verified #{directory}"
     0
-  rescue SystemCallError, RuntimeError, JSON::ParserError => error
+  rescue SystemCallError, IOError, RuntimeError, JSON::ParserError => error
     TnextCLI.failure(error, false, 1)
   end
 end
