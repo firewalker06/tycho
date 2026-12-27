@@ -180,9 +180,12 @@ module TnextShellNavigation
       const hostDialog = byId("shell-host-dialog");
       const hostConfirm = byId("shell-host-confirm");
       const hostMessage = byId("shell-host-message");
+      const reconnect = byId("shell-host-reconnect");
+      const cancelHost = hostDialog.querySelector('[value="cancel"]');
       let host;
       let hostFailure = "";
       let hostChangePending = false;
+      let targetInstance;
       const moreSettings = byId("more-settings");
       const notifications = byId("more-notifications");
       const catalogs = byId("more-catalogs");
@@ -233,17 +236,19 @@ module TnextShellNavigation
       function hostBlocker(action) {
         if (hostFailure) return hostFailure;
         if (!host?.restartable) return "This host does not support restart";
+        if (!host.instance) return "Cannot identify the host. Recheck status.";
         if (action === "update" && !host.update?.available) return "Update unavailable on this host";
         return "";
       }
 
       function updateHostConfirmation() {
-        if (hostChangePending) return;
+        if (hostChangePending || !reconnect.hidden) return;
         const restart = hostConfirm.dataset.action === "restart";
-        const reason = hostBlocker(hostConfirm.dataset.action);
+        const reason = hostBlocker(hostConfirm.dataset.action) ||
+          (host.instance !== targetInstance ? "The host has changed. Recheck status." : "");
         hostConfirm.disabled = Boolean(reason);
         hostMessage.textContent = reason || (restart
-          ? "The Remote UI will disconnect briefly, reconnect when the server is ready, and preserve persisted agent state."
+          ? "The connection will close briefly. The web GUI will reload when Host is ready and show the saved agent state."
           : "Update the host and reconnect to the Remote UI.");
       }
 
@@ -253,7 +258,7 @@ module TnextShellNavigation
         const restart = hostActions.querySelector('[data-shell-host="restart"]');
         const reason = hostBlocker("restart");
         restart.disabled = Boolean(reason);
-        const note = reason || "Reload Remote UI";
+        const note = reason || "Host · Reload Remote UI";
         if (restart.querySelector("small").textContent !== note) restart.querySelector("small").textContent = note;
         hostActions.querySelector('[data-shell-host="update"]').hidden = !host?.update?.available;
         hostActions.hidden = (!host && !hostFailure) || (app.dataset.view !== "settings" && !app.hasAttribute("data-main-tab"));
@@ -514,28 +519,52 @@ module TnextShellNavigation
         void readSettings(true);
       });
       moreSettings.addEventListener("click", () => closeMore(true));
+      function confirmHostChange(action, instance = host?.instance) {
+        if (hostChangePending || hostDialog.open) return;
+        const restart = action === "restart";
+        targetInstance = instance;
+        hostConfirm.dataset.action = action;
+        hostConfirm.textContent = restart ? "Restart server" : "Update Tycho";
+        byId("shell-host-title").textContent = restart ? "Restart Host?" : "Update Tycho?";
+        reconnect.hidden = true;
+        hostConfirm.hidden = false;
+        cancelHost.disabled = false;
+        updateHostConfirmation();
+        hostDialog.showModal();
+      }
+
       hostActions.querySelectorAll("button").forEach(button => {
         button.addEventListener("click", () => {
           closeMore(true);
-          const restart = button.dataset.shellHost === "restart";
-          hostConfirm.dataset.action = button.dataset.shellHost;
-          hostConfirm.textContent = restart ? "Restart server" : "Update Tycho";
-          byId("shell-host-title").textContent = restart ? "Restart Tycho Remote?" : "Update Tycho?";
-          updateHostConfirmation();
-          hostDialog.showModal();
+          confirmHostChange(button.dataset.shellHost);
         });
       });
+      hostDialog.addEventListener("cancel", event => {
+        if (hostChangePending) event.preventDefault();
+      });
+      reconnect.addEventListener("click", reloadHost);
       hostConfirm.addEventListener("click", async () => {
         const action = hostConfirm.dataset.action;
-        if (hostConfirm.disabled || hostBlocker(action)) return;
-        hostChangePending = hostConfirm.disabled = true;
-        hostMessage.textContent = action === "restart" ? "Restarting Remote…" : "Updating Tycho…";
-        try { await applyHostChange(request, action, host.instance); }
-        catch (error) { hostMessage.textContent = error.message; }
-        finally {
+        if (!hostDialog.open || hostConfirm.disabled || hostChangePending || hostBlocker(action)) return;
+        hostChangePending = hostConfirm.disabled = cancelHost.disabled = true;
+        const restart = action === "restart";
+        hostMessage.textContent = restart ? "Restarting Host…" : "Updating Tycho…";
+        try {
+          await applyHostChange(request, action, targetInstance, () => {
+            hostMessage.textContent = "Waiting for Host to reconnect…";
+          });
+        } catch (error) {
           hostChangePending = false;
-          if (hostBlocker(action)) updateHostConfirmation();
-          else hostConfirm.disabled = false;
+          cancelHost.disabled = false;
+          if (restart) {
+            hostMessage.textContent = "Restart failed. " + error.message;
+            hostConfirm.hidden = true;
+            reconnect.hidden = false;
+            reconnect.focus();
+          } else {
+            hostMessage.textContent = error.message;
+            hostConfirm.disabled = Boolean(hostBlocker(action));
+          }
         }
       });
       const enabledItems = () => [...menu.querySelectorAll("a, button:not(:disabled)")].filter(el => el.checkVisibility());
@@ -594,7 +623,7 @@ module TnextShellNavigation
       mobile.addEventListener("change", () => { syncMore(); syncSection(); });
       new ResizeObserver(() => app.style.setProperty("--shell-header-height", header.offsetHeight + "px")).observe(header);
       return {
-        update, setHost, setHiddenCount, showSettings, setSettingsFeaturePending,
+        update, setHost, confirmHostChange, setHiddenCount, showSettings, setSettingsFeaturePending,
         setHarnessBusy(reason) {
           harnessReason = reason;
           setShortcutReason(settingsReason);

@@ -98,7 +98,11 @@ module TnextServerViews
               ""
             end
     actions = [button("refresh", "Refresh", "refresh")]
-    actions << button("restart", "Restart server") if server["restartable"]
+    if server["restartable"]
+      actions << button("restart", "Restart server")
+    elsif server["local"]
+      actions << '<button type="button" disabled>Restart server</button><small>This host does not support restart.</small>'
+    end
     actions << button("update", "Update Tycho") if server.dig("update", "available")
     unless server["local"]
       actions += [button("identity", "Edit identity"), button("token", "Edit token"),

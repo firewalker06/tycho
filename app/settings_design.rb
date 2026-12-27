@@ -520,6 +520,11 @@ module TnextSettingsDesign
       background: var(--ds-background-surface);
     }
     #settings-view .server-menu button { text-align: start; font-size: var(--ds-font-size-2); text-transform: uppercase; }
+    #settings-view .server-menu small {
+      padding: 0 var(--ds-space-2) var(--ds-space-2);
+      color: var(--ds-text-muted);
+      font-size: var(--ds-font-size-2);
+    }
     #settings-view .server-add-fields {
       display: grid;
       grid-template-columns: minmax(0, .45fr) minmax(0, 1fr) minmax(0, .6fr);

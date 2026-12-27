@@ -163,7 +163,11 @@ class TnextUI
                 <form method="dialog">
                   <h2 id="shell-host-title"></h2>
                   <p id="shell-host-message" role="status"></p>
-                  <div><button value="cancel">Cancel</button><button type="button" id="shell-host-confirm"></button></div>
+                  <div>
+                    <button value="cancel">Cancel</button>
+                    <button type="button" id="shell-host-confirm"></button>
+                    <button type="button" id="shell-host-reconnect" hidden>Reconnect</button>
+                  </div>
                 </form>
               </dialog>
               <form id="auth" method="post" hidden>
@@ -708,7 +712,7 @@ class TnextUI
         },
         settings() {
           const settings = byId("settings-view");
-          mountConnectedServers(requestTask);
+          mountConnectedServers(requestTask, shell.confirmHostChange);
           const refreshCatalogs = mountHarnessSettings(requestTask, settings, shell.setHarnessBusy);
           mountConfigurationSettings(requestTask, settings);
           const refreshPush = mountPushSettings(settings, requestTask);

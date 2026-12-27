@@ -4,22 +4,41 @@ module TnextServerBrowser
   SCRIPT = <<~'JS'
     const peerTokenStore = "hq.remote.serverTokens";
 
-    async function applyHostChange(request, action, instance) {
-      await request(action === "restart" ? "/server/restart" : "/update", { method: "POST", body: "{}" });
+    function reloadHost() {
+      const url = new URL(location.href);
+      url.searchParams.set("restart", Date.now());
+      location.replace(url);
+    }
+
+    async function applyHostChange(request, action, instance, waiting) {
+      const restart = action === "restart";
+      const result = await request(restart ? "/server/restart" : "/update", {
+        method: "POST", body: JSON.stringify(restart ? { instance } : {}),
+        promptForToken: !restart, redirect: "error"
+      });
+      if (result?.restarting !== true) throw Error("The host did not confirm the request.");
+      waiting?.();
       if ("caches" in window) await caches.keys().then(keys => Promise.all(keys.map(key => caches.delete(key)))).catch(() => {});
-      for (let attempt = 0; attempt < 40; attempt++) {
+      const deadline = performance.now() + 20000;
+      while (performance.now() < deadline) {
         await new Promise(resolve => setTimeout(resolve, 500));
+        const remaining = Math.floor(deadline - performance.now());
+        if (remaining <= 0) break;
         let server;
-        try { server = (await request("/setup/summary", { signal: AbortSignal.timeout(2000) })).setup?.server; }
-        catch { continue; }
+        try {
+          server = (await request("/setup/summary", {
+            signal: AbortSignal.timeout(Math.min(remaining, 2000)), promptForToken: !restart
+          })).setup?.server;
+        } catch (error) {
+          if (error.status === 401 || error.status === 403) throw error;
+          continue;
+        }
         if (server?.instance && server.instance !== instance) {
-          const url = new URL(location.href);
-          url.searchParams.set("restart", Date.now());
-          location.replace(url);
+          reloadHost();
           return;
         }
       }
-      throw Error("The host did not reconnect.");
+      throw Error("The host did not reconnect within 20 seconds.");
     }
 
     function browserPeerTokens() {
@@ -149,7 +168,7 @@ module TnextServerBrowser
   JS
 
   SETTINGS = <<~'JS'
-    function mountConnectedServers(request) {
+    function mountConnectedServers(request, confirmHostChange) {
       const settings = document.getElementById("settings-view");
       let saving = false;
       let lastList;
@@ -211,17 +230,14 @@ module TnextServerBrowser
         throw Error("The peer did not reconnect.");
       }
 
-      async function lifecycle(view, row, action, key, path, name) {
+      async function updateServer(view, row, key, path, name) {
         const host = key === "local";
-        const verb = action === "restart" ? "Restart" : "Update";
-        const label = action === "restart" ? "Restart server" : "Update Tycho";
         const target = host ? "this host" : name;
-        const title = verb + " " + target + "?";
-        if (!await confirmAction(view, title, "The connection will pause while the server starts again.", label)) return;
-        say(view, action === "restart" ? "Restarting " + target + "…" : "Updating " + target + "…");
+        if (!await confirmAction(view, "Update " + target + "?", "The connection will pause while the server starts again.", "Update Tycho")) return;
+        say(view, "Updating " + target + "…");
         const instance = row.dataset.instance;
         if (host) {
-          await applyHostChange(request, action, instance);
+          await applyHostChange(request, "update", instance);
         } else {
           await post(path + "/update");
           await waitForPeer(path, key, instance);
@@ -263,6 +279,10 @@ module TnextServerBrowser
           form.querySelector("input").focus();
           return;
         }
+        if (action === "restart") {
+          confirmHostChange(action, row.dataset.instance);
+          return;
+        }
         saving = true;
         try {
           if (action === "copy") {
@@ -286,9 +306,9 @@ module TnextServerBrowser
             removeBrowserPeerToken(key);
             closeForms(view);
             say(view, "Token saved on the host.");
-          } else if (action === "restart" || action === "update") await lifecycle(view, row, action, key, path, name);
+          } else if (action === "update") await updateServer(view, row, key, path, name);
           await loadList(view, action !== "copy");
-        } catch (error) { say(view, (action === "update" ? "Update failed. " : action === "restart" ? "Restart failed. " : "") + error.message); }
+        } catch (error) { say(view, (action === "update" ? "Update failed. " : "") + error.message); }
         finally { saving = false; }
       });
 
