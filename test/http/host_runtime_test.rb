@@ -208,36 +208,49 @@ def expect_startup_failure(command, state, message, token_file = nil)
   end
 end
 
+def update_prompt_defaults(app, defaults)
+  catalog = File.join(app, "managed_prompts.rb")
+  source = File.read(catalog)
+  defaults.each do |key, value|
+    source.sub!(/^    "#{key}" => .+,$/, "    #{key.dump} => #{value.dump},")
+  end
+  File.write(catalog, source)
+end
+
 def verify_prompt_defaults(entry, state)
   path = "/settings/managed-prompts"
   read = lambda do |port|
     expect_response("managed prompts", request(port, path), 200, JSON_TYPE).fetch("managed_prompts")
   end
-  save = lambda do |port, revision, prompts|
+  save = lambda do |port, revision, prompts, status = 200|
     body = JSON.generate("revision" => revision, "prompts" => prompts)
     response = request(port, path, method: Net::HTTP::Patch, body: body)
-    expect_response("save managed prompts", response, 200, JSON_TYPE).fetch("managed_prompts")
+    expect_response("save managed prompts", response, status, JSON_TYPE)
   end
   overrides = { "resume" => "Continue here.", "delegated_reports" => "Child results" }
-  with_server([RbConfig.ruby, entry], state, access: "anonymous loopback") do |port|
+  edited = with_server([RbConfig.ruby, entry], state, access: "anonymous loopback") do |port|
+    save.call(port, read.call(port).fetch("revision"), overrides).fetch("managed_prompts")
+  end
+
+  # Only the hidden default changes. The open editor still has the old text and revision.
+  app = File.join(File.dirname(state), "updated-app")
+  FileUtils.cp_r(File.dirname(entry), app)
+  command = [RbConfig.ruby, File.join(app, "server.rb")]
+  update_prompt_defaults(app, "resume" => "Changed resume default")
+  with_server(command, state, access: "anonymous loopback") do |port|
+    save.call(port, edited.fetch("revision"), { "resume" => edited.dig("defaults", "resume") }, 409)
     current = read.call(port)
-    edited = save.call(port, current.fetch("revision"), overrides)
-    save.call(port, edited.fetch("revision"), "resume" => current.dig("defaults", "resume"))
+    raise "Stale reset changed the prompts" unless current.fetch("prompts") == edited.fetch("prompts")
+    raise "Missing changed default" unless current.dig("defaults", "resume") == "Changed resume default"
+    save.call(port, current.fetch("revision"), "resume" => current.dig("defaults", "resume"))
   end
   stored = TnextStateFixture.open(state).read("settings", "managed-prompts")
   raise "Expected only the remaining override" unless stored == overrides.except("resume")
 
   # Restart the same database with a new version of the prompt catalog.
-  app = File.join(File.dirname(state), "updated-app")
-  FileUtils.cp_r(File.dirname(entry), app)
-  catalog = File.join(app, "managed_prompts.rb")
-  source = File.read(catalog)
   defaults = { "resume" => "New resume default", "delegated_reports" => "New report default" }
-  defaults.each do |key, value|
-    source.sub!(/^    "#{key}" => .+,$/, "    #{key.dump} => #{value.dump},")
-  end
-  File.write(catalog, source)
-  with_server([RbConfig.ruby, File.join(app, "server.rb")], state, access: "anonymous loopback") do |port|
+  update_prompt_defaults(app, defaults)
+  with_server(command, state, access: "anonymous loopback") do |port|
     current = read.call(port)
     defaults.each do |key, value|
       raise "Expected updated default for #{key}" unless current.dig("defaults", key) == value
