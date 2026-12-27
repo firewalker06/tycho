@@ -20,7 +20,10 @@ class TnextServerLifecycle
       "update" => { "available" => @restart_enabled && updater_available? } }
   end
 
-  def request(action)
+  def request(action, instance = nil)
+    if instance && instance != @instance
+      raise TnextConnectedServers::Error.new(409, "The host has changed. Reconnect before restarting.")
+    end
     unless @restart_enabled && (action == "restart" || updater_available?)
       raise TnextConnectedServers::Error.new(409, "#{action.capitalize} is unavailable on this host.")
     end

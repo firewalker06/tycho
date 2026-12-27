@@ -31,7 +31,8 @@ module TnextConnectedServerRoutes
       catalog = TnextAgentCatalog.new(catalog_path, runs)
       write_json(client, 200, catalog_response(path, peers, lifecycle, catalog))
     elsif method == "POST" && ["/server/restart", "/update"].include?(path)
-      write_json(client, 202, lifecycle.request(path.split("/").last), "Clear-Site-Data: \"cache\"\r\n")
+      instance = optional_fields(client, request)["instance"] if path == "/server/restart"
+      write_json(client, 202, lifecycle.request(path.split("/").last, instance), "Clear-Site-Data: \"cache\"\r\n")
     elsif method == "POST" && path == "/servers"
       peer = peers.add(fields(client, request))
       write_json(client, 201, { "server" => peer, "servers" => peers.metadata })

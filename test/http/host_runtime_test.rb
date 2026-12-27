@@ -168,9 +168,13 @@ def assert_protected(port, state, catalog, expected, shell)
   { "no header" => nil, "invalid bearer token" => "Bearer #{wrong}",
     "invalid bare token" => wrong, "wrong scheme" => "Basic #{TOKEN}" }.each do |label, header|
     expect_response(label, request(port, "/projects", authorization: header), 401, JSON_TYPE, unauthorized)
+    expect_response("restart with #{label}", request(port, "/server/restart", authorization: header,
+                    method: Net::HTTP::Post, body: "{}"), 401, JSON_TYPE, unauthorized)
   end
   expect_response("token in query", request(port, "/projects?token=#{TOKEN}"), 401, JSON_TYPE, unauthorized)
   expect_response("non-GET shell needs auth", request(port, "/ui", method: Net::HTTP::Post), 401, JSON_TYPE, unauthorized)
+  expect_response("restart disabled", request(port, "/server/restart", authorization: valid,
+                  method: Net::HTTP::Post, body: "{}"), 409, JSON_TYPE)
   expect_response("authorized unknown route", request(port, "/missing", authorization: valid), 404, JSON_TYPE, { "error" => "Not found" })
   expect_response("project list", request(port, "/projects", authorization: valid), 200, JSON_TYPE, expected)
   expect_response("valid bare token", request(port, "/projects", authorization: TOKEN), 200, JSON_TYPE, expected)

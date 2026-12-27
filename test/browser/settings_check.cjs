@@ -464,6 +464,12 @@ async function settingsMenu(page, vm) {
   assert.match(await restart.innerText(), /This host does not support restart/);
   await page.keyboard.press("Escape");
   assert(await more.evaluate(node => document.activeElement === node));
+  await page.getByRole("button", { name: "Servers", exact: true }).click();
+  const host = page.locator('[data-server-row="local"]');
+  await host.getByLabel("Host actions", { exact: true }).click();
+  assert(await host.getByRole("button", { name: "Restart server", exact: true }).isDisabled());
+  await host.getByText("This host does not support restart.").waitFor();
+  await page.keyboard.press("Escape");
   await more.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
@@ -516,10 +522,26 @@ async function settingsMenu(page, vm) {
   await dialog.getByRole("button", { name: "Restart server" }).click();
   await dialog.getByText("Fixture restart").waitFor();
   assert.equal(requests.filter(path => path === "/server/restart").length, 1);
+  assert(await dialog.getByRole("button", { name: "Reconnect" }).isVisible());
+  assert.equal(await dialog.getByRole("button", { name: "Restart server" }).count(), 0);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.route("**/server/restart", route => route.fulfill({ status: 202, json: { restarting: true } }));
+  await more.click();
+  await restart.click();
+  await dialog.getByRole("button", { name: "Restart server" }).click();
+  await dialog.getByText("Waiting for Host to reconnect…").waitFor();
+  // Advance the deadline while the fixture keeps returning the original host.
+  await page.evaluate(() => {
+    const now = performance.now.bind(performance);
+    performance.now = () => now() + 21000;
+  });
+  await dialog.getByText(/did not reconnect within 20 seconds/).waitFor();
   await page.unroute("**/setup/summary");
   await page.unroute("**/server/restart");
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-  await use("Recheck status", "/ui/fragments/settings");
+  await dialog.getByRole("button", { name: "Reconnect" }).click();
+  await page.waitForURL(/\/ui\?restart=\d+#settings$/);
+  await page.locator(".settings-section-nav").waitFor();
+  assert.equal(requests.filter(path => path === "/server/restart").length, 2);
   await more.click();
   await restart.getByText("This host does not support restart").waitFor();
   assert(await restart.isDisabled());

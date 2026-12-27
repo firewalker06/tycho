@@ -1,4 +1,4 @@
-const { readCatalog, writeAgent, writeCatalog } = require("../support/local_state.cjs");
+const { readAgent, readCatalog, writeAgent, writeCatalog } = require("../support/local_state.cjs");
 const assert = require("node:assert/strict");
 const { spawn } = require("node:child_process");
 const { randomUUID } = require("node:crypto");
@@ -121,7 +121,7 @@ async function check(browser, mode, executable, width, height) {
     assert.equal(creation.status, 201);
     const { agent } = await creation.json();
     const recordName = path.join("agent-runs", agent.key + ".json");
-    const saved = JSON.parse(fs.readFileSync(path.join(host.root, recordName), "utf8"));
+    const saved = JSON.parse(readAgent(path.join(host.root, recordName)));
     const peerRecord = path.join(peer.root, recordName);
     fs.mkdirSync(path.dirname(peerRecord), { mode: 0o700 });
     const waitingRun = randomUUID();
@@ -136,6 +136,13 @@ async function check(browser, mode, executable, width, height) {
     peerCatalog.projects.push({ key: "other", name: "Empty peer workspace", path: peer.workspace });
     writeCatalog(peerCatalogFile, JSON.stringify(peerCatalog));
     await peer.start(first);
+    const protectedHost = await (await peer.api("/setup/summary")).json();
+    const unauthorized = await fetch(peer.base + "/server/restart", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ instance: protectedHost.setup.server.instance }),
+    });
+    assert.equal(unauthorized.status, 401);
+    assert.equal((await (await peer.api("/setup/summary")).json()).setup.server.instance, protectedHost.setup.server.instance);
 
     const page = await context.newPage();
     page.on("pageerror", error => console.error("Fixture page error:", error.message));
@@ -196,7 +203,7 @@ async function check(browser, mode, executable, width, height) {
     await row.getByText("peer-fixture", { exact: true }).waitFor();
     await status(row, "Server token configured");
     assert.equal(JSON.stringify(await catalog()).includes(first), false);
-    const privateFile = path.join(host.root, "connected-servers.json");
+    const privateFile = path.join(host.root, "state.sqlite3");
     assert.equal(fs.statSync(privateFile).mode & 0o777, 0o600);
 
     await action(row, "Peer", "Edit identity");
@@ -343,16 +350,41 @@ async function check(browser, mode, executable, width, height) {
     const updatedHost = (await metadata())[0].instance;
     assert.notEqual(updatedHost, originalHost);
     assert.equal(count(host), 2);
+    const restartDialog = page.locator("#shell-host-dialog");
+    const restart = label("Restart server", restartDialog);
+    const restarts = [];
+    page.on("request", request => {
+      if (request.url() === host.base + "/server/restart") restarts.push(request.postDataJSON());
+    });
+    const stale = await host.api("/server/restart", "POST", { instance: originalHost });
+    assert.equal(stale.status, 409);
+    assert.equal((await metadata())[0].instance, updatedHost);
+    await action(hostRow, "Host", "Restart server");
+    await restartDialog.getByText("Restart Host?").waitFor();
+    await restartDialog.getByText(/connection will close briefly/).waitFor();
+    await label("Cancel", restartDialog).click();
+    assert.deepEqual(restarts, []);
     await action(hostRow, "Host", "Restart server");
     const previousLocation = page.url();
     const reloaded = page.waitForURL(url => url.hash === "#settings" && url.href !== previousLocation);
-    await label("Restart server", confirm).click();
+    await restart.evaluate(button => { button.click(); button.click(); });
+    await restartDialog.getByText("Waiting for Host to reconnect…").waitFor();
+    assert(await restart.isDisabled());
+    await page.keyboard.press("Escape");
+    assert(await restartDialog.isVisible());
     await retry(async () => (await metadata())[0].instance !== updatedHost, "Host was not replaced");
     await reloaded;
     await page.waitForLoadState();
     await status(row, "Online");
     assert.equal(count(host), 2);
     assert.equal(new URL(page.url()).hash, "#settings");
+    assert.deepEqual(restarts, [{ instance: updatedHost }]);
+    await page.goto(host.base + "/ui#agents");
+    const restored = page.getByRole("link", { name: "Host Agent", exact: true });
+    await restored.waitFor();
+    assert.equal(await restored.getAttribute("href"), "#agent/" + agent.key);
+    await page.goto(host.base + "/ui#settings");
+    await status(row, "Online");
 
     await peer.stop();
     await action(row, "Lab Peer", "Forget cached data");
