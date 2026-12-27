@@ -538,6 +538,7 @@ module TnextTaskViews
         const draftBackups = new Map();
         const readingDraftBackups = new Map();
         const draftSaveWarning = "The browser could not save the full draft for reload. Keep this page open to keep your draft.";
+        const discardWarning = "The browser could not discard this draft. Try again.";
         let draftExpiryTimer;
         const draftStorage = window.TnextDraftAttachments;
         const discardDraft = byId("task-discard-draft");
@@ -1300,6 +1301,7 @@ module TnextTaskViews
               skills: skills.snapshot(), review_context: reviewContext, focus: composer.contains(document.activeElement) ? document.activeElement.id : "" };
             void Promise.resolve(writeDraftMetadata(key, value)).then(saved => {
               if (currentAgentKey() !== key || draftStamp !== value.stamp) return;
+              if (byId("task-upload-error").textContent === discardWarning) return;
               if (!saved && value.file_count) stagedFiles.showError(draftSaveWarning);
               else if (saved && byId("task-upload-error").textContent === draftSaveWarning) stagedFiles.showError("");
             });
@@ -1370,6 +1372,7 @@ module TnextTaskViews
         }
 
         function changeDraft(touchFiles = true) {
+          if (byId("task-upload-error").textContent === discardWarning) stagedFiles.showError("");
           draftStamp = crypto.randomUUID();
           const key = currentAgentKey();
           const state = draftFiles.get(key);
@@ -1400,17 +1403,28 @@ module TnextTaskViews
           discardKey = null;
           if (!key || currentAgentKey() !== key || discardConfirmation.returnValue !== "discard") return;
           speech.finish({ focus: false });
-          const state = { count: 0, revision: (draftFiles.get(key)?.revision || 0) + 1, discarding: true };
-          draftFiles.set(key, state);
-          // An empty draft can occupy more space than an older session record.
-          const sessionCleared = clearDraftSession(key);
-          draftBackups.set(key, null);
+          const previous = draftFiles.get(key);
+          if (!previous?.count || previous.discarding) return;
+          previous.discarding = true;
+          const state = { count: 0, revision: (previous.revision || 0) + 1 };
           showControls();
           // A reload can interrupt the queued delete and restore the old backup.
-          await draftStorage.remove(key, draftFileFields(state), { discarded: true, sessionCleared });
-          state.discarding = false;
+          const confirmed = await draftStorage.remove(key, draftFileFields(state), {
+            discarded: true, clearSession: () => draftFiles.get(key) === previous && clearDraftSession(key)
+          });
+          previous.discarding = false;
+          if (draftFiles.get(key) !== previous) return;
+          if (!confirmed) {
+            if (currentAgentKey() === key) {
+              showControls();
+              stagedFiles.showError(discardWarning);
+            }
+            return;
+          }
+          draftFiles.set(key, state);
+          draftBackups.set(key, null);
           stagedFiles.clear(key);
-          if (currentAgentKey() !== key || draftFiles.get(key) !== state) return;
+          if (currentAgentKey() !== key) return;
           turnPrompt.value = "";
           reviewContext = [];
           showReviewContext();
@@ -1822,7 +1836,7 @@ module TnextTaskViews
           if (composer.hidden && editorKey) closeEditor(false);
           send.disabled = disabled || checkingDraft || Boolean(files?.restoring);
           stagedFiles.render(checkingDraft ? undefined : key, send.disabled, submission, files?.id);
-          discardDraft.hidden = !files?.count && !discarding;
+          discardDraft.hidden = !files?.count;
           discardDraft.disabled = disabled || checkingDraft;
           const missingCount = files?.missing?.count;
           const warning = files?.restoring ? "Restoring attached files…" : missingCount
