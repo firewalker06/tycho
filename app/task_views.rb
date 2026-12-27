@@ -59,8 +59,8 @@ module TnextTaskViews
                 </div>
                 <details id="task-advanced" hidden>
                   <summary>Advanced <small id="task-advanced-label"></small></summary>
-                  <label>Response style <select name="response_style_mode" aria-describedby="task-style-help"></select></label>
-                  <small id="task-style-help">Global uses the response style from Settings.</small>
+                  <div class="task-advanced-fields"><div><label>Response style <select name="response_style_mode" aria-describedby="task-style-help"></select></label>
+                  <small id="task-style-help">Global uses the response style from Settings.</small></div></div>
                 </details>
               </div>
             </fieldset>
@@ -377,7 +377,12 @@ module TnextTaskViews
     #task-full-entry #task-options-button span::before { content: "▸"; font-size: 16px; }
     #task-full-entry #task-options-button[aria-expanded="true"] span::before { content: "▾"; }
     #task-full-entry #task-options, #task-full-entry #task-advanced { padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
-    #task-full-entry #task-runtime-options { margin-top: 12px; }
+    .task-advanced-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .task-advanced-fields #task-runtime-options, .task-advanced-fields .task-execution-fields { display: contents; }
+    .task-advanced-fields #task-custom-model { order: 1; }
+    .task-advanced-fields > div:first-child, .task-advanced-fields .task-execution-fields > label {
+      min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: 8px;
+    }
     #task-full-entry #task-advanced-label { margin-inline-start: 6px; color: var(--muted); }
     #task-full-entry .task-workspace { margin: 4px 0; }
     #task-full-entry .task-form-footer { justify-content: end; padding-inline: 0; }
@@ -412,7 +417,7 @@ module TnextTaskViews
       #task-form { height: 100%; }
       .task-form-heading { padding-top: max(16px, var(--top, 0px)); }
       .task-form-body { flex: 1; }
-      .task-execution-fields { grid-template-columns: 1fr; }
+      .task-execution-fields, .task-advanced-fields { grid-template-columns: 1fr; }
       #task-options :is(select, input) { font-size: 16px; }
       .task-form-footer { flex-direction: column; align-items: stretch; padding-bottom: max(24px, var(--bottom, 0px)); }
       .task-form-footer small { text-align: center; }
@@ -458,7 +463,8 @@ module TnextTaskViews
       newProject.addEventListener("click", () => menuOpen(false));
       document.addEventListener("keydown", event => {
         if (event.key !== "c" || event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented ||
-            menu.hidden || document.querySelector("dialog:modal") || switcherOpen() ||
+            (menu.hidden && !document.getElementById("project-new-agent")?.getClientRects().length) ||
+            document.querySelector("dialog:modal") || switcherOpen() ||
             event.target.closest?.("input, textarea, select, [contenteditable]")) return;
         event.preventDefault();
         menuOpen(false);
@@ -828,7 +834,7 @@ module TnextTaskViews
           prompt.setAttribute("enterkeyhint", full ? "enter" : "send");
           if (full) {
             fullEntry.append(form);
-            advanced.append(runtimeOptions);
+            advanced.querySelector(".task-advanced-fields").append(runtimeOptions);
             fullEntry.hidden = false;
           } else {
             dialog.append(form);
@@ -962,6 +968,8 @@ module TnextTaskViews
         });
         const conversation = window.TnextConversationBrowser.mount({ fragment, request, readingChanged: scheduleReading });
         const agentRoute = hash => {
+          const review = workspaceReviewRoute(hash);
+          if (review) return { key: review.key, review: true };
           const attachment = attachments.route(hash);
           if (attachment) return attachment;
           const parts = hash.match(/^#agent\/([^/]+)(\/summary(?:\/([^/]+))?)?$/);
@@ -1514,7 +1522,12 @@ module TnextTaskViews
         }
 
         function revealReviewDraft() {
-          if (!focusDraftKey || focusDraftKey !== currentAgentKey() || composer.hidden) return;
+          if (!focusDraftKey) return;
+          if (location.hash !== agentHash(focusDraftKey)) {
+            focusDraftKey = "";
+            return;
+          }
+          if (focusDraftKey !== currentAgentKey() || composer.hidden) return;
           panels.showConversation();
           if (!turnPrompt.getClientRects().length) return;
           focusDraftKey = "";
@@ -1690,9 +1703,10 @@ module TnextTaskViews
             if (contextAttempt?.key !== key || contextAttempt?.action !== action) {
               contextAttempt = { key, action, id: crypto.randomUUID() };
             }
-            body = { archive_source: true, context_handoff: action === "handoff", start: action === "handoff", client_request_id: contextAttempt.id };
+            const archiveSource = fragment.querySelector("[data-context-pressure]")?.dataset.archiveSource === "true";
+            body = { archive_source: archiveSource, context_handoff: action === "handoff", start: action === "handoff", client_request_id: contextAttempt.id };
             const schedule = fragment.firstElementChild?.dataset.scheduleKey;
-            if (schedule) Object.assign(body, { replace_schedule_target: true, expected_schedule_key: schedule });
+            if (archiveSource && schedule) Object.assign(body, { replace_schedule_target: true, expected_schedule_key: schedule });
           }
           if (action === "clear" || action === "retry") target = source + "/context-replacement-recovery/" + action;
           contextPending = true;
@@ -1732,19 +1746,6 @@ module TnextTaskViews
           } finally {
             button.removeAttribute("aria-busy");
           }
-        });
-        fragment.addEventListener("keydown", event => {
-          const menu = event.target.closest(".task-context-menu[open]");
-          if (event.key !== "Escape" || !menu) return;
-
-          event.preventDefault();
-          event.stopPropagation();
-          menu.open = false;
-          menu.querySelector("summary").focus({ preventScroll: true });
-        });
-        document.addEventListener("pointerdown", event => {
-          const menu = fragment.querySelector(".task-context-menu[open]");
-          if (menu && !menu.contains(event.target)) menu.open = false;
         });
         headerAction("[data-agent-archive]").addEventListener("click", () => {
           closeHeaderActions();

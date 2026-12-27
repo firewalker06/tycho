@@ -48,7 +48,7 @@ module TnextMessageAttachments
     return prompt if items.empty?
 
     context = items.map { |item| "- file #{item['title']}: #{item['path']}" }
-    heading = "Attachments are available as files or links. Use the targets below when you need to inspect them:"
+    heading = @prompts.render("attachment_guidance")
     [prompt, "", heading, *context].join("\n")
   end
 end

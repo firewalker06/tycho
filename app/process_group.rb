@@ -11,15 +11,15 @@ module TnextProcessGroup
     RUBY_ENGINE == "ruby" && windows?
   end
 
-  def self.spawn(command, output, errors, directory = nil)
+  def self.spawn(command, output, errors, directory = nil, input = File::NULL)
     if windows_ruby?
-      options = { in: File::NULL, out: output, err: errors, new_pgroup: true }
+      options = { in: input, out: output, err: errors, new_pgroup: true }
       options[:chdir] = directory if directory
       Process.spawn(*command, options)
     elsif directory
-      Process.spawn(*command, chdir: directory, in: File::NULL, out: output, err: errors, pgroup: true)
+      Process.spawn(*command, chdir: directory, in: input, out: output, err: errors, pgroup: true)
     else
-      Process.spawn(*command, in: File::NULL, out: output, err: errors, pgroup: true)
+      Process.spawn(*command, in: input, out: output, err: errors, pgroup: true)
     end
   rescue ArgumentError => error
     raise IOError, error.message

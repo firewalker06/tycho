@@ -135,6 +135,7 @@ module TnextAgentLifecycle
       end
       current
     end
+    @hooks.publish("agent.updated", updated, updated.slice("name", "workspace", "template_key", "agent", "model", "reasoning_effort"))
     agent_with_links(updated, projects)
   end
 
@@ -148,6 +149,14 @@ module TnextAgentLifecycle
     end
     archive = lifecycle_flag?(body["archive_source"])
     start = lifecycle_flag?(body["start"])
+    confirmed = lifecycle_flag?(body["archive_unresolved_inquiry"])
+    token = body["expected_work_token"]
+    if confirmed || token
+      unless confirmed && archive && !start && !body.key?("context_handoff")
+        raise TnextAgentRuns::RequestError.new(409, "Confirmation applies only to Clone and archive.")
+      end
+      raise TnextAgentRuns::RequestError.new(400, "Missing archive work confirmation") if token.to_s.empty?
+    end
     fingerprint = Digest::SHA256.hexdigest(JSON.generate(body.sort.to_h))
     previous = nil
     created = with_state(key) do |current|
@@ -161,10 +170,7 @@ module TnextAgentLifecycle
         finish_saved_clone(previous, current)
       else
         require_writable_session(current)
-        if archive && (TnextAgentRunHistory::ACTIVE_PHASES.include?(current["phase"]) ||
-            archive_work_pending?(current))
-          raise TnextAgentRuns::RequestError.new(409, "Stop the agent and resolve queued work before clone and archive")
-        end
+        check_clone_archive(current, token) if archive
         project = project_for(projects, current["project_key"])
         options = saved_settings(current, body, project)
         workspace = current["workspace"].to_s
@@ -178,10 +184,15 @@ module TnextAgentLifecycle
         build_agent_record(options.merge("workspace" => workspace), project, "", nil, start).tap do |target|
           target.merge!("clone_source" => key, "clone_request_id" => request_id, "clone_fingerprint" => fingerprint)
           target["clone_pending"] = true if archive
+          target["clone_work_token"] = token if confirmed
           save_record(target)
           finish_saved_clone(target, current)
         end
       end
+    end
+    unless previous
+      fields = created.slice("name", "agent", "model", "reasoning_effort").merge("source_agent_key" => key)
+      @hooks.publish("agent.cloned", created, fields)
     end
     public_target = agent_with_links(reconcile(created), projects)
     { "agent" => public_target, "source_agent_key" => key, "archived" => archive }
@@ -191,17 +202,25 @@ module TnextAgentLifecycle
     %w[true yes on 1].include?(value.to_s.downcase)
   end
 
+  def check_clone_archive(source, token)
+    if token && (token != archive_work_token(source) || !current_inquiry(source))
+      raise TnextAgentRuns::RequestError.new(409, "Source work changed. Review the inquiry again.")
+    end
+    if source["archived"] || source["archive_requested_at"] || TnextAgentRunHistory::ACTIVE_PHASES.include?(source["phase"]) ||
+        archive_work_pending?(source, token)
+      raise TnextAgentRuns::RequestError.new(409, "Stop the agent and resolve queued work before clone and archive")
+    end
+  end
+
   def finish_saved_clone(target, source)
     if target["clone_pending"]
       unless source["archived"] && source["archive_replacement"] == target["key"]
-        if source["archived"] || TnextAgentRunHistory::ACTIVE_PHASES.include?(source["phase"]) ||
-            archive_work_pending?(source)
-          raise TnextAgentRuns::RequestError.new(409, "Source work changed before clone and archive")
-        end
+        check_clone_archive(source, target["clone_work_token"])
         source["archive_replacement"] = target["key"]
         archive_record(source, nil)
       end
       target.delete("clone_pending")
+      target.delete("clone_work_token")
       save_record(target)
     end
     target
@@ -309,8 +328,8 @@ module TnextAgentLifecycle
     queue_entries(record).select { |entry| queue_visible?(entry) }
   end
 
-  def archive_work_pending?(record)
-    current_inquiry(record) || pending_inquiry_answer(record) ||
+  def archive_work_pending?(record, confirmed = nil)
+    (!confirmed && current_inquiry(record)) || pending_inquiry_answer(record) ||
       archive_pending_entries(record).any? { |entry| entry["source"] != "delegation_callback" }
   end
 
@@ -344,6 +363,7 @@ module TnextAgentLifecycle
     record["archived"] = true
     record["archived_at"] = timestamp
     advance(record)
+    @hooks.publish("agent.deleted", record, "name" => record["name"])
   end
 
   def commit_archive(key, token)

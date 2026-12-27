@@ -18,6 +18,9 @@ require_relative "agent_run_platform"
 require_relative "project_defaults"
 require_relative "project_catalog"
 require_relative "response_style"
+require_relative "managed_prompts"
+require_relative "agent_hooks"
+require_relative "skills"
 require_relative "agent_run_history"
 require_relative "agent_run_metrics"
 require_relative "agent_context"
@@ -58,12 +61,6 @@ class TnextAgentRuns
   MAX_PROMPT = 128 * 1024
   MAX_RESULT = 64 * 1024
   MAX_EVENT = 512 * 1024
-  FIRST_TITLE_GUIDANCE = "For this first prompt only, you may return agent_title_suggestion in the structured result. " \
-    "Use a short task name: at most 3 words and fewer than 40 characters. " \
-    "Return null or omit the field if no name is suitable."
-  LATER_TITLE_GUIDANCE = "Return agent_title_suggestion only if the user asks to change this agent's title. " \
-    "Use at most 3 words and fewer than 40 characters. Only a default title can change; " \
-    "an existing custom title is preserved. Otherwise return null or omit the field."
 
   class RequestError < StandardError
     attr_reader :status, :rejected, :details
@@ -85,12 +82,14 @@ class TnextAgentRuns
     end
   end
 
-  attr_reader :harnesses, :result_schema, :logs
+  attr_reader :harnesses, :result_schema, :logs, :hooks
 
   def initialize(state_dir, codex_path, worker_command)
     raise ArgumentError, "Agent runs require an existing private state directory" unless directory_available?(state_dir)
 
     @state = TnextLocalState.new(state_dir)
+    @prompts = TnextManagedPrompts.new(@state)
+    @hooks = TnextAgentHooks.new(state_dir)
     @logs = TnextStateLogs.new(state_dir)
     @catalog_path = File.join(state_dir, "catalog.json")
     @response_style = TnextResponseStyle.new(state_dir)
@@ -143,6 +142,11 @@ class TnextAgentRuns
 
   # The transport authenticates and parses the request before it calls this method.
   def dispatch(method, path, body, projects, query, schedules = nil)
+    if method == "POST" && path.end_with?("/clone") && body.is_a?(Hash) &&
+        (body.key?("context_handoff") || body["replace_schedule_target"] == true) &&
+        (body.key?("archive_unresolved_inquiry") || body.key?("expected_work_token"))
+      raise RequestError.new(409, "Confirmation applies only to Clone and archive.")
+    end
     return nil unless TnextAgentRuns.handles?(method, path)
 
     parts = path.split("/")
@@ -152,13 +156,16 @@ class TnextAgentRuns
       if body["replace_schedule_target"] == true && schedules
         return [201, schedules.replace_scheduled_context(source, body, projects)]
       end
-      if body["archive_source"] == true && schedules
+      if schedules && body["archive_source"] == true
         schedules.require_context_archive_safe(source["key"])
-        if schedules.schedule_for_agent(source["key"], source["project_key"])
-          raise RequestError.new(409, "A schedule target replacement requires the expected schedule key.")
-        end
       end
-      return [201, with_lifecycle_lock { clone_context(source, body, projects) }]
+      if schedules && (body["context_handoff"] == true || body["archive_source"] == true)
+        schedule = schedules.schedule_for_agent(source["key"], source["project_key"])
+      end
+      if schedule && body["archive_source"] == true
+        raise RequestError.new(409, "A schedule target replacement requires the expected schedule key.")
+      end
+      return [201, with_lifecycle_lock { clone_context(source, body, projects, schedule && schedule["key"]) }]
     end
     if TnextAgentLifecycle.lifecycle_route?(method, parts)
       return lifecycle_request(method, parts, body, projects, schedules)
@@ -706,7 +713,8 @@ class TnextAgentRuns
       # worker stays in its own group to keep the group ID reserved.
       Signal.trap("TERM") {}
     end
-    TnextAgentRunPlatform.with_worker_lock(run_file(key, "run.lock"), inherited_fd) do |lock|
+    claimed = nil
+    completed = TnextAgentRunPlatform.with_worker_lock(run_file(key, "run.lock"), inherited_fd) do |lock|
       claimed = with_state(key) do |record|
         if record && record["phase"] == "pending" && record["current_run_id"] == run_id
           # Commit the claim before starting the provider. A lost worker must never replay it.
@@ -715,17 +723,20 @@ class TnextAgentRuns
           record
         end
       end
-      if claimed
-        begin
-          execute(claimed, lock)
-        rescue StandardError => error
-          warn "#{error.class}: #{error.message}"
-          fail_turn(key)
-        ensure
-          @logs.capture(worker_log(key, run_id), finished: true)
-        end
+      next unless claimed
+
+      begin
+        execute(claimed, lock)
+      rescue StandardError => error
+        warn "#{error.class}: #{error.message}"
+        fail_turn(key)
       end
     end
+    # Handlers can wait or submit a follow-up. They must not hold the provider's run lock.
+    finalize_hooks(completed) if completed && completed["current_run_id"] == run_id && completed["finished_at"]
+    @hooks.drain
+  ensure
+    @logs.capture(worker_log(key, run_id), finished: true) if claimed
   end
 
   def self.uncollected_worker_logs(state_dir)
@@ -810,6 +821,7 @@ class TnextAgentRuns
     fingerprint_data = system_message ? [body.sort.to_h, system_message] : body.sort.to_h
     fingerprint_data = [fingerprint_data, context_options] if context_options
     fingerprint = request_id.empty? ? nil : Digest::SHA256.hexdigest(JSON.generate(fingerprint_data))
+    existing = nil
     transaction = @state.begin_write
     begin
       existing = request_id.empty? ? nil : records.find { |entry| entry["request_id"] == request_id }
@@ -830,6 +842,12 @@ class TnextAgentRuns
       @state.commit_write(transaction)
     ensure
       @state.finish_write(transaction)
+    end
+    unless existing
+      event = context_options ? "agent.cloned" : "agent.created"
+      fields = record.slice("name", "workspace", "template_key", "agent", "model", "reasoning_effort")
+      fields["source_agent_key"] = context_options.first if context_options
+      @hooks.publish(event, record, fields)
     end
     reconcile(record)
   end
@@ -1085,6 +1103,21 @@ class TnextAgentRuns
     finish_provider_outcome(record, events, output, code, confirmed)
   end
 
+  def managed_input(record, prompt, system_message)
+    key = record["key"]
+    parent = record.dig("delegation_edge", "parent_key")
+    parent_context = parent ? "- Your delegating parent agent key: #{parent}" : "- This agent has no delegating parent."
+    context = @prompts.render("agent_context", "agent_key" => key, "parent_context" => parent_context)
+    adapter = harness_execution(record["agent"]).fetch(4)
+    skills = TnextSkills.discover(record["workspace"], adapter)["skills"]
+    skill = @prompts.render("tycho_skill") if skills.any? { |entry| entry["name"] == "tycho" }
+    project = project_context_text(record) unless record["session_id"]
+    title = @prompts.render(record["run_count"] == 1 ? "first_run_title" : "later_run_title")
+    output = record["run_minimal"] ? "Keep the reply brief." : @prompts.render("run_output", "agent_key" => key)
+    prompt = @prompts.render("resume") if prompt.empty? && record["session_id"]
+    [system_message, prompt, project, context, skill, title, output].compact.reject(&:empty?).join("\n\n")
+  end
+
   def execute(record, lock)
     key = record["key"].to_s
     directory = turn_file(record, "")
@@ -1096,11 +1129,9 @@ class TnextAgentRuns
     if system_message.empty? && record["session_id"].to_s.empty?
       system_message = record["context_schedule_prompt"].to_s
     end
-    title_guidance = record["run_count"] == 1 ? FIRST_TITLE_GUIDANCE : LATER_TITLE_GUIDANCE
-    output_guidance = record["run_minimal"] ? "Keep the reply brief." : ""
-    prompt = [system_message, prompt, title_guidance, output_guidance].reject(&:empty?).join("\n\n")
+    prompt = managed_input(record, prompt, system_message)
     override = TnextResponseStyle.saved_override(record)
-    styled_prompt, style_source = @response_style.apply(prompt, override)
+    styled_prompt, style_source = @response_style.apply(prompt, override, @prompts)
     File.write(schema, JSON.generate(@result_schema.read))
 
     circuit = nil
@@ -1114,7 +1145,7 @@ class TnextAgentRuns
       continuation = TnextWorkerContinuation.new
       begin
         launched = start_turn(key, schema, output, input, events_path, errors, lock, style_source, continuation)
-        return unless launched
+        return launched if launched.is_a?(Hash)
 
         pid, adapter = launched
         circuit ||= TnextProviderWaitCircuit.new(adapter)
@@ -1134,12 +1165,10 @@ class TnextAgentRuns
       @logs.capture(errors, finished: true)
       TnextHarnessAdapters.clean_files(directory)
       record, styled_prompt = finish_turn(key, events, output, exit_code, limit)
-      return unless styled_prompt
+      return record unless styled_prompt
     end
-  rescue TnextResultSchema::Unavailable => error
-    with_state(key) { |current| finish(current, "failed", error.message) }
-  rescue TnextProcessGroup::TerminationError => error
-    with_state(key) { |current| finish(current, "failed", error.message) }
+  rescue TnextResultSchema::Unavailable, TnextProcessGroup::TerminationError => error
+    fail_turn(key, error.message)
   rescue SystemCallError, IOError, ArgumentError
     fail_turn(key)
   ensure
@@ -1150,7 +1179,7 @@ class TnextAgentRuns
     prepared = with_state(key) do |current|
       if current["stop_requested_at"]
         finish(current, "stopped", "Run stopped.")
-        nil
+        current
       else
         agent = current["agent"] || "codex"
         execution = harness_execution(agent)
@@ -1166,7 +1195,7 @@ class TnextAgentRuns
           home = env["CODEX_HOME"].to_s
           current["provider_codex_home"] = home.empty? ? File.expand_path("~/.codex") : home
         end
-        turn = TnextHarnessAdapters::Turn.new(current, schema, output, input, transport)
+        turn = TnextHarnessAdapters::Turn.new(current, schema, output, input, transport, @prompts)
         validate_sandbox(turn.sandbox)
         command, stdin = turn.launch(adapter, prefix, @worker_command)
         current["phase"] = "running"
@@ -1176,14 +1205,14 @@ class TnextAgentRuns
         [command, stdin, turn.workspace, env, adapter]
       end
     end
-    return nil unless prepared
+    return prepared if prepared.is_a?(Hash)
 
     command, stdin, workspace, env, adapter = prepared
     environment = provider_environment(env).merge("TYCHO_AGENT_KEY" => key, "TYCHO_STATE_DIR" => File.dirname(@root))
     environment.merge!(continuation.environment)
     child = TnextAgentRunPlatform.start_provider(command, environment, workspace,
                                                  stdin, events_path, errors, lock)
-    with_state(key) do |current|
+    running = with_state(key) do |current|
       current["pid"] = child
       if current["run_attempt"].to_i == 0
         mark_queue_delivery(current)
@@ -1196,11 +1225,12 @@ class TnextAgentRuns
         current["output_started_at"] = current["attempt_output_started_at"] = timestamp
       end
       advance(current)
+      current
     end
+    @hooks.publish("agent.run.started", running, "workspace" => workspace, "session_id" => running["session_id"], "pid" => child)
     [child, adapter]
   rescue RequestError => error
-    with_state(key) { |current| finish(current, "failed", error.message) }
-    nil
+    fail_turn(key, error.message)
   end
 
   def provider_environment(env)
@@ -1211,6 +1241,38 @@ class TnextAgentRuns
     cleared.merge!(env)
     %w[TYCHO_GITHUB_TOKEN TYCHO_REMOTE_TOKEN].each { |key| cleared[key] = nil if ENV[key] || env.key?(key) }
     cleared
+  end
+
+  def finalize_hooks(record)
+    key = record["key"]
+    run_id = record["current_run_id"]
+
+    outcome = { "status" => record["result"], "exit_code" => record["last_exit_code"] }
+    @hooks.publish("agent.run.finished", record, outcome)
+    if record["result_details"]
+      @hooks.publish("agent.memory.captured", record, "status" => record["result"])
+    end
+    @hooks.publish("agent.message.assistant_added", record, "content" => record["summary"])
+    if record["session_id"] && !record["provider_resumed"]
+      @hooks.publish("agent.session.captured", record, "session_id" => record["session_id"])
+    end
+    @hooks.publish("agent.run.finalized", record, outcome.merge("summary" => record["summary"], "structured_result" => record["result_details"]))
+    inquiry = current_inquiry(record)
+    return unless inquiry && !inquiry["dismissed"]
+
+    result = @hooks.publish("agent.inquiry.available", record, "inquiry_message" => inquiry["message"],
+                            "inquiry_fields" => inquiry["fields"], "inquiry_requested_schema" => inquiry["requested_schema"])
+    return unless result
+
+    answer = result["answer"]
+    answer = { inquiry["fields"].first["key"] => answer } if answer.is_a?(String) && inquiry["fields"].length == 1
+    return unless answer.is_a?(Hash)
+
+    body = { "client_request_id" => run_id, "expected_server_id" => inquiry_server_id,
+             "intent_created_at" => timestamp, "answer" => answer, "start" => true }
+    change_inquiry(key, run_id, "answer", body, TnextProjectCatalog.work_projects(@catalog_path))
+  rescue RequestError, SystemCallError, IOError
+    nil
   end
 
   def finish_turn(key, events, output, exit_code, limit)
@@ -1293,9 +1355,11 @@ class TnextAgentRuns
     events["session_changed"] || (previous && session && previous != session)
   end
 
-  def fail_turn(key)
+  def fail_turn(key, message = nil)
     with_state(key) do |current|
-      finish(current, "failed", "Could not start or read the configured #{provider_label(current)} process. Check the executable and workspace.")
+      message ||= "Could not start or read the configured #{provider_label(current)} process. Check the executable and workspace."
+      finish(current, "failed", message)
+      current
     end
   end
 

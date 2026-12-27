@@ -1,3 +1,4 @@
+#!/usr/bin/env ruby
 # frozen_string_literal: true
 
 require "digest"
@@ -69,7 +70,8 @@ module TnextHost
     path = File.join(state_dir, "catalog.json")
     token = TnextRuntimeConfig.token(state_dir, token_file)
     digest = token.empty? ? "" : Digest::SHA256.digest(token)
-    TnextLocalState.new(state_dir).prepare
+    state = TnextLocalState.new(state_dir)
+    state.prepare
     command = worker_command
     runs = TnextAgentRuns.new(state_dir, codex_path, command)
     runs.result_schema.prepare
@@ -82,6 +84,7 @@ module TnextHost
     address.listening(server.addr)
     lifecycle = TnextServerLifecycle.new(command, ENV["TYCHO_ALLOW_RESTART"] == "1",
                                          ENV["TYCHO_UPDATER"].to_s, ENV["TYCHO_VERSION"].to_s)
+    state.write("runtime", "database", state.database_diagnostics.merge("instance" => lifecycle.metadata.fetch("instance")))
     peers = TnextConnectedServers.new(state_dir, address.server_origin, lifecycle)
     archive_review = TnextArchiveReview.new(path, runs, peers, schedules)
     review_store = TnextReviewStore.new(state_dir)
@@ -89,6 +92,8 @@ module TnextHost
     settings = TnextSettingsView.new(address, path, runs, peers, lifecycle, schedules, review_store.provider)
     live = TnextLiveUpdates.new(address, state_dir)
     push = TnextPush.new(state_dir, runs, path)
+    Signal.trap("HUP") { runs.hooks.reload } if Signal.list.key?("HUP")
+    runs.hooks.sync_catalog
     runs.resume_pending
     begin
       schedules.recover_dispatches(TnextProjectCatalog.work_projects(path))
@@ -127,7 +132,7 @@ module TnextHost
   end
 
   def self.check_queues(runs, schedules, catalog_path)
-    projects = TnextProjectCatalog.work_projects(catalog_path)
+    projects = TnextProjectCatalog.work_projects(catalog_path, runs.hooks)
     begin
       schedules.recover_context(projects)
     rescue TnextScheduleStore::Error

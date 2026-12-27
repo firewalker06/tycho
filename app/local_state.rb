@@ -56,6 +56,11 @@ class TnextLocalState
     db.close if db
   end
 
+  def database_diagnostics
+    version = query("PRAGMA user_version").first.first.to_i
+    { "path" => File.realpath(@path), "user_version" => version }
+  end
+
   def migrate(db, version)
     MIGRATIONS[version].each { |statement| db.statement_rows(statement) }
     db.statement_rows("PRAGMA user_version = #{version + 1}")
@@ -100,12 +105,12 @@ class TnextLocalState
     key = record.fetch("key")
     transaction = begin_write
     write("agent", key, record)
-    if Array(record["delegation_outbox"]).empty?
-      query("DELETE FROM delegation_work WHERE agent_key = ?", [key])
-    else
+    if self.class.delegation_work?(record)
       query("INSERT OR IGNORE INTO delegation_work (agent_key) VALUES (?)", [key])
+    else
+      query("DELETE FROM delegation_work WHERE agent_key = ?", [key])
     end
-    due_at = next_agent_work(record)
+    due_at = self.class.next_agent_work(record)
     if due_at
       query("INSERT INTO agent_work (agent_key, due_at) VALUES (?, ?) ON CONFLICT (agent_key) DO UPDATE SET due_at = excluded.due_at", [key, due_at])
     else
@@ -164,7 +169,7 @@ class TnextLocalState
     key = record.fetch("key")
     transaction = begin_write
     write("schedule", key, record)
-    due_at = next_schedule_work(record)
+    due_at = self.class.next_schedule_work(record)
     if due_at
       query("INSERT INTO schedule_work (schedule_key, due_at) VALUES (?, ?) ON CONFLICT (schedule_key) DO UPDATE SET due_at = excluded.due_at", [key, due_at])
     else
@@ -288,9 +293,11 @@ class TnextLocalState
     !active_database.nil?
   end
 
-  private
+  def self.delegation_work?(record)
+    !Array(record["delegation_outbox"]).empty?
+  end
 
-  def next_agent_work(record)
+  def self.next_agent_work(record)
     return nil if record["archived"] || record["clone_pending"]
     return "" if record["context_pending_at"] || %w[pending claimed running].include?(record["phase"])
 
@@ -303,7 +310,7 @@ class TnextLocalState
     end.min
   end
 
-  def next_schedule_work(record)
+  def self.next_schedule_work(record)
     return nil if record["archived"]
     return "" if record["pending_context_replacement"] || record["pending_dispatch"] || record["archiving_target"] ||
                  !Array(record["active_dispatches"]).empty? ||
@@ -317,6 +324,8 @@ class TnextLocalState
     next_due = [next_due, Time.iso8601(finish)].min unless finish.empty?
     next_due.utc.iso8601(6)
   end
+
+  private
 
   def increment_revision(kind)
     query("INSERT INTO revisions (kind, revision) VALUES (?, 1) ON CONFLICT (kind) DO UPDATE SET revision = revision + 1", [kind])

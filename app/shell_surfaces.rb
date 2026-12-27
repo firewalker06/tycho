@@ -45,8 +45,9 @@ module TnextShellSurfaces
         const viewport = window.visualViewport;
         const root = getComputedStyle(document.documentElement);
         const inset = name => Math.max(8, parseFloat(root.getPropertyValue(name)) || 0);
-        const left = (viewport?.offsetLeft || 0) + inset("--left");
-        const right = (viewport?.offsetLeft || 0) + (viewport?.width || innerWidth) - inset("--right");
+        const bounds = openDisclosure.closest("[data-flyout-bounds]")?.getBoundingClientRect();
+        const left = Math.max((viewport?.offsetLeft || 0) + inset("--left"), bounds?.left ?? 0);
+        const right = Math.min((viewport?.offsetLeft || 0) + (viewport?.width || innerWidth) - inset("--right"), bounds?.right ?? Infinity);
         const top = (viewport?.offsetTop || 0) + inset("--top");
         const bottom = (viewport?.offsetTop || 0) + (viewport?.height || innerHeight) - inset("--bottom");
         if (anchor.bottom < top || anchor.top > bottom) return closeFlyout(openDisclosure);
@@ -55,7 +56,7 @@ module TnextShellSurfaces
         const below = Math.max(0, bottom - anchor.bottom - 5);
         panel.style.width = width + "px";
         const upward = panel.scrollHeight > below && above > below;
-        panel.style.maxHeight = (upward ? above : below) + "px";
+        panel.style.maxHeight = "min(" + (upward ? above : below) + "px, var(--flyout-max-height, 100dvh))";
         panel.style.left = Math.max(left, Math.min(anchor.right - width, right - width)) + "px";
         panel.style.top = (upward ? anchor.top - 5 - panel.offsetHeight : anchor.bottom + 5) + "px";
       }

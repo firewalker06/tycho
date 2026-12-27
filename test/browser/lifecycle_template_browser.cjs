@@ -234,7 +234,7 @@ async function trial(browser, reference, root, width, height) {
     await field("agent").selectOption("codex");
     await intercepted.promise;
     await field("agent").selectOption("claude");
-    await option(suggested, "claude-sonnet-5").waitFor({ state: "attached" });
+    await option(suggested, "claude-sonnet-5-6").waitFor({ state: "attached" });
     const lateReply = page.waitForResponse(codexCatalog);
     late.resolve();
     await (await lateReply).finished();

@@ -46,7 +46,7 @@ class TnextResultViews
   def initialize(agent, blocks, project_name, summary_id, schedule, before = nil)
     @agent = agent
     @blocks = blocks
-    @initial_context_end = @blocks.index { |block| block["kind"] != "message" || block["role"] != "system" }
+    @initial_context_end = blocks.index { |block| block["kind"] != "message" || block["role"] != "system" }
     @project_name = project_name
     @summary_route = !summary_id.nil?
     @summary_id = summary_id.to_s
@@ -70,7 +70,7 @@ class TnextResultViews
     collection = TnextAttachmentViews.collection(@attachments, @agent["key"], trigger_label: "Browse agent attachments")
     actions = agent_more(@summary_route) + collection
     controls = TnextAgentPanelViews.side_controls(escape(agent_hash), summary_href, project_link, actions)
-    panels = TnextAgentPanelViews.workspace(context_actions + conversation_settings + conversation(known_history_version), summary(latest))
+    panels = TnextAgentPanelViews.workspace(conversation_settings + conversation(known_history_version), summary(latest))
     <<~HTML
       <div data-agent-result data-running="#{@agent["running"] == true}" data-title="#{escape(title)}" data-subtitle="#{escape(subtitle)}"
            data-archived="#{@agent["archived"] == true}" data-original-peer="#{@agent["original_peer"] == true}" data-recovery="#{@agent["context_replacement_pending"] || !@agent["context_replacement_recovery"].nil?}"
@@ -146,6 +146,7 @@ class TnextResultViews
           <button type="button" data-older-messages #{first.zero? ? 'hidden' : ''}>Load older messages</button>
           <ol id="task-messages" data-first="#{first}" data-end="#{ending}" data-first-version="#{version}"#{unchanged ? ' data-history-unchanged' : ''}>#{history unless unchanged}</ol>
           <div data-conversation-state>#{state}</div>
+          #{context_actions}
         </div>
         <button type="button" data-catch-up hidden>Go to recent</button>
         <p data-conversation-feedback role="status"></p>
@@ -184,9 +185,7 @@ class TnextResultViews
   end
 
   def conversation_grouped?(block, index)
-    return true if grouped?(block)
-    # Tycho treats the first instruction as part of the initial system context.
-    index.positive? && index == @initial_context_end && block["kind"] == "message" && block["role"] == "user"
+    grouped?(block) || (index.positive? && index == @initial_context_end && block["kind"] == "message" && block["role"] == "user")
   end
 
   def grouped?(block)
@@ -213,9 +212,6 @@ class TnextResultViews
                    end
     details = metadata(block)
     display_role = block["role"]
-    if display_role == "user" && conversation_grouped?(block, index)
-      display_role = "system"
-    end
     label = if result
               number = summary_run_number(block)
               number ? "Summary ##{number}" : "Summary"
@@ -361,7 +357,7 @@ class TnextResultViews
     rendered = []
     included = []
     sections.each do |section|
-      html, target = summary_section(section, attachments)
+      html, target = summary_section(section, attachments, rendered.length + 1)
       rendered << html unless html.empty?
       included << target if target
     end
@@ -372,9 +368,8 @@ class TnextResultViews
            else
              notice("No summary text was saved.")
            end
-    remaining = attachments.each_with_index.map do |attachment, index|
-      html, target = attachment_row(attachment, true, index + 1)
-      target && !included.include?(target) ? html : ""
+    remaining = attachments.reject { |item| included.include?(attachment_target(item)) }.each_with_index.map do |item, index|
+      attachment_row(item, true, index + 1).first
     end.join
     actions = summary_delegated_rows(details)
     delegated = if actions.empty?
@@ -410,7 +405,7 @@ class TnextResultViews
     %(<nav class="task-summary-nav" aria-label="Navigate run summaries">#{links.join}</nav>)
   end
 
-  def summary_section(section, attachments)
+  def summary_section(section, attachments, number = nil)
     case section["type"]
     when "text"
       return ["", nil] unless present?(section["text"])
@@ -420,17 +415,21 @@ class TnextResultViews
       link = summary_link(section)
       target = attachment_target(link)
       index = attachments.index { |item| attachment_target(item) == target }
-      return attachment_row(link) unless index
+      return attachment_row(link, true, number) unless index
 
       saved = attachments[index]
       title = present?(link["title"]) ? link["title"] : saved["title"]
-      attachment_row(saved.merge("title" => title), true, index + 1)
+      attachment_row(saved.merge("title" => title), true, number)
     when "attachment"
       item = section["attachment"]
       return ["", nil] unless item.is_a?(Hash)
 
-      index = attachments.index { |candidate| attachment_target(candidate) == attachment_target(item) }
-      attachment_row(item, true, index && index + 1)
+      target = attachment_target(item)
+      saved = attachments.find { |entry| attachment_target(entry) == target }
+      if saved && !item["id"] && !item["removed"]
+        item = saved.merge("title" => present?(item["title"]) ? item["title"] : saved["title"])
+      end
+      attachment_row(item, true, number)
     else
       ["", nil]
     end
@@ -467,7 +466,7 @@ class TnextResultViews
 
     target = attachment_target(item)
     return ["", nil] unless target
-    if item["id"]
+    if item["id"] || item["removed"]
       item = item.merge("size_bytes" => @attachment_sizes[item["id"]]) if number && !item["size_bytes"]
       return [TnextAttachmentViews.row(item, preview, number: number), target]
     end
@@ -487,7 +486,8 @@ class TnextResultViews
       return ["", nil]
     end
     description = present?(item["description"]) ? "<small>#{escape(item["description"])}</small>" : ""
-    [%(<div class="task-attachment">#{content}#{description}</div>), target]
+    meta = TnextAttachmentViews.metadata_line(item, number) if number
+    [%(<div class="task-attachment">#{content}#{meta}#{description}</div>), target]
   end
 
   def metadata(block)

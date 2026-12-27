@@ -6,7 +6,7 @@ module TnextAttachmentBrowser
     .attachment-collection summary, .attachment-summary-menu summary, .attachment-layout summary, .attachment-actions summary { width: max-content; max-width: 100%; min-height: 42px; padding: 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); cursor: pointer; }
     .attachment-collection summary small, .attachment-row small { display: block; color: var(--muted); }
     .attachment-collection-panel, .attachment-layout > div, .attachment-actions > div { position: absolute; z-index: 4; top: calc(100% + 4px); display: grid; gap: 5px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); box-shadow: var(--shadow); }
-    .attachment-collection-panel { width: min(360px, calc(100vw - 38px)); max-height: min(440px, 52dvh); overflow: auto; }
+    .attachment-collection-panel { --flyout-max-height: min(440px, 52dvh); width: min(360px, calc(100vw - 38px)); max-height: var(--flyout-max-height); overflow: auto; }
     .attachment-filters { display: flex; flex-wrap: wrap; gap: 4px; }
     .attachment-filters button { display: inline-flex; align-items: center; justify-content: center;
       gap: 6px; min-width: 48px; min-height: 44px; padding: 6px; border: 0; background: transparent; }
@@ -66,6 +66,10 @@ module TnextAttachmentBrowser
     #task-editor-preview::backdrop { background: rgb(0 0 0 / 55%); }
     .attachment-viewer { min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
     #task-agent-view .attachment-heading { position: static; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 8px; color: var(--ink); }
+    [data-direct-attachment] .attachment-heading h2 { font-size: 1rem; }
+    [data-direct-attachment] .attachment-heading small { display: block; order: -1; font-size: 0.75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+    [data-direct-attachment] .attachment-heading > div:first-child { display: flex; flex-direction: column; }
+    [data-direct-attachment] [data-attachment-target] { overflow-wrap: anywhere; }
     .attachment-heading h2 { margin: 0; }
     .attachment-heading small, [data-attachment-target] { color: var(--muted); }
     [data-attachment-target] { margin-block: 8px; font-size: 13px; }
@@ -98,8 +102,11 @@ module TnextAttachmentBrowser
     .attachment-confirm::backdrop { background: rgb(0 0 0 / 70%); }
     .attachment-danger { color: var(--danger, #ff777d); }
     @media (min-width: 900px) {
-      .attachment-layout-grid:has(.attachment-sidebar:not(:empty))[data-layout="balanced"] { grid-template-columns: minmax(140px, 1fr) minmax(0, 2fr); }
-      .attachment-layout-grid:has(.attachment-sidebar:not(:empty))[data-layout="wide"] { grid-template-columns: minmax(130px, 1fr) minmax(0, 4fr); }
+      [data-direct-attachment] .attachment-layout-grid { grid-template-columns: minmax(0, 1fr); margin-inline: auto; }
+      [data-direct-attachment] .attachment-layout-grid[data-layout="balanced"] { width: 90%; }
+      [data-direct-attachment] .attachment-layout-grid[data-layout="wide"] { width: 96%; }
+      [data-attachment-page]:not([data-direct-attachment]) .attachment-layout-grid:has(.attachment-sidebar:not(:empty))[data-layout="balanced"] { grid-template-columns: minmax(140px, 1fr) minmax(0, 2fr); }
+      [data-attachment-page]:not([data-direct-attachment]) .attachment-layout-grid:has(.attachment-sidebar:not(:empty))[data-layout="wide"] { grid-template-columns: minmax(130px, 1fr) minmax(0, 4fr); }
       .attachment-layout-grid[data-layout="full"] { grid-template-columns: minmax(0, 1fr); }
       .attachment-layout-grid[data-layout="full"] .attachment-sidebar { min-width: 0; }
       .task-result-layout:has(> #task-attachment-preview:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }

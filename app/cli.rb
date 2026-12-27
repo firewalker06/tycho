@@ -1,9 +1,10 @@
 # frozen_string_literal: true
 
 require_relative "cli_client"
+require_relative "local_state"
 require_relative "cli_harness_list"
 require_relative "backdrop_library"
-require_relative "asset_backup"
+require_relative "backup"
 require_relative "agent_runs"
 
 module TnextCLI
@@ -37,7 +38,7 @@ module TnextCLI
                     "--type" => "TYPE", "--delay" => "SECONDS", "--interval" => "SECONDS",
                     "--path" => "PATH" }.freeze
   FLAG_OPTIONS = %w[--json --daemon --run --root --archived --include-archived --handoff --dry-run
-                    --discover --minimal].freeze
+                    --discover --minimal --verify-only].freeze
   BACKGROUND_UNAVAILABLE = "Background startup is unavailable. Run tycho-next serve under a service manager."
 
   class UsageError < StandardError; end
@@ -101,14 +102,26 @@ module TnextCLI
     if action == "doctor"
       setup = client.setup
       result = { "ok" => true, "doctor" => "host connectivity", "server" => server, "setup" => setup }
-      message = +"Tycho Next doctor: #{server} reachable."
+      message = "Tycho Next doctor: #{server} reachable."
       if server == "local"
-        gaps = TnextAgentRuns.uncollected_worker_logs(TnextRuntimeConfig.state_dir)
+        state_dir = TnextRuntimeConfig.state_dir
+        state = TnextLocalState.new(state_dir)
+        record = state.read("runtime", "database")
+        instance = setup.dig("server", "instance")
+        unless instance && record && record["instance"] == instance
+          raise TnextCliClient::Error, "Cannot confirm the host database. Check TYCHO_STATE_DIR."
+        end
+        database = record.slice("path", "user_version")
+        result["database"] = database
+        message += "\nSQLite database: #{database.fetch("path")}\nSchema version: #{database.fetch("user_version")}"
+        gaps = TnextAgentRuns.uncollected_worker_logs(state_dir)
         result["uncollected_worker_logs"] = gaps
         gaps.each do |gap|
           message << "\nAgent #{gap['agent_key']} run #{gap['run_id']}\n#{gap['file']}\n" \
                      "Saved offset #{gap['saved_offset']} bytes. #{gap['remaining_bytes']} bytes remaining."
         end
+      else
+        result["setup"] = setup.slice("server", "build", "counts", "refresh_intervals")
       end
     else
       path = action == "restart" ? "/server/restart" : "/update"
@@ -303,18 +316,29 @@ TnextCLI.register("appearance", nil) { |args| TnextCLI.appearance(args) }
 
 require_relative "cli_commands"
 
-TnextCLI.register("backup create|verify DIRECTORY", "Copy or verify local uploads and backdrops") do |args|
-  action, directory = args
-  if args.length != 2 || !%w[create verify].include?(action)
-    raise TnextCLI::UsageError, "Usage: tycho-next backup create|verify DIRECTORY"
+TnextCLI.register("backup COMMAND", "Create a backup or verify it before restore") do |args|
+  usage = "Usage: tycho-next backup create|verify DIRECTORY\n       tycho-next backup restore --verify-only DIRECTORY"
+  next puts(usage) if args.length == 1 && TnextCLI::HELP_FLAGS.include?(args.first)
+
+  action = args.first
+  positional = []
+  options = TnextCLI.parse(args.drop(1), %w[--verify-only], positional: positional)
+  directory = positional.first
+  unless %w[create verify restore].include?(action) && positional.length == 1 && !directory.empty? &&
+         options.key?("--verify-only") == (action == "restore")
+    raise TnextCLI::UsageError, usage
   end
 
   begin
-    TnextAssetBackup.create(TnextRuntimeConfig.state_dir, directory) if action == "create"
-    TnextAssetBackup.verify(directory)
+    if action == "restore"
+      TnextBackup.with_verified_stage(directory) { }
+    else
+      TnextBackup.create(TnextRuntimeConfig.state_dir, directory) if action == "create"
+      TnextAssetBackup.verify(directory)
+    end
     puts "Verified #{directory}"
     0
-  rescue SystemCallError, RuntimeError, JSON::ParserError => error
+  rescue SystemCallError, IOError, RuntimeError, JSON::ParserError => error
     TnextCLI.failure(error, false, 1)
   end
 end

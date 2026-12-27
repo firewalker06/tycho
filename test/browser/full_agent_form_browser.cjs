@@ -169,6 +169,16 @@ async function exercise(browser, product, width, height) {
     assert.deepEqual([posts.length, await count()], [0, 0]);
 
     await openAdvanced();
+    if (!original) {
+      const positions = await Promise.all(["response_style_mode", "agent", "model", "reasoning_effort"].map(name =>
+        form.locator("select[name=" + name + "]").evaluate(node => node.closest("label").getBoundingClientRect().toJSON())));
+      if (width === 390) {
+        assert(positions.every((rect, index) => !index || rect.top >= positions[index - 1].bottom));
+      } else {
+        assert(positions[1].left >= positions[0].right && positions[2].top >= positions[0].bottom);
+        assert(positions[3].left >= positions[2].right);
+      }
+    }
     const name = form.getByLabel("Name (optional)", { exact: true });
     const style = form.locator('select[name="response_style_mode"]');
     if (!original) {
@@ -201,6 +211,13 @@ async function exercise(browser, product, width, height) {
     assert.equal(await style.inputValue(), "disabled");
     if (!original) assert.equal(await form.locator('[name="sandbox_mode"]').inputValue(), "read-only");
     assert.equal(await model.inputValue(), "gpt-5");
+    if (!original) {
+      await form.locator('[name="agent"]').selectOption("claude");
+      const choices = form.locator('[name="model"] option');
+      await form.locator('option[value="claude-fable-5-2"]').waitFor({ state: "attached" });
+      assert.deepEqual(await choices.evaluateAll(nodes => nodes.map(n => n.value).filter(s => s.startsWith("claude-"))),
+        ["claude-fable-5-2", "claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-6", "claude-haiku-5-5"]);
+    }
     await form.getByRole("button", { name: "Cancel", exact: true }).click();
     await waitAt(projectHash);
     await openFromProject();

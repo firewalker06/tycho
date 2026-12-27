@@ -28,7 +28,12 @@ module TnextProviderRunEvents
         baseline = { "tokens" => observed }
         tokens = provider_token_delta(observed, previous && previous["tokens"], record["provider_resumed"])
         model = events["pricing_context"] || record["retry_pricing_context"] || {}
-        cost = meter.estimate(tokens, model, record["model"], Time.now.utc) unless tokens.empty?
+        saved = record["cost_snapshot"]
+        cost = if saved && saved["token_snapshot"] == observed && saved["run_tokens"] == tokens
+                 saved["run_amount_usd"]
+               elsif !tokens.empty?
+                 meter.estimate(tokens, model, record["model"], Time.now.utc)
+               end
         current = current.merge("tokens" => tokens.empty? ? observed : tokens, "cost_usd" => cost)
         basis = "api_list_price_estimate"
       end

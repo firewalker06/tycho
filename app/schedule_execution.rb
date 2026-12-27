@@ -256,7 +256,7 @@ module TnextScheduleExecution
     system_message = nil
     if target.empty? || install_system_message
       system_message = record["system_message"].to_s
-      system_message = self.class.system_prompt(record["name"] || key) if system_message.empty?
+      system_message = system_prompt(record["name"] || key) if system_message.empty?
     end
     options = {
       "project_key" => record["project_key"], "name" => record["agent_name"] || record["name"] || key
@@ -417,8 +417,6 @@ module TnextScheduleExecution
     changed = reconcile_dispatches(record)
     _, archived = dispatch_target(record)
     if archived
-      prompt = (archived["run_system_message"] || archived["prompt"]).to_s
-      record["system_message"] = prompt if record["system_message"].to_s.empty? && !prompt.empty?
       clear_archived_session(record, archived.fetch("key"))
       unless expired?(record, now)
         set_status(record, "scheduled")

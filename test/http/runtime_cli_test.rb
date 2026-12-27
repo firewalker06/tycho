@@ -136,6 +136,9 @@ def verify_harness_catalogs(command)
     database_path = host.state / TnextLocalState::DATABASE_NAME
     builtins = json_result(command, "harness", "list", env: host.env).fetch("harnesses")
     equal(%w[codex claude opencode pi agy dsh], builtins.map { |row| row.fetch("name") })
+    claude = builtins.find { |row| row.fetch("name") == "claude" }
+    equal(%w[claude-fable-5-2 claude-opus-5-6 claude-opus-5-5 claude-sonnet-5-6 claude-haiku-5-5],
+          claude.fetch("models").map { |model| model.fetch("value") })
     assert(!database_path.exist?, "Listing harnesses must leave an empty state directory unchanged")
     state = TnextStateFixture.open(host.state)
     trace = host.root / "catalog-calls"
@@ -359,10 +362,12 @@ def verify_worker_logs(command, host, local)
 
   out, err = invoke(command, "doctor", env: local)
   equal("", err)
+  assert(out.include?("SQLite database: #{host.state / 'state.sqlite3'}"))
   assert(out.include?(key) && out.include?(run_id) && out.include?(path))
   assert(out.include?("Saved offset #{prefix.bytesize} bytes") && out.include?("#{suffix.bytesize} bytes remaining"))
   assert(!out.include?("Private"))
   report = json_result(command, "doctor", env: local)
+  equal((host.state / "state.sqlite3").to_s, report.dig("database", "path"))
   assert(!JSON.generate(report).include?("Private"))
   equal([{ "agent_key" => key, "run_id" => run_id, "file" => path,
            "saved_offset" => prefix.bytesize, "remaining_bytes" => suffix.bytesize }],
@@ -374,11 +379,24 @@ def verify_worker_logs(command, host, local)
   chunks = []
   logs.each_chunk(path) { |chunk| chunks << chunk }
   equal([prefix.b, suffix.b], chunks)
-  equal([], json_result(command, "doctor", env: local).fetch("uncollected_worker_logs"))
-  equal(["Tycho Next doctor: local reachable.\n", ""], invoke(command, "doctor", env: local))
+  equal([], verify_local_doctor(command, host, local).fetch("uncollected_worker_logs"))
+end
+
+def verify_local_doctor(command, host, env)
+  path = (host.state / "state.sqlite3").realpath.to_s
+  db = TnextSQLiteDatabase.new(path)
+  version = db.statement_rows("PRAGMA user_version").first.first.to_i
+  db.close
+  out, err = invoke(command, "doctor", env: env)
+  equal("Tycho Next doctor: local reachable.\nSQLite database: #{path}\nSchema version: #{version}\n", out)
+  equal("", err)
+  doctor = json_result(command, "doctor", "--server=local", env: env)
+  equal({ "path" => path, "user_version" => version }, doctor.fetch("database"))
+  doctor
 end
 
 def verify_hosts(command)
+  first_path = nil
   Dir.mktmpdir("tnext-cli-default-") do |root|
     IsolatedHost.open(root, command) do |host|
       isolate_tools(host)
@@ -398,10 +416,16 @@ def verify_hosts(command)
       host.start
       assert(json_error(command, "doctor", env: host.env).include?("running host's port"))
       local = host.env.merge("TYCHO_PORT" => URI(host.origin).port.to_s)
-      out, err = invoke(command, "doctor", env: local)
-      equal("Tycho Next doctor: local reachable.\n", out)
-      equal("", err)
-      doctor = json_result(command, "doctor", "--server=local", env: local)
+      doctor = verify_local_doctor(command, host, local)
+      other = host.root / "other"
+      other.mkdir(0o700)
+      TnextStateFixture.open(other)
+      mismatch = local.merge("TYCHO_STATE_DIR" => other.to_s)
+      out, err = invoke(command, "doctor", env: mismatch, status: 1)
+      equal("", out)
+      assert(err.include?("Cannot confirm"))
+      assert(json_error(command, "doctor", env: mismatch).include?("Cannot confirm"))
+      first_path = doctor.dig("database", "path")
       equal([true, "host connectivity", "local"], doctor.values_at("ok", "doctor", "server"))
       setup = doctor.fetch("setup")
       claude = setup.fetch("harnesses").find { |harness| harness["name"] == "claude" }
@@ -438,9 +462,14 @@ def verify_hosts(command)
       failure = File.join(root, "fail-update")
       File.write(updater, "#!/bin/sh\n[ ! -f #{Shellwords.escape(failure)} ] || exit 5\nprintf updated > #{Shellwords.escape(marker)}\n")
       File.chmod(0o700, updater)
+      override = File.join(root, "schema.json")
+      File.write(override, "{}")
+      host.env["TYCHO_RESULT_SCHEMA_FILE"] = override
       host.env["TYCHO_UPDATER"] = updater
       host.start
       local = host.env.merge("TYCHO_HOST" => nil, "TYCHO_PORT" => URI(host.origin).port.to_s)
+      second_path = verify_local_doctor(command, host, local).dig("database", "path")
+      assert(first_path != second_path)
       state = File.join(root, "cli-state")
       Dir.mkdir(state, 0o700)
       peers = [
@@ -451,6 +480,12 @@ def verify_hosts(command)
       remote = local.merge("TYCHO_STATE_DIR" => state, "TYCHO_PORT" => nil)
       begin
         details = json_result(command, "doctor", "--server", "fixture", env: remote)
+        remote_text = invoke(command, "doctor", "--server", "fixture", env: remote).first
+        [first_path, second_path, host.state.to_s, override].each do |path|
+          assert(!JSON.generate(details).include?(path))
+          assert(!remote_text.include?(path))
+        end
+        equal(nil, details["database"])
         equal(true, details["ok"])
         equal("fixture", details["server"])
         assert(!details.key?("uncollected_worker_logs"))

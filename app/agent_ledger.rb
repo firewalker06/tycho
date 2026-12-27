@@ -316,7 +316,7 @@ class TnextAgentLedger
     description = "#{project['name']}, #{status}"
     <<~HTML
       <li class="catalog-agent" data-refresh-key="#{href}">#{check}<a href="#{href}" aria-label="#{escape(name)}" aria-description="#{escape(description)}">
-        <span class="catalog-row-mark" data-status="#{icon}" role="img" aria-label="#{status}" title="#{status}">#{TnextCatalogIcons.draw(icon)}<span class="sr-only">#{status}</span></span>
+        <span class="catalog-row-mark" data-status="#{icon}" data-tone="#{%w[Succeeded Partial].include?(status) ? 'success' : 'default'}" role="img" aria-label="#{status}" title="#{status}">#{TnextCatalogIcons.draw(icon)}<span class="sr-only">#{status}</span></span>
         <span class="catalog-agent-name"><strong><span>#{highlight(name)}</span></strong><small>#{meta}</small></span>
       </a>#{tree}</li>
     HTML

@@ -72,7 +72,8 @@ module TnextHarnessAdapters
   class Turn
     attr_reader :workspace, :sandbox, :session, :model, :effort, :schema, :output, :transport
 
-    def initialize(record, schema, output, input, transport)
+    def initialize(record, schema, output, input, transport, prompts)
+      @prompts = prompts
       @workspace = record["workspace"].to_s
       @sandbox = TnextProjectDefaults.saved_sandbox(record)
       @session = record["session_id"].to_s
@@ -87,9 +88,8 @@ module TnextHarnessAdapters
     def launch(adapter, prefix, worker)
       if session.empty? && %w[opencode pi dsh].include?(adapter)
         prompt = File.read(@input)
-        guidance = "TYCHO STRUCTURED OUTPUT:\nReturn exactly one JSON object matching the schema below as your final response.\n" \
-          "Do not wrap the object in Markdown fences or add text before or after it.\n"
-        File.write(@input, guidance + File.read(schema) + "\n\n" + prompt)
+        guidance = @prompts.render("structured_output")
+        File.write(@input, guidance + "\n" + File.read(schema) + "\n\n" + prompt)
       end
       args = prefix + ADAPTERS.fetch(adapter).command(self)
       if adapter == "pi" && !transport

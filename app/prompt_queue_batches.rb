@@ -87,10 +87,12 @@ module TnextPromptQueueBatches
       "state" => queue_batch_state(record, batch) }
   end
 
-  def queue_contract(batch, entries, previously_delivered = [])
+  def queue_contract(agent_key, batch, entries, previously_delivered = [])
     lines = ["[TYCHO QUEUE WORK CONTRACT]", JSON.generate({
-      "protocol" => "tycho.queue_work/v1", "batch_id" => batch["id"], "entry_ids" => entries.map { |entry| entry["id"] }
-    }), "Process each unresolved entry in this batch."]
+      "protocol" => "tycho.queue_work/v1", "batch_id" => batch["id"], "entry_ids" => entries.map { |entry| entry["id"] },
+      "completion_command" => "tycho-next queue-work complete #{agent_key} #{batch['id']} --dispositions-json '<JSON_ARRAY>'"
+    }), @prompts.render("queue_work")]
+    lines << @prompts.render("delegated_reports") if entries.any? { |entry| entry["source"] == "delegation_callback" }
     entries.each do |entry|
       report = entry["source"] == "delegation_callback"
       lines << ""
@@ -132,8 +134,7 @@ module TnextPromptQueueBatches
     entries = unresolved_entries(record, batch)
     save_queue_batch(record, batch)
     acknowledged = batch["native_session_id"] == record["session_id"] ? Array(batch["native_report_ids"]) : []
-    single_instruction = !input && entries.length == 1 && entries.first["source"] != "delegation_callback"
-    prompt = single_instruction ? entries.first["prompt"] : queue_contract(batch, entries, acknowledged)
+    prompt = queue_contract(record.fetch("key"), batch, entries, acknowledged)
     prompt = "#{input['prompt']}\n\n#{prompt}" if input
     origin = input || entries.last
     minimal_origin = input && input["source"] == "inquiry_answer" ? entries.last : origin
@@ -232,7 +233,7 @@ module TnextPromptQueueBatches
   def queue_read_block(record, batch)
     entries = batch_entries(record, batch)
     payload = queue_batch_payload(record, batch)
-    { "kind" => "queue_read", "content" => queue_contract(batch, entries), "created_at" => batch["read_at"],
+    { "kind" => "queue_read", "content" => queue_contract(record.fetch("key"), batch, entries), "created_at" => batch["read_at"],
       "metadata" => { "queue_work_batch_id" => batch["id"], "read_id" => batch["read_id"],
                       "prompt_queue_entries" => payload["entries"], "queue_work_dispositions" => payload["dispositions"],
                       "state" => payload["state"] } }

@@ -52,6 +52,11 @@ module TnextReviewBrowser
       return parts && { key: parts[1], id: parts[2], query: new URLSearchParams(parts[3]) };
     }
 
+    function workspaceReviewRoute(value) {
+      const selected = matchReviewRoute(value);
+      return selected && !selected.query.has("file") ? selected : null;
+    }
+
   JS
 
   SCRIPT = TnextReviewQueueBrowser::SCRIPT + <<~'JS'
@@ -149,7 +154,7 @@ module TnextReviewBrowser
 
       function title(selected) {
         const full = selected.query.has("file");
-        if (peer) {
+        if (peer || mount.parentElement !== parking) {
           peerHeader.querySelector("[data-review-panel-title]").textContent = full ? "Full diff" : "Review";
           return;
         }
@@ -189,7 +194,14 @@ module TnextReviewBrowser
           closePeer(false);
         }
         const value = ready && matchReviewRoute(location.hash) ? location.hash : "";
-        mount.hidden = !value;
+        if (!workspaceReviewRoute(value)) {
+          if (mount.parentElement !== parking) {
+            panels.closePeer("review");
+            parking.append(mount);
+          }
+          peerHeader.hidden = true;
+        }
+        mount.hidden = !value || Boolean(workspaceReviewRoute(value) && mount.parentElement === parking);
         if (value) showRoute(value);
         else if (route) reset();
         return Boolean(value);
@@ -238,7 +250,14 @@ module TnextReviewBrowser
 
       if (panels) {
         panels.register("review", {
-          open: () => openPeer(route?.value || hash(location.hash.split("/")[1]), document.activeElement),
+          mountDirect(port) {
+            if (!port || !workspaceReviewRoute(location.hash)) return;
+            if (mount.parentElement !== port) port.append(mount);
+            mount.hidden = false;
+            peerHeader.hidden = false;
+            if (route) title(route);
+          },
+          open: () => Boolean(workspaceReviewRoute(location.hash)) || openPeer(route?.value || hash(location.hash.split("/")[1]), document.activeElement),
           close: closePeer
         });
         document.addEventListener("click", event => {
@@ -353,7 +372,8 @@ module TnextReviewBrowser
 
       mount.addEventListener("click", event => {
         if (event.target.closest("[data-review-close]")) {
-          closePeer();
+          if (peer) closePeer();
+          else if (route) location.hash = "#agent/" + segment(route.key);
           return;
         }
         if (event.target.closest("[data-review-open-draft]") && route) {

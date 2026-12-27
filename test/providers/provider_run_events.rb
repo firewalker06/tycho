@@ -112,12 +112,21 @@ end
 
 def exercise(host, rendered)
   host.start
+  marker_text = "RECOVERY-MARKER"
+  _, settings = host.response("/settings/managed-prompts")
+  host.response("/settings/managed-prompts", { "revision" => settings.dig("managed_prompts", "revision"), "prompts" => {
+    "sleep_recovery" => "#{marker_text} Continue without blocking waits. %{command}"
+  } }, method: "PATCH")
   recovery = host.terminal(host.create(prompt: "wait-recovery"))
   equal("stopped", recovery["status"])
   entries = host.request("/agents/#{recovery['key']}").dig("agent", "prompt_queue", "entries")
   queued = entries.select { |row| row["source"] == "sleep_circuit_breaker_recovery" }
   equal(1, queued.size)
   equal(60, queued.first.dig("wait_recovery", "delay_seconds"))
+  fragment = "/ui/fragments/agents/#{recovery['key']}"
+  pending_html = host.request(fragment, html: true)
+  assert(!pending_html.include?(marker_text), "Recovery instructions leaked into the pending queue")
+  assert(pending_html.include?("Automatic recovery"))
   equal(1, host.launches.size)
 
   contested = change_owner(host)
@@ -165,8 +174,17 @@ def exercise(host, rendered)
 
   again = host.terminal(recovery, 2, timeout: 70)
   equal(["Recovered run", recovery["session_id"]], again.values_at("summary", "session_id"))
+  input = host.launches.find { |row| row["session"] == recovery["session_id"] && row["resume"] }.fetch("recovery_input")
+  command = %(tycho-next agent send #{recovery.fetch("key")} "Continue the work" --delay 60)
+  equal(1, input.scan(command).length)
   recoveries = host.history(recovery, "circuit_breaker_recovery")
   equal(1, recoveries.size)
+  assert(recoveries.first.dig("metadata", "instruction").include?(marker_text))
+  history_html = host.request(fragment, html: true)
+  assert(history_html.include?("Recovered from circuit breaker"))
+  equal(1, history_html.scan(marker_text).length)
+  assert(!history_html.scan(/<li data-read-entry=.*?<\/li>/m).join.include?(marker_text))
+  assert(history_html.include?("Automatic recovery"))
   %w[accepted_at not_before resumed_at stopped_at].each { |key| recoveries.first.fetch("metadata").fetch(key) }
   equal(2, host.launches.count { |row| row["session"] == recovery["session_id"] })
   check_order(host, recovery, "Wait output", recoveries.first["content"], "Recovery output")

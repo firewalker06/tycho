@@ -131,7 +131,7 @@ module TnextScheduleRoutes
     end
     if parts == ["schedule", "new"]
       project = URI.decode_www_form(query.to_s).to_h["project"]
-      return TnextScheduleViews.create_form(project, projects, store.list(true).first, store.harnesses.profiles)
+      return TnextScheduleViews.create_form(project, projects, store.list(true).first, store)
     end
     if parts.length == 3 && parts[0] == "schedule" && %w[edit message].include?(parts[2])
       return render_editor(store, parts[1], parts[2], projects)
@@ -155,7 +155,7 @@ module TnextScheduleRoutes
         return TnextScheduleViews.view(title, html, row["name"])
       end
     end
-    return TnextScheduleViews.form(row, projects, true, store.harnesses.profiles, file) if action == "edit"
+    return TnextScheduleViews.form(row, projects, true, store, file) if action == "edit"
     return TnextScheduleViews.message_form(row, file) if file
 
     TnextScheduleViews.view("Message sent each run",

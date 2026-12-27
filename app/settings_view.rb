@@ -80,6 +80,7 @@ class TnextSettingsView
         <div>#{TnextHarnessSettingsView.quick_default(TnextSetupRoutes.quick_settings(@catalog_path, state))}</div>
         #{response_style}
       </div>
+      #{TnextConfigurationViews.managed_prompts(TnextManagedPrompts.new(TnextLocalState.new(File.dirname(@catalog_path))).settings)}
       #{@connection.project_facts(state)}
       #{@connection.storage_details}
     HTML

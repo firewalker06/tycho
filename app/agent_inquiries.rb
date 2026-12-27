@@ -32,6 +32,12 @@ module TnextAgentInquiries
       record
     end
     if payload.key?("answer_receipt")
+      receipt = payload["answer_receipt"]
+      unless receipt["replayed"]
+        entry = queue_entries(current).find { |item| item["source"] == "inquiry_answer" && item["client_request_id"] == receipt["client_request_id"] }
+        @hooks.publish("agent.message.user_added", current, "content" => entry["prompt"], "attachment_count" => entry["inquiry_attachments"].length)
+        @hooks.publish("agent.inquiry.answered", current, "answer" => entry["prompt"])
+      end
       current = reconcile(current)
       payload["conversation"] = conversation(current, {}, projects)["conversation"]
     end

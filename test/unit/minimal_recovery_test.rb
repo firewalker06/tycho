@@ -47,6 +47,8 @@ Dir.mktmpdir("tnext-minimal-recovery-") do |state|
                "wait_incident" => { "id" => "stopped-run" } }
     runs.send(:settle_wait_incident, record, false)
     recovery = record.fetch("queue_entries").last
+    command = %(tycho-next agent send #{record.fetch("key")} "Continue the work" --delay 60)
+    assert(recovery.fetch("prompt").include?(command), "Recovery must address the agent in every supported shell")
     equal("sleep_circuit_breaker_recovery", recovery["source"])
     # Persist and reload the generated entry before dispatch, as a host restart does.
     record = store.read("agent", record["key"])

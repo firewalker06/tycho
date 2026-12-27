@@ -70,6 +70,12 @@ def exercise(host, original)
   check_tools(host, broken, ParityProvider::DATA_ONLY + ParityProvider::COMPOUND_WAITS.first(2), marker: true)
 
   priced = host.terminal(host.create)
+  { "gpt-5.6-luna" => [0.2, 0.02, 1.2], "gpt-5.6-terra" => [2.0, 0.2, 12.0] }.each do |model, rates|
+    %w[input cached-input output].each_with_index do |kind, index|
+      run = host.terminal(host.create(prompt: "rate-only #{kind}", model: model))
+      close_amount(host.cost(run)["amount_usd"], rates[index])
+    end
+  end
   saved = host.cost(priced)
   close_amount(saved["amount_usd"], 0.00562)
   host.send_prompt(priced, "zero-resume")

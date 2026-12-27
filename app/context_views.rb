@@ -20,25 +20,28 @@ module TnextContextViews
     end
     archive = pressure.dig("actions", "archive") == true
     <<~HTML
-      <section class="task-context-warning" data-context-pressure role="alert" aria-label="Context pressure">
+      <section class="task-context-warning" data-context-pressure data-flyout-bounds data-archive-source="#{archive}" role="alert" aria-label="Context pressure">
         <button type="button" data-context-action="dismiss" aria-label="Dismiss compaction warning">×</button>
         <div class="task-context-copy">
-          <strong>#{escape(pressure['summary'])}</strong>
-          <p>#{escape(detail)}</p>
-          #{ratio ? '' : '<p>No context percentage is available for this event.</p>'}
+          #{TnextUI.icon("m12 2 8 3v6c0 5-3 8-8 11-5-3-8-6-8-11V5z M12 7v6 M12 16v1")}
+          <div>
+            <strong>#{escape(pressure['summary'])}</strong>
+            <p>#{escape(detail)}</p>
+            #{ratio ? '' : '<p>No context percentage is available for this event.</p>'}
+          </div>
         </div>
         <div class="task-context-buttons">
-          <button type="button" data-context-action="new">Start New</button>
-          <button type="button" data-context-action="acknowledge" data-signal-id="#{escape(pressure['signal_id'])}">Keep Going</button>
+          <button type="button" data-context-action="new">#{TnextUI.icon("M12 5v14 M5 12h14")}Start New</button>
+          <button type="button" data-context-action="acknowledge" data-signal-id="#{escape(pressure['signal_id'])}">#{TnextUI.icon("M7 10v10H3V10z M7 10l5-8c3 0 2 4 1 7h6c2 0 2 2 2 3l-2 8H7")}Keep Going</button>
           <details class="task-context-menu">
             <summary aria-label="More context pressure actions">⋯</summary>
-            <div>
+            <div popover="manual" data-edge-flyout="185">
               <button type="button" data-context-action="handoff">Start with Handoff</button>
               <button type="button" data-context-action="archive" #{archive ? '' : 'disabled'}>Archive</button>
             </div>
           </details>
         </div>
-        #{archive ? '' : '<p>Archive is not available for this agent.</p>'}
+        <p class="task-context-hint">#{archive ? 'Tycho checks the source again before it archives it.' : 'The source agent keeps its work and schedule.'}</p>
       </section>
     HTML
   end
@@ -54,7 +57,7 @@ module TnextContextViews
     <<~HTML
       <section class="task-context-warning" role="alert" aria-label="Context replacement recovery">
         <strong>Context replacement interrupted</strong>
-        <p>#{escape(recovery['notice'])}</p>
+        <p>#{recovery_status(recovery)}</p>
         #{context_source_link(recovery)}
         <div class="task-context-buttons">
           <button type="button" data-context-action="retry">Retry recovery</button>
@@ -67,6 +70,14 @@ module TnextContextViews
   def context_source_link(details)
     key = details["source_agent_key"]
     present?(key) ? %(<a href="#agent/#{segment(key)}">Open source conversation</a>) : ""
+  end
+
+  def recovery_status(recovery)
+    case recovery["archive_rejected"]
+    when true then "The source agent kept its work."
+    when false then "The replacement did not start."
+    else "Check the source agent."
+    end
   end
 
   def special_notice(block, attrs)
@@ -93,7 +104,7 @@ module TnextContextViews
       end.join
       %(<li class="task-message" #{attrs}><details><summary>Recovered from circuit breaker · #{label}</summary><dl>#{times}</dl><p>#{escape(instruction)}</p></details></li>)
     when "context_replacement_notice"
-      %(<li class="task-message" #{attrs}><p><strong>Context replacement interrupted</strong></p><p>#{text}</p>#{context_source_link(details)}</li>)
+      %(<li class="task-message" #{attrs}><p><strong>Context replacement interrupted</strong></p><details><summary>Recovery details</summary><p>#{text}</p></details>#{context_source_link(details)}</li>)
     end
   end
   def validation_error_label(error)
