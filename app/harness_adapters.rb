@@ -2,6 +2,7 @@
 
 require "json"
 require "securerandom"
+require_relative "project_defaults"
 require_relative "harness_adapters/codex"
 require_relative "harness_adapters/claude"
 require_relative "harness_adapters/opencode"
@@ -73,7 +74,7 @@ module TnextHarnessAdapters
 
     def initialize(record, schema, output, input, transport)
       @workspace = record["workspace"].to_s
-      @sandbox = record["sandbox_mode"].to_s
+      @sandbox = TnextProjectDefaults.saved_sandbox(record)
       @session = record["session_id"].to_s
       @model = record["model"].to_s
       @effort = record["reasoning_effort"].to_s

@@ -32,11 +32,17 @@ class TnextHarnessRegistry
   SAFETY_GAPS = {
     "pi" => ["Pi has tool allowlists but no workspace-write or read-only sandbox equivalent.",
              "Pi has no native JSON Schema output flag."],
-    "agy" => ["Antigravity sandbox isolation is unverified.",
+    "agy" => ["Antigravity always uses plan mode and the sandbox. Sandbox isolation is unverified.",
               "Antigravity has no supported authentication status command."],
     "dsh" => ["DeepSeek Harness has a developer preview protocol.",
               "Headless credentials are managed by the operator.",
               "DeepSeek Harness has no native JSON Schema output flag."]
+  }.freeze
+  SANDBOX_HELP = {
+    "agy" => "Antigravity always uses plan mode and the sandbox, even with full access.",
+    "pi" => "Pi uses only read, grep, find and ls for both restricted modes.",
+    "claude" => "Claude Code uses its own permission settings for restricted modes.",
+    "opencode" => "OpenCode applies its own permissions. Explicit denials still apply with full access."
   }.freeze
   CAPABILITIES = {
     "pi" => ["JSON event streaming", "native session resume", "model and thinking selection", "Agent Skills discovery"],
@@ -183,7 +189,8 @@ class TnextHarnessRegistry
     end
     result.merge!(readiness(key, executable, path, source))
     result["detail"] = "adapter #{adapter}; #{result['detail']}" if configured
-    result.merge!("label" => label, "adapter" => adapter, "commands" => display, "configured_model_suggestions" => models,
+    result.merge!("label" => label, "adapter" => adapter, "sandbox_help" => SANDBOX_HELP[adapter],
+                  "commands" => display, "configured_model_suggestions" => models,
                   "configured_reasoning_effort_suggestions" => efforts,
                   "can_run" => ready && supported && !problem,
                   "auth_snapshot" => data["harness_auth_snapshots"][key])

@@ -270,6 +270,8 @@ module TnextAgentLifecycleBrowser
           const data = await request(prefix + "/harnesses/" + segment(form.elements.agent.value) + "/catalog");
           if (!form.isConnected || sequence !== catalogRequest) return;
           modelProfile = data;
+          const help = form.querySelector("[data-sandbox-help]");
+          if (help) help.textContent = data.sandbox_help || "";
           const placeholder = new Option("Choose a model", "");
           placeholder.disabled = true;
           select.replaceChildren(placeholder, ...data.model_suggestions.map(item =>

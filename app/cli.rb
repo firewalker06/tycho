@@ -30,7 +30,7 @@ module TnextCLI
   TEXT
   HELP_FLAGS = %w[-h --help].freeze
   VALUE_OPTIONS = { "--host" => "HOST", "--port" => "PORT", "--server" => "KEY", "--name" => "NAME",
-                    "--model" => "MODEL", "--harness" => "KEY", "--template" => "KEY",
+                    "--model" => "MODEL", "--harness" => "KEY", "--template" => "KEY", "--sandbox" => "MODE",
                     "--parent-agent" => "KEY", "--file" => "PATH", "--revision" => "N",
                     "--type" => "TYPE", "--delay" => "SECONDS", "--interval" => "SECONDS",
                     "--path" => "PATH" }.freeze

@@ -104,12 +104,15 @@ class AgentCliFixture
     equal(["No agents.\n", ""], invoke("list"))
     assert(remote("create", "unknown", "Prompt", status: 1).fetch("error").include?("Unknown project"))
     assert(remote("create", "fixture", "Prompt", "--template", "bad", status: 1).fetch("error").include?("template"))
+    assert(remote("create", "fixture", "Prompt", "--sandbox", "bad", status: 1).fetch("error").include?("sandbox"))
     assert(remote("create", "fixture", "Prompt", "--harness", "bad", status: 1).fetch("error").include?("harness"))
     assert(remote("status", MISSING_AGENT, status: 1).fetch("error").include?("HTTP 404"))
 
     agent = remote("create", "fixture", "Hold initial turn", "--harness", "codex", "--model", "test-model",
                    "--name", "Café fixture", "--template", "custom", "--root").fetch("agent")
     key = agent.fetch("key")
+    equal("danger-full-access", agent.fetch("sandbox_mode"))
+    assert(invoke("status", key).first.include?("Sandbox\tdanger-full-access"))
     equal(["Café fixture", "codex", "test-model", "custom", "idle"], agent.values_at("name", "agent", "model", "template_key", "status"))
     equal([key], remote("list", "fixture").fetch("agents").map { |row| row.fetch("key") })
     equal([], remote("list", "unknown").fetch("agents"))
@@ -167,7 +170,8 @@ class AgentCliFixture
     assert(remote("archive", key, status: 1).fetch("error").include?("queued prompts"))
 
     parent = remote("create", "fixture", "Receive report").dig("agent", "key")
-    child_agent = remote("create", "fixture", "Child prompt", "--parent-agent", parent).fetch("agent")
+    child_agent = remote("create", "fixture", "Child prompt", "--parent-agent", parent, "--sandbox", "read-only").fetch("agent")
+    equal("read-only", child_agent.fetch("sandbox_mode"))
     child = child_agent.fetch("key")
     equal(parent, child_agent.dig("delegation", "parent", "key"))
     assert(remote("run", child, "--parent-agent", parent).fetch("run_id"))
@@ -183,7 +187,7 @@ class AgentCliFixture
 
   def local_continuation
     parent = remote("create", "fixture", "Receive continuation reports").dig("agent", "key")
-    delegated_child = ->(prompt) { remote("create", "fixture", prompt, "--parent-agent", parent).dig("agent", "key") }
+    delegated_child = ->(prompt) { remote("create", "fixture", prompt, "--parent-agent", parent, "--sandbox", "workspace-write").dig("agent", "key") }
     child = delegated_child.call("Hold child for self-send")
     other = delegated_child.call("Other child")
     (@workspace / "worker-other-key").write(other)

@@ -7,6 +7,7 @@ require_relative "composer_files_browser"
 require_relative "composer_skills_browser"
 require_relative "composer_speech_browser"
 require_relative "agent_creation_browser"
+require_relative "sandbox_view"
 
 module TnextTaskViews
   def self.create_menu
@@ -39,6 +40,7 @@ module TnextTaskViews
                 <label id="task-prompt-label" for="task-prompt" hidden>Prompt</label>
                 <textarea id="task-prompt" name="prompt" aria-label="Prompt" rows="4" required placeholder="Describe what the agent should do…"></textarea>
               </div>
+              #{TnextSandboxView.field(nil)}
               <div class="task-options-row">
                 <button type="button" id="task-options-button" aria-expanded="false" aria-controls="task-options"><span aria-hidden="true">+</span> Options</button>
                 <small id="task-model-label">codex · default</small>
@@ -328,6 +330,9 @@ module TnextTaskViews
     .task-project strong { color: var(--ink); }
     #task-fields :is(textarea, input, select) { width: 100%; color: var(--ink); background: color-mix(in srgb, var(--canvas), black 17%); border: 1px solid var(--border); border-radius: 7px; padding: 8px; font: inherit; }
     #task-fields textarea { min-height: 111px; padding: 12px; resize: vertical; }
+    #task-fields > label { display: grid; gap: 4px; min-width: 0; color: var(--muted); font-size: 14px; }
+    #task-fields > label select { min-height: 44px; font-size: 16px; }
+    [data-sandbox-help]:empty { display: none; }
     .task-options-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; overflow-wrap: anywhere; }
     #task-options-button { border-radius: 999px; }
     #task-options, .task-execution-fields { display: grid; gap: 8px; }
@@ -477,6 +482,7 @@ module TnextTaskViews
         const optionsButton = byId("task-options-button");
         const options = byId("task-options");
         const harness = field("agent");
+        const sandbox = field("sandbox_mode");
         const model = field("model");
         const effort = field("reasoning_effort");
         const customModel = byId("task-custom-model");
@@ -638,7 +644,7 @@ module TnextTaskViews
 
         const formDraftKey = key => "tycho-next.new-agent-draft:" + key;
         const formActive = () => location.hash === formHash && (fullForm ? !fullEntry.hidden : dialog.open);
-        const executionFields = ["agent", "model", "reasoning_effort", "response_style_mode"];
+        const executionFields = ["agent", "model", "reasoning_effort", "response_style_mode", "sandbox_mode"];
 
         function readFullDraft(key) {
           try { return JSON.parse(localStorage.getItem(formDraftKey(key))); } catch { return null; }
@@ -661,10 +667,10 @@ module TnextTaskViews
 
         function showCreateState() {
           const locked = loadingOptions || !optionData;
-          project.disabled = harness.disabled = model.disabled = customInput.disabled = style.disabled = locked;
+          project.disabled = harness.disabled = model.disabled = customInput.disabled = style.disabled = sandbox.disabled = locked;
           if (locked) effort.disabled = true;
-          run.disabled = locked || !project.value || !profile?.can_run;
-          idle.disabled = locked || !project.value || !profile;
+          run.disabled = locked || !project.value || !sandbox.value || !profile?.can_run;
+          idle.disabled = locked || !project.value || !sandbox.value || !profile;
           byId("task-form-status").textContent = loadingOptions ? "Loading options…" : "";
         }
 
@@ -702,6 +708,7 @@ module TnextTaskViews
           }
           renderEfforts(savedEffort);
           help.textContent = profile ? profile.creation_help || "" : "Choose a supported harness.";
+          form.querySelector("[data-sandbox-help]").textContent = profile?.sandbox_help || "";
           showCreateState();
           showProject();
         }
@@ -757,6 +764,7 @@ module TnextTaskViews
             if (draft?.prompt === undefined) prompt.value = activeTemplate?.prompt ?? "";
             workspaceLabel.textContent = activeProject?.path || "";
           }
+          sandbox.value = draft?.sandbox_mode || activeTemplate?.sandbox_mode || sandbox.options[0].value;
           harness.replaceChildren(...profiles.map(item => catalogOption(item.label, item.name)));
           const key = draft?.agent || (defaults?.agent ?? (activeOwner ? "" : optionData.fallback_harness));
           preserveChoice(harness, key);
@@ -850,6 +858,7 @@ module TnextTaskViews
           void applyProject(null);
         });
         style.addEventListener("change", showProject);
+        sandbox.addEventListener("change", showCreateState);
         harness.addEventListener("change", () => {
           const item = profiles.find(item => item.name === harness.value);
           showProfile(item, "", "");
@@ -915,6 +924,7 @@ module TnextTaskViews
           }
           const payload = {
             project_key: project.value, prompt: text, agent: field("agent").value, quick_agent: !fullForm,
+            sandbox_mode: sandbox.value,
             start: event.submitter !== idle, client_request_id: crypto.randomUUID()
           };
           const defaults = executionDefaults();
@@ -922,7 +932,6 @@ module TnextTaskViews
             const activeTemplate = activeProject?.creation_defaults?.template;
             if (activeTemplate) {
               payload.template_key = activeTemplate.key;
-              if (activeTemplate.sandbox_mode) payload.sandbox_mode = activeTemplate.sandbox_mode;
             }
             payload.response_style_mode = style.value;
           }

@@ -15,9 +15,13 @@ File.open("worker-inputs.jsonl", "a") do |file|
 end
 puts JSON.generate(type: "thread.started", thread_id: "fixture-agent-cli")
 puts JSON.generate(type: "turn.started")
+if prompt.start_with?("Child prompt", "Delegated continuation")
+  restriction = ARGV[1] == "resume" ? ['sandbox_mode="read-only"'] : %w[--sandbox read-only]
+  abort "Missing delegated restriction" unless (restriction - ARGV).empty? && !ARGV.include?("--dangerously-bypass-approvals-and-sandbox")
+end
 if prompt.start_with?("Hold child for self-send")
   sandbox_flag = ARGV.index("--sandbox")
-  abort "Expected the default workspace-write sandbox" unless sandbox_flag && ARGV[sandbox_flag + 1] == "workspace-write"
+  abort "Expected workspace-write sandbox" unless sandbox_flag && ARGV[sandbox_flag + 1] == "workspace-write"
 
   key = ENV.fetch("TYCHO_AGENT_KEY")
   command = JSON.parse(ENV.fetch("TYCHO_FIXTURE_CLI"))

@@ -73,7 +73,7 @@ module TnextAgentContext
       params = {
         "project_key" => source["project_key"], "prompt" => handoff ? context_handoff(source, archive) : source["prompt"],
         "agent" => source["agent"], "name" => source["name"], "model" => source["model"], "start" => start,
-        "reasoning_effort" => source["reasoning_effort"], "sandbox_mode" => source["sandbox_mode"],
+        "reasoning_effort" => source["reasoning_effort"], "sandbox_mode" => TnextProjectDefaults.saved_sandbox(source),
         "template_key" => source["template_key"], "response_style_mode" => source["response_style_mode"], "client_request_id" => request_id
       }
       candidate = create(params, projects, nil, options)

@@ -198,6 +198,7 @@ async function trial(browser, reference, root, width, height) {
     assert.equal(await value.locator("option:checked").innerText(), labelFor[styleMode]);
     assert.equal(await form.getByRole("textbox", { name: "Prompt", exact: true }).inputValue(), item.prompt);
     assert.equal(await form.locator("[name=agent]").inputValue(), item.agent);
+    if (!original) assert.equal(await form.locator("[name=sandbox_mode]").inputValue(), item.sandbox_mode);
     assert.equal(await form.locator("[name=model]").inputValue(), item.model);
     assert.equal(await form.locator("[name=reasoning_effort]").inputValue(), item.reasoning_effort);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "form has horizontal overflow");

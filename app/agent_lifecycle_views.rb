@@ -3,6 +3,7 @@
 require "uri"
 require_relative "result_markdown"
 require_relative "project_defaults"
+require_relative "sandbox_view"
 
 module TnextAgentLifecycleViews
   ROUTE = %r{\A/ui/fragments/agents/([^/]+)/(edit|clone|archive)\z}
@@ -103,7 +104,9 @@ module TnextAgentLifecycleViews
 
     cloning = mode == "clone"
     harness = agent["agent"] || TnextProjectDefaults::HARNESS
-    harnesses = registry.profiles.to_h { |item| [item["name"], item["label"]] }
+    profiles = registry.profiles
+    harnesses = profiles.to_h { |item| [item["name"], item["label"]] }
+    help = profiles.find { |item| item["name"] == harness }&.fetch("sandbox_help", nil)
     suggestions = harnesses.key?(harness) ? registry.catalog(harness)["reasoning_effort_suggestions"] : []
     harnesses[harness] ||= "#{harness} (saved)"
     efforts = { "" => "Default" }
@@ -122,6 +125,7 @@ module TnextAgentLifecycleViews
       <form class="lifecycle-card lifecycle-editor" data-agent-settings="#{mode}" data-agent-key="#{escape(agent['key'])}">
         <label>Name <input name="name" value="#{escape(agent['name'])}" required autocomplete="off"></label>
         <div><strong>Workspace</strong><div>#{escape(agent['workspace'])}</div></div>
+        #{TnextSandboxView.field(agent["sandbox_mode"], escape(help))}
         <details>
           <summary>Advanced</summary>
           <div class="lifecycle-fields">
@@ -131,7 +135,6 @@ module TnextAgentLifecycleViews
             <label>Model <input name="model" value="#{escape(agent['model'])}" placeholder="Default" maxlength="128"></label>
             #{MODEL_CHOICES}
             <label>Effort #{options("reasoning_effort", efforts, agent["reasoning_effort"])}</label>
-            <input type="hidden" name="sandbox_mode" value="#{escape(agent['sandbox_mode'])}">
           </div>
         </details>
         <label>Prompt <textarea name="prompt" rows="9" required>#{escape(agent['prompt'])}</textarea></label>
@@ -245,6 +248,7 @@ module TnextAgentLifecycleViews
     .lifecycle-card fieldset label, #agent-archive-confirmation label { display: flex; gap: 8px; align-items: baseline; }
     .lifecycle-editor :is(input, textarea, select) { width: 100%; min-width: 0; font: inherit; color: var(--ink); background: var(--canvas); border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
     .lifecycle-editor textarea { resize: vertical; }
+    .lifecycle-editor [data-sandbox-help]:empty { display: none; }
     .lifecycle-fields { margin-top: 12px; }
     .lifecycle-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .lifecycle-danger { color: var(--danger, #ff9d96); }

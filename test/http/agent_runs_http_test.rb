@@ -30,12 +30,17 @@ FIXTURE = <<~'RUBY_FIXTURE'
   abort "Wrong Codex home" unless File.identical?(ENV.fetch("CODEX_HOME"), File.join(File.dirname(Dir.pwd), "authorized profile"))
   prompt = STDIN.read.force_encoding(Encoding::UTF_8).partition("\n\nFor this first prompt only, ").first
   if prompt.start_with?("Quick Agent")
-    abort "Wrong default sandbox" unless option(args, "--sandbox") == "workspace-write"
+    abort "Wrong default sandbox" unless args.include?("--dangerously-bypass-approvals-and-sandbox") && !args.include?("--sandbox")
     abort "Unexpected model or effort" if args.include?("--model") || args.include?("-c")
   else
-    abort "Wrong sandbox" unless resume_session ? !args.include?("--sandbox") : option(args, "--sandbox") == "read-only"
+    abort "Unexpected full access" if args.include?("--dangerously-bypass-approvals-and-sandbox")
+    if resume_session
+      abort "Wrong resume sandbox" unless args.include?('sandbox_mode="read-only"')
+    else
+      abort "Wrong sandbox" unless option(args, "--sandbox") == "read-only"
+    end
     abort "Wrong model" unless option(args, "--model") == "fixture-model"
-    abort "Wrong effort" unless option(args, "-c") == 'model_reasoning_effort="low"'
+    abort "Wrong effort" unless args.include?('model_reasoning_effort="low"')
   end
   schema = JSON.parse(File.read(option(args, "--output-schema")))
   abort "Wrong result schema" unless schema.fetch("required").sort == %w[agent_title_suggestion attachments inquiry status summary summary_sections]
@@ -241,6 +246,7 @@ class AgentRunsHttpTest
     events = create_and_wait(input, "Events only", "client-events")
     assert(events.values_at("status", "summary") == ["succeeded", "Events report #{@proof}"], "final JSONL event supplies the result")
     check_quick_agent
+    check_sandbox_modes
     puts "PASS: shipped shell, framing, real fixture workers, durable catalog counts and read, stable result ID, retry and recovery"
   ensure
     File.write(File.join(@workspace, "release"), "release")
@@ -388,6 +394,31 @@ class AgentRunsHttpTest
     raw_post(["Content-Length: 20"], "{}", 400)
     raw_post(["Content-Length: 1"], "{", 400)
     raw_post(["Content-Length: 8"], "", 408, close_write: false)
+  end
+
+  def check_sandbox_modes
+    body = { "project_key" => "backup", "prompt" => "Check access", "start" => false }
+    create = lambda do |fields|
+      request(:post, "/agents", 201, body.merge(fields).merge("client_request_id" => SecureRandom.uuid)).fetch("agent")
+    end
+    default = create.call({})
+    assert(default["sandbox_mode"] == "danger-full-access", "default access")
+    %w[read-only workspace-write danger-full-access].each do |mode|
+      saved = create.call("sandbox_mode" => mode)
+      assert(request(:get, "/agents/#{saved['key']}", 200).dig("agent", "sandbox_mode") == mode, "saved #{mode}")
+    end
+    request(:post, "/agents", 400, body.merge("sandbox_mode" => "invalid", "client_request_id" => SecureRandom.uuid))
+    catalog = @local.read("settings", "catalog")
+    catalog["projects"].last["agent_templates"] = [{ "key" => "custom", "sandbox_mode" => "read-only" }]
+    @local.write("settings", "catalog", catalog)
+    assert(create.call({})["sandbox_mode"] == "read-only", "explicit template restriction")
+    assert(create.call("sandbox_mode" => "workspace-write")["sandbox_mode"] == "workspace-write", "explicit override")
+    legacy = @local.read("agent", default.fetch("key"))
+    legacy.delete("sandbox_mode")
+    @local.save_agent(legacy)
+    path = "/agents/#{default['key']}"
+    assert(request(:get, path, 200).dig("agent", "sandbox_mode") == "workspace-write", "legacy access")
+    assert(request(:post, "#{path}/clone", 200, {}).dig("agent", "sandbox_mode") == "workspace-write", "legacy clone")
   end
 
   def check_quick_agent
