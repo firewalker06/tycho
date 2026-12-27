@@ -163,15 +163,29 @@ async function trial(browser, vm, agent, pr, width, height) {
     await toggle("review").click();
     await review.locator("[data-review-queue]").waitFor();
     await page.goto(root + "/pr-diffs/" + pr);
-    const directReview = page.locator("#agent-review-parking > #agent-review");
-    await directReview.locator("[data-review-queue]").waitFor();
-    const directPicker = directReview.getByRole("combobox", { name: "Changed file" });
-    if (width === 1440) {
-      assert.equal(await directPicker.count(), 0);
-      await directReview.locator('[data-review-file="first.rb"]').click();
-    } else if (await directPicker.inputValue() !== "first.rb") await directPicker.selectOption("first.rb");
-    await directReview.locator(".review-code").getByText("fixture_one", { exact: false }).waitFor();
-    assert.equal(await page.locator("[data-review-panel-header]").isVisible(), false);
+    for (const reload of [false, true]) {
+      if (reload) await page.reload();
+      const direct = pane("review");
+      await direct.locator("[data-review-queue]").waitFor();
+      await direct.locator(".review-code").getByText("fixture_one", { exact: false }).waitFor();
+      assert.equal(await pane("conversation").isVisible(), width >= 900);
+      assert.equal(await page.getByRole("button", { name: "Close Review", exact: true }).isVisible(), true);
+      assert.equal(page.url(), root + "/pr-diffs/" + pr);
+    }
+    await pane("review").getByRole("combobox", { name: "Changed file" }).selectOption("large.txt");
+    const fullLink = pane("review").locator("[data-review-full-link]").first();
+    await fullLink.click();
+    await page.waitForURL(url => url.hash.includes("file="));
+    await page.locator("#agent-review-parking").getByRole("link", { name: "Back to Review" }).waitFor();
+    await page.goBack();
+    await pane("review").locator("[data-review-queue]").waitFor();
+    await pane("review").getByRole("button", { name: "Close Review" }).click();
+    await page.waitForURL(root);
+    await pane("conversation").waitFor();
+    assert.equal(await pane("review").isVisible(), false);
+    await page.goto(root + "/pr-diffs");
+    await pane("review").locator(".review-manage").waitFor();
+    assert.equal(await pane("conversation").isVisible(), width >= 900);
     assert.deepEqual(errors, []);
     return { width, height, browser: browser.version(), target, results, directRoute: true, privateContext: true };
   } catch (error) {

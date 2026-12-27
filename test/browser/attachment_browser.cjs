@@ -317,8 +317,10 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
   await summary.getByRole("link", { name: "Field notes", exact: true }).waitFor();
   assert.equal(await summary.getByLabel("Choose summary attachment").count(), 0);
   assert.equal(await summary.locator("#task-result .attachment-row").count(), 7);
-  assert.match(await summary.innerText(), /#2 \/ file \/ 25 B \/ .*data.json/);
-  assert.match(await summary.innerText(), /#7 \/ link \/ example.invalid\/reference/);
+  assert.match(await summary.innerText(), /#2 \/ file \/ .*notes\.md/);
+  assert.match(await summary.innerText(), /#2 \/ file \/ .*card\.html/);
+  assert.match(await summary.innerText(), /#1 \/ file \/ 25 B \/ .*data.json/);
+  assert.match(await summary.innerText(), /#6 \/ link \/ example.invalid\/reference/);
   assert.equal(await summary.getByRole("button", { name: "Download Field notes" }).count(), 1);
   await summary.getByRole("link", { name: "Preview Field notes", exact: true }).press("Enter");
   assert.equal(new URL(page.url()).hash, summaryHash);
@@ -678,7 +680,9 @@ async function checkWidth(browser, width, height) {
         assert.equal(await projectMessages.count(), 1);
         const initialRequest = transcript.getByText("Collect the attachment examples.", { exact: true });
         assert.equal(await initialRequest.filter({ visible: true }).count(), 1);
+        assert.equal(await group.getByText("Collect the attachment examples.", { exact: true }).count(), 1);
         await group.locator(":scope > summary").press("Enter");
+        assert.equal(await initialRequest.isVisible(), false);
         await page.getByLabel("Show attachments", { exact: true }).press("Enter");
         const navigation = page.getByRole("navigation", { name: "Attachment navigation" });
         await navigation.waitFor();

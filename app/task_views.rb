@@ -968,6 +968,8 @@ module TnextTaskViews
         });
         const conversation = window.TnextConversationBrowser.mount({ fragment, request, readingChanged: scheduleReading });
         const agentRoute = hash => {
+          const review = workspaceReviewRoute(hash);
+          if (review) return { key: review.key, review: true };
           const attachment = attachments.route(hash);
           if (attachment) return attachment;
           const parts = hash.match(/^#agent\/([^/]+)(\/summary(?:\/([^/]+))?)?$/);

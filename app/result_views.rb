@@ -46,6 +46,7 @@ class TnextResultViews
   def initialize(agent, blocks, project_name, summary_id, schedule, before = nil)
     @agent = agent
     @blocks = blocks
+    @initial_context_end = blocks.index { |block| block["kind"] != "message" || block["role"] != "system" }
     @project_name = project_name
     @summary_route = !summary_id.nil?
     @summary_id = summary_id.to_s
@@ -184,7 +185,7 @@ class TnextResultViews
   end
 
   def conversation_grouped?(block, index)
-    grouped?(block)
+    grouped?(block) || (index.positive? && index == @initial_context_end && block["kind"] == "message" && block["role"] == "user")
   end
 
   def grouped?(block)
@@ -356,7 +357,7 @@ class TnextResultViews
     rendered = []
     included = []
     sections.each do |section|
-      html, target = summary_section(section, attachments)
+      html, target = summary_section(section, attachments, rendered.length + 1)
       rendered << html unless html.empty?
       included << target if target
     end
@@ -367,9 +368,8 @@ class TnextResultViews
            else
              notice("No summary text was saved.")
            end
-    remaining = attachments.each_with_index.map do |attachment, index|
-      html, target = attachment_row(attachment, true, index + 1)
-      target && !included.include?(target) ? html : ""
+    remaining = attachments.reject { |item| included.include?(attachment_target(item)) }.each_with_index.map do |item, index|
+      attachment_row(item, true, index + 1).first
     end.join
     actions = summary_delegated_rows(details)
     delegated = if actions.empty?
@@ -405,7 +405,7 @@ class TnextResultViews
     %(<nav class="task-summary-nav" aria-label="Navigate run summaries">#{links.join}</nav>)
   end
 
-  def summary_section(section, attachments)
+  def summary_section(section, attachments, number = nil)
     case section["type"]
     when "text"
       return ["", nil] unless present?(section["text"])
@@ -419,13 +419,12 @@ class TnextResultViews
 
       saved = attachments[index]
       title = present?(link["title"]) ? link["title"] : saved["title"]
-      attachment_row(saved.merge("title" => title), true, index + 1)
+      attachment_row(saved.merge("title" => title), true, number)
     when "attachment"
       item = section["attachment"]
       return ["", nil] unless item.is_a?(Hash)
 
-      index = attachments.index { |candidate| attachment_target(candidate) == attachment_target(item) }
-      attachment_row(item, true, index && index + 1)
+      attachment_row(item, true, number)
     else
       ["", nil]
     end
