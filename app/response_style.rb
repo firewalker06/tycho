@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "digest"
 require_relative "local_state"
 
 class TnextResponseStyle
@@ -22,27 +23,41 @@ class TnextResponseStyle
   def settings
     saved = @state.read("settings", "response-style")
     content = saved.to_s
-    { "exists" => !saved.nil?, "path" => @path, "content" => content, "bytes" => content.bytesize }
+    { "exists" => !saved.nil?, "path" => @path, "content" => content, "bytes" => content.bytesize,
+      "revision" => Digest::SHA256.hexdigest(JSON.generate(saved)) }
   rescue SystemCallError, IOError
     raise Error.new("Could not read response style. Try again.", 503)
   end
 
-  def save(content)
+  def save(content, revision)
     raise Error.new("Response style content must be a string.") unless content.is_a?(String)
     raise Error.new("Response style must be 64 KB or smaller.") if content.bytesize > MAX_BYTES
 
-    @state.write("settings", "response-style", content)
-    settings
+    update(revision) { @state.write("settings", "response-style", content) }
   rescue SystemCallError, IOError
     raise Error.new("Could not save response style. Try again.", 503)
   end
 
-  def remove
-    @state.delete("settings", "response-style")
-    settings
+  def remove(revision)
+    update(revision) { @state.delete("settings", "response-style") }
   rescue SystemCallError, IOError
     raise Error.new("Could not remove response style. Try again.", 503)
   end
+
+  def update(revision)
+    transaction = @state.begin_write
+    unless revision == settings["revision"]
+      raise Error.new("Settings changed. Reload saved settings to keep your draft.", 409)
+    end
+
+    yield
+    result = settings
+    @state.commit_write(transaction)
+    result
+  ensure
+    @state.finish_write(transaction)
+  end
+  private :update
 
   def self.normalize(value)
     return false if value == false

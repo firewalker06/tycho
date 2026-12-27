@@ -204,10 +204,18 @@ module TnextSetupBrowser
               else row.querySelector("form button")?.focus({ preventScroll: true });
             }
           }
+          if (result.quick_agent) control.form.dataset.revision = result.quick_agent.revision;
           showMessage(status, typeof message === "function" ? message(result) : message);
         } catch (error) {
           showMessage(status, "");
           showMessage(alert, error.message);
+          if (error.status === 409 && url === "/settings/quick-agent") {
+            const reload = document.createElement("button");
+            reload.type = "button";
+            reload.textContent = "Reload saved settings";
+            alert.append(" ", reload);
+            reload.onclick = () => apply(url, "GET", undefined, control, "Saved settings loaded. Review your draft before saving.", false);
+          }
         } finally {
           control.disabled = false;
           busy = false;
@@ -248,6 +256,7 @@ module TnextSetupBrowser
           void apply("/setup/harnesses/" + encodeURIComponent(form.dataset.catalog) + "/catalog",
             "PATCH", data, event.submitter, "Catalog saved.", true);
         } else {
+          data.revision = form.dataset.revision;
           void apply("/settings/quick-agent", "PATCH", data, event.submitter, "Default project saved.", false);
         }
       });
