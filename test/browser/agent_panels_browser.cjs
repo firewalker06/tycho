@@ -110,6 +110,9 @@ async function sample(browser, fixture, original) {
             gap: parseFloat(style.columnGap), panels,
             fits: document.documentElement.scrollWidth <= innerWidth + 1 && document.documentElement.scrollHeight <= innerHeight + 1 };
         }, { original, originalKinds, kinds });
+        if (!original && width >= 1100 && kinds.length > 1) {
+          assert((await page.locator("#primary-nav").boundingBox()).width < 80);
+        }
         assert.equal(model.slots, count);
         assert.equal(model.columns, count);
         assert.equal(model.gap, 12);
@@ -248,12 +251,8 @@ async function sample(browser, fixture, original) {
             await assertGeometry(kinds, slots);
             if (mode === "Full view") assert.equal(await pane("conversation").isVisible(), false);
           }
-          const attach = pane("summary").getByLabel("Choose summary attachment", { exact: true });
-          await attach.click();
-          const files = pane("summary").getByRole("region", { name: "Summary attachments" });
-          await files.getByText("Shipping checklist", { exact: true }).waitFor();
-          await page.keyboard.press("Escape");
-          await files.waitFor({ state: "hidden" });
+          assert.equal(await pane("summary").getByLabel("Choose summary attachment").count(), 0);
+          await pane("summary").getByRole("link", { name: "Shipping checklist", exact: true }).waitFor();
           const ref = pane("summary").getByLabel("Choose summary reference", { exact: true });
           await ref.click();
           const refs = pane("summary").getByRole("region", { name: "Summary references" });
@@ -384,13 +383,17 @@ async function sample(browser, fixture, original) {
       await button(focusPane, "Collapse group: Handoff").click();
       const collapsed = button(focusPane, "Expand group: Handoff");
       const selectedControl = await collapsed.elementHandle();
-      await followup(key, "Audit Atlas totals following the release.");
+      const update = "Audit Atlas totals following the release.";
+      await followup(key, update);
       await waitRun(key, 3);
-      const observed = await page.waitForResponse(response => response.status() === 200 && response.request().method() === "GET" &&
-        (original ? new URL(response.url()).pathname.includes("/agents") :
-          new URL(response.url()).pathname === "/ui/fragments/agents/" + key));
-      await observed.finished();
-      if (!original) assert.match(await observed.text(), /Audit Atlas totals following the release/);
+      if (original) {
+        const observed = await page.waitForResponse(response => response.ok() && response.request().method() === "GET" &&
+          new URL(response.url()).pathname.includes("/agents"));
+        await observed.finished();
+      } else {
+        // Polls can reuse history. Check the rendered update even when the next fragment omits it.
+        await page.locator('[data-agent-pane="conversation"]').getByText(update, { exact: true }).first().waitFor();
+      }
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       assert.equal(await port.evaluate(node => node.scrollTop), scroll);
       assert.equal(await board.isVisible(), true);

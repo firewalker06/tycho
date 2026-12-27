@@ -5,7 +5,7 @@ require_relative "result_markdown"
 require_relative "code_highlight"
 
 module TnextAttachmentCode
-  def self.render(source, language)
+  def self.render(source, language, menu: false)
     code = TnextResultHTML.escape(source)
     mermaid = language == "mermaid"
     buttons = %(<button type="button" data-copy-code>Copy code</button>)
@@ -14,7 +14,13 @@ module TnextAttachmentCode
     label = TnextResultHTML.escape(language)
     grammar = TnextCodeHighlight::LANGUAGES[language.downcase] if source.bytesize <= TnextCodeHighlight::BYTE_LIMIT
     highlight = grammar ? %( data-code-language="#{grammar}") : ""
-    %(<div class="attachment-code syntax-code"><div>#{label}#{buttons}</div><pre><code#{highlight}>#{code}</code></pre>#{preview}</div>)
+    controls = if menu
+                 %(<details class="attachment-code-actions"><summary aria-label="Code actions" title="Code actions">⋯</summary>
+                   <div popover="manual" data-edge-flyout="180">#{label}#{buttons}</div></details>)
+               else
+                 %(<div>#{label}#{buttons}</div>)
+               end
+    %(<div class="attachment-code syntax-code">#{controls}<pre><code#{highlight}>#{code}</code></pre>#{preview}</div>)
   end
 end
 
@@ -77,7 +83,7 @@ class TnextAttachmentMarkdown < TnextResultMarkdown
   end
 
   def fenced_code(code, language)
-    TnextAttachmentCode.render(code, language.split.first.to_s)
+    TnextAttachmentCode.render(code, language.split.first.to_s, menu: true)
   end
 
   def heading(level, text)

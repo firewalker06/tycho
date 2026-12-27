@@ -174,7 +174,8 @@ module TnextSettingsDesign
 
     #settings-view .settings-connection-row > div { flex: 1 1 12rem; min-width: 0; }
     #settings-view .settings-connection-row > button { margin-inline-start: auto; }
-    #settings-view .settings-connection-row strong, #settings-view .settings-url { overflow-wrap: anywhere; }
+    #settings-view .settings-connection-row strong { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+    #settings-view .settings-url { overflow-wrap: anywhere; }
 
     #settings-view .server-url {
       display: block;

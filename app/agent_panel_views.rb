@@ -49,7 +49,7 @@ module TnextAgentPanelViews
           <a id="task-summary-link" href="#{summary_href}" data-panel-toggle="summary"
             aria-controls="agent-pane-summary">#{icon("M4 8V4h4m8 0h4v4m0 8v4h-4m-8 0H4v-4m4-8h8m-8 4h8m-8 4h8")} Summary</a>
           <button id="task-focus-toggle" type="button" data-panel-toggle="focus"
-            aria-controls="agent-pane-focus" aria-pressed="false">#{icon("M4 4h4v4H4z M4 12h4v4H4z M12 6h8 M12 14h8 M12 20h8")} Focus</button>
+            aria-controls="agent-pane-focus" aria-pressed="false">#{icon("M4 5h4q1 0 1 1v4q0 1-1 1H4q-1 0-1-1V6q0-1 1-1Z M3 17l2 2 4-4M13 6h8M13 10h8M13 16h8M13 20h8")} Focus</button>
           <button type="button" data-panel-toggle="review" aria-controls="agent-pane-review" aria-pressed="false" hidden>#{icon("m8 6-6 6 6 6m8-12 6 6-6 6")} Review</button>
           <button type="button" data-panel-toggle="attachment" aria-controls="agent-pane-attachment"
             aria-pressed="false" hidden>Attachment</button>

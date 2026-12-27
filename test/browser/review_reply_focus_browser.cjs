@@ -227,8 +227,14 @@ async function run(browser, target, product, width, scenario, output) {
     await status.getByText(message, {exact:true}).waitFor();
     if (scenario === "route") {
       const picker = queue.locator("[data-review-picker]");
-      await tabTo(page, picker);
-      await picker.selectOption("second.js");
+      if (await picker.isVisible()) {
+        await tabTo(page, picker);
+        await picker.selectOption("second.js");
+      } else {
+        const file = queue.locator('[data-review-file="second.js"]');
+        await tabTo(page, file);
+        await page.keyboard.press("Enter");
+      }
       await page.locator('[data-review-queue][data-file="second.js"]').waitFor();
       await queue.getByText("No inline threads in this file.", {exact:true}).waitFor();
       const oldReply = page.waitForResponse(value => new URL(value.url()).pathname === commentFragment &&

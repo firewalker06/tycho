@@ -1,9 +1,8 @@
 "use strict";
 
-const { readAgent } = require("../support/local_state.cjs");
+const { readAgent, writeAgent } = require("../support/local_state.cjs");
 
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { chromium } = require(process.env.ENTRY_PLAYWRIGHT || "playwright");
@@ -21,14 +20,13 @@ function seedSummary(vm, agent) {
   const record = JSON.parse(readAgent(file));
   const run = randomUUID();
   const now = new Date().toISOString();
-  fs.writeFileSync(file + ".fixture", JSON.stringify({
+  writeAgent(file, JSON.stringify({
     ...record, phase: "finished", result: "success", current_run_id: run, run_count: 1, revision: 1,
     started_at: now, finished_at: now, updated_at: now, summary: savedSummary, last_exit_code: 0,
     result_details: { attachments: [{ type: "file", title: attachmentTitle, path: "first.rb" }] },
     transcript: [{ kind: "message", role: "assistant", content: "Synthetic history entry.",
       metadata: { run_id: run }, created_at: now }]
-  }), { mode: 0o600 });
-  fs.renameSync(file + ".fixture", file);
+  }));
   return run;
 }
 

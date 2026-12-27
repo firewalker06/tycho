@@ -16,12 +16,37 @@ module TnextAttachmentViews
     item["format"] == "image" ? "Image" : item["type"] == "link" ? "Link" : "File"
   end
 
-  def self.row(item, preview = false, current = "")
+  ICONS = {
+    "all" => "M20 11l-8 8a5 5 0 0 1-7-7l9-9a3 3 0 0 1 5 5l-9 9a1.5 1.5 0 0 1-2-2l8-8",
+    "link" => "M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2 M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2",
+    "file" => "M5 3h9l5 5v13H5z M14 3v6h5 M9 13h6 M9 17h6",
+    "image" => "M3 3h18v18H3z M3 17l5-5 4 4 5-6 4 5 M9 8a1 1 0 1 1-2 0a1 1 0 1 1 2 0",
+    "preview" => "M3 4h18v16H3z M15 4v16 M11 9l-3 3 3 3",
+    "download" => "M12 3v12m-5-5 5 5 5-5 M4 15v5h16v-5",
+    "delete" => "M4 6h16 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7"
+  }.freeze
+
+  def self.icon(kind)
+    %(<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="#{ICONS.fetch(kind)}"></path></svg>)
+  end
+
+  def self.size(bytes)
+    return unless bytes.is_a?(Numeric)
+    return "#{bytes} B" if bytes < 1024
+    return "#{(bytes / 1024.0).round} KB" if bytes < 1024 * 1024
+
+    "#{(bytes / 1048576.0).round(1)} MB"
+  end
+
+  def self.row(item, preview = false, current: nil, number: nil)
     title = escape(item["title"])
     return %(<div class="task-attachment"><span>#{title} (unavailable)</span></div>) if item["removed"]
 
     scoped = href(item)
-    link = item["type"] == "link"
+    kind = label(item).downcase
+    link = kind == "link"
+    target = link ? item["url"].to_s.sub(%r{\Ahttps?://}i, "") : item["path"]
+    meta = [number && "##{number}", kind, size(item["size_bytes"]), target].compact.join(" / ")
     open = if link
              TnextResultHTML.external_link(title, item["url"])
            else
@@ -29,13 +54,23 @@ module TnextAttachmentViews
              selected = item["id"] == current ? %( aria-current="page") : ""
              %(<a href="#{scoped}"#{flag}#{selected}>#{title}</a>)
            end
-    action = link ? %(<a href="#{scoped}" aria-label="View #{title} link">View link</a>) : download(item, "Download #{title}")
+    actions = +""
+    if number
+      actions << %(<a class="attachment-tool" href="#{scoped}" data-preview-attachment="#{item['id']}" aria-label="Preview #{title}" title="Preview">#{icon("preview")}</a>)
+    elsif link && current.nil?
+      actions << %(<a class="attachment-tool" href="#{scoped}" aria-label="View #{title} link" title="View link">#{icon("preview")}</a>)
+    end
+    actions << download(item, "Download #{title}", compact: true) unless link
+    if current && !item["read_only"] && !item["archived"]
+      actions << %(<button type="button" class="attachment-tool attachment-danger" data-remove-file="#{item['id']}" aria-label="Delete #{title}" title="Delete attachment">#{icon("delete")}</button>)
+    end
     description = item["description"].to_s
     description_html = description.empty? ? "" : %(<small>#{escape(description)}</small>)
     <<~HTML
-      <div class="task-attachment attachment-row" data-refresh-key="attachment-#{item['id']}" data-attachment-kind="#{label(item).downcase}s">
-        <div>#{open}<small>#{label(item)}</small>#{description_html}</div>
-        #{action}
+      <div class="task-attachment attachment-row" data-refresh-key="attachment-#{item['id']}" data-attachment-kind="#{kind}s">
+        #{icon(kind)}
+        <div class="attachment-copy">#{open}<small>#{escape(meta)}</small>#{description_html}</div>
+        #{actions}
       </div>
     HTML
   end
@@ -43,37 +78,27 @@ module TnextAttachmentViews
   def self.collection(items, key, current = "", trigger_label: nil)
     return "" if items.empty? || (!current.empty? && items.length < 2)
 
-    chosen = items.find { |item| item["id"] == current }
+    items = items.reverse
+    chosen = items.index { |item| item["id"] == current }
     title = trigger_label || (current.empty? ? "Show attachments" : "Attachments")
-    subtitle = chosen ? %(<small>#{escape(chosen['title'])}</small>) : ""
+    subtitle = chosen ? %(<small>#{escape(items[chosen]['title'])}</small>) : ""
     filters = %w[All Images Files Links].map do |name|
       type = name.downcase
       count = name == "All" ? items.length : items.count { |item| "#{label(item).downcase}s" == type }
       suffix = name == "Files" ? ", excluding images" : ""
-      %(<button type="button" data-attachment-filter="#{type}" data-refresh-key="filter-#{type}" aria-pressed="#{name == 'All'}" aria-label="#{name} (#{count})#{suffix}">#{name} #{count}</button>)
+      glyph = icon(type.delete_suffix("s"))
+      %(<button type="button" data-attachment-filter="#{type}" data-refresh-key="filter-#{type}" aria-pressed="#{name == 'All'}" aria-label="#{name} (#{count})#{suffix}" title="#{name}">#{glyph}<span>#{count}</span></button>)
     end
     <<~HTML
       <details class="attachment-collection" data-attachment-collection="#{escape(key)}" data-current="#{escape(current)}">
-        <summary aria-label="#{title}"><strong>Attachments</strong> <span>#{items.length}</span>#{subtitle}</summary>
+        <summary aria-label="#{title}"><strong>Attachments</strong> <span>#{chosen ? "#{chosen + 1}/" : ""}#{items.length}</span>#{subtitle}</summary>
         <div class="attachment-collection-panel" popover="manual" data-edge-flyout="360">
+          <strong>Attachments</strong>
           <div class="attachment-filters" role="group" aria-label="Filter attachments by type">#{filters.join}</div>
           <p data-filter-count role="status">#{items.length} of #{items.length} shown</p>
           <p data-filter-current hidden>The open attachment is outside this filter.</p>
           <p data-filter-empty hidden>No attachments of this type. Select All to clear the filter.</p>
-          <div role="navigation" aria-label="Attachment navigation">#{items.map { |item| row(item, false, current) }.join}</div>
-        </div>
-      </details>
-    HTML
-  end
-
-  def self.summary_menu(items)
-    return "" if items.empty?
-
-    <<~HTML
-      <details class="attachment-summary-menu" data-attachment-disclosure="summary" data-panel-menu data-panel-collection="Summary attachments">
-        <summary aria-label="Choose summary attachment">Attachments <span>#{items.length}</span></summary>
-        <div class="attachment-collection-panel" popover="manual" data-edge-flyout="360" role="region" aria-label="Summary attachments">
-          #{items.map { |item| row(item, true) }.join}
+          <div role="navigation" aria-label="Attachment navigation">#{items.map { |item| row(item, current: current) }.join}</div>
         </div>
       </details>
     HTML
@@ -95,7 +120,13 @@ module TnextAttachmentViews
     return viewer(item, record, project, items, service, true) if embedded
 
     nav = %(<div class="task-agent-nav" role="navigation" aria-label="Agent views"><a href="#{agent_href(record['key'])}">Conversation</a><a href="#{agent_href(record['key'])}/summary">Summary</a></div>)
-    drawer = direct ? "" : collection(items, record["key"], item["id"])
+    drawer = collection(items, record["key"], item["id"])
+    if direct
+      context = [record["server_name"] || "Host", project["name"] || project["key"], record["agent"]].compact.join(" / ")
+      nav = %(<nav class="attachment-return" aria-label="Agent views">
+        <a href="#{agent_href(record['key'])}/summary">Summary</a>
+        <a href="#{agent_href(record['key'])}">Continue conversation</a></nav>)
+    end
     layout = <<~HTML
       <details class="attachment-layout" data-attachment-disclosure="layout">
         <summary aria-label="Attachment layout">Layout</summary>
@@ -107,20 +138,20 @@ module TnextAttachmentViews
       </details>
     HTML
     <<~HTML
-      <div data-agent-result data-attachment-page data-title="#{escape(item['title'])}" data-subtitle="#{escape(record['name'])}">
-        #{nav}
+      <div data-agent-result data-attachment-page data-title="#{escape(direct ? record['name'] : item['title'])}" data-subtitle="#{escape(context || record['name'])}">
+        #{nav unless direct}
         <div class="attachment-layout-grid" data-layout="balanced">
           <aside class="attachment-sidebar">#{drawer}</aside>
           <div class="attachment-main">
-            #{layout}
-            #{viewer(item, record, project, items, service, false)}
+            #{viewer(item, record, project, items, service, false, layout: layout)}
           </div>
         </div>
+        #{nav if direct}
       </div>
     HTML
   end
 
-  def self.viewer(item, record, project, items, service, embedded)
+  def self.viewer(item, record, project, items, service, embedded, layout: "")
     id = item.fetch("id")
     title = escape(item["title"])
     link = item["type"] == "link"
@@ -152,28 +183,17 @@ module TnextAttachmentViews
                  else
                    ""
                  end
-    confirmation = item["read_only"] ? "" : <<~HTML
-      <dialog class="attachment-confirm" aria-label="Delete #{title}?">
-        <form method="dialog">
-          <h3>Delete #{title}?</h3>
-          <p>This removes the attachment from the agent. The source file stays on disk.</p>
-          <button value="cancel" autofocus>Cancel</button>
-          <button value="delete" class="attachment-danger">Delete attachment</button>
-        </form>
-      </dialog>
-    HTML
     <<~HTML
       <section class="attachment-viewer" data-attachment-viewer="#{id}" data-agent="#{escape(record['key'])}" data-embedded="#{embedded}"#{link ? " data-link-attachment" : ""} aria-label="#{title}">
         <div class="attachment-heading">
           <div><h2>#{title}</h2><small>#{kind}#{item["archived"] ? " · Archived" : ""}</small></div>
-          <div class="attachment-heading-actions">#{affordance}#{actions}</div>
+          <div class="attachment-heading-actions">#{layout}#{affordance}#{actions}</div>
         </div>
         <p data-attachment-target>#{target}</p>
         <p data-attachment-message role="status"></p>
         <div class="attachment-document task-markdown" tabindex="0" role="region" aria-label="Attachment preview">
           #{content(item, record, project, items, service)}
         </div>
-        #{confirmation}
       </section>
     HTML
   end
@@ -230,9 +250,10 @@ module TnextAttachmentViews
     source
   end
 
-  def self.download(item, label)
+  def self.download(item, label, compact: false)
     filename = escape(item["filename"] || File.basename(item.fetch("path")))
-    %(<button type="button" data-attachment-download="#{item['id']}" data-filename="#{filename}">#{label}</button>)
+    attrs = compact ? %( class="attachment-tool" aria-label="#{label}" title="Download") : ""
+    %(<button type="button" data-attachment-download="#{item['id']}" data-filename="#{filename}"#{attrs}>#{compact ? icon("download") : label}</button>)
   end
 
   def self.escape(value)

@@ -53,6 +53,7 @@ class TnextResultViews
     @schedule = schedule
     @before = before
     @attachments = list(agent["attachments"])
+    @attachment_sizes = @attachments.to_h { |item| [item["id"], item["size_bytes"]] }
     @summaries = blocks.select { |block| block["kind"] == "run_summary" && present?(metadata(block)["summary_id"]) }
   end
 
@@ -320,10 +321,8 @@ class TnextResultViews
 
     details = metadata(block)
     attachments = summary_attachments(details)
-    files = attachments.select { |item| item["id"] && !item["removed"] }
     refs = list(details["summary_sections"]).select { |entry| entry["type"] == "link" }.map { |entry| summary_section(entry, attachments).first }.reject(&:empty?)
-    TnextAttachmentViews.summary_menu(files) +
-      TnextAgentPanelViews.collection_menu("Choose summary reference", "Summary references", refs)
+    TnextAgentPanelViews.collection_menu("Choose summary reference", "Summary references", refs)
   end
 
   def summary_empty
@@ -373,8 +372,8 @@ class TnextResultViews
            else
              notice("No summary text was saved.")
            end
-    remaining = attachments.map do |attachment|
-      html, target = attachment_row(attachment, true)
+    remaining = attachments.each_with_index.map do |attachment, index|
+      html, target = attachment_row(attachment, true, index + 1)
       target && !included.include?(target) ? html : ""
     end.join
     actions = summary_delegated_rows(details)
@@ -420,13 +419,18 @@ class TnextResultViews
     when "link"
       link = summary_link(section)
       target = attachment_target(link)
-      removed = attachments.find { |item| item["removed"] && attachment_target(item) == target }
-      return attachment_row(link) unless removed
+      index = attachments.index { |item| attachment_target(item) == target }
+      return attachment_row(link) unless index
 
-      title = present?(link["title"]) ? link["title"] : removed["title"]
-      attachment_row(removed.merge("title" => title))
+      saved = attachments[index]
+      title = present?(link["title"]) ? link["title"] : saved["title"]
+      attachment_row(saved.merge("title" => title), true, index + 1)
     when "attachment"
-      attachment_row(section["attachment"], true)
+      item = section["attachment"]
+      return ["", nil] unless item.is_a?(Hash)
+
+      index = attachments.index { |candidate| attachment_target(candidate) == attachment_target(item) }
+      attachment_row(item, true, index && index + 1)
     else
       ["", nil]
     end
@@ -458,12 +462,15 @@ class TnextResultViews
     end
   end
 
-  def attachment_row(item, preview = false)
+  def attachment_row(item, preview = false, number = nil)
     return ["", nil] unless item.is_a?(Hash)
 
     target = attachment_target(item)
     return ["", nil] unless target
-    return [TnextAttachmentViews.row(item, preview), target] if item["id"]
+    if item["id"]
+      item = item.merge("size_bytes" => @attachment_sizes[item["id"]]) if number && !item["size_bytes"]
+      return [TnextAttachmentViews.row(item, preview, number: number), target]
+    end
 
     title = item["title"]
     case item["type"]

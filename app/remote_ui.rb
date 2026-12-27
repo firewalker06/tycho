@@ -1209,7 +1209,7 @@ class TnextUI
           agentHash: agentDiff ? agentBack : null
         });
         createMenu.show(Boolean(projects?.some(project => !project.server_status || project.server_status === "online") &&
-          !showSettings && !showSchedules && !workspaceRoute && !diffRoute && !editRoute && !reviewRoute &&
+          !showProject && !showSettings && !showSchedules && !workspaceRoute && !diffRoute && !editRoute && !reviewRoute &&
           !task && !creating && !directAttachment && !(agentRoute && !lifecycleRoute) && !showNewProject));
         if (task || reviewing || lifecyclePage) app.dataset.view = "project";
 
@@ -1496,6 +1496,7 @@ class TnextUI
     when "/now-mascot/f.webp" then from_data_url("image/webp", MASCOT_F)
     when NORMAL_FONT_PATH then from_data_url("font/woff2", FONT)
     when ITALIC_FONT_PATH then decoded("font/woff2", TnextShellArtwork::ITALIC_FONT)
+    when "/focus-zen.png" then decoded("image/png", TnextShellArtwork::FOCUS_ZEN)
     when "/apple-touch-icon.png" then decoded("image/png", TnextShellArtwork::APPLE)
     when "/pwa-icon-192.png" then decoded("image/png", TnextShellArtwork::INSTALL_192)
     when "/pwa-icon-512.png", "/pwa-icon-maskable-512.png" then decoded("image/png", TnextShellArtwork::INSTALL_512)

@@ -118,6 +118,13 @@ async function trial(browser, vm, key, secondId, width, height, theme) {
     await reply.waitFor();
     assert.equal(await page.locator("html").getAttribute("data-appearance"), theme);
     assert.deepEqual(await page.evaluate(() => [innerWidth, innerHeight]), [width, height]);
+    if (width === 390 || width === 1440) {
+      assert.equal(await review.locator(".review-files").isVisible(), false);
+      for (const selector of ["[data-review-line]", '[data-review-private="code"]', '[data-review-compose="inline"]']) {
+        const action = await review.locator(selector).first().evaluate(bounds);
+        assert(action.full && action.hit, JSON.stringify(action));
+      }
+    }
     await review.locator('[data-review-marker="91"]').press("Enter");
     await review.locator('[data-review-thread-step="1"]').press("Enter");
     await review.locator('[data-review-thread-step="-1"]').press("Enter");
@@ -276,7 +283,7 @@ async function trial(browser, vm, key, secondId, width, height, theme) {
     await vm.json(api + "/" + secondId + "/refresh", 200, { method: "POST", data: {} });
     const home = path.join(vm.state, "..", "home");
     browser = await chromium.launch({
-      channel: "chrome", headless: true,
+      ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }), headless: true,
       env: { HOME: home, CFFIXED_USER_HOME: home, TMPDIR: path.dirname(vm.state), PATH: "/usr/bin:/bin" },
       args: ["--disable-background-networking"],
     });

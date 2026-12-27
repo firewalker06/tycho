@@ -2,80 +2,147 @@
 
 module TnextFocusBrowser
   STYLE = <<~CSS
-    #task-focus { border: 1px solid var(--border); border-radius: 12px; min-width: 0; min-height: 100%; container-type: inline-size; }
-    #task-focus .focus-groups { padding: 0 12px 16px; }
-    #task-focus [data-focus-status] { padding: 0 12px; }
-    #task-focus [data-focus-status]:empty { display: none; }
-    .focus-heading, .focus-group-heading, .focus-item-row, .focus-actions, .focus-form-actions {
-      display: flex; align-items: start; gap: 8px;
+    #task-focus {
+      --focus-ring: color-mix(in srgb, var(--accent) 68%, var(--border));
+      --focus-soft: #44475a;
+      --focus-info: var(--theme-info, #8be9fd);
+      --focus-danger: var(--theme-danger, #ff5555);
+      border: 1px solid var(--border); border-radius: 12px; min-width: 0; height: 100%;
+      background: var(--panel); container-type: inline-size; display: flex; flex-direction: column;
     }
-    .focus-heading { justify-content: space-between; min-height: 68px; padding: 12px 16px; }
-    .focus-heading > div:first-child { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; padding: 2px 0; }
-    #task-focus .focus-heading h2, .focus-completed h3 { margin: 0; font-size: 16px; }
-    .focus-heading span { color: var(--muted); font-size: 13px; }
-    .focus-actions { flex-wrap: wrap; justify-content: end; }
+    [data-appearance="light"] #task-focus {
+      --focus-soft: #d8dee9; --focus-info: var(--theme-info, #4c566a); --focus-danger: var(--theme-danger, #8c3045);
+    }
+    [data-focus-board] { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    #task-focus [data-focus-status]:not(.sr-only) { padding: 8px 16px; color: var(--focus-danger); }
+    #task-focus [data-focus-status]:empty { display: none; }
+    .focus-empty { position: relative; overflow: auto; flex: 1; display: flex; flex-direction: column; justify-content: center;
+      align-items: center; text-align: center; gap: 16px; padding: 24px; color: var(--muted); }
+    .focus-empty button { max-width: 100%; border: 0; padding: 0; background: transparent; }
+    .focus-empty img { display: block; max-width: 100%; height: auto; }
+    .focus-heading, .focus-actions, .focus-form-actions { display: flex; align-items: center; gap: 12px; }
+    .focus-heading { position: relative; z-index: 5; justify-content: space-between; padding: 12px 16px; }
+    .focus-heading > div:first-child { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+    #task-focus .focus-heading h2 { margin: 0; font-size: 16px; }
+    .focus-heading > div:first-child span { color: var(--muted); font-size: 12px; }
+    .focus-actions { flex: none; justify-content: end; }
+    .focus-groups { padding: 0 12px 16px; overflow: auto; overscroll-behavior: contain; overflow-anchor: none; }
     .focus-group { position: relative; padding: 16px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
     .focus-group:has(.focus-disclosure[aria-expanded="true"])::before {
       content: ""; position: absolute; inset: 42px auto 38px 37px; width: 2px; pointer-events: none;
       background: color-mix(in srgb, var(--accent) 42%, transparent); }
     .focus-group + .focus-group { margin-top: 12px; }
+    .focus-group-heading, .focus-item-row { display: flex; align-items: start; }
+    .focus-group-heading { gap: 2px; }
+    .focus-group-heading details { align-self: center; margin-left: 6px; }
     .focus-items, .focus-attachments { list-style: none; margin: 16px 0 0; padding: 0; }
-    .focus-item-row { align-items: center; }
-    .focus-item-row input { appearance: none; display: grid; place-items: center; width: 16px; height: 16px; flex: none;
-      margin: 0 14px; border: 2px solid color-mix(in srgb, var(--accent) 78%, var(--border)); border-radius: 4px;
-      background: var(--panel); color: var(--ink); cursor: pointer; }
-    .focus-item-row input:checked::after { content: "✓"; font-size: 11px; line-height: 1; }
-    .focus-entry-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; text-align: start; white-space: pre-wrap; }
-    button.focus-entry-copy { border-color: transparent; background: transparent; padding: 3px 4px; min-height: 44px; }
-    .focus-group-heading .focus-entry-copy strong { font-weight: 500; }
-    .focus-item-row .focus-entry-copy { font-size: 14px; }
-    .focus-entry-copy span { display: block; color: var(--muted); }
-    .focus-disclosure { display: grid; place-items: center; flex: none; min-width: 44px; width: 44px; padding: 0; min-height: 44px; position: relative;
-      border: 2px solid color-mix(in srgb, var(--accent) 78%, var(--border)); border-radius: 50%; color: var(--muted); }
-    .focus-disclosure::after { position: absolute; inset: auto -3px -3px auto; display: grid; place-items: center;
-      width: 16px; height: 16px; border: 1px solid var(--ink); border-radius: 50%; background: var(--panel);
-      font-size: 12px; content: "›"; }
-    .focus-disclosure[aria-expanded="true"]::after { content: "⌄"; }
-    .focus-disclosure .icon { width: 17px; height: 17px; }
-    .focus-actions button, .focus-group :is([data-focus-action="delete-item"], [data-focus-action="add"]) {
-      display: inline-grid; place-items: center; width: 44px; min-height: 44px; padding: 0;
-      border-color: transparent; background: transparent; }
-    .focus-actions .icon, .focus-group :is([data-focus-action="delete-item"], [data-focus-action="add"]) .icon { width: 16px; height: 16px; }
-    .focus-add-row { min-height: 52px; display: flex; align-items: center; }
-    .focus-group [data-focus-action="add"] .icon { box-sizing: content-box; padding: 2px; background: var(--panel);
-      border: 2px solid color-mix(in srgb, var(--accent) 78%, var(--border)); border-radius: 50%; }
-    .focus-edit { flex: 1; min-width: 0; display: grid; gap: 8px; }
-    .focus-edit textarea { box-sizing: border-box; width: 100%; min-width: 0; padding: 6px; font: inherit; }
+    .focus-items > li { font-size: 14px; }
+    .focus-items > li + li { margin-top: 8px; }
+    .focus-item-row { gap: 4px; }
+    .focus-check { position: relative; display: grid; place-items: center; flex: 0 0 44px; height: 44px; cursor: pointer; }
+    .focus-check input { position: relative; z-index: 1; appearance: none; width: 16px; height: 16px; margin: 0;
+      border: 2px solid var(--focus-ring); border-radius: 4px; background: var(--panel); cursor: pointer; }
+    .focus-check input:checked { border-color: var(--accent);
+      background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3.5 8 2.7 2.7 6.3-6.1' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat; }
+    .focus-check:has(:disabled), .focus-check input:disabled { cursor: default; }
+    .focus-check input:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+    .focus-entry-copy { flex: 1; min-width: 0; display: grid; align-content: center; justify-items: start; min-height: 44px;
+      padding: 10px; text-align: start; overflow-wrap: anywhere; border: 0; border-radius: 4px; background: transparent; }
+    .focus-entry-copy > * { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+      overflow: hidden; max-width: 100%; }
+    .focus-entry-copy span { color: var(--muted); font-size: 13px; white-space: pre-wrap; }
+    .focus-group-heading .focus-entry-copy strong { font-weight: 400; }
+    .focus-group-heading .focus-entry-copy span { margin-top: 4px; }
+    .focus-item-row:has(input:checked) strong { color: var(--muted); text-decoration: line-through; }
+    .focus-disclosure { display: grid; place-items: center; flex: 0 0 44px; padding: 0; height: 44px; position: relative;
+      border: 2px solid var(--focus-ring); border-radius: 50%; color: var(--muted); background: var(--panel); }
+    .focus-disclosure[data-icon="todo_done"] { color: var(--accent); }
+    .focus-disclosure[data-icon="blocked"] { color: var(--focus-danger); }
+    /* Keep the entire 44px target clickable around the circular status mark. */
+    .focus-disclosure::before { content: ""; position: absolute; inset: -2px; }
+    .focus-disclosure:hover { color: var(--ink); }
+    .focus-disclosure:focus-visible { outline: none; border-color: var(--ink); color: var(--panel); background: var(--ink); }
+    .focus-disclosure > .icon { width: 18px; height: 18px; }
+    .focus-caret { position: absolute; inset: auto -3px -3px auto; display: grid; place-items: center;
+      width: 18px; height: 18px; border: 1px solid var(--ink); border-radius: 50%; background: var(--panel); color: var(--ink); }
+    .focus-caret .icon { stroke-width: 2.5; }
+    .focus-disclosure[aria-expanded="true"] .focus-caret .icon { transform: rotate(90deg); }
+    .focus-actions button, .focus-file button, .focus-group :is([data-focus-action="delete-item"], [data-focus-action="add"]) {
+      display: grid; place-items: center; flex: none; width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; }
+    [data-focus-board] button[data-focus-action]:is(:hover, :active) { color: var(--accent); }
+    [data-focus-action="bulk"]:not([data-expand]) .icon + .icon, [data-focus-action="bulk"][data-expand] .icon:first-child { display: none; }
+    .focus-group [data-focus-action="add"] .icon { position: relative; box-sizing: content-box; padding: 2px; background: var(--panel);
+      border: 2px solid var(--focus-ring); border-radius: 50%; }
+    .focus-edit { flex: 1; min-width: 0; display: grid; gap: 6px; }
+    .focus-edit textarea { width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px; font: inherit; line-height: 1.5;
+      color: var(--ink); background: var(--canvas); border: 1px solid var(--border); border-radius: 8px; }
+    .focus-edit textarea::placeholder { color: var(--muted); opacity: .8; }
     .focus-form-actions { justify-content: end; }
-    .focus-attachments li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; overflow-wrap: anywhere; }
-    /* Align with the item title: checkbox track, row gap and text button inset. */
-    .focus-attachments .focus-link { margin: 0 0 0 57px; padding: 0; }
-    .focus-item:has(div.focus-entry-copy) .focus-link { margin-left: 52px; }
-    .focus-attachments li + .focus-link, .focus-attachments .focus-link + li { margin-top: 8px; }
-    .focus-link a { flex: 1; min-width: 0; padding: 12px; }
-    .focus-completed { margin-top: 12px; }
+    /* Align with the item title after the 44px checkbox, 4px gap and 10px text inset. */
+    .focus-no-items { min-height: 44px; display: flex; align-items: center; padding-inline-start: 58px; color: var(--muted); }
+    .focus-attachments { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 12px 0 0 58px; }
+    .focus-attachments li { display: flex; min-width: 0; margin: 0; padding: 0; font-size: 13px; overflow-wrap: anywhere; }
+    #task-focus .focus-attachments :is(.focus-file, .focus-link, .focus-unavailable) {
+      border: 1px solid var(--border); border-radius: 8px; background: color-mix(in srgb, var(--focus-soft) 72%, transparent); }
+    #task-focus .focus-attachments a { display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: center;
+      flex: 1; min-width: 0; padding: 10px; gap: 2px 10px; color: var(--ink); text-decoration: none; }
+    #task-focus .focus-attachments a .icon { grid-row: span 2; justify-self: center; color: var(--focus-info); }
+    .focus-attachments small { color: var(--muted); font-size: 12px; }
+    #task-focus .focus-attachments :is(.focus-file, .focus-link):is(:hover, :focus-within) {
+      border-color: color-mix(in srgb, var(--focus-info) 60%, var(--border));
+      background: color-mix(in srgb, var(--focus-info) 10%, var(--focus-soft)); }
+    .focus-file button { border-left: 1px solid var(--border); border-radius: 0; }
+    .focus-unavailable { width: 100%; display: flex; gap: 10px; align-items: center; text-align: start; padding: 10px; }
+    .focus-unavailable .icon { flex: none; }
+    .focus-completed { padding: 4px 12px 16px; }
+    .focus-group + .focus-completed { margin-top: 12px; }
+    #task-focus .focus-completed h3 { margin: 0 0 8px; font-size: 13px; letter-spacing: .05em; color: var(--muted); text-transform: uppercase; }
+    .focus-completed .focus-items { margin-top: 8px; }
     [data-focus-menu] { position: relative; flex: none; }
-    [data-focus-menu] summary { display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; }
+    [data-focus-menu] summary { display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; border-radius: 8px; }
     [data-focus-menu] summary::-webkit-details-marker { display: none; }
-    .focus-menu { position: absolute; right: 0; top: 100%; z-index: 4; display: grid; gap: 4px; width: max-content;
-      max-width: min(220px, 70vw); padding: 5px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); }
-    .focus-menu button { text-align: start; }
+    [data-focus-menu]:is([open], :hover) summary { background: color-mix(in srgb, var(--focus-soft) 72%, transparent); }
+    .focus-menu { overflow-y: auto; position: absolute; right: 0; top: calc(100% + 4px); z-index: 4; display: grid; width: max-content;
+      max-width: min(220px, 70vw); background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); }
+    :root[data-theme="dracula"] .focus-menu { background: rgb(31 32 41 / 96%); }
+    .focus-menu button { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; gap: 10px;
+      min-height: 44px; text-align: start; padding: 10px; border-radius: 6px;
+      border: 0; background: transparent; }
+    .focus-menu button span { font-size: 15px; font-weight: 700; line-height: 1.15; }
+    .focus-menu :is([data-focus-action="delete-group"], [data-focus-action="clear"]) .icon { color: inherit; }
+    .focus-menu button + button { margin-top: 2px; }
+    .focus-menu .icon { color: var(--muted); width: 18px; height: 18px; flex: none; }
     .focus-mobile-menu { display: none; }
-    .focus-mobile-menu > summary { border: 1px solid var(--border); border-radius: 8px; }
+    .focus-mobile-menu > summary { border: 1px solid var(--border); }
+    @container (max-width: 320px) {
+      .focus-attachments .focus-file { flex-wrap: wrap; }
+      #task-focus .focus-file a { flex-basis: 100%; }
+      .focus-file button { flex: 1; border: 0; border-top: 1px solid var(--border); }
+      .focus-file button + button { border-left: 1px solid var(--border); }
+    }
+    @container (min-width: 640px) {
+      .focus-attachments { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @container (min-width: 960px) {
+      .focus-attachments { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (forced-colors: active) {
+      .focus-check input { appearance: auto; }
+    }
+    @media (min-width: 900px) {
+      #task-focus:has(.focus-groups) { background: transparent; }
+      .focus-disclosure { align-self: center; }
+    }
     [data-focus-dialog] { width: min(430px, calc(100% - 36px)); }
     [data-focus-dialog] form, [data-focus-new-field] { display: grid; gap: 8px; }
     [data-focus-dialog] h3, [data-focus-dialog] p { margin: 0; }
     [data-focus-dialog] p:empty { display: none; }
     [data-focus-new-field] input { min-width: 0; }
     @media (max-width: 899px) {
+      .focus-heading { align-items: start; }
       .focus-actions { display: none; }
       .focus-mobile-menu { display: block; }
       .focus-edit textarea, [data-focus-new-field] input { font-size: 16px; }
-    }
-    @container (max-width: 320px) {
-      #task-focus .focus-group-heading .focus-entry-copy { padding-block: 9px; }
-      .focus-item-row { min-height: 52px; }
-      .focus-add-row { min-height: 60px; }
     }
   CSS
 
@@ -104,6 +171,7 @@ module TnextFocusBrowser
             if (!states.has(key)) states.set(key, { key, groups: new Map() });
             state = states.get(key);
           }
+          status.classList.remove("sr-only");
           status.textContent = "";
           boardPanel = state?.panel;
           board.innerHTML = boardPanel?.html || "";
@@ -146,16 +214,19 @@ module TnextFocusBrowser
           const anyOpen = groups.some(group => !group.querySelector(".focus-items").hidden);
           for (const control of board.querySelectorAll('[data-focus-action="bulk"]')) {
             const label = anyOpen ? "Collapse all" : "Expand all";
-            if (control.querySelector(".icon")) {
+            control.toggleAttribute("data-expand", !anyOpen);
+            if (control.matches('[role="menuitem"]')) control.querySelector("span").textContent = label;
+            else {
               control.setAttribute("aria-label", label);
               control.setAttribute("title", label);
-            } else control.textContent = label;
+            }
           }
         }
 
         async function load(target, force = false, info = "") {
           if (target.loading) return target.loading;
           if (force && state === target) {
+            status.classList.remove("sr-only");
             status.textContent = "Refreshing Focus…";
             panel.setAttribute("aria-busy", "true");
           }
@@ -221,9 +292,11 @@ module TnextFocusBrowser
             active?.matches('[data-focus-action="edit"]') ? '[data-focus-action="edit"]' :
             active?.matches('[data-focus-action="refresh"]') ? '[data-focus-action="refresh"]' :
             active?.matches("[data-focus-menu] > summary") ? "[data-focus-menu] > summary" : null;
+          const top = board.querySelector(".focus-groups")?.scrollTop;
           board.innerHTML = incoming?.html || "";
           boardPanel = incoming;
           syncGroups();
+          if (top) board.querySelector(".focus-groups")?.scrollTo(0, top);
           if (!control) return;
           if (active.dataset.focusAction === "refresh") {
             [...board.querySelectorAll(control)].find(node => node.getClientRects().length)?.focus({ preventScroll: true });
@@ -284,11 +357,13 @@ module TnextFocusBrowser
             if (kind === "check" || kind === "group-toggle") target.nextControl = location;
             if (state === target) {
               paint(target);
+              status.classList.add("sr-only");
               status.textContent = "Focus saved.";
             }
             return location || true;
           } catch (error) {
             if (state === target) {
+              status.classList.remove("sr-only");
               if (error.status === 409) {
                 await load(target, false, "Focus changed in another session. Try the action again on the latest Focus.");
               } else {
@@ -425,6 +500,33 @@ module TnextFocusBrowser
           void save(kind, change, input.value);
         });
 
+        function placeGroupMenu(menu) {
+          const actions = menu.querySelector(".focus-menu");
+          const bounds = menu.closest(".focus-groups").getBoundingClientRect();
+          const trigger = menu.getBoundingClientRect();
+          actions.style.maxHeight = Math.max(44, bounds.height - 12) + "px";
+          const height = actions.offsetHeight;
+          const top = trigger.bottom + height + 4 <= bounds.bottom ? trigger.bottom + 4 :
+            Math.max(bounds.top + 4, trigger.top - height - 4);
+          actions.style.top = (top - trigger.top) + "px";
+        }
+
+        board.addEventListener("toggle", event => {
+          if (event.target.matches(".focus-group [data-focus-menu][open]")) placeGroupMenu(event.target);
+        }, true);
+
+        function repositionGroupMenu() {
+          const menu = board.querySelector(".focus-group [data-focus-menu][open]");
+          if (!menu) return;
+          const bounds = menu.closest(".focus-groups").getBoundingClientRect();
+          const trigger = menu.getBoundingClientRect();
+          if (trigger.top < bounds.top || trigger.bottom > bounds.bottom) menu.open = false;
+          else placeGroupMenu(menu);
+        }
+
+        board.addEventListener("scroll", repositionGroupMenu, true);
+        window.addEventListener("resize", repositionGroupMenu);
+
         board.addEventListener("click", async event => {
           if (!state?.panel) return;
           const control = event.target.closest("button");
@@ -449,7 +551,6 @@ module TnextFocusBrowser
             return syncGroups();
           }
           if (state.saving) return;
-          if (action === "cancel-edit") return endEdit();
           if (action === "edit") {
             if (!editor) return beginEdit(control);
             const id = control.nextElementSibling.elements.title.id;

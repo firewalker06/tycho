@@ -100,18 +100,30 @@ class TnextReviewViews
     id = escape(item["id"])
     snapshot = item["snapshot"]
     state = item["merged"] ? "Merged" : item["draft"] ? "Draft" : item["state"].to_s.capitalize
+    heading = %(<h2>#{escape(item["title"])}</h2>)
+    identity_line = [escape(identity(item)), freshness(snapshot), state].reject(&:empty?).join(" · ")
+    actions = <<~HTML
+      <div class="review-toolbar">
+        #{snapshot ? fetch_button(id, "Refresh") : ""}
+        <a href="#{escape(item["url"])}" target="_blank" rel="noreferrer">Open pull request</a>
+        <button type="button" data-review-remove="#{id}" data-review-revision="#{revision}" aria-label="Remove pull request diff">Remove</button>
+      </div>
+    HTML
+    if snapshot
+      return <<~HTML
+        <details class="review-card" data-review-details="#{id}">
+          <summary>#{heading}<span>#{identity_line}</span></summary>
+          #{snapshot_summary(snapshot)}
+          #{actions}
+        </details>
+      HTML
+    end
+
     <<~HTML
       <section class="review-card" aria-label="Pull request diff">
-        <div class="review-heading">
-          <div><h2>#{escape(item["title"])}</h2>
-          <p>#{escape(identity(item))} · #{freshness(snapshot)}#{state.empty? ? "" : " · #{escape(state)}"}</p></div>
-          <div class="review-toolbar">
-            #{snapshot ? fetch_button(id, "Refresh") : ""}
-            <a href="#{escape(item["url"])}" target="_blank" rel="noreferrer">Open pull request</a>
-            <button type="button" data-review-remove="#{id}" data-review-revision="#{revision}" aria-label="Remove pull request diff">Remove</button>
-          </div>
-        </div>
-        #{snapshot ? snapshot_summary(snapshot) : notice("Diff not fetched", "Fetch this pull request diff to inspect it in Tycho.") + fetch_button(id, "Fetch diff")}
+        #{heading}<p>#{identity_line}</p>#{actions}
+        #{notice("Diff not fetched", "Fetch this pull request diff to inspect it in Tycho.")}
+        #{fetch_button(id, "Fetch diff")}
       </section>
     HTML
   end

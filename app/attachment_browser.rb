@@ -8,18 +8,49 @@ module TnextAttachmentBrowser
     .attachment-collection-panel, .attachment-layout > div, .attachment-actions > div { position: absolute; z-index: 4; top: calc(100% + 4px); display: grid; gap: 5px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); box-shadow: var(--shadow); }
     .attachment-collection-panel { width: min(360px, calc(100vw - 38px)); max-height: min(440px, 52dvh); overflow: auto; }
     .attachment-filters { display: flex; flex-wrap: wrap; gap: 4px; }
-    .attachment-filters button, .attachment-layout button { padding-inline: 8px; }
+    .attachment-filters button { display: inline-flex; align-items: center; justify-content: center;
+      gap: 6px; min-width: 48px; min-height: 44px; padding: 6px; border: 0; background: transparent; }
+    .attachment-filters button span { font-size: 12px; font-weight: 650; padding: 2px 5px; border-radius: 10px; background: var(--canvas); }
     .attachment-filters button[aria-pressed="true"], .attachment-layout button[aria-pressed="true"] { color: var(--accent); background: var(--selected); }
-    .attachment-collection-panel p { margin: 3px 0; color: var(--muted); }
-    .attachment-row { display: flex; justify-content: space-between; gap: 8px; align-items: start; min-width: 0; }
-    .attachment-row button { flex: 0 1 auto; min-width: 0; }
-    .attachment-row > div { min-width: 0; }
-    .attachment-summary-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px; }
+    .attachment-collection-panel p { margin: 3px 0; color: var(--muted); font-size: 13px; }
+    .attachment-collection-panel [role=navigation] { min-width: 0; }
+    .task-attachment.attachment-row, .task-attachment.focus-link {
+      background: color-mix(in srgb, var(--accent) 10%, var(--panel)); border-radius: 8px;
+    }
+    .task-attachment.attachment-row { display: flex; align-items: center; min-width: 0; padding: 0 0 0 10px; gap: 0; }
+    .attachment-row > .icon, .focus-link .icon { flex: none; color: #8be9fd; }
+    [data-appearance="light"] :is(.attachment-row, .focus-link) > .icon, [data-appearance="light"] .focus-link .icon { color: #256977; }
+    .attachment-copy { flex: 1; min-width: 0; padding: 10px; overflow-wrap: anywhere; }
+    #task-agent-view .attachment-copy a { color: var(--ink); font-weight: 650; font-size: 14px; text-decoration: none; }
+    #task-agent-view .attachment-copy a:hover, #task-focus .focus-link a:hover strong { text-decoration: underline; }
+    .attachment-copy small { font-size: 13px; line-height: 1.4; margin-top: 2px; }
+    #task-agent-view .attachment-row .attachment-tool {
+      display: grid; place-items: center; flex: 0 0 44px; min-width: 0; min-height: 44px; padding: 0;
+      background: transparent; border: 0; color: var(--ink); border-radius: 6px;
+    }
+    #task-agent-view .attachment-row .attachment-danger { color: var(--danger, #ff777d); }
+    [data-appearance="light"] #task-agent-view .attachment-row .attachment-danger { color: #a73747; }
+    #task-agent-view .attachment-row .attachment-tool:hover { background: var(--selected); }
+    #task-agent-view #task-result .attachment-row .attachment-tool {
+      align-self: stretch; border-inline-start: 1px solid var(--border); border-radius: 0;
+    }
+    .attachment-return { display: flex; gap: 10px; padding: 10px 0; align-items: center;
+      position: sticky; bottom: 0; background: var(--panel); justify-content: center; }
+    .attachment-return a { display: grid; place-items: center; min-height: 44px; font-weight: 650;
+      padding: 6px; text-decoration: none; border-radius: 8px; }
+    .attachment-return a:last-child { flex: 1; max-width: 480px; border: 1px solid currentColor; }
+    .attachment-sidebar .attachment-collection summary { display: block; width: 100%; overflow-wrap: anywhere; }
+    .attachment-sidebar .attachment-collection summary span { float: right; color: var(--muted); }
+    .attachment-sidebar .attachment-collection summary small { margin-top: 3px; }
     .attachment-summary-menu > div { right: 0; }
     .attachment-layout-grid { display: grid; gap: 10px; min-width: 0; }
     .attachment-layout-grid > :empty { display: none; }
     .attachment-layout-grid .attachment-main { min-width: 0; }
-    .attachment-layout { width: max-content; margin: 0 0 8px auto; }
+    .attachment-heading-actions summary {
+      display: grid; place-items: center; min-width: 44px; min-height: 44px; list-style: none; border: 0;
+    }
+    .attachment-heading-actions summary::-webkit-details-marker { display: none; }
+    .attachment-heading-actions summary:hover { background: var(--selected); }
     .attachment-layout > div, .attachment-actions > div { right: 0; width: max-content; }
     .attachment-layout-grid .attachment-sidebar:has(:focus) { z-index: 5; }
     #task-attachment-preview { min-width: 0; }
@@ -45,11 +76,21 @@ module TnextAttachmentBrowser
     .attachment-document iframe { width: 100%; min-height: min(48dvh, 640px); border: 1px solid var(--border); border-radius: 6px; background: white; }
     .attachment-code { margin-block: 12px; }
     .attachment-code > div:first-child { display: flex; gap: 8px; align-items: center; }
+    .attachment-code:has(.attachment-code-actions) { position: relative; }
+    .attachment-code-actions { position: absolute; top: 4px; right: 4px; }
+    .attachment-code-actions > summary { display: grid; place-items: center; cursor: pointer; width: 44px; height: 44px;
+      border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+    .attachment-code-actions > div { display: grid; padding: 6px; gap: 4px; border-radius: 8px;
+      background: var(--panel); color: var(--ink); border: 1px solid var(--border); box-shadow: var(--shadow); }
+    .attachment-code-actions + pre { min-height: 52px; padding-inline-end: 52px; border: 1px solid var(--border); }
     .attachment-code pre { margin: 4px 0; }
     .attachment-code pre code { white-space: pre; }
     [data-chart] { margin-block: 8px; }
     .attachment-document .attachment-chart-frame { display: block; min-height: 0; border: 0; background: transparent; }
-    .attachment-frontmatter { display: grid; gap: 4px; }
+    .attachment-frontmatter { display: grid; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .attachment-frontmatter > div + div { border-top: 1px solid var(--border); }
+    .attachment-frontmatter :is(dt, dd) { padding: 8px 10px; font-size: 14px; }
+    .attachment-frontmatter dt { font-weight: 650; background: var(--selected); }
     .attachment-frontmatter > div { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
     .attachment-frontmatter dt { color: var(--muted); }
     .attachment-frontmatter dd { margin: 0; }
@@ -60,12 +101,12 @@ module TnextAttachmentBrowser
       .attachment-layout-grid:has(.attachment-sidebar:not(:empty))[data-layout="balanced"] { grid-template-columns: minmax(140px, 1fr) minmax(0, 2fr); }
       .attachment-layout-grid:has(.attachment-sidebar:not(:empty))[data-layout="wide"] { grid-template-columns: minmax(130px, 1fr) minmax(0, 4fr); }
       .attachment-layout-grid[data-layout="full"] { grid-template-columns: minmax(0, 1fr); }
-      .attachment-layout-grid[data-layout="full"] .attachment-sidebar { grid-area: 1 / 1; width: max-content; align-self: start; z-index: 3; }
-      .attachment-layout-grid[data-layout="full"] .attachment-main { grid-area: 1 / 1; }
+      .attachment-layout-grid[data-layout="full"] .attachment-sidebar { min-width: 0; }
       .task-result-layout:has(> #task-attachment-preview:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
       .task-result-layout:has(> #task-attachment-preview:not([hidden])) #task-agent-fragment { max-height: min(75dvh, 966px); overflow: auto; }
     }
     @media (max-width: 899px) {
+      .attachment-frontmatter > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
       .task-agent-nav > .attachment-collection[open] { flex-basis: 100%; }
       .task-result-layout:has(> #task-attachment-preview:not([hidden])) > #task-agent-fragment { display: none; }
     }
@@ -156,8 +197,6 @@ module TnextAttachmentBrowser
           }
         }
         function preservePreview(node, next) {
-          // The preview fragment always renders the confirmation closed.
-          if (node.matches?.(".attachment-confirm:modal")) return true;
           if (images.has(node)) {
             if (node.querySelector("img").alt === next.querySelector("img")?.alt) return true;
             forgetImage(node);
@@ -366,19 +405,33 @@ module TnextAttachmentBrowser
             showStatus(status, "Could not copy image.");
           }
         }
-        async function remove(viewer) {
-          const dialog = viewer.querySelector("dialog");
+        async function remove(control, viewer) {
+          const dialog = view.querySelector(".attachment-confirm");
           if (dialog.open) return;
-          const actions = viewer.querySelector(".attachment-actions");
-          const trigger = actions.querySelector("summary");
-          actions.open = false;
+          const disclosure = control.closest("details");
+          const trigger = disclosure.querySelector("summary");
+          const collection = control.closest("[data-attachment-collection]");
+          const id = control.dataset.removeFile || viewer.dataset.attachmentViewer;
+          const key = collection?.dataset.attachmentCollection || viewer.dataset.agent;
+          const title = collection ? control.closest(".attachment-row").querySelector(".attachment-copy a").textContent :
+            viewer.getAttribute("aria-label");
+          const source = location.hash;
+          disclosure.open = false;
           trigger.focus({ preventScroll: true });
+          dialog.querySelector("h3").textContent = "Delete " + title + "?";
           dialog.returnValue = "cancel";
           dialog.showModal();
           await new Promise(resolve => dialog.addEventListener("close", resolve, { once: true }));
           if (trigger.isConnected) trigger.focus({ preventScroll: true });
-          if (dialog.returnValue !== "delete" || !viewer.isConnected) return;
-          await request(attachmentPath(viewer.dataset.attachmentViewer, viewer.dataset.agent), { method: "DELETE" });
+          if (dialog.returnValue !== "delete" || !control.isConnected || source !== location.hash) return;
+          await request(attachmentPath(id, key), { method: "DELETE" });
+          if (source !== location.hash) return;
+          if (collection) {
+            if (route(source)?.attachment === id) return routeChanged("#agent/" + encodeURIComponent(key));
+            if (openPreviews.get(preview)?.selection.attachment === id) closePreview(true);
+            await reload();
+            return;
+          }
           if (!viewer.isConnected) return;
           if (viewer.dataset.embedded === "true") {
             if (editorPreview.contains(viewer)) closeEditorPreview();
@@ -452,6 +505,11 @@ module TnextAttachmentBrowser
           const viewer = control.closest("[data-attachment-viewer]");
           const status = viewer?.querySelector("[data-attachment-message]");
           try {
+            if (control.closest(".attachment-code-actions")) {
+              const menu = control.closest("details");
+              menu.open = false;
+              menu.querySelector("summary").focus({ preventScroll: true });
+            }
             const inEditor = control.closest("#task-editor [data-attachment-collection]");
             const link = "focusAttachmentPreview" in data ? control.parentElement.querySelector("[data-preview-attachment]") : control;
             const editorLink = inEditor && link?.getAttribute("href")?.startsWith("#");
@@ -488,8 +546,8 @@ module TnextAttachmentBrowser
               } else {
                 await reload();
               }
-            } else if ("deleteAttachment" in data) {
-              await remove(viewer);
+            } else if ("deleteAttachment" in data || data.removeFile) {
+              await remove(control, viewer);
             } else if ("copyImage" in data) {
               await copyImage(viewer, status);
             } else if ("copyTarget" in data || "copyContent" in data || "copyCode" in data) {

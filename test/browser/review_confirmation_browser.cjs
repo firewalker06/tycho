@@ -5,7 +5,8 @@ const fs = require("node:fs");
 const { createHash, randomUUID } = require("node:crypto");
 const path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
-const { fixture, pull } = require("../support/review_fixture.cjs");
+const { deleteDocument } = require("../support/local_state.cjs");
+const { fixture, pull, refreshDiff } = require("../support/review_fixture.cjs");
 const { fixtureChromeEnvironment } = require("../support/fixture_chrome.cjs");
 const { chromium } = require(process.env.ENTRY_PLAYWRIGHT || "playwright");
 
@@ -72,7 +73,7 @@ async function trial(browser, scenario, width = 320) {
     const posted = queue.locator("[data-review-post-status]");
     const capture = name => output && editor.screenshot({ path: path.join(output, scenario + "-" + width + "-" + name + ".png") });
     const providerPosts = () => vm.requests.filter(item => item.method === "POST").length;
-    const showRevision = head => snapshot.filter({ hasText: head }).waitFor();
+    const showRevision = head => snapshot.filter({ hasText: head }).waitFor({ state: "attached" });
     const select = async id => {
       const summary = manage.locator("summary");
       await summary.waitFor();
@@ -80,7 +81,7 @@ async function trial(browser, scenario, width = 320) {
       await manage.locator('a[href="' + route + id + '"]').click();
       await page.waitForURL(url => url.hash === route + id);
     };
-    const refresh = id => page.locator('[data-review-action="' + id + '/refresh"]').click();
+    const refresh = id => refreshDiff(page, id);
     const snapshotState = async () => ({
       revision: await snapshot.textContent(), snapshot: await queue.getAttribute("data-snapshot"),
       destination: await editor.locator("[data-review-destination]").textContent(),
@@ -185,8 +186,7 @@ async function trial(browser, scenario, width = 320) {
       if (scenario === "absent") {
         const key = attemptLog[0].data.client_request_id;
         const agentKey = createHash("sha256").update(agent).digest("hex");
-        const folder = path.join(vm.state, "pull-request-review");
-        fs.unlinkSync(path.join(folder, agentKey + "-" + amber + "-post-" + key + ".json"));
+        deleteDocument(vm.state, "review", agentKey + "-" + amber + "-post-" + key);
       }
     }
 

@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
-const { fixture, pull } = require("../support/review_fixture.cjs");
+const { fixture, pull, refreshDiff } = require("../support/review_fixture.cjs");
 const { fixtureChromeEnvironment } = require("../support/fixture_chrome.cjs");
 const { chromium } = require(process.env.ENTRY_PLAYWRIGHT || "playwright");
 
@@ -55,8 +55,8 @@ async function trial(browser, kind, changed, theme) {
     const manage = page.locator(".review-manage");
     const selectedLine = queue.locator("[data-review-line][aria-pressed=true]");
     const selectLine = line => queue.locator('[data-review-line][data-new="' + line + '"]').click();
-    const shown = head => snapshot.filter({ hasText: head }).waitFor();
-    const refresh = id => page.locator('[data-review-action="' + id + '/refresh"]').click();
+    const shown = head => snapshot.filter({ hasText: head }).waitFor({ state: "attached" });
+    const refresh = id => refreshDiff(page, id);
     const choose = async (id, file) => {
       if (await manage.getAttribute("open") === null) await manage.locator("summary").click();
       await manage.locator('a[href="' + hash + id + '"]').click();

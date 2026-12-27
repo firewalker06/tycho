@@ -234,4 +234,11 @@ async function fixture(target, product, { before = {}, after = {} } = {}) {
     start, stop, dispose, auth, json, request, create, completed, diagnostics: () => diagnostics };
 }
 
-module.exports = { fixture, pin, pull, issue };
+async function refreshDiff(page, id) {
+  const action = page.locator('[data-review-action="' + id + '/refresh"]');
+  await action.waitFor({ state: "attached" });
+  if (!await action.isVisible()) await page.locator("[data-review-details] > summary").press("Enter");
+  await action.click();
+}
+
+module.exports = { fixture, pin, pull, issue, refreshDiff };
