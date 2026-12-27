@@ -142,11 +142,11 @@ def verify_settings_export(command)
 
     state = TnextStateFixture.open(host.state)
     secrets = Array.new(14) { SecureRandom.hex(24) }
-    env = host.env.merge("OFFICE_TOKEN" => secrets[0], "WEB_PUSH_VAPID_PRIVATE_KEY" => secrets[1])
+    env = host.env.merge("OFFICE-TOKEN" => secrets[0], "WEB_PUSH_VAPID_PRIVATE_KEY" => secrets[1])
     office = { "key" => "office", "url" => "https://office.example:443", "name" => "Office", "icon" => "computer" }
     saved = { "key" => "saved", "url" => "http://localhost:7584" }
     legacy = { "key" => "legacy", "url" => "http://localhost:7585" }
-    peers = [office.merge("token_env" => "OFFICE_TOKEN", "snapshot" => { "token" => secrets[2] }),
+    peers = [office.merge("token_env" => "OFFICE-TOKEN", "snapshot" => { "token" => secrets[2] }),
              saved.merge("credential" => { "url" => saved["url"], "token" => secrets[3] }),
              legacy.merge("token" => secrets[4])]
     state.write("settings", "connected-servers", { "peers" => peers })
@@ -177,7 +177,7 @@ def verify_settings_export(command)
     equal(revision, state.revisions(["settings"]))
     result = JSON.parse(out)
     equal(1, result.fetch("schema_version"))
-    equal(%w[API_KEY OFFICE_TOKEN peer:legacy peer:saved], result.fetch("required_credentials"))
+    equal(%w[API_KEY OFFICE-TOKEN OFFICE_TOKEN peer:legacy peer:saved], result.fetch("required_credentials"))
     equal({ "projects" => [project.merge("hidden" => false)], "default_project_key" => "demo", "loop_settings" => loop_settings,
             "peers" => [office, saved, legacy], "custom_harnesses" => [profile],
             "harness_catalogs" => [catalog.merge("key" => "custom")] }, result.fetch("settings"))

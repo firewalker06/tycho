@@ -269,7 +269,10 @@ class TnextConnectedServers
       case credential_source(peer)
       when "external"
         name = peer["token_env"]
-        raise Error.new(500, "Invalid token environment name.") unless name.is_a?(String) && name.match?(/\A[A-Za-z_][A-Za-z0-9_]*\z/)
+        # The host looks up the exact ENV key without shell expansion.
+        unless name.is_a?(String) && !name.empty? && !name.include?("=") && !name.include?("\0")
+          raise Error.new(500, "Invalid token environment name.")
+        end
 
         credentials << name
       when "inline", "stored"
