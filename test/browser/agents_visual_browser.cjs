@@ -323,9 +323,11 @@ async function sample(browser, vm, original, size, theme, empty) {
         const group = conversation.locator(".task-event-group").first();
         const control = group.locator(":scope > summary");
         await control.press("Enter");
-        await group.getByText("Verify Atlas shipping and prepare the delivery report.", { exact: true }).waitFor();
+        await group.getByText(/Key: atlas/).first().waitFor();
         await control.press("Space");
         assert.equal(await group.getAttribute("open"), null);
+        await conversation.locator('[data-message-role="user"]').getByText(
+          "Verify Atlas shipping and prepare the delivery report.", { exact: true }).waitFor();
       }
       const card = conversation.locator(s.savedCard).last();
       await card.getByText("Success", { exact: true }).waitFor();
