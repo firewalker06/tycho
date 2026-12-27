@@ -599,6 +599,7 @@ elsif ARGV[0] == "--pi-rpc-worker"
 elsif ARGV[0] == "--schedule-daemon"
   command = TnextHost.worker_command
   runs = TnextAgentRuns.new(state_dir, codex_path, command)
+  runs.check_agent_recovery
   daemon = TnextScheduleDaemon.new(state_dir, command)
   schedules = TnextScheduleStore.new(state_dir, runs, daemon, ENV["TYCHO_SCHEDULE_CLOCK_FILE"].to_s)
   daemon.work(ARGV.fetch(1), schedules)

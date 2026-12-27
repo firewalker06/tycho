@@ -8,6 +8,8 @@ module TnextAgentDelegation
         Array(child["delegation_outbox"]).map { |report| [child, report] }
       end
       reports.sort_by { |_, report| [report["finished_at"], report["report_id"]] }.each do |child, report|
+        next if @recovery_holds.key?(child["key"]) || @recovery_holds.key?(report["parent_key"])
+
         deliver_delegated_report(child, report, projects)
       rescue TnextAgentRuns::RequestError, JSON::ParserError, SystemCallError, IOError
         next
