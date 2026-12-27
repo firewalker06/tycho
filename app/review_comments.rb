@@ -3,8 +3,11 @@
 require_relative "review_store"
 
 class TnextReviewComments
+  class ReceiptError < TnextReviewProvider::Error; end
+
   REQUEST_ID = /\A[a-zA-Z0-9_-]{16,100}\z/
   COMMENT_BYTES = 65_536
+  BODY_ERROR = "Write a GitHub comment within 65,536 bytes."
 
   def initialize(store, agent, id)
     @store = store
@@ -28,13 +31,34 @@ class TnextReviewComments
   def post(input)
     with_submission(input, input["client_request_id"] || SecureRandom.uuid) do |path, body, fingerprint|
       receipt = @store.read_receipt(path)
-      receipt ? confirm_receipt(path, receipt, input, fingerprint) : deliver(path, input, body, fingerprint)
+      if receipt.nil?
+        deliver(path, input, body, fingerprint)
+      else
+        confirm_receipt(path, receipt, input, fingerprint)
+      end
     end
   end
 
   def confirm(input)
     with_submission(input, input["client_request_id"]) do |path, _body, fingerprint|
       confirm_receipt(path, @store.read_receipt(path), input, fingerprint)
+    end
+  end
+
+  def restore(input)
+    with_submission(input, input["client_request_id"], restoring: true) do |path, body, fingerprint|
+      receipt = @store.read_receipt(path)
+      if receipt.nil? && !input["ambiguous"]
+        result = { "draft" => true }
+        result["error"] = BODY_ERROR if body.bytesize > COMMENT_BYTES
+        next result
+      end
+
+      begin
+        { "comment" => confirm_receipt(path, receipt, input, fingerprint) }
+      rescue TnextReviewProvider::Error => error
+        raise ReceiptError.new(error.message, error.status)
+      end
     end
   end
 
@@ -70,10 +94,10 @@ class TnextReviewComments
 
   private
 
-  def with_submission(input, key)
+  def with_submission(input, key, restoring: false)
     body = input["body"].to_s.strip
-    if body.empty? || body.bytesize > COMMENT_BYTES
-      raise TnextReviewProvider::Error.new("Write a GitHub comment within 65,536 bytes.")
+    if body.empty? || (!restoring && body.bytesize > COMMENT_BYTES)
+      raise TnextReviewProvider::Error.new(BODY_ERROR)
     end
     unless %w[inline reply discussion].include?(input["kind"])
       raise TnextReviewProvider::Error.new("Choose a GitHub comment destination.")
@@ -120,6 +144,9 @@ class TnextReviewComments
   end
 
   def deliver(path, input, body, fingerprint)
+    error = @store.workspace_error(@agent)
+    raise TnextReviewProvider::Error.new("Workspace unavailable. #{error}", 409) if error
+
     source, destination, payload, target = prepare(input, body)
     account = @provider.get("/user")
     login = account.is_a?(Hash) && account["login"]

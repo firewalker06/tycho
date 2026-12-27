@@ -40,6 +40,7 @@ module TnextReviewBrowser
     .review-snapshot, .review-card { overflow-wrap: anywhere; min-width: 0; }
     .review-snapshot { font-size: 13px; color: var(--muted); margin: 4px 10px 12px; }
     .review-empty { margin-block: 12px; }
+    [data-review-workspace-error] { overflow-wrap: anywhere; }
     .review-add label { flex: 1 1 260px; display: grid; min-width: 0; gap: 4px; }
     .review-add input[type=url] { width: 100%; padding: 8px; color: var(--ink); background: var(--panel); border: 1px solid var(--border); border-radius: 6px; }
     [data-review-feedback]:empty, .review-detail:empty { display: none; }

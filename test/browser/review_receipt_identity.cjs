@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const { createHash, randomUUID } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
+const { setTimeout: delay } = require("node:timers/promises");
 const { deleteDocument, readDocument, writeDocument } = require("../support/local_state.cjs");
 const { fixture, pull, issue } = require("../support/review_fixture.cjs");
 
@@ -27,6 +28,9 @@ assert(["--ruby", "--binary"].includes(target) && product, "Pass --ruby APP or -
       method: "POST", data: { url: vm.pullUrl, catalog_revision: listing.catalog_revision }
     });
     const api = base + "/" + pr;
+    const second = await vm.json(base, 201, { method: "POST", data: {
+      url: vm.secondPullUrl, catalog_revision: (await vm.json(base)).catalog_revision
+    } });
     const write = (route, data) => vm.request(api + route, { method: "POST", data });
     const refresh = async head => {
       vm.control.head = head;
@@ -93,6 +97,59 @@ assert(["--ruby", "--binary"].includes(target) && product, "Pass --ruby APP or -
         originalLine: 2, observed: observed.map(({ id, original_commit_id, original_line, commit_id, line, in_reply_to_id }) =>
           ({ id, original_commit_id, original_line, commit_id, line, in_reply_to_id })),
         confirmed: body.comment?.id, attemptedProviderPosts: providerPosts() - before, passed: response.status === expected && sameId });
+    }
+
+    const before = providerPosts();
+    vm.control.lost = true;
+    vm.control.hidePostedInline = true;
+    const snapshot = await refresh(vm.headOne);
+    const inline = { kind: "inline", body: "Restored inline", client_request_id: randomUUID(),
+      snapshot_id: snapshot.snapshot_id, path: "first.rb", hunk_index: 0, line_index: 1 };
+    assert.deepEqual(await (await write("/comments-restore", inline)).json(), { draft: true });
+    assert.equal((await write("/comments-restore", { ...inline, ambiguous: true })).status, 409);
+    assert.equal(providerPosts(), before);
+    assert.equal((await write("/comments", inline)).status, 502);
+    await vm.stop();
+    await vm.start();
+    const movedWorkspace = vm.workspace + "-moved";
+    fs.renameSync(vm.workspace, movedWorkspace);
+    try {
+      const gate = Promise.withResolvers();
+      const start = vm.requests.length;
+      vm.control.pauseInline = gate.promise;
+      const pending = write("/comments-restore", inline);
+      pending.catch(() => {});
+      try {
+        const deadline = Date.now() + 5000;
+        while (!vm.requests.slice(start).some(item => item.route === pull + "/comments")) {
+          assert(Date.now() < deadline, "Receipt check did not reach GitHub");
+          await delay(20);
+        }
+        const other = await Promise.race([
+          vm.json(base + "/" + second.pull_request_id + "/comments"),
+          delay(2500).then(() => { throw Error("The receipt check blocked the second PR"); })
+        ]);
+        assert.equal(other.inline[0].id, 134);
+      } finally {
+        gate.resolve();
+        vm.control.pauseInline = null;
+      }
+      assert.equal((await pending).status, 502);
+      assert.equal((await write("/comments", inline)).status, 502);
+      assert.equal(providerPosts(), before + 1);
+      vm.control.hidePostedInline = false;
+      const confirmed = await (await write("/comments-restore", inline)).json();
+      assert.equal(confirmed.comment.id, vm.inline.at(-1).id);
+      vm.inline.length = 0;
+      const reads = vm.requests.length;
+      assert.deepEqual(await (await write("/comments-restore", inline)).json(), confirmed);
+      assert.deepEqual(await (await write("/comments", inline)).json(), confirmed);
+      assert.equal(vm.requests.length, reads);
+      assert.equal((await write("/comments-restore", { ...inline, body: "Changed body" })).status, 409);
+      assert.equal((await write("/comments", { ...inline, body: "Changed body" })).status, 409);
+      assert.equal(providerPosts(), before + 1);
+    } finally {
+      fs.renameSync(movedWorkspace, vm.workspace);
     }
 
     for (const kind of ["inline","reply","discussion"]) {

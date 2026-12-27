@@ -47,7 +47,15 @@ async function trial(browser, scenario, width = 320) {
     const theme = scenario === "reload" ? "dark" : "light";
     context = await browser.newContext({ viewport: { width, height: width === 1440 ? 900 : 844 }, colorScheme: theme,
       isMobile: width < 400, hasTouch: width < 400, serviceWorkers: "block" });
-    await context.route("**/*", item => new URL(item.request().url()).origin === vm.origin ? item.continue() : item.abort());
+    let interruptRestore = scenario === "interrupted";
+    await context.route("**/*", item => {
+      const url = new URL(item.request().url());
+      if (interruptRestore && url.pathname === commentPath + "-restore") {
+        interruptRestore = false;
+        return item.abort();
+      }
+      return url.origin === vm.origin ? item.continue() : item.abort();
+    });
     await context.addInitScript(({ origin, token, theme }) => {
       if (location.origin !== origin) return;
       localStorage.setItem("hq.remote.token", token);
@@ -101,6 +109,118 @@ async function trial(browser, scenario, width = 320) {
     await inlineButton.click();
     const text = "Synthetic " + scenario + " on Amber's original line.";
     await field.fill(text);
+
+    const capturePage = async state => {
+      await queue.locator("[data-review-reload-comments]:not([aria-disabled])").waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      if (output) await page.screenshot({ path: path.join(output, state + "-" + width + ".png") });
+    };
+    if (scenario === "interrupted" || scenario === "oversized") {
+      const key = "tycho-next.review:" + agent + "/" + amber + "/" + oldId;
+      const saved = () => page.evaluate(key => JSON.parse(sessionStorage.getItem(key)).draft, key);
+      const id = (await saved()).client_request_id;
+      if (scenario === "oversized") await field.fill("a".repeat(65537));
+      await page.reload();
+      await showRevision(vm.headOne);
+      await button.filter({ hasNotText: "Checking delivery" }).waitFor();
+      assert.equal(Boolean((await saved()).ambiguous), false);
+      if (scenario === "interrupted") {
+        assert.equal(await button.textContent(), "Retry restore");
+        assert(await field.evaluate(node => node.readOnly));
+        await editor.evaluate(node => node.scrollIntoView({ block: "center" }));
+        await capturePage("interrupted");
+        await button.click();
+        await button.filter({ hasText: "Post to GitHub" }).waitFor();
+        assert.equal(await field.inputValue(), text);
+      } else {
+        assert.equal((await field.inputValue()).length, 65537);
+        assert.equal(await field.evaluate(node => node.readOnly), false);
+        await error.filter({ hasText: "65,536 bytes" }).waitFor();
+        await field.fill(text);
+      }
+      await page.reload();
+      await button.filter({ hasText: "Post to GitHub" }).waitFor();
+      assert.equal(await field.inputValue(), text);
+      assert.equal(await field.evaluate(node => node.readOnly), false);
+      assert.equal(await editor.locator("[data-review-cancel]").isDisabled(), false);
+      assert.equal(attemptLog.length, scenario === "interrupted" ? 3 : 2);
+      assert(attemptLog.every(item => item.pathname === commentPath + "-restore" && item.data.client_request_id === id));
+      assert.equal(providerPosts(), 0);
+      assert.deepEqual(errors, []);
+      return;
+    }
+
+    if (scenario === "restored") {
+      const moved = vm.workspace + "-moved";
+      const warning = page.locator("[data-review-workspace-error]");
+      const reload = async () => {
+        await page.reload();
+        await showRevision(vm.headOne);
+        await queue.waitFor();
+      };
+      fs.renameSync(vm.workspace, moved);
+      try {
+        await reload();
+        await warning.waitFor();
+        await button.filter({ hasText: "Workspace unavailable" }).waitFor();
+        assert(await button.isDisabled());
+        assert.equal(await field.inputValue(), text);
+        await capturePage("unavailable");
+      } finally {
+        fs.renameSync(moved, vm.workspace);
+      }
+      await warning.getByRole("button", { name: "Check workspace" }).click();
+      await warning.waitFor({ state: "hidden" });
+      const mode = fs.statSync(vm.workspace).mode;
+      try {
+        fs.chmodSync(vm.workspace, 0);
+        await reload();
+        await warning.waitFor();
+        await button.filter({ hasText: "Workspace unavailable" }).waitFor();
+        assert(await button.isDisabled());
+        assert.equal(providerPosts(), 0);
+        await capturePage("denied");
+      } finally {
+        fs.chmodSync(vm.workspace, mode);
+      }
+      await warning.getByRole("button", { name: "Check workspace" }).click();
+      await button.filter({ hasText: "Post to GitHub" }).waitFor();
+      vm.control.lost = true;
+      vm.control.hidePostedInline = true;
+      await button.click();
+      await button.filter({ hasText: "Check delivery" }).waitFor();
+      const key = "tycho-next.review:" + agent + "/" + amber + "/" + oldId;
+      // A restored browser copy can predate the response from the previous post.
+      await page.evaluate(key => {
+        const saved = JSON.parse(sessionStorage.getItem(key));
+        delete saved.draft.ambiguous;
+        delete saved.draft.error;
+        sessionStorage.setItem(key, JSON.stringify(saved));
+      }, key);
+      await reload();
+      await button.filter({ hasText: "Check delivery" }).waitFor();
+      assert(await field.evaluate(node => node.readOnly));
+      assert.equal(await field.inputValue(), text);
+      await error.filter({ hasText: "did not confirm the comment" }).waitFor();
+      await button.click();
+      await button.filter({ hasText: "Check delivery" }).waitFor();
+      await editor.evaluate(node => node.scrollIntoView({ block: "center" }));
+      await capturePage("unresolved");
+      vm.control.hidePostedInline = false;
+      await reload();
+      await posted.filter({ hasText: "GitHub confirmed the previous comment." }).waitFor();
+      await field.waitFor({ state: "hidden" });
+      await queue.locator("[data-review-thread]").waitFor();
+      await posted.evaluate(node => node.scrollIntoView({ block: "center" }));
+      await capturePage("restored");
+      await reload();
+      await posted.filter({ hasText: "GitHub confirmed the previous comment." }).waitFor();
+      assert.equal(await field.isVisible(), false);
+      assert.equal(providerPosts(), 1);
+      assert.equal(attemptLog.filter(item => item.pathname === commentPath).length, 1);
+      assert.deepEqual(errors, []);
+      return;
+    }
 
     if (scenario === "current") {
       const selection = await queue.locator('[data-review-line][aria-pressed="true"]').getAttribute("data-review-line");
@@ -165,7 +285,7 @@ async function trial(browser, scenario, width = 320) {
         await reloading;
         assert.equal(await appReply.promise, 502);
         await showRevision(vm.headOne);
-        assert.equal(await button.textContent(), "Check delivery");
+        await button.filter({ hasText: "Check delivery" }).waitFor();
         heldBrowserReply.resolve();
         await select(cobalt);
       } else {
@@ -250,7 +370,7 @@ async function trial(browser, scenario, width = 320) {
         await capture("still-unknown");
         await page.reload();
         await showRevision(vm.headOne);
-        await field.waitFor();
+        await button.filter({ hasText: "Check delivery" }).waitFor();
         assert.equal(await field.inputValue(), text);
         assert.equal(await editor.locator("[data-review-stale-draft]").isVisible(), false);
         if (absent) {
@@ -295,8 +415,9 @@ async function trial(browser, scenario, width = 320) {
     args: ["--disable-background-networking", "--proxy-server=http://127.0.0.1:9"]
   });
   try {
-    const trials = ["switch", "reload", "unresolved", "absent", "unsent", "current"].map(scenario => [scenario, 320]);
-    trials.push(["denied-read", 1440], ["denied-read", 390]);
+    const trials = ["oversized", "switch", "reload", "unresolved", "absent", "unsent", "current"].map(scenario => [scenario, 320]);
+    trials.push(["interrupted", 1440], ["interrupted", 390]);
+    trials.push(["denied-read", 1440], ["denied-read", 390], ["restored", 1440], ["restored", 390]);
     for (const [scenario, width] of trials) {
       try {
         await trial(browser, scenario, width);

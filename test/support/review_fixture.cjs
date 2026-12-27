@@ -97,6 +97,7 @@ async function fixture(target, product, { before = {}, after = {} } = {}) {
       return send(200, diff ? patch(control.head) : metadata(control.head));
     }
     if (req.method === "GET" && route === pull + "/comments") {
+      if (control.pauseInline) await control.pauseInline;
       if (control.inlineReadStatus) return send(control.inlineReadStatus, { message: "Fixture comments unavailable" });
       return send(200, control.hidePostedInline ? inline.filter(item => item.id <= 1000) : inline);
     }

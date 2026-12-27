@@ -129,7 +129,37 @@ async function checkSwitchDuringRefresh(vm, api, htmlRoute, pr, refresh, id) {
       await vm.stop();
       await vm.start();
       assert.equal((await vm.json(pr + "/comments", 201, discussion)).comment.id, reconciled.comment.id);
+      const moved = vm.workspace + "-moved";
+      fs.renameSync(vm.workspace, moved);
+      try {
+        const html = await (await vm.request(htmlRoute)).text();
+        assert.match(html, /Workspace unavailable/);
+        assert(html.includes(vm.workspace));
+        assert.match(html, /data-review-queue/);
+        const fresh = { method: "POST", data: { ...discussion.data, client_request_id: randomUUID() } };
+        const blocked = await vm.json(pr + "/comments", 409, fresh);
+        assert(blocked.error.includes(vm.workspace));
+        assert.equal((await vm.json(pr + "/comments", 201, discussion)).comment.id, reconciled.comment.id);
+        assert.equal(vm.posts.length, 2);
+      } finally {
+        fs.renameSync(moved, vm.workspace);
+      }
+      assert.doesNotMatch(await (await vm.request(htmlRoute)).text(), /Workspace unavailable/);
       assert.equal(vm.posts.length, 2);
+      const mode = fs.statSync(vm.workspace).mode;
+      const retry = { method: "POST", data: { ...discussion.data, client_request_id: randomUUID() } };
+      try {
+        fs.chmodSync(vm.workspace, 0);
+        assert.match(await (await vm.request(htmlRoute)).text(), /Workspace unavailable/);
+        await vm.json(pr + "/comments", 409, retry);
+        assert.equal((await vm.json(pr + "/comments-restore", 200, discussion)).comment.id, reconciled.comment.id);
+        assert.equal(vm.posts.length, 2);
+      } finally {
+        fs.chmodSync(vm.workspace, mode);
+      }
+      assert.doesNotMatch(await (await vm.request(htmlRoute)).text(), /Workspace unavailable/);
+      await vm.json(pr + "/comments", 201, retry);
+      assert.equal(vm.posts.length, 3);
     }
     vm.control.head = vm.headTwo;
     const stale = (await vm.json(api + "/metadata/refresh", 200, refresh)).pull_requests[0].snapshot;
@@ -169,7 +199,7 @@ async function checkSwitchDuringRefresh(vm, api, htmlRoute, pr, refresh, id) {
     await vm.json(api, 424);
     if (!original) assert.match(await (await vm.request(htmlRoute)).text(), /GitHub review unavailable/);
     assert.equal(vm.requests.length, finalReads);
-    assert.equal(vm.posts.length, original || !diff.files ? 0 : 2);
+    assert.equal(vm.posts.length, original || !diff.files ? 0 : 3);
     assert.deepEqual(vm.bad, []);
     console.log(JSON.stringify({ target, baseCommit: vm.baseCommit, firstHead: vm.headOne, secondHead: vm.headTwo,
       metadataFailure: true, diffFailure: true, stale: true, durableRevision: true, privateResolution: true,
