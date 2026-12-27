@@ -687,6 +687,11 @@ async function checkWidth(browser, width, height) {
         await page.evaluate(mode => localStorage.setItem("hq.remote.appearance", mode), theme);
         await page.reload();
         await page.locator('html[data-appearance="' + theme + '"]').waitFor();
+        await page.locator("#task-editor-attachments summary").waitFor();
+        const tools = page.locator("#task-upload, #task-editor-attachments, #task-skill-button");
+        const positions = await tools.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().left));
+        assert.equal(positions.length, 3);
+        assert.deepEqual(positions.slice(1).map((left, index) => left - positions[index]), [44, 44]);
         await group.locator(":scope > summary").waitFor();
         await group.locator(":scope > summary").press("Enter");
         const transcript = page.locator("#task-conversation");
