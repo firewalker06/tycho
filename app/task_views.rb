@@ -1221,7 +1221,7 @@ module TnextTaskViews
         function expireDraftFiles(key) {
           const state = draftFiles.get(key);
           const cutoff = Date.now();
-          if (state?.restoring || !state?.expiresAt || state.expiresAt > cutoff) return false;
+          if (state?.discarding || state?.restoring || !state?.expiresAt || state.expiresAt > cutoff) return false;
           stagedFiles.clear(key);
           const expired = { id: state.id, ids: [], count: state.count, revision: state.revision,
             missing: { id: state.missing?.id || crypto.randomUUID(), count: state.count } };
@@ -1820,7 +1820,10 @@ module TnextTaskViews
           expireDraftFiles(key);
           const files = draftFiles.get(key);
           clearTimeout(draftExpiryTimer);
-          if (files?.expiresAt && !files.restoring) draftExpiryTimer = setTimeout(showControls, Math.max(0, files.expiresAt - Date.now()));
+          // Discard completion refreshes the controls and checks expiry again on failure.
+          if (files?.expiresAt && !files.restoring && !discarding) {
+            draftExpiryTimer = setTimeout(showControls, Math.max(0, files.expiresAt - Date.now()));
+          }
           const readOnly = Boolean(selected?.attachment || agent?.archived === "true");
           stop.hidden = Boolean(selected?.attachment) || (agent?.stoppable !== "true" && !stopping);
           stop.textContent = stopping ? "Stopping…" : "Stop";
