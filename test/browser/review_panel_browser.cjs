@@ -182,7 +182,7 @@ async function trial(browser, vm, agent, pr, width, height) {
     await pane("review").getByRole("button", { name: "Close Review" }).click();
     await page.waitForURL(root);
     await pane("conversation").waitFor();
-    assert.equal(await pane("review").isVisible(), false);
+    await pane("review").waitFor({ state: "hidden" });
     await page.goto(root + "/pr-diffs");
     await pane("review").locator(".review-manage").waitFor();
     assert.equal(await pane("conversation").isVisible(), width >= 900);
