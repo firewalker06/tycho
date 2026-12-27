@@ -438,7 +438,12 @@ async function run(browser, label, viewport) {
 
     const legacyUrl = origin + "/ui#agent/" + legacyKey;
     await page.goto(legacyUrl);
-    await page.getByText("Legacy prompt.", { exact: true }).waitFor();
+    const legacyContext = conversation.locator(".task-event-group").filter({ hasText: "Legacy prompt." });
+    const legacyPrompt = legacyContext.locator('[data-message-role="user"]').getByText("Legacy prompt.", { exact: true });
+    await legacyPrompt.waitFor({ state: "attached" });
+    assert.equal(await legacyPrompt.isVisible(), false);
+    await legacyContext.locator(":scope > summary").press("Enter");
+    await legacyPrompt.waitFor();
     const legacySummary = conversation.locator(`a[href="#agent/${legacyKey}/summary/${legacyRun}"]`);
     await legacySummary.click();
     await resultShown("Legacy ordered text.");
