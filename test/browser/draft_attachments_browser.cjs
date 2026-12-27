@@ -1625,6 +1625,74 @@ async function sendWhileDraftCleanupPending(vm, context, fault = "draft-only") {
   }
 }
 
+async function discardWithPendingCleanup(vm, context, { timeout = false, expiry = false, full = true } = {}) {
+  const key = await vm.create("Discard a draft while storage is busy", { start: false });
+  const page = await context.newPage();
+  try {
+    await openDraft(vm, page, key);
+    if (full) await fillWebStorage(page, ["sessionStorage"]);
+    await box(page).fill("Discard this prompt and file.");
+    await select(page, "discarded.bin");
+    const stored = await untilRecord(page, key, record => record?.files.length === 1);
+    if (full) await page.waitForFunction(async key => {
+      const draft = await window.TnextDraftAttachments.readMetadata(key);
+      return draft?.text === "Discard this prompt and file." && draft.file_count === 1;
+    }, key);
+    await page.evaluate(async ({ database, timeout }) => {
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open(database);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const tx = db.transaction("drafts", "readwrite");
+      const store = tx.objectStore("drafts");
+      const deadline = performance.now() + (timeout ? 4000 : 1000);
+      const keepBusy = () => {
+        if (performance.now() < deadline) store.get("spare").onsuccess = keepBusy;
+      };
+      tx.oncomplete = () => { window.storageReady = true; };
+      keepBusy();
+      db.close();
+    }, { database, timeout });
+    await button(page, "Discard draft").press("Enter");
+    if (expiry) await page.clock.setFixedTime(stored.expiresAt - 450);
+    await page.getByRole("dialog", { name: "Discard draft?" }).getByRole("button", { name: "Discard draft" }).press("Enter");
+    await page.locator("#task-send-prompt:disabled").waitFor();
+    if (expiry) await page.clock.setFixedTime(stored.expiresAt + 1);
+    assert.equal(await box(page).inputValue(), "Discard this prompt and file.");
+    assert.deepEqual(await list(page), ["discarded.bin"]);
+    assert.equal(await button(page, "Send prompt").isDisabled(), true);
+    if (timeout) {
+      await page.locator("#task-send-prompt:enabled").waitFor();
+      await page.locator("#task-upload-error").getByText("The browser could not discard this draft. Try again.").waitFor();
+      assert.equal(await box(page).inputValue(), "Discard this prompt and file.");
+      await page.waitForFunction(() => window.storageReady);
+      if (expiry) {
+        await warning(page, 1).waitFor();
+        assert.deepEqual(await list(page), []);
+      } else {
+        assert.deepEqual(await list(page), ["discarded.bin"]);
+        assert.equal((await draftRecord(page, key)).files[0].name, "discarded.bin");
+        assert.equal((await page.evaluate(key => window.TnextDraftAttachments.readMetadata(key), key)).text,
+          "Discard this prompt and file.");
+      }
+      await button(page, "Discard draft").click();
+      await page.getByRole("dialog", { name: "Discard draft?" }).getByRole("button", { name: "Discard draft" }).click();
+    }
+    await page.waitForFunction(() => !document.querySelector("#task-turn-prompt").value);
+    assert.equal(await button(page, "Send prompt").isEnabled(), true);
+    assert.deepEqual(await list(page), []);
+    assert.equal(await page.locator("#task-missing-files").textContent(), "");
+    await page.reload();
+    await page.locator("#task-send-prompt:enabled").waitFor();
+    assert.equal(await box(page).inputValue(), "");
+    assert.deepEqual(await list(page), []);
+    assert.equal(await page.locator("#task-missing-files").textContent(), "");
+  } finally {
+    await page.close();
+  }
+}
+
 async function discardWithFullLegacySession(vm, context) {
   const key = await vm.create("Discard an older draft with full session storage", { start: false });
   const page = await context.newPage();
@@ -2106,6 +2174,11 @@ async function queue(vm, page) {
         await sendWhileDraftCleanupPending(vm, context, "outbox-second");
         await sendWhileDraftCleanupPending(vm, context, "outbox-first");
         await sendWhileDraftCleanupPending(vm, context, "stalled-read");
+        await discardWithPendingCleanup(vm, context);
+        await discardWithPendingCleanup(vm, context, { timeout: true });
+        await discardWithPendingCleanup(vm, context, { expiry: true });
+        await discardWithPendingCleanup(vm, context, { expiry: true, full: false });
+        await discardWithPendingCleanup(vm, context, { expiry: true, timeout: true });
         await discardWithFullLegacySession(vm, context);
         await discardWithRejectedSession(vm, context);
         await replaceAfterFailedDiscard(vm, context);
