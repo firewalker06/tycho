@@ -25,15 +25,16 @@ module TnextPushBrowser
 
   STYLE = <<~CSS
     .push-heading, .push-row, .push-actions { display: flex; gap: 8px 12px; flex-wrap: wrap; align-items: center; }
-    .push-heading, .push-row { justify-content: space-between; }
+    .push-heading, .push-row { justify-content: space-between; line-height: 1.4; }
+    .push-row { margin-block-start: var(--ds-space-3); row-gap: var(--ds-space-3); }
     #settings-view .push-heading h3 { margin: 0; }
     .push-notification-status { display: flex; align-items: center; gap: 10px; flex: 1 1 12rem; }
     [data-push-mark] { display: grid; place-items: center; width: 34px; flex: 0 0 34px; }
     [data-push-mark][data-intent="danger"] { color: var(--ds-feedback-danger); }
     [data-push-mark][data-intent="success"] { color: var(--ds-feedback-success); }
     .push-actions { margin-inline-start: auto; }
-    .push-heading span, [data-push-detail] { color: var(--muted); font-size: .875rem; }
-    .push-row p { margin: 8px 0; }
+    .push-heading span, [data-push-detail] { color: var(--muted); font-size: .8125rem; }
+    .push-row p { display: grid; gap: 2px; min-width: 0; margin: 0; }
     [data-push-state], [data-push-detail] { display: block; }
     [data-push-feedback]:empty { display: none; }
     .push-actions button { min-height: 44px; }
