@@ -165,6 +165,7 @@ module TnextSettingsDesign
     #settings-view .settings-control-row h3 { margin: 0; }
 
     #settings-view .settings-connection-row {
+      line-height: 1.4;
       display: flex;
       flex-wrap: wrap;
       align-items: center;

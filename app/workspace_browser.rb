@@ -15,7 +15,6 @@ module TnextWorkspaceBrowser
         <summary aria-label="Project actions" title="More">⋯</summary>
         <div class="workspace-menu">
           #{items.join}
-          <button id="project-menu-refresh" type="button" data-refresh>Refresh</button>
         </div>
       </details>
     HTML
@@ -41,9 +40,23 @@ module TnextWorkspaceBrowser
       font: inherit; white-space: nowrap; text-align: start;
     }
     .workspace-menu > *:hover, .workspace-entry:hover, .workspace-button:hover { background: var(--selected); }
-    #project-more .workspace-menu { width: min(240px, calc(100vw - 32px)); }
-    #project-more .workspace-menu a { display: grid; grid-template-columns: 20px minmax(0,1fr); align-items: center; gap: 10px; }
-    #project-more .workspace-menu small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+    #project-more > summary { border: 0; background: transparent; color: var(--ink); }
+    #project-more[open] > summary, #project-more > summary:is(:hover, :focus-visible) { background: var(--selected); }
+    #project-more .workspace-menu {
+      display: grid; gap: 2px; top: calc(100% + 18px); width: min(64vw, 240px);
+      padding: 6px; background: color-mix(in srgb, var(--panel) 98%, transparent);
+    }
+    #project-more:not([open]) .workspace-menu { display: none; }
+    #project-more .workspace-menu a {
+      display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: center; gap: 10px;
+      min-height: 50px; padding-block: 8px; font-size: 15px; line-height: 1.15;
+    }
+    #project-more .workspace-menu .icon { width: 20px; height: 20px; color: var(--muted); }
+    #project-more .workspace-menu small {
+      display: block; margin-top: 2px; color: var(--muted); font-size: 13px;
+      overflow: hidden; text-overflow: ellipsis;
+    }
+    #project-more .workspace-menu a:focus-visible { background: var(--selected); }
     #project-menu-new-agent { border-top: 1px solid var(--border); }
     #workspace { min-width: 0; }
     #workspace .workspace-crumbs {
