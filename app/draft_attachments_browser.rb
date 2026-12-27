@@ -398,7 +398,7 @@ module TnextDraftAttachmentsBrowser
       }
 
       function remove(key, manifest, { discarded = false, sessionCleared = true } = {}) {
-        return change(key, async () => {
+        const removal = change(key, async () => {
           try {
             const record = manifest && !discarded ? { manifest } : null;
             await forDraft(key, "readwrite", (store, id) => {
@@ -419,6 +419,8 @@ module TnextDraftAttachmentsBrowser
             return false;
           }
         });
+        // A stalled transaction must not keep the composer locked.
+        return discarded ? boundedRead(removal) : removal;
       }
 
       function removeExpired(key, cutoff) {

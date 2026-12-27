@@ -1625,6 +1625,46 @@ async function sendWhileDraftCleanupPending(vm, context, fault = "draft-only") {
   }
 }
 
+async function discardWithPendingCleanup(vm, context) {
+  const key = await vm.create("Discard a draft while storage is busy", { start: false });
+  const page = await context.newPage();
+  try {
+    await openDraft(vm, page, key);
+    await fillWebStorage(page, ["sessionStorage"]);
+    await box(page).fill("Discard this prompt and file.");
+    await select(page, "discarded.bin");
+    await page.waitForFunction(async key => {
+      const draft = await window.TnextDraftAttachments.readMetadata(key);
+      return draft?.text === "Discard this prompt and file." && draft.file_count === 1;
+    }, key);
+    await page.evaluate(() => {
+      const storage = window.TnextDraftAttachments;
+      const remove = storage.remove;
+      const hold = new Promise(resolve => { window.releaseDiscard = resolve; });
+      storage.remove = async (...args) => {
+        window.discardPending = true;
+        await hold;
+        return remove(...args);
+      };
+    });
+    await button(page, "Discard draft").press("Enter");
+    await page.getByRole("dialog", { name: "Discard draft?" }).getByRole("button", { name: "Discard draft" }).press("Enter");
+    await page.waitForFunction(() => window.discardPending);
+    assert.equal(await box(page).inputValue(), "Discard this prompt and file.");
+    assert.deepEqual(await list(page), ["discarded.bin"]);
+    assert.equal(await button(page, "Send prompt").isDisabled(), true);
+    await page.evaluate(() => window.releaseDiscard());
+    await page.waitForFunction(() => !document.querySelector("#task-turn-prompt").value);
+    await page.reload();
+    await page.locator("#task-send-prompt:enabled").waitFor();
+    assert.equal(await box(page).inputValue(), "");
+    assert.deepEqual(await list(page), []);
+    assert.equal(await page.locator("#task-missing-files").textContent(), "");
+  } finally {
+    await page.close();
+  }
+}
+
 async function discardWithFullLegacySession(vm, context) {
   const key = await vm.create("Discard an older draft with full session storage", { start: false });
   const page = await context.newPage();
@@ -2106,6 +2146,7 @@ async function queue(vm, page) {
         await sendWhileDraftCleanupPending(vm, context, "outbox-second");
         await sendWhileDraftCleanupPending(vm, context, "outbox-first");
         await sendWhileDraftCleanupPending(vm, context, "stalled-read");
+        await discardWithPendingCleanup(vm, context);
         await discardWithFullLegacySession(vm, context);
         await discardWithRejectedSession(vm, context);
         await replaceAfterFailedDiscard(vm, context);
