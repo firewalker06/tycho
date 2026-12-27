@@ -368,6 +368,13 @@ module TnextAgentPanelBrowser
           else if (target.right > box.right) strip.scrollLeft += target.right - box.right;
         }
 
+        function prepareSummaryRefresh(incoming) {
+          if (!layoutHome) return;
+          // The desktop header owns the live menu. Keep its return point in the refreshed pane.
+          const menu = incoming.querySelector('[data-panel-layout="summary"]');
+          if (menu) menu.replaceWith(layoutHome.cloneNode());
+        }
+
         function restoreLayoutMenu() {
           if (!layoutHome) return;
           const menu = headerLayout.firstElementChild;
@@ -471,7 +478,9 @@ module TnextAgentPanelBrowser
           else if (!layoutHome) {
             const menu = root.querySelector('[data-panel-layout="summary"]');
             if (menu) {
-              layoutHome = document.createComment("Summary layout control");
+              layoutHome = document.createElement("span");
+              layoutHome.hidden = true;
+              layoutHome.dataset.refreshKey = "summary-layout-home";
               menu.replaceWith(layoutHome);
               headerLayout.replaceChildren(menu);
             }
@@ -549,11 +558,12 @@ module TnextAgentPanelBrowser
             for (const [key, value] of Object.entries(result.dataset)) root.dataset[key] = value;
             if (!extras?.querySelector("details[open]")) patch(result.querySelector("[data-agent-extra-controls]"), extras);
             for (const kind of ["conversation", "summary"]) {
+              const incoming = result.querySelector('[data-agent-pane="' + kind + '"] [data-panel-scroll]');
+              if (!incoming) continue;
               if (kind === "summary") {
                 if (headerLayout.querySelector("details[open]")) continue;
                 restoreLayoutMenu();
               }
-              const incoming = result.querySelector('[data-agent-pane="' + kind + '"] [data-panel-scroll]');
               const scroll = port(kind);
               const position = [scroll.scrollLeft, scroll.scrollTop];
               const payload = payloads.get(kind);
@@ -653,7 +663,7 @@ module TnextAgentPanelBrowser
 
         narrow.addEventListener("change", resize);
         wide.addEventListener("change", resize);
-        return { select, detach, render, summaryId, register, showPeer, closePeer, syncLayout: update,
+        return { select, detach, render, summaryId, register, showPeer, closePeer, prepareSummaryRefresh, syncLayout: update,
           showConversation() { if (!visible("conversation")) toggle("conversation"); } };
       }
     };

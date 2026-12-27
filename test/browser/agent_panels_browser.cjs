@@ -263,6 +263,23 @@ async function sample(browser, fixture, original) {
           await latest.waitFor();
           await layout.getByLabel("View layout: Full view", { exact: true }).waitFor();
           await assertGeometry(["summary"], slots);
+          if (width === 1440) {
+            const path = "**/ui/fragments/agents/**";
+            await page.route(path, async route => {
+              const response = await route.fetch();
+              const html = await response.text();
+              await route.fulfill({ response, body: html.replaceAll("Atlas delivery report", "Refreshed delivery report") });
+            });
+            const trigger = layout.getByLabel("View layout: Full view", { exact: true });
+            await trigger.click();
+            await page.locator("[data-conversation-refresh]").evaluate(button => button.dispatchEvent(new MouseEvent("click")));
+
+            await pane("summary").getByText("Refreshed delivery report", { exact: true }).first().waitFor();
+            assert.equal(await page.locator('[data-panel-layout="summary"]').count(), 1);
+            assert.equal(await trigger.evaluate(node => node.parentElement.open), true);
+            await page.unroute(path);
+            await page.keyboard.press("Escape");
+          }
         }
 
         if (peerCases && [1440, 900, 390].includes(width)) {

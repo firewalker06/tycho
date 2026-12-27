@@ -2182,6 +2182,7 @@ module TnextTaskViews
             const current = panelPayload(kind);
             const incoming = source.querySelector(panelScroll(kind));
             if (!current || !incoming) continue;
+            if (kind === "summary") panels.prepareSummaryRefresh(incoming);
             const { scroll, body } = current;
             const position = [scroll.scrollLeft, scroll.scrollTop];
             const updated = kind === "conversation" && conversation.update(body, incoming);
