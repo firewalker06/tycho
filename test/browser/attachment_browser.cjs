@@ -702,6 +702,7 @@ async function checkWidth(browser, width, height) {
         assert.equal(positions.length, 3);
         assert.deepEqual(positions.slice(1).map((left, index) => left - positions[index]), [44, 44]);
         await group.locator(":scope > summary").waitFor();
+        assert.equal(await group.locator("[data-event-count]").textContent(), "1 event");
         await group.locator(":scope > summary").press("Enter");
         const transcript = page.locator("#task-conversation");
         const message = transcript.locator('[data-message-role="assistant"] .task-message-content').first();
