@@ -135,6 +135,9 @@ def verify_harness_catalogs(command)
     database_path = host.state / TnextLocalState::DATABASE_NAME
     builtins = json_result(command, "harness", "list", env: host.env).fetch("harnesses")
     equal(%w[codex claude opencode pi agy dsh], builtins.map { |row| row.fetch("name") })
+    claude = builtins.find { |row| row.fetch("name") == "claude" }
+    equal(%w[claude-fable-5-2 claude-opus-5-6 claude-opus-5-5 claude-sonnet-5-6 claude-haiku-5-5],
+          claude.fetch("models").map { |model| model.fetch("value") })
     assert(!database_path.exist?, "Listing harnesses must leave an empty state directory unchanged")
     state = TnextStateFixture.open(host.state)
     trace = host.root / "catalog-calls"
