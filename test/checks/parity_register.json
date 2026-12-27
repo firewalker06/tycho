@@ -764,9 +764,10 @@
       "checks": [
         {"group": "appearance", "fixture": "test/browser/backdrop_browser.cjs"},
         {"group": "appearance", "fixture": "test/http/backdrop_http.cjs"},
+        {"group": "runtime", "fixture": "test/http/backup_cli.cjs"},
         {"group": "runtime", "fixture": "test/http/runtime_cli_test.rb"}
       ],
-      "ci_scope": "Protected image list, publish, read, replace and delete; exact blobs and ETags; invalid PNG rejection and recovery after a failed publish. POSIX runtime CLI list, upload, replace, remove, local and named targets, locale and argument handling, and JSON errors.",
+      "ci_scope": "CLI asset backup and verification of missing backdrops and changed uploads. Protected image list, publish, read, replace and delete; exact blobs and ETags; invalid PNG rejection and recovery after a failed publish. POSIX runtime CLI list, upload, replace, remove, local and named targets, locale and argument handling, and JSON errors.",
       "ci_gap": "Theme and backdrop UI, focal controls, local migration, independent themes, and two browser contexts."
     },
     {
