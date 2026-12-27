@@ -6,7 +6,7 @@ module TnextConfigurationViews
   def self.response_style(policy)
     exists = policy.fetch("exists")
     <<~HTML
-      <div class="configuration-card" data-response-style>
+      <div class="configuration-card" data-response-style data-revision="#{policy.fetch("revision")}">
         <h3>Response style</h3>
         <div data-style-summary>
           <p data-style-preview>#{escape(policy["content"].strip[0, 180])}</p>

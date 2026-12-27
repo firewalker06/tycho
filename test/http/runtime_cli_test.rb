@@ -339,11 +339,14 @@ end
 
 def verify_local_doctor(command, host, env)
   path = (host.state / "state.sqlite3").realpath.to_s
+  db = TnextSQLiteDatabase.new(path)
+  version = db.statement_rows("PRAGMA user_version").first.first.to_i
+  db.close
   out, err = invoke(command, "doctor", env: env)
-  equal("Tycho Next doctor: local reachable.\nSQLite database: #{path}\nSchema version: 1\n", out)
+  equal("Tycho Next doctor: local reachable.\nSQLite database: #{path}\nSchema version: #{version}\n", out)
   equal("", err)
   doctor = json_result(command, "doctor", "--server=local", env: env)
-  equal({ "path" => path, "user_version" => 1 }, doctor.fetch("database"))
+  equal({ "path" => path, "user_version" => version }, doctor.fetch("database"))
   doctor
 end
 

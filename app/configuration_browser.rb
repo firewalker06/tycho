@@ -37,6 +37,40 @@ module TnextConfigurationBrowser
         } catch (error) {
           feedback(card, "status", "");
           feedback(card, "error", error.message);
+          if (error.status === 409) {
+            const alert = card.querySelector("[data-configuration-error]");
+            const reload = document.createElement("button");
+            reload.type = "button";
+            reload.textContent = "Reload saved settings";
+            alert.append(" ", reload);
+            reload.onclick = () => {
+              const endpoint = card.matches("form") ? "/settings/session-loops" : url;
+              void change(card, endpoint, "GET", undefined, controls, result => {
+                if (result.response_style) {
+                  const form = card.querySelector("[data-style-form]");
+                  const draft = form.elements.content.value;
+                  const editing = !form.hidden;
+                  updateStyle(card, result.response_style);
+                  if (editing) {
+                    form.elements.content.value = draft;
+                    styleEditor(card, true);
+                    return "Saved response style loaded. Your draft is still in the editor. Cancel to see the saved text.";
+                  }
+                } else {
+                  const settings = result.session_loops;
+                  if (card.matches("[data-loop-templates]")) {
+                    savedTemplates.set(card, settings.prompt_templates);
+                    card.dataset.version = settings.templates_version;
+                  } else {
+                    card.dataset.version = settings.defaults_version;
+                    card.elements.interval_minutes.defaultValue = settings.interval_minutes;
+                    card.elements.end_time.defaultValue = settings.end_time;
+                  }
+                }
+                return "Saved settings loaded. Review your draft before saving.";
+              });
+            };
+          }
         } finally {
           controls.forEach(control => { control.disabled = false; });
           delete card.dataset.saving;
@@ -53,6 +87,7 @@ module TnextConfigurationBrowser
 
       function updateStyle(card, data) {
         const form = card.querySelector("[data-style-form]");
+        card.dataset.revision = data.revision;
         form.elements.content.defaultValue = data.content;
         form.reset();
         card.querySelector("[data-style-edit]").textContent = data.exists ? "Edit response style" : "Add response style";
@@ -88,9 +123,15 @@ module TnextConfigurationBrowser
         form.closest("details").querySelector("[data-loop-template-count]").textContent = "(" + rows.length + ")";
       }
 
+      root.addEventListener("input", event => {
+        const form = event.target.closest("[data-loop-defaults], [data-loop-templates]");
+        if (form) form.dataset.draft = "true";
+      });
+
       function loopTemplateAction(form, button) {
         if (form.dataset.saving) return;
         if (!savedTemplates.has(form)) savedTemplates.set(form, templateRows(form, true));
+        form.dataset.draft = "true";
         if (button.hasAttribute("data-loop-add")) {
           const row = appendTemplate(form);
           row.open = true;
@@ -101,6 +142,7 @@ module TnextConfigurationBrowser
           form.querySelector("[data-loop-add]").focus();
         }
         if (button.hasAttribute("data-loop-cancel")) {
+          delete form.dataset.draft;
           renderTemplates(form, savedTemplates.get(form));
           feedback(form, "error", "");
           feedback(form, "status", "");
@@ -130,7 +172,7 @@ module TnextConfigurationBrowser
           card.querySelector("[data-style-remove]").focus();
         }
         if (button.hasAttribute("data-style-delete")) {
-          void change(card, "/settings/response-style", "DELETE", undefined, [...card.querySelectorAll("button")], result => {
+          void change(card, "/settings/response-style", "DELETE", { revision: card.dataset.revision }, [...card.querySelectorAll("button")], result => {
             updateStyle(card, result.response_style);
             return "Response style removed.";
           });
@@ -143,6 +185,7 @@ module TnextConfigurationBrowser
         const data = templates ? { prompt_templates: templateRows(form) } : Object.fromEntries(new FormData(form));
         data.version = form.dataset.version;
         void change(form, endpoint, "PATCH", data, [...form.elements], ({ session_loops: settings }) => {
+          delete form.dataset.draft;
           if (templates) {
             savedTemplates.set(form, settings.prompt_templates);
             form.dataset.version = settings.templates_version;
@@ -161,6 +204,7 @@ module TnextConfigurationBrowser
       root.addEventListener("reset", event => {
         const form = event.target;
         if (!form.matches("[data-loop-defaults]")) return;
+        delete form.dataset.draft;
         feedback(form, "error", "");
         feedback(form, "status", "");
       });
@@ -175,7 +219,7 @@ module TnextConfigurationBrowser
         if (!form.matches("[data-style-form]")) return;
         event.preventDefault();
         const card = form.closest("[data-response-style]");
-        const data = { content: form.elements.content.value };
+        const data = { content: form.elements.content.value, revision: card.dataset.revision };
         void change(card, "/settings/response-style", "PATCH", data, [...form.elements], result => {
           updateStyle(card, result.response_style);
           return "Response style saved.";
