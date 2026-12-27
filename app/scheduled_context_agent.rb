@@ -47,6 +47,8 @@ module TnextScheduledContextAgent
   def scheduled_context_outcome(candidate, operation)
     key, archive, _, start = operation.fetch("options")
     target = candidate.fetch("key")
+    return :pending if @recovery_holds.key?(key) || @recovery_holds.key?(target)
+
     current = reconcile_run(candidate)
     session = current["session_id"] || live_run_events(current)["session_id"]
     started = !start || (!current["stop_requested_at"] && session.to_s.match?(/\A[a-zA-Z0-9][a-zA-Z0-9._-]{0,255}\z/))

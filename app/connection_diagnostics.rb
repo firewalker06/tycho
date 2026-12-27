@@ -15,6 +15,7 @@ class TnextConnectionDiagnostics
 
   def summary
     {
+      "agent_recovery_holds" => @runs.agent_recovery_holds,
       "server_url" => @address.server_origin,
       "ui_url" => @address.server_origin + "/",
       "public_ui_url" => @address.public_origin && @address.ui_url,

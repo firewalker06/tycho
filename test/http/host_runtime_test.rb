@@ -9,6 +9,7 @@ require "net/http"
 require "open3"
 require "optparse"
 require "rbconfig"
+require "securerandom"
 require "socket"
 require "timeout"
 require "tmpdir"
@@ -19,7 +20,8 @@ HTML = "text/html; charset=utf-8"
 JSON_TYPE = "application/json"
 
 def server_env(state, token_file = nil)
-  { "TYCHO_STATE_DIR" => state, "TYCHO_PORT" => "0", "TYCHO_TOKEN_FILE" => token_file }
+  { "TYCHO_STATE_DIR" => state, "TYCHO_PORT" => "0", "TYCHO_TOKEN_FILE" => token_file,
+    "TYCHO_CODEX" => File.join(state, "fixture-codex"), "TYCHO_GITHUB_TOKEN" => nil, "TYCHO_REMOTE_TOKEN" => nil }
 end
 
 def stop_server(child)
@@ -208,6 +210,80 @@ def expect_startup_failure(command, state, message, token_file = nil)
   end
 end
 
+def create_recovery_agent(port, prompt, parent: nil, start: false)
+  body = { "project_key" => "delta", "prompt" => prompt, "start" => start }
+  body["parent_agent_key"] = parent if parent
+  response = request(port, "/agents", method: Net::HTTP::Post, body: JSON.generate(body))
+  expect_response("create agent", response, 201, JSON_TYPE).fetch("agent").fetch("key")
+end
+
+def verify_agent_recovery(command, state, local)
+  provider = File.join(ROOT, "test/fixtures/worker_provider.rb")
+  File.write(File.join(state, "fixture-codex"), "#!#{RbConfig.ruby}\nload #{provider.dump}\n", perm: 0o700)
+  parent = nil
+  keys = with_server(command, state, access: "anonymous loopback") do |port|
+    parent = create_recovery_agent(port, "parent", start: true)
+    Timeout.timeout(10) { sleep 0.05 until local.read("agent", parent)["phase"] == "finished" }
+    %w[queue agent focus complete legacy].map { |prompt| create_recovery_agent(port, prompt) }
+  end
+  queue, agent, focus, complete, legacy = keys
+  keys.each do |key|
+    record = local.read("agent", key)
+    record.merge!("revision" => 7, "queue_revision" => 3)
+    if key == queue
+      record.merge!("queue_hold" => false,
+                    "queue_entries" => [{ "id" => SecureRandom.uuid, "source" => "user", "state" => "queued",
+                                          "prompt" => "queue", "accepted_queued" => true }])
+    else
+      record.merge!("phase" => "pending", "run_count" => 1, "current_run_id" => SecureRandom.uuid,
+                    "started_at" => record.fetch("created_at"))
+      Dir.mkdir(File.join(state, "agent-runs", key), 0o700)
+    end
+    local.write("focus", key, { "revision" => 2, "sections" => [] })
+    local.save_agent(record)
+  end
+  # Restore one older component per interrupted operation.
+  local.write("agent", queue, local.read("agent", queue).merge("queue_revision" => 2))
+  local.write("agent", agent, local.read("agent", agent).merge("revision" => 6))
+  local.write("focus", focus, { "revision" => 1, "sections" => [] })
+  local.write("focus", complete, { "revision" => 4, "sections" => [] })
+  # Earlier versions saved pending work without a recovery checkpoint.
+  local.delete("agent-recovery", legacy)
+  expected = { queue => "Queue revision mismatch", agent => "Agent revision mismatch", focus => "Focus revision moved back" }
+  saved = expected.keys.to_h { |key| [key, local.read("agent", key)] }
+  launches = File.join(state, "workspaces", "delta", "provider-launches.jsonl")
+  2.times do |restart|
+    with_server(command, state, access: "anonymous loopback") do |port|
+      create_recovery_agent(port, "child", parent: parent, start: true) if restart.zero?
+      Timeout.timeout(10) do
+        sleep 0.05 until [complete, legacy].all? { |key| local.read("agent", key)["phase"] == "finished" }
+        loop do
+          current = local.read("agent", parent)
+          break if current["run_count"] == 2 && current["phase"] == "finished"
+          sleep 0.05
+        end
+      end
+      replies = local.read("agent", parent).fetch("queue_entries").select { |entry| entry["source"] == "delegation_callback" }
+      raise "parent did not complete exactly one reply" unless replies.map { |entry| entry["state"] } == ["completed"]
+      expected.each_key do |key|
+        expect_response("read held agent", request(port, "/agents/#{key}"), 200, JSON_TYPE)
+      end
+      expect_response("held agent rejects new work", request(port, "/agents/#{agent}/messages",
+                      method: Net::HTTP::Post, body: JSON.generate("prompt" => "more work")), 409, JSON_TYPE)
+      env = server_env(state).merge("TYCHO_PORT" => port.to_s, "TYCHO_HOST" => "127.0.0.1")
+      out, err, status = Open3.capture3(env, *command, "doctor", "--json")
+      raise "doctor failed: #{err}" unless status.success?
+      holds = JSON.parse(out).dig("setup", "agent_recovery_holds")
+      prompts = File.readlines(launches).map { |line| JSON.parse(line).fetch("prompt").lines.first.strip }
+      expected_prompts = ["parent", "complete", "legacy", "child", "[TYCHO QUEUE WORK CONTRACT]"]
+      raise "unexpected provider launches: #{prompts.inspect}" unless prompts.sort == expected_prompts.sort
+      actual = holds.to_h { |hold| hold.values_at("agent_key", "reason") }
+      raise "unexpected recovery holds: #{holds.inspect}" unless actual == expected
+      saved.each { |key, record| raise "interrupted run changed" unless local.read("agent", key) == record }
+    end
+  end
+end
+
 def verify_runtime(command, state, shell)
   local = TnextStateFixture.open(state)
   token_file = File.join(state, "remote-token")
@@ -241,6 +317,7 @@ def verify_runtime(command, state, shell)
     expect_response("explicit token requires auth", request(port, "/projects"), 401, JSON_TYPE, { "error" => "Unauthorized" })
     expect_response("explicit token accepted", request(port, "/projects", authorization: TOKEN), 200, JSON_TYPE, expected)
   end
+  verify_agent_recovery(command, state, local)
   actual_shell
 end
 
