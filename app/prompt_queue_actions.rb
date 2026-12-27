@@ -225,7 +225,7 @@ module TnextPromptQueueActions
     delegated = entries.count { |entry| entry["source"] == "delegation_callback" }
     { "read" => true, "agent_key" => record["key"], "read_id" => batch["read_id"],
       "consumed_count" => entries.length, "delegated_reply_count" => delegated,
-      "user_prompt_count" => entries.length - delegated, "content" => queue_contract(batch, unresolved_entries(record, batch)),
+      "user_prompt_count" => entries.length - delegated, "content" => queue_contract(record.fetch("key"), batch, unresolved_entries(record, batch)),
       "entries" => entries.map { |entry| queue_public_entry(entry) },
       "batch" => queue_batch_payload(record, batch), "idempotent" => idempotent }
   end

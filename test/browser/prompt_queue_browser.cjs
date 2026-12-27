@@ -23,6 +23,11 @@ const fixture = `#!/usr/bin/env ruby
 require "json"
 $stdout.sync = true
 prompt = STDIN.read.force_encoding(Encoding::UTF_8).split(/\\n\\n(?:Project:|Tycho managed-agent context|For this first prompt only, |Return agent_title_suggestion only if )/, 2).first
+if prompt.start_with?("[TYCHO QUEUE WORK CONTRACT]")
+  ids = JSON.parse(prompt.lines.fetch(1)).fetch("entry_ids")
+  separator = "\\nREQUIRED INSTRUCTION [#{ids.first}]\\n"
+  prompt = prompt.split(separator, 2).last if ids.one?
+end
 resume = ARGV[1] == "resume"
 abort "Wrong fixture workspace" unless File.exist?("fixture-root")
 abort "Wrong Codex command" unless ARGV.first == "exec" && ARGV.last(2) == ["--", "-"]

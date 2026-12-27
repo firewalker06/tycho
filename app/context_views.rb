@@ -54,7 +54,7 @@ module TnextContextViews
     <<~HTML
       <section class="task-context-warning" role="alert" aria-label="Context replacement recovery">
         <strong>Context replacement interrupted</strong>
-        <p>#{escape(recovery['notice'])}</p>
+        <p>#{recovery_status(recovery)}</p>
         #{context_source_link(recovery)}
         <div class="task-context-buttons">
           <button type="button" data-context-action="retry">Retry recovery</button>
@@ -67,6 +67,14 @@ module TnextContextViews
   def context_source_link(details)
     key = details["source_agent_key"]
     present?(key) ? %(<a href="#agent/#{segment(key)}">Open source conversation</a>) : ""
+  end
+
+  def recovery_status(recovery)
+    case recovery["archive_rejected"]
+    when true then "The source agent kept its work."
+    when false then "The replacement did not start."
+    else "Check the source agent."
+    end
   end
 
   def special_notice(block, attrs)
@@ -93,7 +101,7 @@ module TnextContextViews
       end.join
       %(<li class="task-message" #{attrs}><details><summary>Recovered from circuit breaker · #{label}</summary><dl>#{times}</dl><p>#{escape(instruction)}</p></details></li>)
     when "context_replacement_notice"
-      %(<li class="task-message" #{attrs}><p><strong>Context replacement interrupted</strong></p><p>#{text}</p>#{context_source_link(details)}</li>)
+      %(<li class="task-message" #{attrs}><p><strong>Context replacement interrupted</strong></p><details><summary>Recovery details</summary><p>#{text}</p></details>#{context_source_link(details)}</li>)
     end
   end
   def validation_error_label(error)

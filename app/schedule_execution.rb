@@ -417,8 +417,6 @@ module TnextScheduleExecution
     changed = reconcile_dispatches(record)
     _, archived = dispatch_target(record)
     if archived
-      prompt = (archived["run_system_message"] || archived["prompt"]).to_s
-      record["system_message"] = prompt if record["system_message"].to_s.empty? && !prompt.empty?
       clear_archived_session(record, archived.fetch("key"))
       unless expired?(record, now)
         set_status(record, "scheduled")

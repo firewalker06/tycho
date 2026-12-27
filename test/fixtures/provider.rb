@@ -42,7 +42,8 @@ busy = prompt.include?("wait-recovery") || (ENV["PROVIDER_WAIT_AGAIN"] && recove
 label = correction ? "Saved correction" : (recovery ? "Recovered run" : "Saved #{adapter}")
 result = {status: "success", summary: label, inquiry: nil, attachments: nil, summary_sections: nil}
 File.open("provider-launches.jsonl", "a") do |file|
-  file.puts JSON.generate(adapter: adapter, session: session, resume: !!resume, correction: correction)
+  file.puts JSON.generate(adapter: adapter, session: session, resume: !!resume, correction: correction,
+                          recovery_input: recovery ? prompt : nil)
 end
 
 case adapter

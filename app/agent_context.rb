@@ -104,9 +104,7 @@ module TnextAgentContext
     with_state(target) do |candidate|
       if candidate.delete("context_pending_at")
         unless archived
-          notice = started ? @prompts.render("context_handoff_rejected") :
-            "The replacement did not start. The source agent remains active."
-          record_context_recovery(candidate, source_key, notice)
+          record_context_recovery(candidate, source_key, archive_rejected: started)
         end
         advance(candidate)
       end
@@ -114,11 +112,13 @@ module TnextAgentContext
     end
   end
 
-  def record_context_recovery(candidate, source_key, notice)
+  def record_context_recovery(candidate, source_key, archive_rejected:)
     request_stop(candidate, candidate["current_run_id"]) if TnextAgentRunHistory::ACTIVE_PHASES.include?(candidate["phase"])
+    notice = archive_rejected ? @prompts.render("context_handoff_rejected") :
+      "The replacement did not start. The source agent remains active."
     recovery = {
       "source_agent_key" => source_key, "pending_actions" => TnextAgentRunHistory::ACTIVE_PHASES.include?(candidate["phase"]) ? ["stop_replacement"] : [],
-      "notice" => notice, "recorded_at" => timestamp
+      "notice" => notice, "archive_rejected" => archive_rejected, "recorded_at" => timestamp
     }
     candidate["context_replacement_recovery"] = recovery
     candidate["replacement_notice"] = recovery

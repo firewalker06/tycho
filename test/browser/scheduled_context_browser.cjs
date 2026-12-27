@@ -100,10 +100,13 @@ async function fixture(hooks) {
   const env = { HOME: home, TMPDIR: root, PATH: toolPath, TZ: "UTC" };
   if (hooks) {
     env.TYCHO_HOOKS_PATH = path.join(root, "hooks.yml");
+    env.TYCHO_CONFIG_PATH = path.join(root, "hq.yml");
     fs.writeFileSync(path.join(root, "events.rb"), `
       require "json"
       payload = JSON.parse(STDIN.read)
-      File.open("hook-events", "a") { |file| file.puts JSON.generate([ENV.fetch("TYCHO_EVENT"), payload]) }
+      event = ENV.fetch("TYCHO_EVENT")
+      sleep 0.25 if event == "agent.run.finished"
+      File.open("hook-events", "a") { |file| file.puts JSON.generate([event, payload, File.executable?(ENV.fetch("TYCHO_BIN"))]) }
     `);
     const yaml = Object.entries(hooks).map(([event, handlers]) =>
       "  " + event + ":\n" + handlers.map(handler => "    - " + JSON.stringify(handler)).join("\n")).join("\n");
@@ -178,7 +181,8 @@ async function fixture(hooks) {
     else fs.rmSync(root, { force: true, recursive: true });
   };
   try { await start(); } catch (error) { await close(); throw error; }
-  return { api, origin, token, state, root, touch, launches, agent, schedule, settled, seed, start, stop, close };
+  return { api, origin, token, state, root, touch, launches, agent, schedule, settled, seed, start, stop, close,
+    reloadHooks: () => child.kill("SIGHUP") };
 }
 
 async function lifecycleHooks() {
@@ -197,8 +201,24 @@ async function lifecycleHooks() {
     assert.equal((await event("project.loaded", "atlas")).project_path, path.join(f.root, "atlas"));
     const agent = (await f.api("/agents", { project_key: "atlas", name: "Hook test", prompt: "Test hooks", start: true }, 201)).agent;
     await f.settled(agent.key);
+    assert.equal((await event("agent.created", agent.key)).name, agent.name);
+    assert.equal((await event("agent.run.started", agent.key)).workspace, path.join(f.root, "atlas"));
+    assert.equal((await event("agent.run.finished", agent.key)).exit_code, 0);
+    assert.equal((await event("agent.session.captured", agent.key)).session_id, (await f.agent(agent.key)).session_id);
+    assert.equal((await event("agent.message.assistant_added", agent.key)).content, "Scheduled fixture result");
     assert.equal((await event("agent.run.finalized", agent.key)).status, "success");
     assert.equal((await event("agent.memory.captured", agent.key)).status, "success");
+    const seen = events().filter(([, payload]) => payload.agent_key === agent.key);
+    assert(seen.every(([, , executable]) => executable), "TYCHO_BIN must be an executable");
+    assert(seen.findIndex(([name]) => name === "agent.run.finished") >= 0 &&
+      seen.findIndex(([name]) => name === "agent.run.finished") < seen.findIndex(([name]) => name === "agent.run.finalized"),
+      "the handler receives finished before finalized");
+    const clone = (await f.api("/agents/" + agent.key + "/clone", { name: "Copied hook agent" })).agent;
+    assert.equal((await event("agent.cloned", clone.key)).source_agent_key, agent.key);
+    await f.api("/agents/" + clone.key + "/messages", { prompt: "Hook note", start: false }, 202);
+    const note = await event("agent.message.user_added", clone.key);
+    assert.equal(note.content, "Hook note");
+    assert.equal(note.attachment_count, 0);
     await f.api("/agents/" + agent.key + "/archive", {});
     const deleted = await event("agent.deleted", agent.key);
     assert.equal(deleted.name, agent.name);
@@ -216,14 +236,25 @@ async function lifecycleHooks() {
     await until("configuration reload", () => events().some(([type, data]) => type === "config.reloaded" && data.project_count === 1));
     assert.equal(events().filter(([type]) => type === "project.added").length, 1);
     assert.equal(events().filter(([type]) => type === "agent.deleted").length, 1);
+    const projectHook = { command: "ruby events.rb" };
+    fs.writeFileSync(path.join(f.root, "hq.yml"), JSON.stringify({ projects: [
+      { key: "atlas", path: path.join(f.root, "atlas"), hooks: { "agent.updated": [projectHook] } }
+    ] }));
+    fs.writeFileSync(path.join(f.root, "hooks.yml"), "hooks: {}\n");
+    if (process.platform !== "win32") f.reloadHooks();
+    const copy = (await f.api("/agents", { project_key: "atlas", prompt: "Check reloaded hook" }, 201)).agent;
+    await f.api("/agents/" + copy.key, { name: "Reloaded hook" }, 200, "PATCH");
+    assert.equal((await event("agent.updated", copy.key)).name, "Reloaded hook");
+    assert.equal(events().filter(([name, data]) => name === "agent.created" && data.agent_key === copy.key).length, 0);
   } finally { await f.close(); }
 }
 
 async function hookCases() {
-  const handlers = ["valid", "invalid", "failure", "timeout"].map(mode => ({
-    command: "ruby handler.rb", env: { MODE: mode }, blocking: true, timeout: 1
+  const handlers = ["valid", "invalid", "failure", "timeout", "race"].map(mode => ({
+    command: "ruby handler.rb", env: { MODE: mode }, blocking: true, timeout: mode === "race" ? 10 : 1
   }));
-  const f = await fixture({ "agent.inquiry.available": handlers });
+  const observer = [{ command: "ruby events.rb" }];
+  const f = await fixture({ "agent.inquiry.available": handlers, "agent.inquiry.answered": observer, "agent.message.user_added": observer });
   try {
     fs.writeFileSync(path.join(f.root, "handler.rb"), `
       require "json"
@@ -233,34 +264,103 @@ async function hookCases() {
       exit if File.read("mode") != mode
       File.write("handled", mode)
       sleep 8 if mode == "timeout"
+      sleep 0.03 until File.exist?("release-answer") if mode == "race"
       puts(mode == "invalid" ? "invalid" : JSON.generate("answer" => "Continue"))
       exit 1 if mode == "failure"
     `);
     const directory = path.join(f.root, "home", ".claude", "hq-hooks");
     fs.mkdirSync(directory, { recursive: true });
-    fs.writeFileSync(path.join(directory, "test.rb"), `
+    fs.writeFileSync(path.join(directory, "first.rb"), `
+      HQ::Hooks.on("agent.inquiry.available") { raise "Test a failed handler" if File.read("mode") == "ruby" }
+    `);
+    const projectDirectory = path.join(f.root, "atlas", ".hq", "hooks");
+    fs.mkdirSync(projectDirectory, { recursive: true });
+    fs.writeFileSync(path.join(projectDirectory, "answer.rb"), `
       HQ::Hooks.on("agent.inquiry.available") do |payload|
         next unless File.read("mode") == "ruby"
         File.write("handled", "ruby")
         { "answer" => "Ruby choice" }
       end
     `);
-    for (const mode of ["failure", "invalid", "timeout", "valid", "ruby"]) {
+    for (const mode of ["failure", "invalid", "timeout", "valid", "ruby", "race"]) {
       fs.writeFileSync(path.join(f.root, "mode"), mode);
       const key = await f.seed(mode, "Ask fixture", false);
       await until(mode, () => fs.existsSync(path.join(f.root, "handled")) && fs.readFileSync(path.join(f.root, "handled"), "utf8") === mode);
-      if (mode === "valid" || mode === "ruby") {
-        const answer = mode === "ruby" ? "Ruby choice" : "Continue";
+      if (mode === "valid" || mode === "ruby" || mode === "race") {
+        const answer = { valid: "Continue", ruby: "Ruby choice", race: "Human choice" }[mode];
+        if (mode === "race") {
+          const inquiry = (await f.agent(key)).latest_inquiry;
+          await f.api("/agents/" + key + "/inquiries/" + inquiry.id + "/answer",
+            { answer: JSON.stringify({ answer }), start: true });
+          fs.writeFileSync(path.join(f.root, "release-answer"), "");
+        }
         const resumes = () => f.launches().filter(row => row.resume && row.prompt.includes(answer));
         await until("hook answer", async () => (await f.agent(key)).run_count === 2 && resumes().length === 1);
-        assert.equal(resumes().length, 1);
+        await until("answer events", () => {
+          const file = path.join(f.root, "hook-events");
+          if (!fs.existsSync(file)) return false;
+          const events = fs.readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map(JSON.parse)
+            .filter(([, data]) => data.agent_key === key);
+          const answers = events.filter(([type]) => type === "agent.inquiry.answered");
+          const messages = events.filter(([type]) => type === "agent.message.user_added");
+          if (!answers.length || !messages.length) return false;
+          assert.equal(answers.length, 1);
+          assert.equal(messages.length, 1);
+          assert.equal(messages[0][1].attachment_count, 0);
+          assert.equal(messages[0][1].content, answers[0][1].answer);
+          assert.equal(JSON.parse(answers[0][1].answer).answer, answer);
+          return true;
+        });
+        await f.settled(key);
       } else {
         await delay(1200);
         const agent = await f.agent(key);
         assert.equal(agent.run_count, 1);
         assert.equal(agent.latest_inquiry.message, "Which fixture option?");
       }
+      await until("hook worker drained", () =>
+        fs.readdirSync(path.join(f.state, "agent-runs", key)).every(name => !name.endsWith("-worker.log")));
     }
+    const log = fs.readdirSync(f.state).find(name => /^hooks-.*\.log$/.test(name));
+    assert(log, "hook diagnostics");
+    const diagnostics = fs.readFileSync(path.join(f.state, log), "utf8");
+    assert.match(diagnostics, /Timed out/);
+    assert.match(diagnostics, /Test a failed handler/);
+  } finally { await f.close(); }
+}
+
+async function schedulePromptAfterArchive() {
+  const f = await fixture();
+  try {
+    const message = "Review the fixture change.";
+    const guidance = "attach its canonical GitHub pull request URL and state the outcome";
+    const schedule = "/schedules/review";
+    await f.api("/schedules", { key: "review", name: "Review", project_key: "atlas", agent: "codex",
+      cron: "0 9 * * *", timezone: "UTC", message }, 201);
+    const run = async () => {
+      const { agent } = await f.api(schedule + "/run", { client_request_id: randomUUID() });
+      await f.settled(agent.key);
+      return agent.key;
+    };
+    const source = await run();
+    assert(f.launches().at(-1).prompt.includes(guidance));
+    assert.equal(await run(), source);
+    assert(!f.launches().at(-1).prompt.includes(guidance));
+    await f.api("/agents/" + source + "/archive", {});
+    await f.schedule("review");
+    const replacement = await run();
+    assert.notEqual(replacement, source);
+    const prompt = f.launches().at(-1).prompt;
+    assert(prompt.includes(guidance), "the fresh schedule target must receive the default review instructions");
+    assert.equal(prompt.split(message).length - 1, 1);
+    const custom = "Use the team's review checklist.";
+    await f.api(schedule, { system_message: custom }, 200, "PATCH");
+    await f.api("/agents/" + replacement + "/archive", {});
+    await f.schedule("review");
+    assert.notEqual(await run(), replacement);
+    const customPrompt = f.launches().at(-1).prompt;
+    assert.equal(customPrompt.split(custom).length - 1, 1);
+    assert(!customPrompt.includes(guidance));
   } finally { await f.close(); }
 }
 
@@ -355,7 +455,7 @@ async function browserCase(browser, width, handoff) {
   }
 }
 
-async function keepPendingSource(browser, width, inquiry) {
+async function keepPendingSource(browser, width, inquiry, queued = true) {
   const f = await fixture();
   const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 },
     isMobile: width === 390, hasTouch: width === 390, colorScheme: "dark", reducedMotion: "reduce" });
@@ -363,7 +463,7 @@ async function keepPendingSource(browser, width, inquiry) {
     const key = inquiry ? "question" : "queued";
     const source = await f.seed(key, inquiry ? "Ask fixture" : "Recurring fixture", false);
     await f.settled(source, inquiry ? "awaiting-input" : "succeeded");
-    await f.api("/agents/" + source + "/messages", { prompt: "Pending work", delay: 3600 }, 202);
+    if (queued) await f.api("/agents/" + source + "/messages", { prompt: "Pending work", delay: 3600 }, 202);
     const page = await context.newPage();
     await page.goto(f.origin + "/ui#agent/" + source);
     await page.getByLabel("Remote token").fill(f.token);
@@ -391,9 +491,9 @@ async function keepPendingSource(browser, width, inquiry) {
       assert.equal(saved.latest_inquiry.message, "Which fixture option?");
       await f.settled(candidate);
       const input = f.launches().at(-1).prompt;
-      assert.match(input, /- queued work: 1\n- unresolved inquiry: yes\n- schedule: question/);
+      assert(input.includes(`- queued work: ${queued ? 1 : 0}\n- unresolved inquiry: yes\n- schedule: question`));
     }
-    assert.equal(saved.prompt_queue.entries[0].prompt, "Pending work");
+    assert.deepEqual(saved.prompt_queue.entries.map(entry => entry.prompt), queued ? ["Pending work"] : []);
   } finally {
     await context.close();
     await f.close();
@@ -673,6 +773,7 @@ async function cloneArchiveHold() {
 (async () => {
   assert(command, "Supply an absolute server command or --original with an exported checkout");
   const only = process.env.TYCHO_SCHEDULED_CONTEXT_CASE;
+  if (!original && (!only || only === "schedule-prompt")) await schedulePromptAfterArchive();
   if (!original && (!only || only === "events")) await lifecycleHooks();
   if (!original && (!only || only === "hooks")) await hookCases();
   if (!only || only === "browser" || only === "pending") {
@@ -685,8 +786,11 @@ async function cloneArchiveHold() {
         await browserCase(browser, 390, true);
       }
       if (!original) {
+        for (const width of [390, 1440]) {
+          await keepPendingSource(browser, width, true, false);
+          await keepPendingSource(browser, width, false);
+        }
         await keepPendingSource(browser, 390, true);
-        await keepPendingSource(browser, 1440, false);
       }
     } finally { await browser.close(); }
   }

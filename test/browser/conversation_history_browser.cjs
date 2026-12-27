@@ -1037,6 +1037,18 @@ async function probeContext(context, origin, workspace, token, api) {
   await action("Start with Handoff").press("Enter");
   await recovery.waitFor();
   const interruptedKey = new URL(page.url()).hash.split("/")[1];
+  const rejectedInstruction = "Do not continue this replacement.";
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await page.reload();
+    await recovery.waitFor();
+    const visibleText = await page.locator("body").innerText();
+    assert(!visibleText.includes(rejectedInstruction),
+      "the closed recovery details must hide the generated instruction");
+    await page.getByText("Recovery details", { exact: true }).click();
+    await page.getByText(rejectedInstruction, { exact: false }).filter({ visible: true }).waitFor();
+    await page.getByText("Recovery details", { exact: true }).click();
+  }
   const interruptedSource = (await api(`/agents/${interrupted.key}`)).agent;
   assert.equal(interruptedSource.archived, false);
   assert.equal(interruptedSource.prompt_queue.pending_count, 1);

@@ -268,14 +268,19 @@ class AgentCliFixture
   end
 
   def minimal_requests
-    local = json("create", "fixture", "Local", "--reasoning-effort", "medium", "--json").fetch("agent")
+    local = json("create", "fixture", "Local [reply Local.]", "--reasoning-effort", "medium", "--run", "--json").fetch("agent")
     equal("medium", local.fetch("reasoning_effort"))
+    check_reply(local.fetch("key"), 1, "Local.", minimal: false)
     json("archive", local.fetch("key"), "--json")
+    skill = @workspace / ".agents" / "skills" / "tycho"
+    skill.mkpath
+    (skill / "SKILL.md").write("Use Tycho for this task.")
     [->(*args) { json(*args, "--json") }, ->(*args) { remote(*args) }].each do |command|
       key = command.call("create", "fixture", "Saved [reply Saved.]", "--minimal").dig("agent", "key")
       focus = json("focus", key, "--file=-", "--revision=0", input: '[{"title":"Keep this Focus","items":[]}]')
       assert(command.call("run", key).fetch("run_id"))
       check_reply(key, 1, "Saved.", minimal: true)
+      equal(1, inputs(key).last.fetch("prompt").scan("This agent has no delegating parent.").length)
 
       # Each request sets its own mode, so a flagged one never changes the next.
       requests = [[], ["--minimal"], ["--delay=0"], ["--minimal", "--delay=0"], []]
@@ -285,6 +290,16 @@ class AgentCliFixture
         minimal = flags.include?("--minimal")
         equal(minimal ? true : nil, entry["minimal"])
         check_reply(key, index + 2, reply, minimal: minimal)
+        prompt = inputs(key).last.fetch("prompt")
+        previous_reply = index.zero? ? "Saved." : "Reply #{index}."
+        assert(!prompt.include?("[reply #{previous_reply}]"), prompt)
+        if flags.include?("--delay=0")
+          equal(1, prompt.scan("You own this entire batch.").length)
+          protocol = JSON.parse(prompt.lines.find { |line| line.start_with?('{"protocol":') })
+          equal([entry.fetch("id")], protocol.fetch("entry_ids"))
+          equal("tycho-next queue-work complete #{key} #{protocol.fetch('batch_id')} --dispositions-json '<JSON_ARRAY>'",
+                protocol.fetch("completion_command"))
+        end
       end
       equal(focus, command.call("focus", key))
       queued_modes(command)
@@ -316,6 +331,7 @@ class AgentCliFixture
     parent = command.call("create", "fixture", "Receive short report").dig("agent", "key")
     child = command.call("create", "fixture", "Child [reply Short report.]", "--minimal", "--parent-agent", parent, "--run").fetch("agent")
     check_reply(child.fetch("key"), 1, "Short report.", minimal: true)
+    equal(1, inputs(child.fetch("key")).last.fetch("prompt").scan("Your delegating parent agent key: #{parent}").length)
     current = command.call("status", child.fetch("key")).dig("agent", "delegation", "parent")
     equal([parent, "parent", 1], current.values_at("key", "owner", "ownership_generation"))
     wait_agent(parent, "status", "succeeded")
@@ -350,7 +366,11 @@ class AgentCliFixture
     assert(prompt.include?(TITLE_GUIDANCE), prompt)
     assert(prompt.include?(MINIMAL_GUIDANCE) == minimal, "Expected minimal=#{minimal}: #{prompt}")
     equal(1, prompt.scan("Your agent key: #{key}").length)
-    equal(minimal ? 0 : 1, prompt.scan("Tycho has its own artifacts").length)
+    skill = @workspace / ".agents" / "skills" / "tycho" / "SKILL.md"
+    equal(skill.file? ? 1 : 0, prompt.scan("The Tycho skill is installed and usable").length)
+    ["Focus is durable", "For Summary,", "Use `status: success`", "Before final structured output, check"].each do |guidance|
+      equal(minimal ? 0 : 1, prompt.scan(guidance).length)
+    end
     equal(inputs(key).length == 1 ? 1 : 0, prompt.scan("Project:\n- Key: fixture").length)
     assert((%w[status summary inquiry attachments agent_title_suggestion] - input.fetch("result_fields")).empty?, input.inspect)
   end

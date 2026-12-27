@@ -615,16 +615,24 @@ async function trial(browser, vm, width, height) {
         project_key: "inquiry", agent: "fixture-harness", prompt: "Lifecycle inquiry task", start: true
       });
       const ready = await vm.complete(approved.key, 1);
-      const intent = { ...approval, expected_work_token: ready.archive_work_token, client_request_id: randomUUID() };
-      const copy = await vm.api("/agents/" + approved.key + "/clone", intent);
-      const again = await vm.api("/agents/" + approved.key + "/clone", intent);
-      check(width, "confirmed-inquiry-clone-once", copy.agent.key === again.agent.key && await archived(approved.key));
       await vm.api(route + "/messages", { prompt: "Queued while an inquiry is active", start: true,
         client_request_id: randomUUID() }, "POST", 202);
       await confirmation.getByRole("button", { name: "Clone and archive" }).click();
       await page.locator("[data-lifecycle-error]").getByText(/work changed/i).waitFor();
       check(width, "stale-inquiry-approval", !await archived(working.key) && (await vm.detail(working.key)).latest_inquiry.id === waiting.latest_inquiry.id);
       await vm.api(clonePath, { ...approval, expected_work_token: (await vm.detail(working.key)).archive_work_token }, "POST", 409);
+      await open(routeFor(approved) + "/clone");
+      await button("Clone and archive").click();
+      const approvedPath = "/agents/" + approved.key + "/clone";
+      const posted = page.waitForResponse(response => response.url() === vm.origin + approvedPath && response.request().method() === "POST");
+      await confirmation.getByRole("button", { name: "Clone and archive" }).click();
+      const response = await posted;
+      const intent = response.request().postDataJSON();
+      assert.equal(intent.expected_work_token, ready.archive_work_token);
+      const copy = await response.json();
+      const again = await vm.api(approvedPath, intent);
+      await page.waitForURL(where(routeFor(copy.agent)));
+      check(width, "confirmed-inquiry-clone-once", copy.agent.key === again.agent.key && await archived(approved.key));
       const resultHash = routeFor(working) + "/summary/" + waiting.current_run_id;
       await open(resultHash);
       const fileLink = page.locator("#task-result").getByRole("link", { name: "Prior result file", exact: true });

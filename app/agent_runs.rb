@@ -725,11 +725,12 @@ class TnextAgentRuns
       if claimed
         begin
           execute(claimed, lock)
-          finalize_hooks(key, run_id)
-          @hooks.drain
         rescue StandardError => error
           warn "#{error.class}: #{error.message}"
           fail_turn(key)
+        else
+          finalize_hooks(key, run_id)
+          @hooks.drain
         ensure
           @logs.capture(worker_log(key, run_id), finished: true)
         end

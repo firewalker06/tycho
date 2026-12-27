@@ -74,9 +74,7 @@ module TnextScheduledContextAgent
         if outcome == :committed
           candidate["context_schedule_result"] = schedule
         else
-          notice = outcome == :rejected ? @prompts.render("context_handoff_rejected") :
-            "The replacement did not start. The source agent remains active."
-          record_context_recovery(candidate, source, notice)
+          record_context_recovery(candidate, source, archive_rejected: outcome == :rejected)
           candidate.delete("context_schedule_prompt")
           candidate.delete("context_handoff_prompt")
         end
