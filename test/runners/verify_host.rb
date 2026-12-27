@@ -41,6 +41,7 @@ HOST_CHECKS = {
   ],
   "runtime" => [
     offline_http("HTTP access and process behavior", "http/host_runtime_test.rb", :runtime),
+    offline_http("Asset backup CLI", "http/backup_cli.cjs", :executable),
     offline_http("Runtime CLI commands and compatibility", "http/runtime_cli_test.rb", :runtime),
     offline_http("Queue CLI lifecycle and replay", "http/queue_cli_test.rb", :runtime),
     offline_http("Project CLI lifecycle and retention", "http/project_cli_test.rb", :runtime),
