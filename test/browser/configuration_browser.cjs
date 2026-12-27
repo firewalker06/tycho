@@ -26,7 +26,7 @@ const globalResume = "CONFIGURATION-STYLE-GLOBAL-RESUME";
 const templateStyle = "CONFIGURATION-STYLE-TEMPLATE";
 const coldLoopMarker = "CONFIGURATION-TURN-LOOP-COLD";
 const loopMarker = "CONFIGURATION-TURN-REUSABLE-LOOP";
-const viewports = [[1440, 1000], [390, 844]];
+const viewports = [[1440, 900], [390, 844]];
 
 async function poll(callback, label) {
   const until = Date.now() + 20000;
@@ -189,8 +189,11 @@ async function openForm(page, base, project = "atlas") {
   }
   await page.locator("#project-new-agent").click();
   const form = page.locator("#task-full-entry #task-form");
-  await form.getByRole("button", { name: "Options", exact: true }).click();
-  await form.locator("#task-advanced > summary").click();
+  const options = form.getByRole("button", { name: "Options", exact: true });
+  await options.waitFor();
+  if (await options.getAttribute("aria-expanded") === "false") await options.click();
+  const advanced = form.locator("#task-advanced");
+  if (await advanced.getAttribute("open") === null) await advanced.locator("summary").click();
   return form;
 }
 
@@ -316,6 +319,57 @@ async function settingsFlow(page, vm, width, height) {
   assert.equal((await style()).response_style.content, globalResume);
   assert.equal((await policy.inputValue()).length, 65_537);
   await button(page, "Cancel").click();
+  const otherTab = await page.context().newPage();
+  await otherTab.goto(vm.base + "/ui#settings");
+  await button(otherTab, "Edit response style").click();
+  const styleDraft = otherTab.getByRole("textbox", { name: "Global policy" });
+  await styleDraft.fill("Draft B");
+  const stale = (await style()).response_style.revision;
+  await button(page, "Edit response style").click();
+  await policy.fill("Saved A");
+  await button(page, "Save response style").click();
+  await page.getByText("Response style saved.", { exact: true }).waitFor();
+  const endpoint = "/settings/response-style";
+  for (const method of ["PATCH", "DELETE"]) {
+    await vm.api(endpoint, { method, body: { revision: stale, content: "Stale" }, status: 409 });
+  }
+  const recheck = async () => {
+    await button(otherTab, "More actions").click();
+    const refresh = otherTab.waitForResponse(response => response.url() === vm.base + "/ui/fragments/settings");
+    await button(otherTab, "Recheck status").click();
+    await (await refresh).finished();
+    await otherTab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  };
+  await recheck();
+  if (!await styleDraft.isVisible()) await button(otherTab, "Edit response style").click();
+  assert.equal(await styleDraft.inputValue(), "Draft B");
+  const rejected = otherTab.waitForResponse(response => response.url() === vm.base + endpoint &&
+    response.request().method() === "PATCH");
+  await button(otherTab, "Save response style").click();
+  assert.equal((await rejected).status(), 409);
+  await otherTab.getByRole("alert").getByText(/Settings changed/).waitFor();
+  assert.equal(await styleDraft.inputValue(), "Draft B");
+  assert.equal((await style()).response_style.content, "Saved A");
+  const capture = async (state, selector = "[data-response-style]") => {
+    if (!process.env.CONFIGURATION_CAPTURE_DIR) return;
+    await otherTab.locator(selector).evaluate(node => node.scrollIntoView({ block: "center" }));
+    await otherTab.screenshot({ path: path.join(process.env.CONFIGURATION_CAPTURE_DIR, width + "-" + state + ".png") });
+  };
+  await capture("conflict");
+  await button(otherTab, "Reload saved settings").click();
+  assert.equal(await styleDraft.inputValue(), "Draft B");
+  await button(otherTab, "Save response style").click();
+  await otherTab.getByText("Response style saved.", { exact: true }).waitFor();
+  await capture("retry");
+  await otherTab.reload();
+  await button(otherTab, "Edit response style").click();
+  assert.equal(await styleDraft.inputValue(), "Draft B");
+  const staleProject = otherTab.getByRole("combobox", { name: "Default project", exact: true });
+  await page.reload();
+  await button(page, "Edit response style").click();
+  await policy.fill(globalResume);
+  await button(page, "Save response style").click();
+  await page.getByText("Response style saved.", { exact: true }).waitFor();
   await button(page, "Remove response style").click();
   await button(page, "Cancel").click();
   assert.equal((await style()).response_style.exists, true);
@@ -324,11 +378,33 @@ async function settingsFlow(page, vm, width, height) {
   await button(page, "Add response style").waitFor();
   assert.equal((await style()).response_style.exists, false);
 
+  const oldDefault = (await vm.api("/settings/quick-agent")).quick_agent.revision;
+  await staleProject.selectOption("atlas");
   await defaultProject.selectOption("boreal");
   await button(page, "Save default").click();
   await page.getByText("Default project saved.", { exact: true }).waitFor();
   assert.equal((await quick()).default_project_key, "boreal");
-  await vm.api("/settings/quick-agent", { method: "PATCH", body: { default_project_key: "private" }, status: 400 });
+  await recheck();
+  assert.equal(await staleProject.inputValue(), "atlas");
+  await button(otherTab, "Save default").click();
+  await button(otherTab, "Reload saved settings").waitFor();
+  await recheck();
+  assert.equal(await staleProject.inputValue(), "atlas");
+  await capture("default-conflict", "#setup-quick-default");
+  await button(otherTab, "Reload saved settings").click();
+  await otherTab.getByText(/Saved settings loaded/).waitFor();
+  assert.equal(await staleProject.inputValue(), "atlas");
+  await otherTab.getByText("Session loop defaults", { exact: true }).click();
+  const otherDefaults = otherTab.locator("[data-loop-defaults]");
+  const otherInterval = otherDefaults.getByRole("spinbutton", { name: "Default interval" });
+  await otherInterval.fill("4");
+  await otherTab.locator("summary").filter({ hasText: /^Prompt templates/ }).click();
+  const otherTemplates = otherTab.locator("[data-loop-templates]");
+  await button(otherTemplates, "Add prompt template").click();
+  await otherTemplates.getByLabel("Template name").last().fill("Draft template");
+  await vm.api("/settings/quick-agent", { method: "PATCH", body: { default_project_key: "atlas", revision: oldDefault }, status: 409 });
+  const revision = (await vm.api("/settings/quick-agent")).quick_agent.revision;
+  await vm.api("/settings/quick-agent", { method: "PATCH", body: { default_project_key: "private", revision }, status: 400 });
   assert.equal((await quick()).default_project_key, "boreal");
   assert(!(await quick()).projects.some(project => project.key === "private"));
 
@@ -337,11 +413,34 @@ async function settingsFlow(page, vm, width, height) {
   const time = defaults.getByLabel("Default stop time");
   await page.getByText("Session loop defaults", { exact: true }).click();
   assert.equal(await interval.inputValue(), "10");
+  const previousLoops = await loops();
   await interval.fill("2");
   await time.fill("09:06");
   await defaults.getByRole("button", { name: "Save loop defaults" }).click();
   await defaults.getByText("Loop defaults saved.", { exact: true }).waitFor();
-  await vm.api("/settings/session-loops/defaults", { method: "PATCH", body: { interval_minutes: 60, end_time: "09:10" }, status: 400 });
+  await recheck();
+  assert.equal(await otherInterval.inputValue(), "4");
+  const staleDefaults = otherTab.waitForResponse(response => response.url().endsWith("/settings/session-loops/defaults"));
+  await button(otherDefaults, "Save loop defaults").click();
+  assert.equal((await staleDefaults).status(), 409);
+  assert.equal((await loops()).interval_minutes, 2);
+  await button(otherDefaults, "Reload saved settings").waitFor();
+  await recheck();
+  await capture("loop-conflict", "[data-loop-defaults]");
+  await button(otherDefaults, "Reload saved settings").click();
+  await otherDefaults.getByText(/Saved settings loaded/).waitFor();
+  assert.equal(await otherInterval.inputValue(), "4");
+  await button(otherDefaults, "Save loop defaults").click();
+  await otherDefaults.getByText("Loop defaults saved.").waitFor();
+  assert.equal((await loops()).interval_minutes, 4);
+  await capture("loop-retry", "[data-loop-defaults]");
+  await page.reload();
+  await page.getByText("Session loop defaults", { exact: true }).click();
+  await interval.fill("2");
+  await button(defaults, "Save loop defaults").click();
+  await defaults.getByText("Loop defaults saved.").waitFor();
+  await vm.api("/settings/session-loops/defaults", { method: "PATCH", body: { interval_minutes: 60, end_time: "09:10", version: (await loops()).defaults_version }, status: 400 });
+  await vm.api("/settings/session-loops", { method: "PATCH", body: previousLoops, status: 409 });
   assert.equal((await loops()).interval_minutes, 2);
   await interval.fill("3");
   await defaults.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -364,6 +463,10 @@ async function settingsFlow(page, vm, width, height) {
   await saveTemplates.click();
   await row("Run fixture").waitFor();
   assert.equal((await loops()).prompt_templates.find(item => item.key === "run-fixture").prompt, "CONFIGURATION-TURN-STALE-LOOP");
+  await recheck();
+  assert.equal(await otherTemplates.getByLabel("Template name").last().inputValue(), "Draft template");
+  assert.equal(await otherTemplates.getAttribute("data-version"), previousLoops.templates_version);
+  await otherTab.close();
   const savedTemplate = row("Run fixture");
   await savedTemplate.locator("summary").click();
   await savedTemplate.getByLabel("Template name").fill("Canceled rename");
@@ -464,13 +567,10 @@ async function settingsFlow(page, vm, width, height) {
   await quickForm.waitFor({ state: "hidden" });
   await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Create");
 
-  await page.goto(vm.base + "/ui#project/atlas");
-  await page.locator("#project-new-agent").waitFor();
-  await page.keyboard.press("c");
-  await quickForm.getByRole("button", { name: "Options", exact: true }).click();
-  await project.locator('option[value="atlas"]').waitFor({ state: "attached" });
-  assert.equal(await project.inputValue(), "atlas");
-  await page.keyboard.press("Escape");
+  const scoped = await openForm(page, vm.base, "atlas");
+  const scopedProject = scoped.locator('select[name="project_key"]');
+  await scopedProject.locator('option[value="atlas"]').waitFor({ state: "attached" });
+  assert.equal(await scopedProject.inputValue(), "atlas");
 
   const boreal = vm.projects.find(project => project.key === "boreal");
   fs.renameSync(boreal.path, boreal.path + "-offline");

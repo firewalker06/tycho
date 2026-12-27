@@ -323,6 +323,20 @@ module TnextShellNavigation
         if (inSettings || detail) nav.removeAttribute("data-scrolled");
       }
 
+      function preserveConfiguration(node) {
+        const form = node.querySelector?.(":scope > #setup-quick-default");
+        if (form) {
+          const select = form.elements.default_project_key;
+          return form.dataset.saving || !select.selectedOptions[0]?.defaultSelected ||
+            node.querySelector("[data-harness-error]:not([hidden])");
+        }
+        if (node.matches?.("[data-loop-defaults], [data-loop-templates]")) {
+          return node.dataset.saving || node.dataset.draft || node.querySelector("[data-configuration-error]:not([hidden])");
+        }
+        return node.matches?.("[data-response-style]") && (node.dataset.saving || node.querySelector(
+          "[data-style-form]:not([hidden]), [data-style-confirm]:not([hidden]), [data-configuration-error]:not([hidden])"));
+      }
+
       async function readSettings(retain = false) {
         clearTimeout(retryTimer);
         const id = ++requestId;
@@ -345,6 +359,7 @@ module TnextShellNavigation
           // These panels maintain browser state between Settings reads.
           refreshChildren(settings, template.content, node => node === appearance ||
             node.id === "settings-push-notifications" ||
+            preserveConfiguration(node) ||
             node.matches?.("[data-server-form]:not([hidden]), [data-server-confirm][open]"));
           if (!appearance) {
             syncSettings();

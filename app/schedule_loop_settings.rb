@@ -20,9 +20,14 @@ module TnextScheduleLoopSettings
   def save_loop_settings(attrs, section)
     synchronize do
       previous = read_loop_settings
-      saved_version = section == "defaults" ? loop_defaults_version(previous) : loop_templates_version(previous)
-      if section && attrs.key?("version") && attrs["version"] != saved_version
-        raise TnextScheduleStore::Error.new("Loop settings changed. Reload Settings to load the saved values.", 409)
+      current = loop_settings_payload(previous)
+      version = case section
+      when "defaults" then current["defaults_version"]
+      when "prompt-templates" then current["templates_version"]
+      else current["version"]
+      end
+      if attrs["version"] != version
+        raise TnextScheduleStore::Error.new("Settings changed. Reload saved settings to keep your draft.", 409)
       end
       if section != "prompt-templates"
         previous["interval_minutes"] = loop_interval(attrs["interval_minutes"])
@@ -54,7 +59,8 @@ module TnextScheduleLoopSettings
   end
 
   def loop_settings_payload(settings)
-    settings.merge("defaults_version" => loop_defaults_version(settings), "templates_version" => loop_templates_version(settings))
+    settings.merge("version" => Digest::SHA256.hexdigest(JSON.generate(settings)),
+                   "defaults_version" => loop_defaults_version(settings), "templates_version" => loop_templates_version(settings))
   end
 
   def loop_defaults_version(settings)
