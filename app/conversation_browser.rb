@@ -463,6 +463,15 @@ module TnextConversationBrowser
             if (older !== attempt || !list.isConnected) return;
             anchor(pane, () => {
               const blocks = children(page);
+              // Only the initial prompt can share a group with the preceding system messages.
+              const prompt = list.firstElementChild;
+              const context = blocks.at(-1);
+              if (prompt?.querySelector('.task-message-group > [data-message-role="user"]') &&
+                  context?.querySelector('.task-message-group > [data-message-role="system"]') &&
+                  prependGroup(prompt, context)) {
+                blocks.pop();
+                remember(prompt);
+              }
               for (const block of blocks) remember(block);
               list.prepend(...blocks);
               list.dataset.first = page.dataset.first;
