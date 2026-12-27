@@ -71,7 +71,25 @@ module TnextConfigurationViews
                     when "handoff_archived_state", "handoff_archived_instruction" then "<small>Used when the source is archived after the replacement starts.</small>"
                     else ""
                     end
-        %(<label>#{escape(key.tr("_", " "))}#{condition}#{hint}<textarea name="#{key}" rows="4" required>#{escape(prompts.fetch(key))}</textarea></label>)
+        field_label = key.tr("_", " ")
+        default = settings.fetch("defaults").fetch(key)
+        hidden = prompts.fetch(key) == default ? " hidden" : ""
+        <<~HTML
+          <div class="managed-prompt">
+            <label for="prompt-#{key}">#{escape(field_label)}#{condition}#{hint}</label>
+            <div class="managed-prompt-values">
+              <div>
+                <small data-prompt-override#{hidden}>Override</small>
+                <textarea id="prompt-#{key}" name="#{key}" rows="4" required>#{escape(prompts.fetch(key))}</textarea>
+              </div>
+              <div data-prompt-comparison#{hidden}>
+                <small>Default</small>
+                <pre data-prompt-default>#{escape(default)}</pre>
+              </div>
+            </div>
+            <button type="button" data-prompt-reset="#{key}" aria-label="Reset #{escape(field_label)}"#{hidden}>Reset</button>
+          </div>
+        HTML
       end
       %(<section class="managed-prompt-group"><h4>#{title}</h4><p>#{description}</p>#{fields.join}</section>)
     end

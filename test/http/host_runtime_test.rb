@@ -208,6 +208,45 @@ def expect_startup_failure(command, state, message, token_file = nil)
   end
 end
 
+def verify_prompt_defaults(entry, state)
+  path = "/settings/managed-prompts"
+  read = lambda do |port|
+    expect_response("managed prompts", request(port, path), 200, JSON_TYPE).fetch("managed_prompts")
+  end
+  save = lambda do |port, revision, prompts|
+    body = JSON.generate("revision" => revision, "prompts" => prompts)
+    response = request(port, path, method: Net::HTTP::Patch, body: body)
+    expect_response("save managed prompts", response, 200, JSON_TYPE).fetch("managed_prompts")
+  end
+  overrides = { "resume" => "Continue here.", "delegated_reports" => "Child results" }
+  with_server([RbConfig.ruby, entry], state, access: "anonymous loopback") do |port|
+    current = read.call(port)
+    edited = save.call(port, current.fetch("revision"), overrides)
+    save.call(port, edited.fetch("revision"), "resume" => current.dig("defaults", "resume"))
+  end
+  stored = TnextStateFixture.open(state).read("settings", "managed-prompts")
+  raise "Expected only the remaining override" unless stored == overrides.except("resume")
+
+  # Restart the same database with a new version of the prompt catalog.
+  app = File.join(File.dirname(state), "updated-app")
+  FileUtils.cp_r(File.dirname(entry), app)
+  catalog = File.join(app, "managed_prompts.rb")
+  source = File.read(catalog)
+  defaults = { "resume" => "New resume default", "delegated_reports" => "New report default" }
+  defaults.each do |key, value|
+    source.sub!(/^    "#{key}" => .+,$/, "    #{key.dump} => #{value.dump},")
+  end
+  File.write(catalog, source)
+  with_server([RbConfig.ruby, File.join(app, "server.rb")], state, access: "anonymous loopback") do |port|
+    current = read.call(port)
+    defaults.each do |key, value|
+      raise "Expected updated default for #{key}" unless current.dig("defaults", key) == value
+    end
+    raise "Reset prompt did not follow the new default" unless current.dig("prompts", "resume") == defaults["resume"]
+    raise "Lost report override" unless current.dig("prompts", "delegated_reports") == overrides["delegated_reports"]
+  end
+end
+
 def verify_runtime(command, state, shell)
   local = TnextStateFixture.open(state)
   token_file = File.join(state, "remote-token")
@@ -278,6 +317,10 @@ Dir.mktmpdir("tnext-host-") do |tmp|
   state = File.join(tmp, "ruby-state")
   Dir.mkdir(state, 0o700)
   ruby_shell = verify_runtime([RbConfig.ruby, entry], state, nil)
+  prompt_state = File.join(tmp, "prompt-state")
+  Dir.mkdir(prompt_state, 0o700)
+  TnextStateFixture.open(prompt_state).write("settings", "catalog", { "projects" => [] })
+  verify_prompt_defaults(entry, prompt_state)
   puts "PASS Ruby #{RUBY_VERSION}: first request, auth modes, project catalog and HTTP timeouts"
 
   if compiler
