@@ -96,10 +96,10 @@ under **Automation**, open the Codex actions and select **Check authentication**
 
 ## Verification
 
-Use CRuby 4.0.10 and Node.js 26. Use the [test guide](https://github.com/firewalker06/tycho/tree/next/test) to select checks. Run them from the repository root. The first command tests the working tree. The offline suite also tests a copy of the host and tests from the latest commit.
+Use CRuby 4.0.10 and Node.js 26. Use the [test guide](https://github.com/firewalker06/tycho/tree/next/test) to select checks. Run them from the repository root. The first command tests the working tree. The offline suite runs the CLI fixtures once against an export of the latest commit. Omit the fixture filter to test the full runtime group in the working tree.
 
 ```sh
-ruby test/runners/verify_host.rb --target ruby --offline --group runtime
+ruby test/runners/verify_host.rb --target ruby --offline --group runtime --fixture test/http/host_runtime_test.rb
 mkdir -p build
 ci_dir=$(mktemp -d "$PWD/build/local-ci.XXXXXX")
 test/runners/offline_checks.sh "$ci_dir/offline"

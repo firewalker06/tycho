@@ -130,7 +130,7 @@ async function browserCase(browser, vm, width, height, removeData) {
     });
     measure("gap-px", "ge", 64, gap);
     measure("overflow-px", "le", 0, overflow);
-    assert(gap >= 64 && overflow <= 0);
+    assert(Number.isFinite(gap) && gap >= 64 && overflow <= 0);
     await confirm.focus();
     await page.keyboard.press("Tab");
     assert(await submit.evaluate(node => node === document.activeElement));

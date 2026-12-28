@@ -1,7 +1,6 @@
 const { writeCatalog } = require("../support/local_state.cjs");
 const assert = require("node:assert/strict");
 const { spawn } = require("node:child_process");
-const { randomUUID } = require("node:crypto");
 const { once } = require("node:events");
 const fs = require("node:fs");
 const net = require("node:net");
@@ -89,64 +88,6 @@ async function checkedContext(browser, vm, width, height) {
 
 function compareIdentity(project, expected) {
   assert.deepEqual(Object.fromEntries(Object.keys(expected).map(key => [key, project[key]])), expected);
-}
-
-async function checkApi(vm) {
-  const starter = path.join(vm.home, "tycho-projects");
-  assert.deepEqual(await vm.request("/setup/project-creation"), {
-    status: 200, data: { project_creation: { home: vm.home, starter_directory: starter } },
-  });
-  assert.deepEqual(await vm.request("/projects"), { status: 200, data: { projects: [] } });
-
-  const outside = path.join(vm.root, "outside");
-  const file = path.join(vm.home, "keep.txt");
-  fs.mkdirSync(outside);
-  fs.symlinkSync(outside, path.join(vm.home, "escape"));
-  const shared = path.join(vm.home, "shared");
-  fs.mkdirSync(shared);
-  fs.chmodSync(shared, 0o777);
-  fs.writeFileSync(file, "preserve");
-  const invalid = ["~/../outside/bad", path.join(outside, "bad"), "~/escape/bad", "relative", "~/absent/bad", "~/shared/bad", file];
-  for (const folder of invalid) {
-    const result = await vm.request("/projects", { name: "Rejected", key: "reject", path: folder });
-    assert.equal(result.status, 400, folder);
-    assert.equal(result.data.details.creation_rejected, true);
-  }
-  assert.deepEqual(await vm.request("/projects"), { status: 200, data: { projects: [] } });
-  assert.deepEqual(fs.readdirSync(outside), []);
-  assert.deepEqual(fs.readdirSync(shared), []);
-  assert.equal(fs.readFileSync(file, "utf8"), "preserve");
-  assert.equal(fs.existsSync(starter), false);
-  assert.equal(fs.existsSync(path.join(vm.home, "absent")), false);
-}
-
-async function checkFolderRegistration(vm) {
-  const starter = path.join(vm.home, "tycho-projects");
-  const existing = path.join(vm.home, "existing");
-  fs.mkdirSync(existing);
-  fs.writeFileSync(path.join(existing, "keep.txt"), "keep this content");
-  fs.symlinkSync(existing, path.join(vm.home, "alias"));
-  const id = randomUUID();
-  const payload = { key: "linked_folder", name: "Linked", group: "Research", path: "~/alias", creation_request_id: id };
-  const created = await vm.request("/projects", payload);
-  assert.equal(created.status, 201);
-  compareIdentity(created.data.project, {
-    key: "linked_folder", name: "Linked", group: "Research", path: existing, creation_request_id: id,
-  });
-  const replay = await vm.request("/projects", payload);
-  assert.equal(replay.status, 201);
-  assert.equal(replay.data.project.path, existing);
-  const changed = await vm.request("/projects", { ...payload, path: existing });
-  assert.equal(changed.status, 409);
-  assert.equal(changed.data.details.creation_rejected, true);
-  assert.equal((await vm.request("/projects", { key: payload.key, name: "Duplicate" })).status, 409);
-  assert.deepEqual(fs.readdirSync(existing), ["keep.txt"]);
-  assert.equal(fs.readFileSync(path.join(existing, "keep.txt"), "utf8"), "keep this content");
-  assert.equal(fs.existsSync(path.join(starter, payload.key)), false);
-  const explicit = path.join(vm.home, "explicit-new");
-  assert.equal((await vm.request("/projects", { key: "explicit", name: "Explicit", path: explicit })).status, 201);
-  assert.equal(fs.statSync(explicit).isDirectory(), true);
-  assert.equal((await vm.request("/projects")).data.projects.filter(p => p.key === payload.key).length, 1);
 }
 
 async function checkBrowser(browser, vm, width, height) {
@@ -302,10 +243,8 @@ async function main() {
       const vm = await fixture();
       try {
         await vm.start();
-        await checkApi(vm);
         await checkBrowser(browser, vm, width, height);
-        await checkFolderRegistration(vm);
-        console.log(`${width}x${height}: empty catalog, server validation, one write after retry, restart, menu, existing-folder registration, and path rules passed`);
+        console.log(`${width}x${height}: empty catalog, one write after retry, restart and menu passed`);
       } finally {
         await vm.stop();
         fs.rmSync(vm.root, { recursive: true, force: true });

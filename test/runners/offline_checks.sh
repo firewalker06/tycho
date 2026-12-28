@@ -12,6 +12,8 @@ mkdir -p "$evidence"
 node test/runners/parity_browser.cjs --check-map
 node --test test/unit/fixture_chrome_test.cjs
 node test/http/queue_http.cjs "$(command -v ruby)" "$PWD/app/server.rb"
+ruby test/http/agent_titles_test.rb
+ruby test/http/project_creation_test.rb
 ruby test/http/lifecycle.rb --observe > "$evidence/lifecycle.jsonl"
 ruby test/unit/delegation_report_view_test.rb
 ruby test/unit/summary_attachment_numbers_test.rb

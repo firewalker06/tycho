@@ -30,14 +30,6 @@ const cases = {
   "explicit": { suggestion: "Change Explicit" },
   "explicit-later": { suggestion: "Change Again" },
   "invalid-first": { suggestion: "one two three four" },
-  "missing": {},
-  "null": { suggestion: null },
-  "blank": { suggestion: "   " },
-  "number": { suggestion: 42 },
-  "unicode-spaces": { suggestion: "one\u00a0two\u00a0three\u00a0four" },
-  "forty": { suggestion: "x".repeat(40) },
-  "control": { suggestion: "Line\nBreak" },
-  "no-letter": { suggestion: "123 ---" },
   "later-valid": { suggestion: titleFromLater, event_only: true },
 };
 
@@ -389,14 +381,12 @@ async function trial(browser, reference, root, width, height, progressOnly) {
     const delayedSession = await finish(delayed, "invalid-first", 1, delayed.name);
     await restart("before-later-title");
     check(label, "restart:default-title-retained", (await details(delayed)).name, delayed.name);
-    const invalid = ["missing", "null", "blank", "number", "unicode-spaces", "forty", "control", "no-letter"];
-    for (const [index, name] of [...invalid, "later-valid"].entries()) {
-      await follow(delayed, name);
-      await finish(delayed, name, index + 2, name === "later-valid" ? titleFromLater : delayed.name, delayedSession);
-    }
+    // The full invalid-result matrix runs in test/http/agent_titles_test.rb.
+    await follow(delayed, "later-valid");
+    await finish(delayed, "later-valid", 2, titleFromLater, delayedSession);
     await restart("after-later-title");
     const agents = [[auto, titleFromFirst, 2, "later-named"], [explicit, auto.name, 2, "explicit-later"],
-      [delayed, titleFromLater, 10, "later-valid"]];
+      [delayed, titleFromLater, 2, "later-valid"]];
     for (const [index, [agent, name, runs, latest]] of agents.entries()) {
       await page.goto(conversation(agent));
       await heading(name).waitFor();

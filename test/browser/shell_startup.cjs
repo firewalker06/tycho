@@ -1,24 +1,13 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { createHash } = require("node:crypto");
+const { execFileSync } = require("node:child_process");
+const path = require("node:path");
 const { browserContext, run, VIEWPORTS } = require("./original_access.cjs");
 
 const noScripts = "JavaScript is required to open Tycho. Enable it, then reload this page.";
-const paths = {
-  "/ui.css": "text/css", "/ui.js": "application/javascript", "/ui-helpers.js": "application/javascript",
-  "/favicon.png": "image/png", "/favicon.svg": "image/svg+xml", "/apple-touch-icon.png": "image/png",
-  "/remote-logo.png": "image/png", "/remote-logo-light.png": "image/png", "/remote-logo-horizontal.png": "image/png",
-  "/remote-logo-horizontal-light.png": "image/png", "/now-mascot/d.webp": "image/webp",
-  "/now-mascot/e.webp": "image/webp", "/now-mascot/f.webp": "image/webp",
-  "/harness-logos/antigravity-icon-one-color.svg": "image/svg+xml", "/harness-logos/claude-spark-clay.svg": "image/svg+xml",
-  "/harness-logos/deepseek-icon.svg": "image/svg+xml", "/harness-logos/openai-blossom-dark.svg": "image/svg+xml",
-  "/harness-logos/opencode-logo-dark.svg": "image/svg+xml", "/harness-logos/pi-logo-auto.svg": "image/svg+xml",
-  "/fonts/plus-jakarta-sans/plus-jakarta-sans-v12-latin-wght-normal-153fc85b7029.woff2": "font/woff2",
-  "/fonts/plus-jakarta-sans/plus-jakarta-sans-v12-latin-wght-italic-bb113d8f5be8.woff2": "font/woff2",
-};
 
-async function checkAssets(browser, { base }, original, width, height) {
+async function checkEntry(browser, base, width, height) {
   const context = await browserContext(browser, base, width, height, { javaScriptEnabled: false });
   try {
     const page = await context.newPage();
@@ -36,40 +25,6 @@ async function checkAssets(browser, { base }, original, width, height) {
         assert(references.length > 0);
         for (const reference of references) assert.equal(new URL(reference).searchParams.get("v"), version);
       }
-      if (path !== "/" || width !== 1440) continue;
-      const protectedPaths = original ? ["/setup/summary", "/setup"]
-        : ["/setup/summary", "/ui/fragments/settings", "/schedule-view?route=%23schedules"];
-      for (const endpoint of protectedPaths) {
-        const protectedReply = await context.request.get(base + endpoint);
-        assert.equal(protectedReply.status(), 401, endpoint);
-      }
-      const manifest = await context.request.get(base + "/manifest.webmanifest?v=" + version);
-      assert.match(manifest.headers()["content-type"], /^application\/manifest\+json/);
-      assert.equal(manifest.headers()["x-tycho-asset-version"], version);
-      const data = await manifest.json();
-      assert.equal(data.start_url, "/");
-      assert.equal(data.display, "standalone");
-      assert.equal(data.short_name, "Tycho");
-      assert.deepEqual(data.icons.map(icon => icon.sizes), ["192x192", "512x512", "512x512"]);
-      assert.match(data.icons[2].purpose, /maskable/);
-      const assets = { ...paths };
-      for (const icon of data.icons) {
-        const url = new URL(icon.src, base);
-        assert.equal(url.searchParams.get("v"), version);
-        assets[url.pathname] = "image/png";
-      }
-      const hash = createHash("sha256");
-      for (const [name, type] of Object.entries(assets)) {
-        const asset = await context.request.get(base + name + "?v=" + version);
-        assert.equal(asset.status(), 200, name);
-        assert.equal(asset.headers()["content-type"].split(";")[0], type, name);
-        assert.equal(asset.headers()["x-tycho-asset-version"], version, name);
-        const bytes = await asset.body();
-        assert(bytes.length > 0);
-        if (/^(image|font)\//.test(type)) hash.update(bytes);
-      }
-      console.log(JSON.stringify({ assetVersion: version, checkedAssets: Object.keys(assets).length + 1,
-        originalArtworkAndFontSha256: hash.digest("hex") }));
     }
   } finally { await context.close(); }
   console.log(`${width}x${height} passed all shell entry URLs and no-script instruction`);
@@ -178,10 +133,14 @@ async function checkStartup(browser, { base, token }, original, width, height) {
 }
 
 run(process.argv.slice(2), async (browser, fixture, original) => {
+  await fixture(true, async ({ base }) => {
+    execFileSync("ruby", [path.join(__dirname, "../http/shell_assets.rb"), new URL(base).port,
+      original ? "original" : "next"], { stdio: "inherit" });
+    for (const [width, height] of VIEWPORTS) await checkEntry(browser, base, width, height);
+  });
   const failures = [];
   for (const [width, height] of VIEWPORTS) {
     try {
-      await fixture(true, sample => checkAssets(browser, sample, original, width, height));
       await fixture(true, sample => checkStartup(browser, sample, original, width, height));
     } catch (error) { failures.push(`${width}x${height} ${error.stack}`); }
   }
