@@ -17,7 +17,7 @@ module CiPool
     Integer(value, 10)
   end
 
-  def self.run(jobs, workers, directory)
+  def self.run(jobs, workers, directory, **spawn_options)
     raise ArgumentError, "Invalid worker allocation" unless jobs.all? { |job| job.slots.between?(1, workers) }
     raise ArgumentError, "Duplicate job name" unless jobs.map(&:name).uniq.size == jobs.size
 
@@ -33,7 +33,7 @@ module CiPool
         puts "== #{job.name} started (#{job.slots} slots)"
         $stdout.flush
         begin
-          pid = Process.spawn(job.env, *job.command, in: File::NULL, out: log, err: [:child, :out])
+          pid = Process.spawn(job.env, *job.command, in: File::NULL, out: log, err: [:child, :out], **spawn_options)
           active[pid] = [job, log, Process.clock_gettime(Process::CLOCK_MONOTONIC)]
           available -= job.slots
         rescue SystemCallError => error
@@ -47,6 +47,7 @@ module CiPool
       job, log, start = active.delete(pid)
       available += job.slots
       results[job.name] = status.exitstatus || 1
+      yield job.name, status, log if block_given?
       elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
       puts "== #{job.name}: exit #{results[job.name]} (#{elapsed.round(2)} s) #{log}"
       warn File.read(log) unless status.success?

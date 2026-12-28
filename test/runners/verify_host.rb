@@ -524,7 +524,7 @@ Dir.mktmpdir("tnext-host-check-") do |temporary|
   end
 
   if workers > 1
-    run_parallel_offline(host_rows, source, ruby, entry, codex, temporary, workers)
+    Dir.chdir(source) { run_parallel_offline(host_rows, source, ruby, entry, codex, temporary, workers) }
   else
     modes.each do |mode|
       host_rows.each do |group, label, fixture, interface, extra, variables|

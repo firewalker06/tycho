@@ -43,7 +43,8 @@ add.call("additional", *verify, "--group", "access", "--group", "focus", "--grou
          "--fixture", "test/browser/agent_panels_browser.cjs", "--fixture", "test/browser/schedule_browser.cjs")
 
 if workers > 1
-  priority = %w[draft-desktop draft-phone main-pages additional parity-switcher parity-visibility parity-project-diff]
+  priority = %w[draft-desktop draft-phone main-pages additional parity-visibility parity-project-diff
+                parity-switcher parity-startup workspace parity-navigation settings parity-welcome]
   jobs.sort_by! { |job| priority.index(job.name) || priority.size }
 end
 results = CiPool.run(jobs, workers, evidence)

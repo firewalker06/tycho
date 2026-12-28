@@ -40,7 +40,12 @@ Dir.mktmpdir("ci-pool-") do |root|
     CiPool::Job.new(name: name, command: [RbConfig.ruby, "-e", command, root, name],
                     slots: name == "both" ? 2 : 1)
   end
-  results = CiPool.run(jobs, 2, root)
+  exits = {}
+  results = CiPool.run(jobs, 2, root, chdir: root, unsetenv_others: true) do |name, status, log|
+    equal(name, File.read(log).strip)
+    exits[name] = status.exitstatus
+  end
+  equal(results, exits)
   equal([["first", 7], ["both", 0], ["second", 0]], results.to_a)
   jobs.each { |job| equal(job.name, File.read(File.join(root, "#{job.name}.log")).strip) }
 
