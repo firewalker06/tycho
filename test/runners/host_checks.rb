@@ -82,7 +82,8 @@ Dir.mktmpdir("tnext-host-ci-") do |root|
   run.call("memory-handoff-normalize", ruby, "test/unit/memory_handoff_normalize_test.rb")
   run.call("sqlite-recovery", ruby, "test/unit/sqlite_recovery_test.rb")
   run.call("conversation-search", ruby, "test/unit/conversation_search_test.rb")
-  run.call("ruby-offline", ruby, "test/runners/verify_host.rb", "--target", "ruby", "--offline")
+  run.call("ruby-offline", ruby, "test/runners/verify_host.rb", "--target", "ruby", "--offline",
+           "--workers", ENV.fetch("TEST_WORKERS", "1"))
 
   if compiler
     binary = File.join(output, "tycho-next")

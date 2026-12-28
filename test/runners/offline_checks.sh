@@ -10,6 +10,7 @@ shift
 mkdir -p "$evidence"
 
 node test/runners/parity_browser.cjs --check-map
+ruby test/unit/ci_pool_test.rb
 node --test test/unit/fixture_chrome_test.cjs
 node test/http/queue_http.cjs "$(command -v ruby)" "$PWD/app/server.rb"
 ruby test/http/agent_titles_test.rb

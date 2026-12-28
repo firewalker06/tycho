@@ -360,6 +360,32 @@ def host_arguments(interface, extra, mode, ruby, entry, binary, codex)
   end
 end
 
+def run_parallel_offline(rows, source, ruby, entry, codex, temporary, workers)
+  priority = %w[http/agent_cli_test.rb http/runtime_cli_test.rb]
+  ordered = rows.sort_by { |row| priority.index(row[2]) || priority.size }
+  jobs = ordered.each_with_index.flat_map do |row, index|
+    group, _, fixture, interface, extra, variables = row
+    args = host_arguments(interface, Array(extra), "ruby", ruby, entry, nil, codex)
+    command = fixture_command(source, fixture, args)
+    parts = [nil]
+    if fixture == "http/runtime_cli_test.rb" && !Gem.win_platform?
+      output, status = Open3.capture2(*command, "--list-parts")
+      abort "Cannot list runtime CLI checks" unless status.success?
+      parts = JSON.parse(output)
+      abort "Missing runtime CLI checks" if parts.empty?
+    end
+    parts.map do |part|
+      name = [index, group, File.basename(fixture), part].compact.join("-")
+      env = {"HOME" => Dir.mktmpdir("h", temporary), "TMPDIR" => Dir.mktmpdir("t", temporary)}
+      CiPool::Job.new(name: name, command: part ? command + ["--part", part] : command, env: env.merge(variables || {}))
+    end
+  end
+  CiPool.run(jobs, workers, temporary).each do |name, status|
+    puts File.read(File.join(temporary, "#{name}.log")) if status.zero?
+    FAILED_CHECKS << name unless status.zero?
+  end
+end
+
 def source_label(source)
   top, status = Open3.capture2("git", "-C", source, "rev-parse", "--show-toplevel", err: File::NULL)
   if status.success? && File.realpath(top.strip) == source
@@ -375,6 +401,7 @@ compiler = binary = reference = codex = target = nil
 source = ROOT
 groups = []
 selected_fixtures = []
+workers = 1
 list_groups = list_checks = offline = false
 options = OptionParser.new do |parser|
   parser.banner = "Usage: ruby test/runners/verify_host.rb [--source DIRECTORY] [--spinel FILE | --binary FILE]\n"                   "       [--target ruby|native|both|reference] [--group NAME ...] [--reference REPOSITORY] [--codex FILE]"
@@ -386,6 +413,10 @@ options = OptionParser.new do |parser|
   parser.on("--list-groups", "Print available groups and exit.") { list_groups = true }
   parser.on("--list-checks", "Print rebuilt-host check bindings as JSON and exit.") { list_checks = true }
   parser.on("--fixture PATH", "Run only this rebuilt-host fixture. Repeat to select more fixtures.") { |value| selected_fixtures << value }
+  parser.on("--workers N", "Parallel Ruby offline checks") do |value|
+    require_relative "ci_pool"
+    workers = CiPool.workers(value)
+  end
   parser.on("--offline", "Select public HTTP fixtures that need only loopback access.") { offline = true }
   parser.on("--codex FILE", "Check delegation with the installed Codex CLI and a local provider.") { |value| codex = File.realpath(value) }
   parser.on("--reference REPOSITORY", "Also run selected comparisons from the pinned original revision.") { |value| reference = File.realpath(value) }
@@ -393,7 +424,7 @@ end
 
 begin
   options.parse!
-rescue OptionParser::ParseError, SystemCallError => error
+rescue OptionParser::ParseError, SystemCallError, ArgumentError => error
   abort "#{error.message}\n#{options}"
 end
 abort options.to_s unless ARGV.empty?
@@ -419,6 +450,7 @@ if (offline || !selected_fixtures.empty?) && (reference || target == "reference"
   abort "--offline and --fixture select rebuilt-host checks only"
 end
 modes = target == "both" ? %w[ruby native] : (target == "reference" ? [] : [target])
+abort "--workers requires --target ruby --offline" if workers > 1 && !(offline && modes == ["ruby"])
 needs_native = modes.include?("native")
 abort "Choose one of --spinel and --binary." if compiler && binary
 abort "Select --spinel or --binary for a native target.\n#{options}" if needs_native && !compiler && !binary
@@ -489,11 +521,15 @@ Dir.mktmpdir("tnext-host-check-") do |temporary|
           env: { "ENTRY_REFERENCE_DIR" => original })
   end
 
-  modes.each do |mode|
-    host_rows.each do |group, label, fixture, interface, extra, variables|
-      args = host_arguments(interface, Array(extra), mode, ruby, entry, binary, codex)
-      env = variables || {}
-      check(source, "[#{mode} #{group}] #{label}", *fixture_command(source, fixture, args), env: env)
+  if workers > 1
+    run_parallel_offline(host_rows, source, ruby, entry, codex, temporary, workers)
+  else
+    modes.each do |mode|
+      host_rows.each do |group, label, fixture, interface, extra, variables|
+        args = host_arguments(interface, Array(extra), mode, ruby, entry, binary, codex)
+        env = variables || {}
+        check(source, "[#{mode} #{group}] #{label}", *fixture_command(source, fixture, args), env: env)
+      end
     end
   end
 end

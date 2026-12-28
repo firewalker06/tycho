@@ -105,6 +105,8 @@ ci_dir=$(mktemp -d "$PWD/build/local-ci.XXXXXX")
 test/runners/offline_checks.sh "$ci_dir/offline"
 ```
 
+For a clean, pushed commit, use `TEST_WORKERS=8 bin/ci --no-signoff` to run checks in parallel. The default is one worker. See [Parallel runs](docs/LOCAL_CI.md#parallel-runs).
+
 ### Browser checks
 
 For routine checks, use Google Chrome. The runner uses

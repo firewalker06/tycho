@@ -1549,34 +1549,54 @@ def verify_missing_files_on_restart(command)
   end
 end
 
+list = ARGV == ["--list-parts"]
+ARGV.clear if list
+part = ARGV.shift(2).last if ARGV.first == "--part" && ARGV.size == 2
 command = case ARGV
 when []
   [RbConfig.ruby, File.join(ROOT, "app/server.rb")]
 else
-  abort "Usage: ruby test/http/runtime_cli_test.rb [--binary PATH]" unless ARGV.length == 2 && ARGV[0] == "--binary"
+  abort "Usage: ruby test/http/runtime_cli_test.rb [--binary PATH | --list-parts | --part NAME]" unless ARGV.length == 2 && ARGV[0] == "--binary"
   [File.realpath(ARGV[1])]
 end
-verify_arguments(command)
-verify_migration_report(command)
-verify_settings_export(command)
-verify_schedule_arguments(command)
-if Gem.win_platform?
+checks = {
+  "arguments" => lambda do
+    verify_arguments(command)
+    verify_migration_report(command)
+    verify_settings_export(command)
+    verify_schedule_arguments(command)
+  end,
+  "host" => lambda do
+    verify_harness_catalogs(command)
+    verify_catalog_probe_headings(command)
+    verify_web_daemon(command)
+    verify_hosts(command)
+    verify_appearance(command)
+    verify_slow_doctor(command)
+  end,
+  "schedule" => lambda do
+    verify_schedules(command)
+    verify_missing_files_on_restart(command)
+    verify_inherited_schedule_settings(command)
+    verify_archived_schedule_target(command)
+  end,
+  "recovery" => lambda do
+    verify_schedule_retargeting(command)
+    verify_utf8_schedule_values(command)
+    verify_schedule_validation_recovery
+    verify_dispatch_restart(command)
+    verify_scheduler_context_recovery(command)
+  end,
+}
+if list
+  puts JSON.generate(checks.keys)
+elsif Gem.win_platform?
+  checks.fetch("arguments").call
   puts "PASS runtime CLI arguments. Provider and lifecycle fixtures require POSIX."
-  exit
+elsif part
+  checks.fetch(part).call
+  puts "PASS runtime CLI #{part}"
+else
+  checks.each_value(&:call)
+  puts "PASS runtime CLI: help, version, settings export, harness catalogs, startup, diagnostics, restart, update, backdrop images and schedule lifecycle"
 end
-verify_harness_catalogs(command)
-verify_catalog_probe_headings(command)
-verify_web_daemon(command)
-verify_hosts(command)
-verify_appearance(command)
-verify_slow_doctor(command)
-verify_schedules(command)
-verify_missing_files_on_restart(command)
-verify_inherited_schedule_settings(command)
-verify_archived_schedule_target(command)
-verify_schedule_retargeting(command)
-verify_utf8_schedule_values(command)
-verify_schedule_validation_recovery
-verify_dispatch_restart(command)
-verify_scheduler_context_recovery(command)
-puts "PASS runtime CLI: help, version, settings export, harness catalogs, startup, diagnostics, restart, update, backdrop images and schedule lifecycle"
