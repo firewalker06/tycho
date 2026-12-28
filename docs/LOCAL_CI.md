@@ -83,9 +83,10 @@ wrong version. Use `--force` with the install command to replace another version
   `build/ci/*/ci.txt`.
 - Runs the local suites from the README [Verification](../README.md#verification)
   section, in this order. It runs all three even if one fails:
-  - `ruby test/runners/verify_host.rb --target ruby --offline --group runtime`
+  - `ruby test/runners/verify_host.rb --target ruby --offline --group runtime --fixture test/http/host_runtime_test.rb`
   - `test/runners/offline_checks.sh`
   - `test/runners/browser_checks.sh`
+- The runtime step checks HTTP and process behavior in the checkout. The offline export runs the full runtime group, including each CLI fixture once. The parity group owns the project diff and deletion checks at both widths.
 - Checks again that `HEAD` and the clean state did not change.
 - Posts the status and prints `gh signoff status` when signoff is enabled.
 

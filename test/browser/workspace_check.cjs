@@ -2,8 +2,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { execFileSync, spawn } = require("node:child_process");
-const { once } = require("node:events");
+const { execFileSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -13,7 +12,6 @@ const { isDeepStrictEqual } = require("node:util");
 const root = path.resolve(__dirname, "../..");
 
 const widths = [[1440, 1000], [390, 844]];
-const product = path.join(root, "app/server.rb");
 const ruby = execFileSync("ruby", ["-rrbconfig", "-e", "print RbConfig.ruby"], { encoding: "utf8" });
 const rubyVersion = execFileSync(ruby, ["-e", "print RUBY_VERSION"], { encoding: "utf8" });
 assert.equal(rubyVersion, "4.0.10");
@@ -21,7 +19,6 @@ assert.equal(process.versions.node.split(".")[0], "26");
 process.env.ENTRY_PLAYWRIGHT ||= require.resolve("playwright", { paths: [process.cwd()] });
 const { run, browserContext } = require(path.join(__dirname, "original_access.cjs"));
 
-const read = file => JSON.parse(fs.readFileSync(file, "utf8"));
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 const emit = data => console.log(JSON.stringify(data));
 const seen = new Map();
@@ -49,13 +46,6 @@ function exact(check, kind, observed, expected, extraControls = []) {
   controls.push(...extraControls);
   record(check, kind, controls, matches);
   emit({ check, scope, kind, observed, expected, wrong_values: controls, status: "pass" });
-}
-
-function atLeast(check, observed, minimum) {
-  const matches = value => Number.isFinite(value) && value >= minimum;
-  assert(matches(observed), `${check} at ${scope}: ${observed} below ${minimum}`);
-  record(check, "browser", [minimum - 1], matches);
-  emit({ check, scope, kind: "browser", observed, minimum, wrong_values: [minimum - 1], status: "pass" });
 }
 
 const browserFact = (check, observed, expected, controls) => exact(check, "browser", observed, expected, controls);
@@ -441,52 +431,6 @@ async function publicBrowser(browser, vm, width, height, action) {
   finally { await context.close(); }
 }
 
-async function fixtureResult(script, args, variable, output) {
-  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "tnext-workspace-result-"));
-  try {
-    const env = { PATH: [path.dirname(ruby), "/usr/bin", "/bin"].join(path.delimiter),
-      HOME: temporary, TMPDIR: temporary, ENTRY_PLAYWRIGHT: process.env.ENTRY_PLAYWRIGHT, [variable]: temporary };
-    if (process.env.CHROME_PATH) env.CHROME_PATH = process.env.CHROME_PATH;
-    const log = fs.openSync(path.join(temporary, "fixture.log"), "w");
-    let result;
-    try {
-      const child = spawn(process.execPath, [path.join(__dirname, script), "--ruby", ...args], {
-        cwd: root, env, stdio: ["ignore", log, log],
-      });
-      result = await once(child, "close");
-    } finally { fs.closeSync(log); }
-    if (result[0] !== 0) {
-      const lines = fs.readFileSync(path.join(temporary, "fixture.log"), "utf8").split("\n");
-      const diagnosis = lines.filter(line => /(?:AssertionError|TimeoutError|^Error:)/.test(line)).slice(-1);
-      throw new Error(`${script} exited ${result[0] ?? result[1]}. ${diagnosis.join("")}`);
-    }
-    return read(path.join(temporary, output));
-  } finally { fs.rmSync(temporary, { recursive: true, force: true }); }
-}
-
-async function readFixtureResults() {
-  const changes = await fixtureResult("project_changes_browser.cjs", [product], "PROJECT_CHANGES_EVIDENCE", "ruby-results.json");
-  const deletion = await fixtureResult("project_deletion_browser.cjs", [ruby], "PROJECT_MANAGEMENT_EVIDENCE", "deletion-ruby-results.json");
-  for (const [width, height] of widths) {
-    scope = `${width}x${height}`;
-    const observation = name => {
-      const sample = changes[`--ruby:${width}:${name}`];
-      assert.equal(sample?.length, 1, name);
-      return sample[0];
-    };
-    const original = observation("project-overview-back");
-    assert.match(original, /^#agent\//);
-    browserFact("project.legacy_diff_return", observation("legacy-diff-back"), original);
-    browserFact("project.missing_agent_back", [
-      observation("missing-agent-back"), observation("missing-agent-header-actions"),
-      observation("missing-agent-copy-session-id"), observation("missing-agent-composer"),
-    ], ["#agents", false, false, false]);
-    const gap = deletion[`${scope}:deletion:gap-px`];
-    assert.equal(gap?.length, 1);
-    atLeast("setup.danger_zone_clearance", gap[0], 64);
-  }
-}
-
 async function main() {
   emit({ product_commit: git("rev-parse", "HEAD"), app_tree: git("rev-parse", "HEAD:app"),
     ruby: rubyVersion, node: process.versions.node, host: `${os.type()} ${os.release()} ${os.arch()}` });
@@ -506,7 +450,6 @@ async function main() {
       await fixture(false, vm => publicBrowser(browser, vm, width, height, page => welcome(page, vm)), 0);
     }
   });
-  await readFixtureResults();
   assert(seen.size > 0);
   for (const [check, { kind, samples }] of seen) {
     const required = kind === "http" || check === "workspace.desktop_panes" ? ["1440x1000"] :

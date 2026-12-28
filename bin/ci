@@ -150,7 +150,8 @@ end
 
 def run_suites(evidence)
   suites = [
-    ["runtime", ["ruby", "test/runners/verify_host.rb", "--target", "ruby", "--offline", "--group", "runtime"]],
+    ["runtime", ["ruby", "test/runners/verify_host.rb", "--target", "ruby", "--offline", "--group", "runtime",
+                 "--fixture", "test/http/host_runtime_test.rb"]],
     ["offline", ["test/runners/offline_checks.sh", File.join(evidence, "offline")]],
     ["browser", ["test/runners/browser_checks.sh", File.join(evidence, "browser-evidence")]]
   ]

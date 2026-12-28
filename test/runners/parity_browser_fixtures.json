@@ -42,8 +42,8 @@
   "project-creation": {
     "entry": "test/browser/project_onboarding.cjs",
     "passes": [
-      "1440x1000: empty catalog, server validation, one write after retry, restart, menu, existing-folder registration, and path rules passed",
-      "390x844: empty catalog, server validation, one write after retry, restart, menu, existing-folder registration, and path rules passed"
+      "1440x1000: empty catalog, one write after retry, restart and menu passed",
+      "390x844: empty catalog, one write after retry, restart and menu passed"
     ]
   },
   "visibility": {

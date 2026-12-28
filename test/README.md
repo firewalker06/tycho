@@ -40,6 +40,15 @@ ruby test/providers/provider_run_events.rb --lifetime -- "$(command -v ruby)" "$
 
 The browser suite needs Playwright. The entry and local Responses API fixtures also use the WEBrick gem. The Firefox tab helper uses `zip` and `unzip` on a disposable copy of Playwright Firefox.
 
+### Server rules used by browser workflows
+
+Run `ruby test/http/agent_titles_test.rb` for provider title validation and
+`ruby test/http/project_creation_test.rb` for project path rules and request replay.
+The offline suite runs these checks once. The browser fixtures cover the visible
+rename and the creation form. The startup fixture runs the Ruby asset checks
+against its local server. Project diff and deletion fixtures check navigation,
+missing-agent controls and spacing at both widths.
+
 ### Firefox draft attachment recovery
 
 Run the draft attachment return check with Firefox installed. Set `TASK_FIREFOX` if Firefox uses a different path.
