@@ -113,7 +113,7 @@ module TnextCLI
         end
         database = record.slice("path", "user_version")
         result["database"] = database
-        message += "\nSQLite database: #{database.fetch("path")}\nSchema version: #{database.fetch("user_version")}"
+        message << "\nSQLite database: #{database.fetch("path")}\nSchema version: #{database.fetch("user_version")}"
         gaps = TnextAgentRuns.uncollected_worker_logs(state_dir)
         result["uncollected_worker_logs"] = gaps
         gaps.each do |gap|
