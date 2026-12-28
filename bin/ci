@@ -149,23 +149,29 @@ def record_run(evidence, sha, browser, workers)
 end
 
 def run_suites(evidence, workers)
+  directory = File.join(evidence, "offline")
+  offline = workers / 2
+  browser = workers - offline
   suites = [
-    ["runtime", ["ruby", "test/runners/verify_host.rb", "--target", "ruby", "--offline", "--group", "runtime",
-                 "--fixture", "test/http/host_runtime_test.rb"]],
-    ["offline", ["test/runners/offline_checks.sh", File.join(evidence, "offline")]],
-    ["browser", ["test/runners/browser_checks.sh", File.join(evidence, "browser-evidence")]]
+    ["runtime", 1, ["ruby", "test/runners/verify_host.rb", "--target", "ruby", "--offline", "--group", "runtime",
+                    "--fixture", "test/http/host_runtime_test.rb"]]
   ]
+  if browser > 1
+    # Run the checkout tests in the spare browser slots during the runtime check.
+    suites << ["offline-checkout", browser - 1, ["ruby", "test/runners/offline_checks.rb", directory]]
+    suites << ["offline", offline, ["ruby", "test/runners/host_checks.rb", "--evidence", File.join(directory, "host")]]
+  else
+    suites << ["offline", 1, ["test/runners/offline_checks.sh", directory]]
+  end
+  suites << ["browser", browser, ["test/runners/browser_checks.sh", File.join(evidence, "browser-evidence")]]
   if workers > 1
-    offline = workers / 2
-    allocation = {"runtime" => 1, "offline" => offline, "browser" => workers - offline}
-    jobs = suites.map do |name, command|
-      slots = allocation.fetch(name)
+    jobs = suites.map do |name, slots, command|
       CiPool::Job.new(name: name, command: command, env: {"TEST_WORKERS" => slots.to_s}, slots: slots)
     end
     return CiPool.run(jobs, workers, evidence).reject { |_, status| status.zero? }.to_a
   end
 
-  suites.filter_map do |name, command|
+  suites.filter_map do |name, _, command|
     puts "\n== #{name}: #{command.join(" ")}"
     $stdout.flush
     system(*command, chdir: ROOT)
