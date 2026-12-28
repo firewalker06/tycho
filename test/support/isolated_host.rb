@@ -57,11 +57,15 @@ class IsolatedHost
     @sessions.add(pid)
   end
 
-  def start
+  def start(daemon: false)
     start_process(@command, @root)
+    if daemon
+      raise "Daemon launcher did not exit" unless @host.join(35)
+      raise "Daemon launcher failed: #{@log.read(nil, @offset)}" unless @host.value.success?
+    end
     @origin = wait_for("loopback host") do
       log = @log.read(nil, @offset)
-      raise "Host exited: #{log}" unless @host.alive?
+      raise "Host exited: #{log}" unless daemon || @host.alive?
       log[%r{http://127\.0\.0\.1:\d+}]
     end
   end

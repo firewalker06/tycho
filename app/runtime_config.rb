@@ -56,7 +56,28 @@ module TnextRuntimeConfig
   end
 
   def self.version(value = ENV["TYCHO_VERSION"].to_s)
-    value.empty? ? DEFAULT_VERSION : value
+    return value unless value.empty?
+
+    root = File.expand_path("..", __dir__)
+    if RUBY_ENGINE == "spinel"
+      root = File.dirname(TnextHost.native_entry)
+      root = File.dirname(root) if File.basename(root) == "bin"
+    end
+
+    # Pin Git to Tycho's checkout, even when invoked from a different repository.
+    git_dir = File.join(root, ".git")
+    if File.exist?(git_dir)
+      command = ["git", "--git-dir", git_dir, "rev-parse", "--verify", "--short=8", "HEAD"]
+      head = IO.popen(command, err: File::NULL, &:read).strip
+      return head if $?.success? && head.match?(/\A[0-9a-f]{8,64}\z/)
+    else
+      marker = File.join(root, ".source-commit")
+      revision = File.read(marker).strip if File.file?(marker)
+      return revision[0, 8] if revision && revision.match?(/\A[0-9a-f]{40}\z/)
+    end
+    DEFAULT_VERSION
+  rescue SystemCallError, IOError, ArgumentError
+    DEFAULT_VERSION
   end
 
   def self.token(state_dir, path)

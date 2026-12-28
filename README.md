@@ -25,8 +25,12 @@ before you restart it.
 ```sh
 mkdir -p "$HOME/.local/share/tycho-next"
 chmod 700 "$HOME/.local/share/tycho-next"
-TYCHO_STATE_DIR="$HOME/.local/share/tycho-next" bin/tycho-next
+TYCHO_STATE_DIR="$HOME/.local/share/tycho-next" bin/tycho
 ```
+
+To save these settings, put `TYCHO_STATE_DIR=/absolute/path/to/state` in
+`.env` at the root of this checkout. Use the full path to your private directory.
+Then run `bin/tycho` or `bin/tycho serve --daemon`. See [Local environment settings](docs/CLI.md#local-environment-settings).
 
 Open the URL that the host prints. The default address is `127.0.0.1` and the
 default port is `7583`. Set `TYCHO_PORT` to change the port. For a temporary
@@ -38,7 +42,17 @@ a private token file. In the browser, enter the token in **Remote token** and
 select **Save**. For access from another device, use a private token and an
 HTTPS proxy.
 
-Press Ctrl+C to stop the host. Use the same state directory on the next start
+Press Ctrl+C to stop the foreground host. To start the host in the background, run
+
+```sh
+TYCHO_STATE_DIR="$HOME/.local/share/tycho-next" bin/tycho serve --daemon
+```
+
+In **Settings > Servers**, open **Host actions** and select **Restart server**.
+Confirm the restart. The browser reconnects on the same port.
+See [Background startup](docs/CLI.md#background-startup) for logs and how to stop the daemon.
+
+Use the same state directory on the next start
 to keep projects, agent history, schedules, and settings. The [local state guide](docs/LOCAL_STATE.md)
 covers SQLite requirements, backups, and restore.
 

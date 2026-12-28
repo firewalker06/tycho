@@ -4,7 +4,7 @@ require "uri"
 
 module TnextCLI
   SCHEDULE_HELP = <<~TEXT
-    Usage: tycho-next schedule COMMAND [--server KEY] [--json]
+    Usage: tycho schedule COMMAND [--server KEY] [--json]
       create SCHEDULE_KEY       Create a schedule
       update SCHEDULE_KEY       Edit a schedule
       list [--include-archived]
@@ -19,9 +19,9 @@ module TnextCLI
     Use COMMAND --help for options.
   TEXT
   SCHEDULE_DAEMON_HELP = <<~TEXT
-    Usage: tycho-next schedule daemon start [--interval SECONDS] [--dry-run] [--server KEY] [--json]
-           tycho-next schedule daemon stop [--server KEY] [--json]
-    Use tycho-next schedule restart to restart the daemon.
+    Usage: tycho schedule daemon start [--interval SECONDS] [--dry-run] [--server KEY] [--json]
+           tycho schedule daemon stop [--server KEY] [--json]
+    Use tycho schedule restart to restart the daemon.
   TEXT
   SCHEDULE_FIELDS = {
     "--name" => "NAME", "--cron" => "CRON", "--timezone" => "ZONE", "--project-key" => "PROJECT",
@@ -44,12 +44,12 @@ module TnextCLI
 
       action = args.shift
       unless %w[start stop].include?(action)
-        raise UsageError, "Use tycho-next schedule daemon start or stop. The foreground daemon and --once are retired."
+        raise UsageError, "Use tycho schedule daemon start or stop. The foreground daemon and --once are retired."
       end
     elsif action == "reload"
-      raise UsageError, "tycho-next schedule reload is retired. Use tycho-next schedule restart."
+      raise UsageError, "tycho schedule reload is retired. Use tycho schedule restart."
     elsif !SCHEDULE_RECORDS.include?(action) && !%w[list validate restart].include?(action)
-      raise UsageError, "Unknown schedule command. Use tycho-next schedule --help."
+      raise UsageError, "Unknown schedule command. Use tycho schedule --help."
     end
 
     record = SCHEDULE_RECORDS.include?(action)
@@ -60,7 +60,7 @@ module TnextCLI
             else []
             end
     if args.length == 1 && HELP_FLAGS.include?(args[0])
-      usage = "Usage: tycho-next schedule #{%w[start stop].include?(action) ? "daemon " : ""}#{action}"
+      usage = "Usage: tycho schedule #{%w[start stop].include?(action) ? "daemon " : ""}#{action}"
       usage += " [--] SCHEDULE_KEY" if record
       flags.each { |flag| usage += " [#{[flag, VALUE_OPTIONS[flag]].compact.join(' ')}]" }
       fields.each { |flag, label| usage += " [#{flag} #{label}]" }

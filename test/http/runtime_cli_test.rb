@@ -99,8 +99,10 @@ def verify_migration_report(command)
     equal("", err)
     report = json_result(command, *args, "--config=#{path}", env: env)
     commands = report.fetch("commands")
-    equal("tycho-next metrics query", commands.fetch("tycho metrics backfill"))
-    equal("tycho-next schedule restart", commands.fetch("tycho schedule reload"))
+    equal("tycho serve --daemon", commands.fetch("tycho serve daemon"))
+    assert(!commands.key?("tycho serve --daemon"))
+    equal("tycho metrics query", commands.fetch("tycho metrics backfill"))
+    equal("tycho schedule restart", commands.fetch("tycho schedule reload"))
     equal("Settings > Automation > Claude Code > Check authentication", commands.fetch("tycho doctor --claude"))
     equal(nil, commands.fetch("tycho agent store restore"))
     equal(nil, commands.fetch("tycho queue-work cleanup-migrations"))
@@ -153,6 +155,8 @@ def verify_arguments(command)
   %w[-h --help].each do |flag|
     out, err = invoke(command, flag, env: env)
     assert(out.include?("Start the web host in the foreground"))
+    assert(out.start_with?("Usage: tycho "))
+    assert(out.include?("serve [--daemon]"))
     equal("", err)
   end
   [%w[serve], %w[serve restart], %w[update], %w[doctor], %w[harness], %w[harness list],
@@ -162,26 +166,27 @@ def verify_arguments(command)
    %w[appearance images list], %w[appearance images upload], %w[appearance images remove]].each do |args|
     assert(invoke(command, *args, "--help", env: env).first.start_with?("Usage:"))
   end
-  equal(["Tycho Next Alpha\n", ""], invoke(command, "--version", env: env))
+  default_version = invoke(command, "--version", env: env)
+  equal("", default_version.last)
+  assert(default_version.first.match?(/\A(?:Tycho Next Alpha|[0-9a-f]{8,64})\n\z/))
   # Migration check: legacy service settings alone cannot select a state directory.
   Dir.mktmpdir("tycho-legacy-") do |root|
     legacy = env.merge("TNEXT_STATE_DIR" => root, "TNEXT_VERSION" => "Old", "TYCHO_HOME" => root)
-    equal(["Tycho Next Alpha\n", ""], invoke(command, "--version", env: legacy))
+    equal(default_version, invoke(command, "--version", env: legacy))
     assert(json_error(command, "doctor", env: legacy).include?("TYCHO_STATE_DIR"))
     assert(Dir.empty?(root))
   end
   equal(["Fixture 121\n", ""], invoke(command, "-v", env: env.merge("TYCHO_VERSION" => "Fixture 121")))
   [%w[--version extra], %w[unknown], %w[serve --port], %w[serve --port=65536], %w[serve --port=-1],
-   %w[serve --port=0x10], %w[serve --host], %w[restart extra]].each do |args|
+   %w[serve --port=0x10], %w[serve --host], %w[restart extra], %w[serve --daemon=true],
+   %w[serve --daemon --port=65536], %w[serve restart --daemon]].each do |args|
     out, err = invoke(command, *args, env: env, status: 64)
     equal("", out)
     assert(!err.empty?)
   end
-  [%w[serve daemon --port 0], %w[serve --port 0 --daemon]].each do |args|
-    out, err = invoke(command, *args, env: env, status: 64)
-    equal("", out)
-    assert(err.include?("Background startup is unavailable."))
-  end
+  assert(invoke(command, "serve", "--help", env: env).first.include?("--daemon"))
+  assert(invoke(command, "serve", "daemon", env: env, status: 64).last.include?("tycho serve --daemon"))
+  assert(invoke(command, "serve", "--daemon", env: env, status: 1).last.include?("TYCHO_STATE_DIR"))
   [%w[--host daemon], %w[--host=daemon], %w[--host=localhost.], %w[--host=127.0.0.1], %w[--host=::1],
    %w[--host=192.0.2.255],
    %w[--host=[::1]], %w[--host=::ffff:127.0.0.1]].each do |args|
@@ -197,7 +202,7 @@ def verify_arguments(command)
     end
   end
   [%w[debug claude], %w[debug claude --json], %w[debug claude --run-agent]].each do |args|
-    equal(["", "Unknown command or option. Use tycho-next --help.\n"], invoke(command, *args, env: env, status: 64))
+    equal(["", "Unknown command or option. Use tycho --help.\n"], invoke(command, *args, env: env, status: 64))
   end
   claude_error = "Claude diagnostics are unavailable here. Use Settings > Automation for harness status."
   equal(["", "#{claude_error}\n"], invoke(command, "doctor", "--claude", env: env, status: 64))
@@ -549,6 +554,51 @@ def verify_local_doctor(command, host, env)
   doctor
 end
 
+def verify_web_daemon(command)
+  Dir.mktmpdir("tnext-web-daemon-") do |root|
+    IsolatedHost.open(root, [*command, "serve", "--host=127.0.0.1", "--port", "0", "--daemon"]) do |host|
+      isolate_tools(host)
+      host.env.merge!("TYCHO_HOST" => "192.0.2.1", "TYCHO_PORT" => "invalid")
+      host.start(daemon: true)
+      begin
+        log = host.state / "server.log"
+        equal(0o600, log.stat.mode & 0o777)
+        assert(!log.read.include?(host.token))
+        port = URI(host.origin).port.to_s
+        args = ["serve", "--daemon", "--host", "127.0.0.1", "--port", port]
+        out, err = invoke(command, *args, env: host.env, status: 1)
+        equal("", out)
+        assert(err.include?(log.to_s))
+        assert(host.state.glob(".server-*.ready").empty?)
+
+        project = { "key" => "atlas", "name" => "Atlas", "path" => File.join(host.env.fetch("HOME"), "atlas") }
+        equal(201, host.response("/projects", project).first)
+        instance = host.response("/setup/summary").last.dig("setup", "server", "instance")
+        2.times do
+          body = { "instance" => instance }
+          equal(401, host.response("/server/restart", body, token: nil).first)
+          equal(202, host.response("/server/restart", body).first)
+          instance = replaced(host, instance)
+          equal(409, host.response("/server/restart", body).first)
+          equal(["atlas"], host.response("/projects").last.fetch("projects").map { |row| row.fetch("key") })
+        end
+        equal(true, host.response("/setup/summary").last.dig("setup", "server", "restartable"))
+      ensure
+        stop_replacement(host)
+      end
+
+      host.env["TYCHO_ALLOW_RESTART"] = "0"
+      host.start(daemon: true)
+      begin
+        equal(false, host.response("/setup/summary").last.dig("setup", "server", "restartable"))
+        equal(409, host.response("/server/restart", {}).first)
+      ensure
+        stop_replacement(host)
+      end
+    end
+  end
+end
+
 def verify_hosts(command)
   first_path = nil
   Dir.mktmpdir("tnext-cli-default-") do |root|
@@ -585,7 +635,7 @@ def verify_hosts(command)
       claude = setup.fetch("harnesses").find { |harness| harness["name"] == "claude" }
       equal(nil, claude.fetch("auth_snapshot"))
       equal(true, setup.dig("auth", "required"))
-      equal("Tycho Next Alpha", setup.dig("server", "version"))
+      equal(invoke(command, "--version", env: host.env).first.chomp, setup.dig("server", "version"))
       equal({ "valid" => true, "path" => schema.to_s }, setup.fetch("schema"))
       verify_worker_logs(command, host, local)
       assert((host.state / "state.sqlite3").file?)
@@ -755,7 +805,7 @@ def verify_appearance(command)
        %w[upload fixture file --name]].each do |args|
         assert(!json_error(command, *images, *args, env: local, status: 64).empty?)
       end
-      equal(["", "Usage: tycho-next appearance images remove ID [--server KEY] [--json]\n"],
+      equal(["", "Usage: tycho appearance images remove ID [--server KEY] [--json]\n"],
             invoke(command, *images, "remove", env: local, status: 64))
 
       first = File.join(root, "Blue backdrop.png")
@@ -1516,6 +1566,7 @@ if Gem.win_platform?
 end
 verify_harness_catalogs(command)
 verify_catalog_probe_headings(command)
+verify_web_daemon(command)
 verify_hosts(command)
 verify_appearance(command)
 verify_slow_doctor(command)

@@ -3,7 +3,7 @@
 Set `TYCHO_STATE_DIR` to the local state directory. Run this command to save the JSON document.
 
 ```sh
-bin/tycho-next settings export --json > settings.json
+bin/tycho settings export --json > settings.json
 ```
 
 The command reads the local database without starting the host or running a harness.
@@ -34,7 +34,7 @@ harness commands on the destination host. Use the sorted, unique names in
 
 - For a peer that uses `token_env`, set the exact variable name in the host environment.
   Preserve case and punctuation, including hyphens in names such as `OFFICE-TOKEN`.
-- For `peer:KEY`, register the peer and run `tycho-next server login KEY < ./peer-token`
+- For `peer:KEY`, register the peer and run `tycho server login KEY < ./peer-token`
   with the new token in a private file.
 - For a custom harness, check each name from its leading `env` assignments.
   Set local process options such as `PATH` and obtain new credentials for secret variables.

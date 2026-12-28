@@ -5,7 +5,7 @@ require_relative "agent_runs"
 
 module TnextCLI
   QUEUE_WORK_HELP = <<~TEXT
-    Usage: tycho-next queue-work COMMAND [--server KEY] [--json]
+    Usage: tycho queue-work COMMAND [--server KEY] [--json]
       process AGENT_KEY --entry-ids IDS --expected-entry-ids IDS
       remove AGENT_KEY --entry-ids IDS --expected-entry-ids IDS [--reason REASON]
       complete AGENT_KEY BATCH_ID --dispositions-json JSON
@@ -42,10 +42,10 @@ module TnextCLI
       raise UsageError, "queue-work cleanup-migrations is retired. Tycho Next has no Tycho queue migration receipts."
     end
     if !read && (action == "read" || !QUEUE_USAGE.key?(action))
-      raise UsageError, "Unknown queue-work command. Use tycho-next queue-work --help."
+      raise UsageError, "Unknown queue-work command. Use tycho queue-work --help."
     end
 
-    usage = "Usage: tycho-next #{QUEUE_USAGE.fetch(action)} [--server KEY] [--json]"
+    usage = "Usage: tycho #{QUEUE_USAGE.fetch(action)} [--server KEY] [--json]"
     arguments = read ? args : args.drop(1)
     return puts(usage) if arguments.length == 1 && HELP_FLAGS.include?(arguments[0])
 

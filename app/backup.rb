@@ -30,7 +30,9 @@ module TnextBackup
         raise "Missing #{name}" unless File.exist?(file) || File.symlink?(file)
         raise "Unsafe file #{name}" unless File.file?(file) && !File.symlink?(file)
 
-        File.open(File.join(stage, name), "wb", 0o600) { |output| IO.copy_stream(file, output) }
+        File.open(file, "rb") do |input|
+          File.open(File.join(stage, name), "wb", 0o600) { |output| IO.copy_stream(input, output) }
+        end
       end
       TnextAssetBackup.copy_assets(source, stage)
       manifest = TnextAssetBackup.verify(stage)

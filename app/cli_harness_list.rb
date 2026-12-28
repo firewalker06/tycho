@@ -5,7 +5,7 @@ require_relative "harness_registry"
 
 module TnextCliHarnessList
   HELP = <<~TEXT
-    Usage: tycho-next harness list [--harness KEY] [--model MODEL] [--discover] [--json]
+    Usage: tycho harness list [--harness KEY] [--model MODEL] [--discover] [--json]
     Read local harness catalogs. Filters match exact keys and model values.
     Use --model=VALUE when the model value starts with a dash.
     Use --discover to run local catalog commands, which can contact providers.

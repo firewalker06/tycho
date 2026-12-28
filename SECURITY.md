@@ -2,7 +2,7 @@
 
 Tycho is local-first software. It reads local project checkouts, launches local
 CLI tools, stores logs on disk, and can expose a local JSON API through
-`bin/tycho-next`.
+`bin/tycho`.
 
 ## Supported Versions
 

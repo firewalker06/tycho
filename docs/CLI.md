@@ -1,7 +1,7 @@
 # Runtime CLI
 
-Run `bin/tycho-next` or `ruby app/server.rb` from a source checkout. A compiled
-host takes the same arguments. This guide uses `tycho-next` for all three entry
+Run `bin/tycho` or `ruby app/server.rb` from a source checkout. A compiled
+host takes the same arguments. This guide uses `tycho` for all three entry
 points. See the [command guides](commands/) for separately documented commands.
 
 ## Tycho command compatibility
@@ -10,17 +10,17 @@ points. See the [command guides](commands/) for separately documented commands.
 | --- | --- |
 | `tycho` | Starts the web host in the foreground. Open the URL printed by the host. The terminal UI is retired in Tycho Next. |
 | `tycho --help`, `tycho -h` | Shows the supported runtime commands on stdout. Each command also accepts `--help` and `-h`. |
-| `tycho --version`, `tycho -v` | Prints `TYCHO_VERSION` or `Tycho Next Alpha`. The host reports the same value in its metadata. |
+| `tycho --version`, `tycho -v` | Prints the short Git commit ID of the Tycho checkout by default. Set `TYCHO_VERSION` to override it. |
 | `tycho serve` | Starts the web host in the foreground. `--host HOST` and `--port PORT` override the startup environment for this process and its replacements. |
-| `tycho serve daemon`, `tycho serve --daemon` | Unsupported. Use a service manager to run `tycho-next serve` in the background. |
-| `tycho serve restart` | Requests restart through the running host. Requires `TYCHO_ALLOW_RESTART=1` on that host. |
+| `tycho serve --daemon` | Starts the web host in the background. Accepts the same host and port options. Use the flag in place of `tycho serve daemon`. |
+| `tycho serve restart` | Requests a restart through the running host. The daemon enables restart by default. For a foreground host, set `TYCHO_ALLOW_RESTART=1` at startup. |
 | `tycho restart` | Deprecated alias for `serve restart`. It accepts the same options and writes the deprecation message to stderr. |
-| `tycho update` | Requests update through the running host. Requires `TYCHO_ALLOW_RESTART=1` and an absolute path to an executable in `TYCHO_UPDATER` on that host. The host runs it and requests restart after success. Use your installation method for updates when the host is stopped. |
+| `tycho update` | Requests an update through the running host. Requires restart to be enabled and an absolute path to an executable in `TYCHO_UPDATER` on that host. The host runs it and requests restart after success. Use your installation method for updates when the host is stopped. |
 | `tycho doctor` | Reads the running host's setup diagnostics. Use `--json` to see the setup data. This replaces the terminal rendering check. |
 | `tycho debug claude`, `tycho doctor --claude` | Retired. Use **Settings > Automation > Claude Code > Check authentication**. See [Claude diagnostics](#claude-diagnostics) for the `--run-agent` retirement and script migration. |
 | `tycho harness list` | Lists local catalogs for built-in and configured custom harnesses. Supports `--harness KEY`, `--model MODEL`, `--discover`, and `--json`. |
 | `tycho server` | Manages credentials for registered peers. See [Connected server credentials](#connected-server-credentials). |
-| `tycho schedule` | Use `tycho-next schedule --help` for schedule records and the scheduler daemon. See [Schedule commands](#schedule-commands). |
+| `tycho schedule` | Use `tycho schedule --help` for schedule records and the scheduler daemon. See [Schedule commands](#schedule-commands). |
 | `tycho appearance images list` | Lists shared backdrop images on the running host. |
 | `tycho appearance images upload ID FILE [--name NAME]` | Uploads or replaces a shared PNG backdrop. |
 | `tycho appearance images remove ID` | Removes the shared backdrop with that ID. Repeating the command succeeds if the image is already absent. |
@@ -29,6 +29,54 @@ points. See the [command guides](commands/) for separately documented commands.
 | `tycho memory handoffs` | Supported. Exports successful Second Brain handoffs through the running host. See [Memory commands](#memory-commands). |
 | `tycho metrics query` | Reads run usage recorded during managed runs. See [Usage metrics](#usage-metrics). |
 | `tycho metrics backfill` | Retired. See [Usage metrics](#usage-metrics). |
+
+## Local environment settings
+
+`bin/tycho` reads `.env` from the root of its checkout. A compiled CLI reads
+`.env` beside the executable. The CLI ignores files in unrelated working
+directories. Direct calls to `ruby app/server.rb` use the process environment.
+
+For example, create a private directory for state and use its full path in `.env`.
+
+```dotenv
+TYCHO_STATE_DIR="/absolute/path/to/private state"
+TYCHO_HOST=127.0.0.1
+TYCHO_PORT=7583
+```
+
+Use one assignment per line. Single quotes, double quotes, an optional `export`
+prefix and comments are supported. Values are literal. Use full paths because
+the CLI does not expand `~`, `$HOME` or shell commands. The last assignment
+for a name wins. Shell variables take precedence, even when empty. The
+`--host` and `--port` flags take precedence over both.
+
+Keep `.env` private and out of Git. Run `bin/tycho serve --daemon` and then
+`bin/tycho doctor` to check the connection. A web restart inherits the
+running host's settings. Stop the host and start it again to apply file changes.
+
+`TYCHO_VERSION` is optional. If it is unset or empty, the CLI reads the current
+Git HEAD of the Tycho checkout and prints at least eight characters of the
+commit ID. The host reads it at startup. Restart the host to show a new commit
+in **Settings > Servers**. For a compiled CLI, the checkout root is the executable
+directory or its parent if the directory is named `bin`. A source export without
+`.git` can provide the full commit ID in `.source-commit`. If no revision is
+available, the version is `Tycho Next Alpha`.
+
+## Background startup
+
+Set `TYCHO_STATE_DIR` to an existing private directory. Run `bin/tycho serve --daemon`
+from the checkout. The command waits up to 30 seconds for startup. It prints the
+listening address, browser URL, process ID and log path. If startup fails, check
+`$TYCHO_STATE_DIR/server.log`. Use `--port 0` to select a free port.
+
+In **Settings > Servers**, open **Host actions** and select **Restart server**.
+After confirmation, the browser reconnects to the new process on the same port.
+To disable restart, set `TYCHO_ALLOW_RESTART=0` before you start the daemon.
+This flag controls the web host only. The scheduler has separate [commands](#schedule-commands).
+
+On macOS or Linux, use `kill -TERM PID` to stop the server. Each restart changes
+the process ID. Check the latest `Server PID` for the listening address in the log
+and verify the process before you stop it.
 
 ## Environment migration
 
@@ -53,7 +101,7 @@ setting uses its normal default or fails if required. The `serve` flags
    before startup. Without an explicit file, Next looks for `remote-token`
    in its state directory and permits anonymous loopback access if absent.
 4. Reload the service definition and start Next through its service manager.
-   An in-process restart inherits the old environment. Run `tycho-next doctor`
+   An in-process restart inherits the old environment. Run `tycho doctor`
    with the same Next settings and check the address, version and authentication.
    Confirm the expected projects and harnesses before starting the scheduler.
 
@@ -78,9 +126,9 @@ authenticated `gh` account for reviews.
 ## Harness catalogs
 
 ```sh
-tycho-next harness list
-tycho-next harness list --harness claude --model claude-opus-5-5 --json
-tycho-next harness list --harness codex --discover
+tycho harness list
+tycho harness list --harness claude --model claude-opus-5-5 --json
+tycho harness list --harness codex --discover
 ```
 
 Set `TYCHO_STATE_DIR` to an existing private directory. The command reads
@@ -197,11 +245,11 @@ then pass that key as a positional argument to select the peer. To use its
 credential in a different command, pass `--server KEY` to that command.
 
 ```sh
-tycho-next server status --json
-tycho-next server login office-mac < ./peer-token
-tycho-next server verify office-mac --json
-tycho-next doctor --server office-mac --json
-tycho-next server logout office-mac --json
+tycho server status --json
+tycho server login office-mac < ./peer-token
+tycho server verify office-mac --json
+tycho doctor --server office-mac --json
+tycho server logout office-mac --json
 ```
 
 Use a private file or pipe for the token input. Put one token in the input.
@@ -324,7 +372,7 @@ command exits 1 and identifies the detailed diagnostics timeout.
 | Error | `ok: false` and an `error` message. |
 
 For example, in a second terminal with the same state directory and port as
-the running host, use `tycho-next doctor --json`.
+the running host, use `tycho doctor --json`.
 
 ## Claude diagnostics
 
@@ -339,7 +387,7 @@ Claude executable and saves the state, a short detail message, and the check
 time. For scripts that need the saved result, run:
 
 ```sh
-tycho-next doctor --json
+tycho doctor --json
 ```
 
 Find the entry with `name: "claude"` in `setup.harnesses` and read its
@@ -377,9 +425,9 @@ run. It checked the no-project error for legacy managed-agent mode.
 
 ## Agents
 
-Use agent keys from `tycho-next agent list`. Put `--server` and `--json`
+Use agent keys from `tycho agent list`. Put `--server` and `--json`
 before the `--` that ends option parsing. For example, use
-`tycho-next agent send "$agent" -- "-Check the export"`.
+`tycho agent send "$agent" -- "-Check the export"`.
 
 | Tycho entry | Tycho Next contract |
 | --- | --- |
@@ -422,14 +470,14 @@ The input file contains the sections array. A stale replacement with different
 sections exits 1 with HTTP 409 and preserves the current document.
 
 ```sh
-agent=$(tycho-next agent create fixture "Review the export." --json | jq -r .agent.key)
-tycho-next agent run "$agent"
-tycho-next agent send "$agent" "Check the release notes too." --delay 60 --json
-tycho-next agent focus "$agent" > current-focus.json
+agent=$(tycho agent create fixture "Review the export." --json | jq -r .agent.key)
+tycho agent run "$agent"
+tycho agent send "$agent" "Check the release notes too." --delay 60 --json
+tycho agent focus "$agent" > current-focus.json
 jq '.sections' current-focus.json > focus-sections.json
-tycho-next agent focus "$agent" --file focus-sections.json --revision "$(jq -r .revision current-focus.json)"
-tycho-next agent logs "$agent" --type conversation
-tycho-next agent pr-diff add "$agent" https://github.com/example/fixture/pull/12 --json
+tycho agent focus "$agent" --file focus-sections.json --revision "$(jq -r .revision current-focus.json)"
+tycho agent logs "$agent" --type conversation
+tycho agent pr-diff add "$agent" https://github.com/example/fixture/pull/12 --json
 ```
 
 ### Agent command comparison
@@ -452,10 +500,10 @@ in current Tycho. [Current Tycho commands](https://github.com/firewalker06/tycho
 Run these commands with the environment for a running host:
 
 ```sh
-tycho-next appearance images upload team-view ./landscape.png --name "Team view"
-tycho-next appearance images list --json
-tycho-next appearance images upload team-view ./replacement.png
-tycho-next appearance images remove team-view
+tycho appearance images upload team-view ./landscape.png --name "Team view"
+tycho appearance images list --json
+tycho appearance images upload team-view ./replacement.png
+tycho appearance images remove team-view
 ```
 
 The ID starts with a lowercase letter and contains up to 40 lowercase letters,
@@ -470,7 +518,7 @@ that starts with a dash, use `./-landscape.png` or end the options with `--`.
 Put `--json` and other options before `--`.
 
 ```sh
-tycho-next appearance images upload team-view --name=-Blue --json -- -landscape.png
+tycho appearance images upload team-view --name=-Blue --json -- -landscape.png
 ```
 
 Select a shared image in **Settings > Appearance** for the current browser and
@@ -538,12 +586,12 @@ exit 0. If the archive finished after a lost reply, `project show` and another
 `project archive` can return HTTP 404 because the active record is gone.
 
 ```sh
-tycho-next project create example --path ~/tycho-projects/example --name "Example"
-tycho-next project list --json
-tycho-next project show example --json
-tycho-next project update example --group Tools --harness codex --reasoning-effort high
-tycho-next project update example --group ""
-tycho-next project archive example --json
+tycho project create example --path ~/tycho-projects/example --name "Example"
+tycho project list --json
+tycho project show example --json
+tycho project update example --group Tools --harness codex --reasoning-effort high
+tycho project update example --group ""
+tycho project archive example --json
 ```
 
 ### Project CLI comparison
@@ -568,7 +616,7 @@ reference. [Current Tycho source](https://github.com/firewalker06/tycho/commit/5
 | Invocation | Tycho 0.17.0 | Tycho Next |
 | --- | --- | --- |
 | `--help` or `-h` | Exit 0. Usage on stderr. | Exit 0. Usage on stdout. |
-| `--version` or `-v` | Exit 0. `Tycho 0.17.0` on stdout. | Exit 0. The configured build version on stdout. The source fallback is `Tycho Next Alpha`. |
+| `--version` or `-v` | Exit 0. `Tycho 0.17.0` on stdout. | Exit 0. The short Git commit ID or the [configured version](#local-environment-settings) on stdout. |
 | `serve --port bad` | Exit 1. Argument error on stderr. | Exit 64. Port validation message on stderr. |
 | `serve restart --json extra` | Exit 1. JSON error on stdout. | Exit 64. JSON error on stdout. |
 | `serve restart --json` with an enabled local host | Exit 0. JSON with `restarted: true` and `detail`. | Exit 0. JSON with `restarting: true`. The host accepted the request. |
@@ -592,13 +640,13 @@ connection failures exit 1. Syntax and retired commands exit 64. Errors
 in JSON have `ok: false` and an `error` string.
 
 ```sh
-tycho-next schedule create morning --project-key atlas --cron '1 9 * * *' --timezone local --message 'Check the project.'
-tycho-next schedule update morning --timezone UTC
-tycho-next schedule pause morning
-tycho-next schedule validate --json
-tycho-next schedule resume morning
-tycho-next schedule run morning --json
-tycho-next schedule list --include-archived
+tycho schedule create morning --project-key atlas --cron '1 9 * * *' --timezone local --message 'Check the project.'
+tycho schedule update morning --timezone UTC
+tycho schedule pause morning
+tycho schedule validate --json
+tycho schedule resume morning
+tycho schedule run morning --json
+tycho schedule list --include-archived
 ```
 
 Create requires `--project-key`, `--cron`, and `--message`. Use a
@@ -619,10 +667,10 @@ Schedule field values use UTF-8 in any locale. A malformed field value
 is a usage error and leaves the saved definition intact.
 Put `--` immediately before a schedule key that starts with a dash.
 Options can follow the key. For example, use
-`tycho-next schedule pause -- -morning --json`. Create trims spaces at the
+`tycho schedule pause -- -morning --json`. Create trims spaces at the
 ends of a key. For an existing record, `--` uses the exact key from
 `schedule list --json`. Keys use UTF-8. For example, you can use
-`tycho-next schedule pause -- café --json` for a schedule named `café`.
+`tycho schedule pause -- café --json` for a schedule named `café`.
 A key that contains a NUL byte requires the
 authenticated schedule HTTP API with a percent-encoded key.
 
@@ -661,11 +709,11 @@ comparison used CRuby 4.0.10 and an isolated project with a fixture provider.
 | `restart` | `Restart requested.` or a nested JSON result with `restarted`, `started`, `stopped`, and `daemon`. | Supported. `Scheduler daemon restart accepted.` or JSON with `started: true`, `restarted: true`, `pid` and `daemon`. Check `list --json` for the daemon heartbeat after acceptance. |
 | `reload` | Restarts the daemon. Text adds deprecation guidance to stderr and JSON adds deprecation fields. | Retired. Exits 64 with guidance to use `schedule restart`. It makes no host request. |
 
-For example, use `tycho-next schedule daemon start --interval 5 --dry-run`
+For example, use `tycho schedule daemon start --interval 5 --dry-run`
 to start a scheduler that updates its heartbeat without dispatching work.
 Restart preserves the saved interval and mode. Stop the dry-run daemon and
 start without `--dry-run` to enable automatic dispatch. Use
-`tycho-next schedule daemon stop` to stop it. A second stop exits 0 with
+`tycho schedule daemon stop` to stop it. A second stop exits 0 with
 `stopped: false` in JSON.
 
 Tycho returned exit 1 for both invalid syntax and configuration errors in
@@ -716,11 +764,11 @@ Take entry IDs and the batch ID from the claim. For example, set
 your queue before you run the applicable commands.
 
 ```sh
-tycho-next queue "$agent" --json
-tycho-next queue-work complete "$agent" "$batch" --dispositions-json "[{\"entry_id\":\"$entry\",\"outcome\":\"completed\"}]" --json
-tycho-next queue-work process "$agent" --entry-ids "$selected" --expected-entry-ids "$snapshot" --json
-tycho-next queue-work remove "$agent" --entry-ids "$selected" --expected-entry-ids "$snapshot" --reason 'Work superseded' --json
-tycho-next queue-work discard "$agent" --expected-batch-id "$batch" --reason 'Failed work superseded' --json
+tycho queue "$agent" --json
+tycho queue-work complete "$agent" "$batch" --dispositions-json "[{\"entry_id\":\"$entry\",\"outcome\":\"completed\"}]" --json
+tycho queue-work process "$agent" --entry-ids "$selected" --expected-entry-ids "$snapshot" --json
+tycho queue-work remove "$agent" --entry-ids "$selected" --expected-entry-ids "$snapshot" --reason 'Work superseded' --json
+tycho queue-work discard "$agent" --expected-batch-id "$batch" --reason 'Failed work superseded' --json
 ```
 
 Success text goes to stdout. Error text goes to stderr. Use `--json` for one
@@ -765,8 +813,8 @@ metadata in user entries. [Current Tycho source](https://github.com/firewalker06
 ## Memory commands
 
 ```sh
-tycho-next memory handoffs
-tycho-next memory handoffs --server KEY --json
+tycho memory handoffs
+tycho memory handoffs --server KEY --json
 ```
 
 `memory handoffs` reads successful Second Brain handoffs recorded on agent
@@ -820,10 +868,10 @@ disposable Tycho Next host with CRuby 4.0.10. [CLI inventory: Tycho `memory hand
 ## Usage metrics
 
 ```sh
-tycho-next metrics query --json
-tycho-next metrics query --from 2026-06-01 --to 2026-07-01 --timezone local --project atlas --json
-tycho-next metrics query --harness codex,claude --status success
-tycho-next metrics query --group "Team B" --model claude-sonnet-4-6
+tycho metrics query --json
+tycho metrics query --from 2026-06-01 --to 2026-07-01 --timezone local --project atlas --json
+tycho metrics query --harness codex,claude --status success
+tycho metrics query --group "Team B" --model claude-sonnet-4-6
 ```
 
 `metrics query` reads usage recorded for managed runs on the target host. It
@@ -914,7 +962,7 @@ Tycho side of this comparison used the pinned `cli_command.rb` and
 | Invalid `--from`/`--to` text | Exit 1. | Exit 1. `Invalid from boundary "..."` or `Invalid to boundary "..."`. |
 | Unknown flag, missing value, or malformed UTF-8 in a filter value | Exit 1. Some parser errors go to stderr even with `--json`. | Exit 64. JSON error on stdout; stderr stays empty. |
 | `--server KEY` | Supported for a named remote host. | Supported for a named connected server. An unknown key or a rejected credential exits 1. |
-| `metrics backfill` | Exit 0 (no-op; prints a deprecation notice). | Exit 64. `tycho-next metrics backfill is retired. ... Use tycho-next metrics query.` |
+| `metrics backfill` | Exit 0 (no-op; prints a deprecation notice). | Exit 64. `tycho metrics backfill is retired. ... Use tycho metrics query.` |
 
 ### Usage metrics limitations
 

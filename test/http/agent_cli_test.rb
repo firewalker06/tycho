@@ -297,7 +297,7 @@ class AgentCliFixture
           equal(1, prompt.scan("You own this entire batch.").length)
           protocol = JSON.parse(prompt.lines.find { |line| line.start_with?('{"protocol":') })
           equal([entry.fetch("id")], protocol.fetch("entry_ids"))
-          equal("tycho-next queue-work complete #{key} #{protocol.fetch('batch_id')} --dispositions-json '<JSON_ARRAY>'",
+          equal("tycho queue-work complete #{key} #{protocol.fetch('batch_id')} --dispositions-json '<JSON_ARRAY>'",
                 protocol.fetch("completion_command"))
         end
       end

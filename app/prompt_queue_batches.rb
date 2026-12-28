@@ -90,7 +90,7 @@ module TnextPromptQueueBatches
   def queue_contract(agent_key, batch, entries, previously_delivered = [])
     lines = ["[TYCHO QUEUE WORK CONTRACT]", JSON.generate({
       "protocol" => "tycho.queue_work/v1", "batch_id" => batch["id"], "entry_ids" => entries.map { |entry| entry["id"] },
-      "completion_command" => "tycho-next queue-work complete #{agent_key} #{batch['id']} --dispositions-json '<JSON_ARRAY>'"
+      "completion_command" => "tycho queue-work complete #{agent_key} #{batch['id']} --dispositions-json '<JSON_ARRAY>'"
     }), @prompts.render("queue_work")]
     lines << @prompts.render("delegated_reports") if entries.any? { |entry| entry["source"] == "delegation_callback" }
     entries.each do |entry|

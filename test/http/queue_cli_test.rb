@@ -61,7 +61,7 @@ class QueueCliFixture
     [%w[queue], %w[queue-work], %w[queue-work process], %w[queue-work remove],
      %w[queue-work complete], %w[queue-work discard]].each do |args|
       out, err = invoke(*args, "--help", env: env)
-      assert(out.start_with?("Usage: tycho-next"))
+      assert(out.start_with?("Usage: tycho"))
       equal("", err)
     end
     key = "atlas-agent-#{'a' * 24}"

@@ -13,12 +13,12 @@ module TnextCliMetrics
   USAGE = "metrics query [--from TIME] [--to TIME] [--timezone UTC|local] [--group VALUE] [--project VALUE] " \
           "[--agent VALUE] [--harness VALUE] [--model VALUE] [--status VALUE]"
   HELP = <<~TEXT
-    Usage: tycho-next #{USAGE} [--server KEY] [--json]
+    Usage: tycho #{USAGE} [--server KEY] [--json]
     Reads usage recorded for managed runs on the target host. Filters accept
     comma-separated values and match case-insensitively. --from is inclusive
     and --to is exclusive. --timezone accepts UTC or local; it converts an
     offset-free --from or --to value to its matching instant.
-    tycho-next metrics backfill is retired. Metrics are maintained live during
+    tycho metrics backfill is retired. Metrics are maintained live during
     each run, so there is nothing to backfill. Use metrics query.
   TEXT
 
@@ -28,12 +28,12 @@ module TnextCliMetrics
     json = TnextCLI.json_requested?(args)
     action, *arguments = args
     if action == "backfill"
-      raise TnextCLI::UsageError, "tycho-next metrics backfill is retired. Metrics are maintained live during " \
-        "each run, so there is nothing to backfill. Use tycho-next metrics query."
+      raise TnextCLI::UsageError, "tycho metrics backfill is retired. Metrics are maintained live during " \
+        "each run, so there is nothing to backfill. Use tycho metrics query."
     end
     raise TnextCLI::UsageError, "Unknown metrics command. Use metrics --help." unless action == "query"
 
-    usage = "Usage: tycho-next #{USAGE} [--server KEY] [--json]"
+    usage = "Usage: tycho #{USAGE} [--server KEY] [--json]"
     return puts(usage) if arguments.size == 1 && TnextCLI::HELP_FLAGS.include?(arguments[0])
 
     options = TnextCLI.parse(arguments, %w[--server --json] + QUERY_FLAGS, fields: FIELDS)

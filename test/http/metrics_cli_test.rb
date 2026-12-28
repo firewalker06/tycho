@@ -27,7 +27,7 @@ end
 def check_arguments(command)
   env = ENV.slice("PATH", "SystemRoot", "WINDIR")
   assert(invoke(command, env, "metrics", "--help").first.include?("metrics backfill is retired"))
-  assert(invoke(command, env, "metrics", "query", "--help").first.start_with?("Usage: tycho-next metrics query"))
+  assert(invoke(command, env, "metrics", "query", "--help").first.start_with?("Usage: tycho metrics query"))
   invalid = [["query", "--project", "bad-\xff".b]] unless Gem.win_platform?
   # Windows Ruby decodes argv bytes lossily to U+FFFD before Ruby sees them,
   # so an invalid UTF-8 value cannot be represented there. POSIX keeps it.

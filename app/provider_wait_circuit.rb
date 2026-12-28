@@ -118,7 +118,7 @@ module TnextProviderCircuitRecovery
       notice = "Automatic recovery could not resume this native session. Review the run before continuing."
     else
       now = Time.now.utc
-      command = %(tycho-next agent send #{record.fetch("key")} "Continue the work" --delay 60)
+      command = %(tycho agent send #{record.fetch("key")} "Continue the work" --delay 60)
       instruction = @prompts.render("sleep_recovery", "command" => command)
       prompt = instruction
       delay = 60
