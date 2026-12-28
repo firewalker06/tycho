@@ -86,7 +86,22 @@ async function checkSettings(page, base, mode, expectedRoot) {
       assert(display.y + display.height <= page.viewportSize().height);
     }
   };
-  for (const name of sections.slice(1)) await jumpTo(name);
+  for (const name of sections.slice(1)) {
+    await jumpTo(name);
+    if (name === "Notifications" && !original) {
+      const panel = page.locator("#settings-push-notifications");
+      const heading = await panel.locator(".push-heading").boundingBox();
+      const status = await panel.locator(".push-notification-status").boundingBox();
+      const button = await panel.locator("[data-enable-push]").boundingBox();
+      assert(Math.abs(status.y - heading.y - heading.height - 12) <= 1);
+      assert.equal(button.height, 44);
+      if (page.viewportSize().width === 390) {
+        assert(Math.abs(button.y - status.y - status.height - 12) <= 1);
+      } else {
+        assert(Math.abs(button.y + button.height / 2 - status.y - status.height / 2) <= 1);
+      }
+    }
+  }
   const logs = page.getByText("Logs and storage", { exact: true });
   await logs.click();
   const disclosure = logs.locator("..");
