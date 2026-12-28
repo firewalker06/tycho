@@ -8,7 +8,7 @@ require_relative "runtime_config"
 
 module TnextCliSettings
   HELP = <<~TEXT
-    Usage: tycho-next settings export --json
+    Usage: tycho settings export --json
     Print portable local settings and required credential names to stdout.
     Required names include environment variables and peer:KEY for saved peer tokens.
     The export omits credential values, commands, prompts and push subscriptions.

@@ -6,14 +6,16 @@ require_relative "cli_harness_list"
 require_relative "backdrop_library"
 require_relative "backup"
 require_relative "agent_runs"
+require_relative "web_daemon"
 
 module TnextCLI
   HELP_HEADER = <<~TEXT
-    Usage: tycho-next [command]
+    Usage: tycho [command]
       (no arguments)                         Start the web host in the foreground
       -h, --help                             Show this help
       -v, --version                          Show the build version
-      serve [--host HOST] [--port PORT]      Start the web host in the foreground
+      serve [--daemon] [--host HOST] [--port PORT]
+                                             Start the web host, optionally in the background
       serve restart [--server KEY] [--json]  Request a host restart
       update [--server KEY] [--json]         Request an update and restart
       doctor [--server KEY] [--json]         Check host connectivity and setup
@@ -21,15 +23,16 @@ module TnextCLI
       appearance images                      Manage shared backdrop images
   TEXT
   SERVE_HELP = <<~TEXT
-    Usage: tycho-next serve [--host HOST] [--port PORT]
-           tycho-next serve restart [--server KEY] [--json]
-    The web host runs in the foreground. Use a service manager for background operation.
+    Usage: tycho serve [--daemon] [--host HOST] [--port PORT]
+           tycho serve restart [--server KEY] [--json]
+    The web host runs in the foreground by default.
+    Use --daemon to run in the background and enable restart from Settings > Servers.
   TEXT
   IMAGE_COMMANDS = { "list" => "", "upload" => " ID FILE [--name NAME]", "remove" => " ID" }.freeze
   APPEARANCE_HELP = <<~TEXT
-    Usage: tycho-next appearance images list [--server KEY] [--json]
-           tycho-next appearance images upload ID FILE [--name NAME] [--server KEY] [--json]
-           tycho-next appearance images remove ID [--server KEY] [--json]
+    Usage: tycho appearance images list [--server KEY] [--json]
+           tycho appearance images upload ID FILE [--name NAME] [--server KEY] [--json]
+           tycho appearance images remove ID [--server KEY] [--json]
   TEXT
   HELP_FLAGS = %w[-h --help].freeze
   VALUE_OPTIONS = { "--host" => "HOST", "--port" => "PORT", "--server" => "KEY", "--name" => "NAME",
@@ -39,7 +42,6 @@ module TnextCLI
                     "--path" => "PATH", "--config" => "PATH" }.freeze
   FLAG_OPTIONS = %w[--json --daemon --run --root --archived --include-archived --handoff --dry-run
                     --discover --minimal --verify-only].freeze
-  BACKGROUND_UNAVAILABLE = "Background startup is unavailable. Run tycho-next serve under a service manager."
 
   class UsageError < StandardError; end
 
@@ -60,7 +62,7 @@ module TnextCLI
     return puts(TnextRuntimeConfig.version) if args == ["--version"] || args == ["-v"]
 
     handler = COMMANDS[args[0]]
-    raise UsageError, "Unknown command or option. Use tycho-next --help." unless handler
+    raise UsageError, "Unknown command or option. Use tycho --help." unless handler
 
     handler.call(args.drop(1))
   rescue UsageError => error
@@ -71,10 +73,9 @@ module TnextCLI
 
   def self.serve(args)
     return puts(SERVE_HELP) if args.length == 1 && HELP_FLAGS.include?(args[0])
-    raise UsageError, BACKGROUND_UNAVAILABLE if args[0] == "daemon"
+    raise UsageError, "Use tycho serve --daemon to run in the background." if args[0] == "daemon"
 
     options = parse(args, %w[--host --port --daemon])
-    raise UsageError, BACKGROUND_UNAVAILABLE if options.key?("--daemon")
     if options["--host"] && !TnextRuntimeConfig.valid_host?(options["--host"])
       raise UsageError, "--host must be a hostname or an IP address."
     end
@@ -83,13 +84,20 @@ module TnextCLI
     end
     ENV["TYCHO_HOST"] = options["--host"] if options["--host"]
     ENV["TYCHO_PORT"] = options["--port"] if options["--port"]
-    TnextHost.run(TnextRuntimeConfig.state_dir, ENV.fetch("TYCHO_PORT", TnextRuntimeConfig::DEFAULT_PORT),
-                  ENV["TYCHO_TOKEN_FILE"].to_s, ENV["TYCHO_CODEX"].to_s)
+    state_dir = TnextRuntimeConfig.state_dir
+    return TnextWebDaemon.start(state_dir, TnextHost.worker_command) if options.key?("--daemon")
+
+    start_host(state_dir)
+  end
+
+  def self.start_host(state_dir, ready_path = nil)
+    TnextHost.run(state_dir, ENV.fetch("TYCHO_PORT", TnextRuntimeConfig::DEFAULT_PORT),
+                  ENV["TYCHO_TOKEN_FILE"].to_s, ENV["TYCHO_CODEX"].to_s, ready_path)
     nil
   end
 
   def self.request(action, args)
-    usage = "Usage: tycho-next #{action == 'restart' ? 'serve restart' : action} [--server KEY] [--json]"
+    usage = "Usage: tycho #{action == 'restart' ? 'serve restart' : action} [--server KEY] [--json]"
     return puts(usage) if args.length == 1 && HELP_FLAGS.include?(args[0])
 
     json = args.include?("--json")
@@ -145,7 +153,7 @@ module TnextCLI
     return puts(TnextCliHarnessList::HELP) if args.length == 1 && HELP_FLAGS.include?(args[0])
 
     json = args.include?("--json")
-    raise UsageError, "Use tycho-next harness list. See harness --help." unless listing
+    raise UsageError, "Use tycho harness list. See harness --help." unless listing
 
     args = args.map { |arg| String.new(arg).force_encoding(Encoding::UTF_8) }
     raise UsageError, "Harness list arguments must be valid UTF-8." unless args.all?(&:valid_encoding?)
@@ -176,10 +184,10 @@ module TnextCLI
     json = json_requested?(args)
     action = args[1]
     unless args[0] == "images" && IMAGE_COMMANDS.key?(action)
-      raise UsageError, "Unknown appearance command. Use tycho-next appearance --help."
+      raise UsageError, "Unknown appearance command. Use tycho appearance --help."
     end
 
-    usage = "tycho-next appearance images #{action}#{IMAGE_COMMANDS.fetch(action)} [--server KEY] [--json]"
+    usage = "tycho appearance images #{action}#{IMAGE_COMMANDS.fetch(action)} [--server KEY] [--json]"
     arguments = args.drop(2)
     return puts("Usage: #{usage}") if arguments.size == 1 && HELP_FLAGS.include?(arguments[0])
 
@@ -306,7 +314,7 @@ TnextCLI.register("serve", nil) do |args|
   args[0] == "restart" ? TnextCLI.request("restart", args.drop(1)) : TnextCLI.serve(args)
 end
 TnextCLI.register("restart", nil) do |args|
-  warn "tycho-next restart is deprecated. Use tycho-next serve restart."
+  warn "tycho restart is deprecated. Use tycho serve restart."
   TnextCLI.request("restart", args)
 end
 TnextCLI.register("update", nil) { |args| TnextCLI.request("update", args) }
@@ -317,7 +325,7 @@ TnextCLI.register("appearance", nil) { |args| TnextCLI.appearance(args) }
 require_relative "cli_commands"
 
 TnextCLI.register("backup COMMAND", "Create a backup or verify it before restore") do |args|
-  usage = "Usage: tycho-next backup create|verify DIRECTORY\n       tycho-next backup restore --verify-only DIRECTORY"
+  usage = "Usage: tycho backup create|verify DIRECTORY\n       tycho backup restore --verify-only DIRECTORY"
   next puts(usage) if args.length == 1 && TnextCLI::HELP_FLAGS.include?(args.first)
 
   action = args.first

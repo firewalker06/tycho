@@ -27,7 +27,7 @@ def check_arguments(command)
   env = ENV.slice("PATH", "SystemRoot", "WINDIR")
   assert(invoke(command, env, "--help").first.include?("server --help"))
   %w[login logout status verify].each do |action|
-    assert(invoke(command, env, "server", action, "--help").first.start_with?("Usage: tycho-next server #{action}"))
+    assert(invoke(command, env, "server", action, "--help").first.start_with?("Usage: tycho server #{action}"))
   end
   [%w[login], %w[logout], %w[verify local], %w[status first second], %w[unknown], %w[verify ../first],
    %w[login first --token secret], %w[login first --no-verify], %w[migrate --all], %w[status --server first],

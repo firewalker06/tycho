@@ -39,7 +39,7 @@ module TnextAgentCLI
       raise TnextCLI::UsageError, "Tycho Next has no agent store backup or restore commands."
     end
     spec = OPTIONS[action]
-    raise TnextCLI::UsageError, "Unknown agent command. Use tycho-next agent --help." unless spec
+    raise TnextCLI::UsageError, "Unknown agent command. Use tycho agent --help." unless spec
     if arguments.length == 1 && TnextCLI::HELP_FLAGS.include?(arguments[0])
       puts "Usage: #{usage(action, spec)}"
       puts "  --minimal  Request a brief reply for this prompt." if spec[3].include?("--minimal")
@@ -79,7 +79,7 @@ module TnextAgentCLI
   end
 
   def self.usage(action, spec)
-    "tycho-next agent #{action} #{spec[0]} #{COMMON}"
+    "tycho agent #{action} #{spec[0]} #{COMMON}"
   end
 
   def self.help(prefix = "")
@@ -90,7 +90,7 @@ module TnextAgentCLI
 
   def self.agent_key(value)
     unless value.ascii_only? && value.match?(TnextAgentRuns::KEY)
-      raise TnextCLI::UsageError, "Use an agent key from tycho-next agent list."
+      raise TnextCLI::UsageError, "Use an agent key from tycho agent list."
     end
 
     value
@@ -213,7 +213,7 @@ module TnextAgentCLI
     end
     raise TnextCliClient::Error, "This agent is already running." if current["running"]
     if current["status"] != "idle" && !current["answer_saved"]
-      raise TnextCliClient::Error, "This agent has already run. Use tycho-next agent send with a new message."
+      raise TnextCliClient::Error, "This agent has already run. Use tycho agent send with a new message."
     end
 
     write(client, "POST", path + "/start", body)

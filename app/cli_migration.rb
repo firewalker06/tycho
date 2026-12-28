@@ -2,38 +2,37 @@
 
 module TnextCliMigration
   HELP = <<~TEXT
-    Usage: tycho-next migration report --config PATH [--json]
+    Usage: tycho migration report --config PATH [--json]
     Read a legacy hq.yml locally. List command changes and counts of data to transfer manually.
     The report excludes configuration values. Reading YAML requires Ruby on PATH.
   TEXT
 
   COMMANDS = {
-    "tycho serve daemon" => "Run tycho-next serve under a service manager",
-    "tycho serve --daemon" => "Run tycho-next serve under a service manager",
-    "tycho restart" => "tycho-next serve restart",
+    "tycho serve daemon" => "tycho serve --daemon",
+    "tycho restart" => "tycho serve restart",
     "tycho debug claude" => "Settings > Automation > Claude Code > Check authentication",
     "tycho doctor --claude" => "Settings > Automation > Claude Code > Check authentication",
     "tycho debug claude --run-agent" => nil,
     "tycho doctor --claude --run-agent" => nil,
-    "tycho server login KEY --no-verify" => "tycho-next server login KEY with verification",
-    "tycho server migrate" => "Add each server in Settings > Servers and use tycho-next server login KEY",
+    "tycho server login KEY --no-verify" => "tycho server login KEY with verification",
+    "tycho server migrate" => "Add each server in Settings > Servers and use tycho server login KEY",
     "tycho project create PROJECT_KEY --pr-url" => "Add the PR URL on the agent's Review page",
     "tycho project create PROJECT_KEY --response-style" => "Set the global response style or use the agent's response-style settings",
     "tycho project create PROJECT_KEY --hidden" => "Change visibility in Settings > Hidden projects",
     "tycho project update PROJECT_KEY --pr-url" => "Add the PR URL on the agent's Review page",
     "tycho project update PROJECT_KEY --response-style" => "Set the global response style or use the agent's response-style settings",
     "tycho project update PROJECT_KEY --hidden" => "Change visibility in Settings > Hidden projects",
-    "tycho agent logs AGENT_KEY" => "tycho-next agent logs AGENT_KEY reads Conversation by default",
+    "tycho agent logs AGENT_KEY" => "tycho agent logs AGENT_KEY reads Conversation by default",
     "tycho agent logs AGENT_KEY --type raw" => nil,
     "tycho agent logs AGENT_KEY --follow" => "Open Conversation for live activity",
     "tycho agent finalize" => "The host completes runs automatically",
     "tycho agent store backups" => nil,
     "tycho agent store restore" => nil,
-    "tycho schedule daemon" => "tycho-next schedule daemon start or tycho-next schedule daemon stop",
+    "tycho schedule daemon" => "tycho schedule daemon start or tycho schedule daemon stop",
     "tycho schedule daemon --once" => nil,
-    "tycho schedule reload" => "tycho-next schedule restart",
+    "tycho schedule reload" => "tycho schedule restart",
     "tycho queue-work cleanup-migrations" => nil,
-    "tycho metrics backfill" => "tycho-next metrics query"
+    "tycho metrics backfill" => "tycho metrics query"
   }.freeze
 
   TRANSFERS = {
@@ -41,7 +40,7 @@ module TnextCliMigration
     "projects" => "Add projects and check their settings and templates",
     "custom_harnesses" => "Configure custom harnesses in Settings > Automation",
     "harness_catalogs" => "Copy supported model and effort suggestions in Settings > Automation",
-    "remote_servers" => "Add peers in Settings > Servers and verify credentials with tycho-next server login KEY",
+    "remote_servers" => "Add peers in Settings > Servers and verify credentials with tycho server login KEY",
     "managed_prompts" => "Review and copy custom prompts",
     "session_loops" => "Set session loop defaults",
     "quick_agent" => "Select the default Quick Agent project"

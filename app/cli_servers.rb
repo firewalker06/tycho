@@ -5,10 +5,10 @@ require_relative "cli_client"
 module TnextCliServers
   COMMANDS = { "login" => "KEY", "logout" => "KEY", "status" => "[KEY]", "verify" => "KEY" }.freeze
   HELP = <<~TEXT
-    Usage: tycho-next server login KEY [--json]
-           tycho-next server logout KEY [--json]
-           tycho-next server status [KEY] [--json]
-           tycho-next server verify KEY [--json]
+    Usage: tycho server login KEY [--json]
+           tycho server logout KEY [--json]
+           tycho server status [KEY] [--json]
+           tycho server verify KEY [--json]
     Run against the local host. Login reads a token from standard input and verifies it before saving.
   TEXT
 
@@ -23,7 +23,7 @@ module TnextCliServers
     syntax = COMMANDS[action]
     raise TnextCLI::UsageError, "Unknown server command. Use server --help." unless syntax
 
-    usage = "Usage: tycho-next server #{action} #{syntax} [--json]"
+    usage = "Usage: tycho server #{action} #{syntax} [--json]"
     return puts(usage) if arguments.size == 1 && TnextCLI::HELP_FLAGS.include?(arguments[0])
     if action == "login" && arguments.include?("--no-verify")
       raise TnextCLI::UsageError, "Login requires verification. Run server login KEY when the peer is available."

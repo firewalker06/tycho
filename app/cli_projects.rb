@@ -13,7 +13,7 @@ module TnextCliProjects
   COMMANDS = %w[create list show update archive].freeze
   ARCHIVE_WAIT = 30
   HELP = <<~TEXT
-    Usage: tycho-next project COMMAND
+    Usage: tycho project COMMAND
       create PROJECT_KEY [--path PATH] [project options]
       list
       show PROJECT_KEY
@@ -29,7 +29,7 @@ module TnextCliProjects
     return puts(HELP) if args.length == 1 && TnextCLI::HELP_FLAGS.include?(args[0])
 
     action = args[0]
-    raise TnextCLI::UsageError, "Choose create, list, show, update, or archive. Use tycho-next project --help." unless COMMANDS.include?(action)
+    raise TnextCLI::UsageError, "Choose create, list, show, update, or archive. Use tycho project --help." unless COMMANDS.include?(action)
     return puts(usage(action)) if args.length == 2 && TnextCLI::HELP_FLAGS.include?(args[1])
 
     fields = %w[create update].include?(action) ? OPTIONS : {}
@@ -47,7 +47,7 @@ module TnextCliProjects
     options.each_key { |option| options[option] = utf8(options[option]) unless option == "--server" }
     fields = project_fields(options)
     if action == "update" && fields.empty?
-      raise TnextCLI::UsageError, "No fields to update. Use tycho-next project update --help."
+      raise TnextCLI::UsageError, "No fields to update. Use tycho project update --help."
     end
     client = TnextCliClient.new(server)
     path = "/projects"
@@ -86,7 +86,7 @@ module TnextCliProjects
   end
 
   def self.usage(action)
-    command = "Usage: tycho-next project #{action}"
+    command = "Usage: tycho project #{action}"
     command += " PROJECT_KEY" unless action == "list"
     command += " [--path PATH]" if action == "create"
     command += " [--name NAME] [--group GROUP] [--harness HARNESS | --agent HARNESS]" \

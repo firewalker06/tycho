@@ -2,17 +2,17 @@
 
 module TnextCLI
   MEMORY_HELP = <<~TEXT
-    Usage: tycho-next memory COMMAND
+    Usage: tycho memory COMMAND
       handoffs [--server KEY] [--json]       Export successful Second Brain handoffs
     Use COMMAND --help for options.
   TEXT
-  MEMORY_HANDOFFS_HELP = "Usage: tycho-next memory handoffs [--server KEY] [--json]"
+  MEMORY_HANDOFFS_HELP = "Usage: tycho memory handoffs [--server KEY] [--json]"
 
   def self.memory(args)
     return puts(MEMORY_HELP) if args.empty? || (args.length == 1 && HELP_FLAGS.include?(args[0]))
 
     json = args.include?("--json")
-    raise UsageError, "Unknown memory command. Use tycho-next memory --help." unless args[0] == "handoffs"
+    raise UsageError, "Unknown memory command. Use tycho memory --help." unless args[0] == "handoffs"
 
     arguments = args.drop(1)
     return puts(MEMORY_HANDOFFS_HELP) if arguments.length == 1 && HELP_FLAGS.include?(arguments[0])

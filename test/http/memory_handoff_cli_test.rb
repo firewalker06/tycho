@@ -108,7 +108,7 @@ class MemoryHandoffCliFixture
     assert(out.include?("handoffs"), out)
     equal("", err)
     out, err = invoke("handoffs", "--help", env: env)
-    assert(out.start_with?("Usage: tycho-next memory handoffs"))
+    assert(out.start_with?("Usage: tycho memory handoffs"))
     equal("", err)
     assert(json("bogus", env: env, status: 64).fetch("error").include?("Unknown memory command"))
     assert(json("handoffs", "extra", env: env, status: 64).fetch("error").include?("Unexpected argument"))

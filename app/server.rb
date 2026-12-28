@@ -64,7 +64,7 @@ module TnextHost
     end
   end
 
-  def self.run(state_dir, port, token_file, codex_path)
+  def self.run(state_dir, port, token_file, codex_path, ready_path = nil)
     abort "TYCHO_PORT must be an integer between 0 and 65535" unless TnextRuntimeConfig.valid_port?(port)
 
     path = File.join(state_dir, "catalog.json")
@@ -100,13 +100,14 @@ module TnextHost
     rescue TnextProjectCatalog::InvalidData, TnextScheduleStore::Error
       # Leave incomplete dispatches available for recovery when state is readable.
     end
-    puts "Tycho Next listening on #{address.server_origin}"
     warning = address.warning
     access = digest.empty? && !warning ? "anonymous loopback" : address.auth_status
-    puts "Access: #{access}"
-    puts "Remote UI available at #{address.ui_url}"
+    message = "Tycho Next listening on #{address.server_origin}\nAccess: #{access}\nRemote UI available at #{address.ui_url}"
+    puts message
+    puts "Server PID: #{Process.pid}"
     warn warning if warning
     $stdout.flush
+    TnextAgentRunPlatform.replace(ready_path, [message, warning].compact.join("\n")) if ready_path
     next_queue_check = 0
     next_push_check = 0
     loop do
@@ -592,7 +593,9 @@ end
 
 state_dir = ENV["TYCHO_STATE_DIR"].to_s
 codex_path = ENV["TYCHO_CODEX"].to_s
-if ARGV[0] == "--agent-run-worker"
+if ARGV[0] == "--web-daemon"
+  TnextCLI.start_host(TnextRuntimeConfig.state_dir, TnextWebDaemon.ready_path(state_dir, ARGV.fetch(1)))
+elsif ARGV[0] == "--agent-run-worker"
   TnextAgentRuns.new(state_dir, codex_path, TnextHost.worker_command).work(ARGV.fetch(1), ARGV.fetch(2), ARGV[3])
 elsif ARGV[0] == "--pi-rpc-worker"
   exit TnextPiRpcWorker.run(ARGV.fetch(1), ARGV.drop(2))

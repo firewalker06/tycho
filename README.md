@@ -25,7 +25,7 @@ before you restart it.
 ```sh
 mkdir -p "$HOME/.local/share/tycho-next"
 chmod 700 "$HOME/.local/share/tycho-next"
-TYCHO_STATE_DIR="$HOME/.local/share/tycho-next" bin/tycho-next
+TYCHO_STATE_DIR="$HOME/.local/share/tycho-next" bin/tycho
 ```
 
 Open the URL that the host prints. The default address is `127.0.0.1` and the
@@ -38,7 +38,17 @@ a private token file. In the browser, enter the token in **Remote token** and
 select **Save**. For access from another device, use a private token and an
 HTTPS proxy.
 
-Press Ctrl+C to stop the host. Use the same state directory on the next start
+Press Ctrl+C to stop the foreground host. To start the host in the background, run
+
+```sh
+TYCHO_STATE_DIR="$HOME/.local/share/tycho-next" bin/tycho serve --daemon
+```
+
+In **Settings > Servers**, open **Host actions** and select **Restart server**.
+Confirm the restart. The browser reconnects on the same port.
+See [Background startup](docs/CLI.md#background-startup) for logs and how to stop the daemon.
+
+Use the same state directory on the next start
 to keep projects, agent history, schedules, and settings. The [local state guide](docs/LOCAL_STATE.md)
 covers SQLite requirements, backups, and restore.
 

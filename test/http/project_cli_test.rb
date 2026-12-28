@@ -42,7 +42,7 @@ def check_usage(command)
   env = ENV.slice("PATH", "SystemRoot", "WINDIR")
   assert(invoke(command, "--help", env: env).first.include?("archive PROJECT_KEY"))
   %w[create list show update archive].each do |action|
-    assert(invoke(command, action, "-h", env: env).first.start_with?("Usage: tycho-next project #{action}"))
+    assert(invoke(command, action, "-h", env: env).first.start_with?("Usage: tycho project #{action}"))
   end
   [[], %w[other], %w[show], %w[show one two], %w[show ../other], %w[show ..], %w[list key],
    %w[list --server ../other], %w[archive key --remove-data], %w[update key], %w[update key --path /other],
