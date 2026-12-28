@@ -15,7 +15,7 @@ marker = {
   "source" => "https://github.com/firewalker06/tycho/tree/main/lib/hq/skill_assets",
   "version" => "2026.11.28.1", "files" => { "SKILL.md" => digest }
 }
-equal("installed", TnextSkills.marker_state(marker, source, digest).first)
+equal(["installed", nil, marker], TnextSkills.marker_state(marker, source, digest))
 equal("conflict", TnextSkills.marker_state(marker, source, "edited").first)
 { "owner" => "other", "skill" => "other", "schema_version" => 2, "version" => "other",
   "source" => "unknown", "files" => { "SKILL.md" => digest, "extra" => digest } }.each do |key, value|

@@ -186,7 +186,7 @@ module TnextSkills
       return invalid unless ENV["TYCHO_SKILL_SOURCE_MANIFEST"].to_s.empty? && marker["source"] == TYCHO_SOURCE &&
                             TYCHO_RELEASES[marker["version"]] == digest
 
-      return ["installed", "Managed by Tycho (#{marker['version']}).", marker]
+      return ["installed", nil, marker]
     end
 
     current = digest == item["sha256"] && marker["version"] == item["version"]
@@ -207,6 +207,7 @@ module TnextSkills
     state, detail, shared = installed_state(path, base, item)
     origin = shared || item
     skill = { "name" => item["name"], "path" => path, "status" => state, "error" => detail }
+    detail = "Managed by Tycho (#{shared['version']})." if shared
     row.merge("status" => state, "skills" => [skill], "source" => origin["source"], "version" => origin["version"],
               "actions" => { "install" => state == "missing", "update" => state == "outdated" }, "detail" => detail)
   rescue TnextSkills::Error => error
