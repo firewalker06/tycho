@@ -361,7 +361,9 @@ def host_arguments(interface, extra, mode, ruby, entry, binary, codex)
 end
 
 def run_parallel_offline(rows, source, ruby, entry, codex, temporary, workers)
-  priority = %w[http/agent_cli_test.rb http/runtime_cli_test.rb]
+  priority = %w[http/agent_cli_test.rb http/runtime_cli_test.rb http/project_cli_test.rb
+                http/queue_cli_test.rb http/metrics_cli_test.rb http/server_cli_test.rb
+                http/backup_cli.cjs http/host_runtime_test.rb]
   ordered = rows.sort_by { |row| priority.index(row[2]) || priority.size }
   jobs = ordered.each_with_index.flat_map do |row, index|
     group, _, fixture, interface, extra, variables = row

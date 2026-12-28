@@ -83,7 +83,8 @@ memory or a test times out. Use `TEST_WORKERS=1` for the original serial order.
 
 With two or more workers, the runtime check starts alongside the offline suite.
 The offline suite reserves half the workers, rounded down. The browser suite
-uses the rest as soon as capacity is available. The exported Ruby checks use
+uses the rest as soon as capacity is available. The offline suite runs the
+checkout tests in parallel before it exports the host. The exported Ruby checks use
 separate home and temporary directories. The runtime CLI cases run in four
 groups. The browser runner schedules each parity fixture separately and checks
 the desktop and phone draft scenarios independently.
