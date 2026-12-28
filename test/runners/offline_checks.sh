@@ -16,5 +16,6 @@ ruby test/http/lifecycle.rb --observe > "$evidence/lifecycle.jsonl"
 ruby test/unit/delegation_report_view_test.rb
 ruby test/unit/summary_attachment_numbers_test.rb
 ruby test/unit/tycho_launcher_test.rb
+ruby test/unit/skills_test.rb
 ruby test/unit/appearance_photo_credits_test.rb
 ruby test/runners/host_checks.rb --evidence "$evidence/host" "$@"

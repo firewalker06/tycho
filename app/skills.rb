@@ -25,16 +25,41 @@ module TnextSkills
   MARKER = ".tycho-owned.json"
   SKILL = "SKILL.md"
   NAME = /\A[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}\z/
+  # Pin the release from Tycho's lib/hq/skill_assets.json. Next must never
+  # offer to overwrite this shared installation with its own bundle.
+  TYCHO_SOURCE = "https://github.com/firewalker06/tycho/tree/main/lib/hq/skill_assets"
+  TYCHO_RELEASES = {
+    "2026.11.28.1" => "398798a02effca3337f085c6176fb7e3a28e407391bd55a941e717e5cce21b03"
+  }.freeze
   BUNDLED = <<~TEXT
     ---
     name: tycho
-    description: Work on the current task in Tycho Remote.
+    description: Manage Tycho Next projects, agents, Focus, queues and schedules.
     ---
 
-    Use the current conversation and project workspace to do the task. Ask for
-    missing information through a structured inquiry when the harness supports
-    it. Report the result in the run summary. Publish files the operator needs
-    as attachments with paths in the workspace.
+    # Tycho Next CLI
+
+    Use the host's TYCHO_EXECUTABLE when set. Otherwise use tycho from the
+    Tycho Next installation. Check --version and doctor --json before making
+    changes. Keep the host's credentials private. Use --server KEY to select
+    a connected server on commands that support it.
+
+    - Find projects with tycho project list --json and tycho project show KEY.
+    - Check tycho agent status KEY --json and tycho agent focus KEY --json.
+      Read Focus again before writing. Preserve unrelated items and use
+      tycho agent focus KEY --file PATH --revision N with the latest revision.
+    - Create an agent with tycho agent create PROJECT PROMPT. Use --run to
+      start it and --parent-agent KEY for delegated work. Use tycho agent
+      send KEY MESSAGE for a follow-up. Read tycho agent logs KEY for the
+      conversation or add --type system for events.
+    - Use tycho queue KEY --json to claim pending work. Process the entire
+      batch. Follow the batch instructions for tycho queue-work complete.
+      Reading a queue does not complete the work.
+    - Attach a review with tycho agent pr-diff add KEY URL. Use tycho
+      schedule list to see schedules and tycho schedule restart to restart
+      the scheduler. Use tycho serve restart for the web host.
+    - Use --help on a command for options. Report results in the run summary
+      and publish requested files as attachments.
   TEXT
 
   class Error < StandardError
@@ -94,7 +119,7 @@ module TnextSkills
   def self.source
     manifest = ENV["TYCHO_SKILL_SOURCE_MANIFEST"].to_s
     if manifest.empty?
-      return { "name" => "tycho", "source" => "Bundled with Tycho Next", "version" => "1",
+      return { "name" => "tycho", "source" => "Bundled with Tycho Next", "version" => "2",
                "content" => BUNDLED, "sha256" => Digest::SHA256.hexdigest(BUNDLED) }
     end
 
@@ -132,25 +157,40 @@ module TnextSkills
       return ["conflict", "A skill already uses this name. Move it before installing."]
     end
 
-    marker = JSON.parse(File.binread(marker_path, 16 * 1024))
-    if !marker.is_a?(Hash) || marker["owner"] != "tycho" || marker["skill"] != item["name"] ||
-       marker["source"] != item["source"] || marker["schema_version"] != 1
-      return ["conflict", "The Tycho ownership marker is invalid."]
-    end
-    files = marker["files"]
-    if Dir.children(directory).sort != [MARKER, SKILL] || !files.is_a?(Hash) ||
-       files[SKILL] != Digest::SHA256.file(skill_path).hexdigest
+    if Dir.children(directory).sort != [MARKER, SKILL]
       return ["conflict", "This skill has local changes. Move it before updating."]
     end
+    return ["conflict", "The Tycho ownership marker is invalid."] if File.size(marker_path) > 16 * 1024
 
-    current = files[SKILL] == item["sha256"] && marker["version"] == item["version"]
-    [current ? "installed" : "outdated", nil]
+    marker = JSON.parse(File.binread(marker_path, 16 * 1024))
+    marker_state(marker, item, Digest::SHA256.file(skill_path).hexdigest)
   rescue Errno::ENOENT
     ["conflict", "A skill already uses this name. Move it before installing."]
   rescue JSON::ParserError
     ["conflict", "The Tycho ownership marker is invalid."]
   rescue TnextSkills::Error => error
     ["conflict", error.message]
+  end
+
+  def self.marker_state(marker, item, digest)
+    invalid = ["conflict", "The Tycho ownership marker is invalid."]
+    unless marker.is_a?(Hash) && marker["owner"] == "tycho" && marker["skill"] == item["name"] &&
+           marker["schema_version"] == 1 && marker["files"].is_a?(Hash)
+      return invalid
+    end
+    if marker["files"] != { SKILL => digest }
+      return ["conflict", "This skill has local changes. Move it before updating."]
+    end
+
+    if marker["source"] != item["source"]
+      return invalid unless ENV["TYCHO_SKILL_SOURCE_MANIFEST"].to_s.empty? && marker["source"] == TYCHO_SOURCE &&
+                            TYCHO_RELEASES[marker["version"]] == digest
+
+      return ["installed", nil, marker]
+    end
+
+    current = digest == item["sha256"] && marker["version"] == item["version"]
+    [current ? "installed" : "outdated", nil]
   end
 
   def self.status(profile, adapter, label, base = home)
@@ -164,9 +204,11 @@ module TnextSkills
     row["target_path"] = target
     item = source
     path = File.join(target, item["name"])
-    state, detail = installed_state(path, base, item)
+    state, detail, shared = installed_state(path, base, item)
+    origin = shared || item
     skill = { "name" => item["name"], "path" => path, "status" => state, "error" => detail }
-    row.merge("status" => state, "skills" => [skill], "source" => item["source"], "version" => item["version"],
+    detail = "Managed by Tycho (#{shared['version']})." if shared
+    row.merge("status" => state, "skills" => [skill], "source" => origin["source"], "version" => origin["version"],
               "actions" => { "install" => state == "missing", "update" => state == "outdated" }, "detail" => detail)
   rescue TnextSkills::Error => error
     row.merge("status" => "error", "detail" => error.message)
