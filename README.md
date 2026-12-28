@@ -28,6 +28,10 @@ chmod 700 "$HOME/.local/share/tycho-next"
 TYCHO_STATE_DIR="$HOME/.local/share/tycho-next" bin/tycho
 ```
 
+To save these settings, put `TYCHO_STATE_DIR=/absolute/path/to/state` in
+`.env` at the root of this checkout. Use the full path to your private directory.
+Then run `bin/tycho` or `bin/tycho serve --daemon`. See [Local environment settings](docs/CLI.md#local-environment-settings).
+
 Open the URL that the host prints. The default address is `127.0.0.1` and the
 default port is `7583`. Set `TYCHO_PORT` to change the port. For a temporary
 test, set `TYCHO_PORT=0` to use a free port.

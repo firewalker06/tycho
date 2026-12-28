@@ -7,6 +7,7 @@ require_relative "backdrop_library"
 require_relative "backup"
 require_relative "agent_runs"
 require_relative "web_daemon"
+require_relative "dotenv"
 
 module TnextCLI
   HELP_HEADER = <<~TEXT
@@ -57,6 +58,7 @@ module TnextCLI
   end
 
   def self.run(args)
+    TnextDotenv.load(File.join(File.dirname(TnextHost.native_entry), ".env")) if RUBY_ENGINE == "spinel"
     return serve([]) if args.empty?
     return puts(HELP_HEADER, COMMAND_HELP) if args.length == 1 && HELP_FLAGS.include?(args[0])
     return puts(TnextRuntimeConfig.version) if args == ["--version"] || args == ["-v"]

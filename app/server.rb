@@ -146,13 +146,26 @@ module TnextHost
     nil
   end
 
+  def self.native_entry
+    # A PATH launch can leave only the program name in $0.
+    return File.realpath($0) unless File.basename($0) == $0
+
+    ENV["PATH"].to_s.split(File::PATH_SEPARATOR).each do |directory|
+      next if directory.empty?
+
+      path = File.join(directory, $0)
+      path += ".exe" if TnextProcessGroup.windows? && File.extname(path).empty?
+      return File.realpath(path) if File.file?(path) && File.executable?(path)
+    end
+    abort "Cannot locate the Tycho executable. Run it with its full path."
+  end
+
   def self.worker_command
-    entry = File.expand_path($0)
     if RUBY_ENGINE == "spinel"
-      [entry]
+      [native_entry]
     else
       require "rbconfig"
-      [RbConfig.ruby, entry]
+      [RbConfig.ruby, File.expand_path($0)]
     end
   end
 

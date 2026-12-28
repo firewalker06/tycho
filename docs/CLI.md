@@ -30,6 +30,30 @@ points. See the [command guides](commands/) for separately documented commands.
 | `tycho metrics query` | Reads run usage recorded during managed runs. See [Usage metrics](#usage-metrics). |
 | `tycho metrics backfill` | Retired. See [Usage metrics](#usage-metrics). |
 
+## Local environment settings
+
+`bin/tycho` reads `.env` from the root of its checkout. A compiled CLI reads
+`.env` beside the executable. The CLI ignores files in unrelated working
+directories. Direct calls to `ruby app/server.rb` use the process environment.
+
+For example, create a private directory for state and use its full path in `.env`.
+
+```dotenv
+TYCHO_STATE_DIR="/absolute/path/to/private state"
+TYCHO_HOST=127.0.0.1
+TYCHO_PORT=7583
+```
+
+Use one assignment per line. Single quotes, double quotes, an optional `export`
+prefix and comments are supported. Values are literal. Use full paths because
+the CLI does not expand `~`, `$HOME` or shell commands. The last assignment
+for a name wins. Shell variables take precedence, even when empty. The
+`--host` and `--port` flags take precedence over both.
+
+Keep `.env` private and out of Git. Run `bin/tycho serve --daemon` and then
+`bin/tycho doctor` to check the connection. A web restart inherits the
+running host's settings. Stop the host and start it again to apply file changes.
+
 ## Background startup
 
 Set `TYCHO_STATE_DIR` to an existing private directory. Run `bin/tycho serve --daemon`
