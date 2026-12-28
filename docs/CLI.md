@@ -10,7 +10,7 @@ points. See the [command guides](commands/) for separately documented commands.
 | --- | --- |
 | `tycho` | Starts the web host in the foreground. Open the URL printed by the host. The terminal UI is retired in Tycho Next. |
 | `tycho --help`, `tycho -h` | Shows the supported runtime commands on stdout. Each command also accepts `--help` and `-h`. |
-| `tycho --version`, `tycho -v` | Prints `TYCHO_VERSION` or `Tycho Next Alpha`. The host reports the same value in its metadata. |
+| `tycho --version`, `tycho -v` | Prints the short Git commit ID of the Tycho checkout by default. Set `TYCHO_VERSION` to override it. |
 | `tycho serve` | Starts the web host in the foreground. `--host HOST` and `--port PORT` override the startup environment for this process and its replacements. |
 | `tycho serve --daemon` | Starts the web host in the background. Accepts the same host and port options. Use the flag in place of `tycho serve daemon`. |
 | `tycho serve restart` | Requests a restart through the running host. The daemon enables restart by default. For a foreground host, set `TYCHO_ALLOW_RESTART=1` at startup. |
@@ -53,6 +53,14 @@ for a name wins. Shell variables take precedence, even when empty. The
 Keep `.env` private and out of Git. Run `bin/tycho serve --daemon` and then
 `bin/tycho doctor` to check the connection. A web restart inherits the
 running host's settings. Stop the host and start it again to apply file changes.
+
+`TYCHO_VERSION` is optional. If it is unset or empty, the CLI reads the current
+Git HEAD of the Tycho checkout and prints at least eight characters of the
+commit ID. The host reads it at startup. Restart the host to show a new commit
+in **Settings > Servers**. For a compiled CLI, the checkout root is the executable
+directory or its parent if the directory is named `bin`. A source export without
+`.git` can provide the full commit ID in `.source-commit`. If no revision is
+available, the version is `Tycho Next Alpha`.
 
 ## Background startup
 
@@ -608,7 +616,7 @@ reference. [Current Tycho source](https://github.com/firewalker06/tycho/commit/5
 | Invocation | Tycho 0.17.0 | Tycho Next |
 | --- | --- | --- |
 | `--help` or `-h` | Exit 0. Usage on stderr. | Exit 0. Usage on stdout. |
-| `--version` or `-v` | Exit 0. `Tycho 0.17.0` on stdout. | Exit 0. The configured build version on stdout. The source fallback is `Tycho Next Alpha`. |
+| `--version` or `-v` | Exit 0. `Tycho 0.17.0` on stdout. | Exit 0. The short Git commit ID or the [configured version](#local-environment-settings) on stdout. |
 | `serve --port bad` | Exit 1. Argument error on stderr. | Exit 64. Port validation message on stderr. |
 | `serve restart --json extra` | Exit 1. JSON error on stdout. | Exit 64. JSON error on stdout. |
 | `serve restart --json` with an enabled local host | Exit 0. JSON with `restarted: true` and `detail`. | Exit 0. JSON with `restarting: true`. The host accepted the request. |

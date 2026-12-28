@@ -166,11 +166,13 @@ def verify_arguments(command)
    %w[appearance images list], %w[appearance images upload], %w[appearance images remove]].each do |args|
     assert(invoke(command, *args, "--help", env: env).first.start_with?("Usage:"))
   end
-  equal(["Tycho Next Alpha\n", ""], invoke(command, "--version", env: env))
+  default_version = invoke(command, "--version", env: env)
+  equal("", default_version.last)
+  assert(default_version.first.match?(/\A(?:Tycho Next Alpha|[0-9a-f]{8,64})\n\z/))
   # Migration check: legacy service settings alone cannot select a state directory.
   Dir.mktmpdir("tycho-legacy-") do |root|
     legacy = env.merge("TNEXT_STATE_DIR" => root, "TNEXT_VERSION" => "Old", "TYCHO_HOME" => root)
-    equal(["Tycho Next Alpha\n", ""], invoke(command, "--version", env: legacy))
+    equal(default_version, invoke(command, "--version", env: legacy))
     assert(json_error(command, "doctor", env: legacy).include?("TYCHO_STATE_DIR"))
     assert(Dir.empty?(root))
   end
@@ -633,7 +635,7 @@ def verify_hosts(command)
       claude = setup.fetch("harnesses").find { |harness| harness["name"] == "claude" }
       equal(nil, claude.fetch("auth_snapshot"))
       equal(true, setup.dig("auth", "required"))
-      equal("Tycho Next Alpha", setup.dig("server", "version"))
+      equal(invoke(command, "--version", env: host.env).first.chomp, setup.dig("server", "version"))
       equal({ "valid" => true, "path" => schema.to_s }, setup.fetch("schema"))
       verify_worker_logs(command, host, local)
       assert((host.state / "state.sqlite3").file?)
