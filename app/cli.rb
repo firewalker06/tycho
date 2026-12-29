@@ -307,7 +307,16 @@ module TnextCLI
   end
 
   def self.failure(error, json, status)
-    json ? puts(JSON.generate({ "ok" => false, "error" => error.message })) : warn(error.message)
+    if json
+      puts(JSON.generate({ "ok" => false, "error" => error.message }))
+    else
+      message = error.message
+      ends_at = error.details&.fetch("ends_at", nil) if error.is_a?(TnextCliClient::Error)
+      if ends_at.is_a?(String) && !ends_at.empty? && message.end_with?(ends_at)
+        message = message.delete_suffix(ends_at) + TnextDisplayTime.cli(ends_at)
+      end
+      warn(message)
+    end
     status
   end
 end
