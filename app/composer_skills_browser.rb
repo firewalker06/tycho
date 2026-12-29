@@ -1,0 +1,182 @@
+# frozen_string_literal: true
+
+module TnextComposerSkillsBrowser
+  STYLE = <<~CSS
+    #task-composer #task-skill-picker { display: grid; gap: 6px; flex-shrink: 0; min-width: 0; padding: 8px;
+      border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+    #task-skill-picker input { width: 100%; background: var(--canvas); padding: 6px; }
+    #task-skill-options { display: grid; max-height: min(24dvh, 200px); overflow: auto; gap: 4px; }
+    #task-skill-options [aria-selected="true"] { background: var(--selected); }
+    #task-skill-options button { text-align: start; overflow-wrap: anywhere; }
+    #task-skill-status:empty { display: none; }
+  CSS
+
+  SCRIPT = <<~'JS'
+    window.mountComposerSkills = ({ form, input, request, agentKey, changed }) => {
+      const trigger = form.querySelector("#task-skill-button");
+      const panel = form.querySelector("#task-skill-picker");
+      const filter = panel.querySelector("input");
+      const list = panel.querySelector("[role=listbox]");
+      const status = panel.querySelector("[role=status]");
+      let mode = "", token, index = 0, generation = 0, composing = false, catalog, pending;
+
+      function close(restore = false, save = true) {
+        if (!mode) return;
+        if (restore) (mode === "picker" ? trigger : input).focus({ preventScroll: true });
+        mode = "";
+        generation++;
+        panel.hidden = true;
+        trigger.setAttribute("aria-expanded", "false");
+        input.removeAttribute("aria-activedescendant");
+        filter.removeAttribute("aria-activedescendant");
+        if (save) changed();
+      }
+
+      function requestSkills(key, refresh = false) {
+        if (catalog?.key === key && !refresh) return Promise.resolve(catalog);
+        if (pending?.key === key) return pending.promise;
+        const promise = request("/agents/" + encodeURIComponent(key) + "/skills")
+          .then(data => {
+            if (agentKey() === key) catalog = { key, ...data };
+            return { key, ...data };
+          }).finally(() => { if (pending?.promise === promise) pending = null; });
+        pending = { key, promise };
+        return promise;
+      }
+
+      function render(data, query, message = "") {
+        const search = query.toLowerCase();
+        const matches = (data?.skills || []).filter(skill => skill.name.toLowerCase().includes(search));
+        const options = matches.sort((a, b) => {
+          const starts = name => Number(name.toLowerCase().startsWith(search));
+          return starts(b.name) - starts(a.name) || a.name.localeCompare(b.name);
+        });
+        list.replaceChildren();
+        index = Math.min(index, Math.max(0, options.length - 1));
+        for (const [position, skill] of options.entries()) {
+          const option = document.createElement("button");
+          option.type = "button";
+          option.role = "option";
+          option.id = "task-skill-option-" + position;
+          option.tabIndex = -1;
+          option.textContent = data.trigger + skill.name;
+          option.addEventListener("pointerdown", event => event.preventDefault());
+          option.addEventListener("click", () => insert(option.textContent));
+          list.append(option);
+        }
+        status.textContent = message || (options.length ? "" : data?.skills?.length ?
+          "No matching skills." : "No skills discovered for this workspace.");
+        status.dataset.error = String(message.startsWith("Skills unavailable"));
+        highlight();
+      }
+
+      function highlight(scroll = false) {
+        const option = list.children[index];
+        for (const item of list.children) item.setAttribute("aria-selected", String(item === option));
+        const active = mode === "picker" ? filter : input;
+        if (option) active.setAttribute("aria-activedescendant", option.id);
+        else active.removeAttribute("aria-activedescendant");
+        if (scroll) option?.scrollIntoView({ block: "nearest" });
+      }
+
+      function insert(value) {
+        const start = mode === "token" ? token.start : input.selectionStart;
+        const end = mode === "token" ? token.end : input.selectionEnd;
+        const before = input.value.slice(0, start);
+        const space = before && !/\s$/.test(before) ? " " : "";
+        input.setRangeText(space + value + " ", start, end, "end");
+        close(false);
+        input.focus({ preventScroll: true });
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+
+      async function show(next, seek = "", focus = false) {
+        const key = agentKey();
+        if (!key || trigger.disabled || form.hidden) return;
+        const id = ++generation;
+        mode = next;
+        index = 0;
+        panel.hidden = false;
+        trigger.setAttribute("aria-expanded", String(next === "picker"));
+        filter.hidden = next !== "picker";
+        if (next === "picker") {
+          filter.value = seek;
+          if (focus) filter.focus({ preventScroll: true });
+          changed();
+        }
+        render(null, "", "Loading skills…");
+        try {
+          const data = await requestSkills(key, next === "picker");
+          if (generation !== id || key !== agentKey()) return;
+          if (next === "token" && !token.value.startsWith(data.trigger)) {
+            close();
+            return;
+          }
+          const query = next === "picker" ? filter.value : token.value.slice(data.trigger.length);
+          render(data, query);
+        } catch (error) {
+          if (generation === id) render(null, "", "Skills unavailable. " + error.message);
+        }
+      }
+
+      function typed() {
+        if (composing || mode === "picker" || input !== document.activeElement) return;
+        const caret = input.selectionStart;
+        const value = input.value;
+        const word = value.slice(0, caret).match(/(?:^|\s)(\S+)$/)?.[1];
+        if (caret !== input.selectionEnd || !word || !/^[$/]/.test(word) || trigger.disabled) {
+          close();
+          return;
+        }
+        const knownTrigger = catalog?.key === agentKey() && catalog.trigger;
+        if (knownTrigger && !word.startsWith(knownTrigger)) {
+          close();
+          return;
+        }
+        const rest = value.slice(caret).match(/^\S*/)[0];
+        token = { start: caret - word.length, end: caret + rest.length, value: word };
+        void show("token");
+      }
+
+      trigger.addEventListener("click", () => mode === "picker" ? close(true) : void show("picker", "", true));
+      filter.addEventListener("input", () => {
+        index = 0;
+        if (catalog?.key === agentKey()) render(catalog, filter.value);
+        changed();
+      });
+      input.addEventListener("input", typed);
+      input.addEventListener("compositionstart", () => { composing = true; close(); });
+      input.addEventListener("compositionend", () => { composing = false; typed(); });
+      form.addEventListener("keydown", event => {
+        if (!mode || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          close(true);
+        } else if ([input, filter].includes(event.target) && list.children.length) {
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            const step = event.key === "ArrowDown" ? 1 : -1;
+            index = (index + step + list.children.length) % list.children.length;
+            highlight(true);
+          } else if ((event.key === "Enter" || event.key === "Tab" && mode === "token" && !event.shiftKey) &&
+              !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+            event.preventDefault();
+            list.children[index]?.click();
+          }
+        } else if (mode && event.target === input && event.key === "Enter" &&
+            !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+          event.preventDefault();
+        }
+      }, true);
+      document.addEventListener("pointerdown", event => {
+        if (mode && !panel.contains(event.target) && event.target !== trigger && event.target !== input) close();
+      });
+      input.addEventListener("pointerup", () => { if (mode === "token") typed(); });
+      return { close, controls(disabled) {
+        trigger.disabled = disabled;
+        if (disabled) close(false, false);
+      }, snapshot() { return mode === "picker" ? filter.value : null; },
+      restore(value, focus) { if (typeof value === "string") void show("picker", value, focus); } };
+    };
+  JS
+end

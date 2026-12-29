@@ -1,186 +1,166 @@
-# Tycho
+# Tycho Next
 
-Tycho is a local-first control center for supervising coding-agent sessions
-across projects. It gives a solo developer or technical lead one place to
-start agents, answer follow-up questions, inspect logs and results, and run
-recurring work. Use it in the terminal or through its optional Remote UI.
+Tycho Next runs the Tycho Remote web UI with a plain Ruby host. JavaScript
+handles browser interactions. Spinel compiles the host into a native executable.
 
-![Tycho terminal dashboard and remote agent control interface](docs/assets/tycho-hero.jpg)
+Use the Remote UI to manage projects and agents, read conversations and
+summaries, answer questions, queue prompts, and delegate work. You can also
+browse workspace files, inspect Git changes, review pull requests, and manage
+schedules, notifications, appearance, and connected servers.
 
-Tycho currently supports Codex, Claude, OpenCode, Pi, and custom profiles for
-any of those native harness families. It keeps each agent's conversation,
-status, and artifacts under your local `HOME/.tycho` directory.
+## Design system
 
-Tycho is early, single-operator software. Homebrew installs target macOS;
-source installs also work in Linux-style environments and Windows 11 through
-WSL when Ruby and the selected agent CLIs are available.
+Open `docs/design-system/guide.html` in a browser to use the [design guide](https://github.com/firewalker06/tycho/blob/next/docs/design-system/guide.html) offline. The guide is a copy of the [Tycho design system](https://github.com/firewalker06/tycho/tree/62e47f4139aacde1ccaeb23c80d60207443ebbc9/docs/design-system). Attach screenshots directly to the GitHub issue or pull request. Keep them out of Git.
 
-## Development status
+## Start from source
 
-[Tycho Next](https://github.com/firewalker06/tycho/tree/next) is the successor
-to Tycho. Development of the original Tycho has ended, and work now focuses on
-Tycho Next.
+Use CRuby 4.0.10 with its standard libraries, including OpenSSL, and a web
+browser. Run `ruby --version` to check your interpreter. Use Git for project
+change views. To run agents, install an agent CLI and set up its provider access.
 
-Tycho Next aims to make agent management simpler and more portable. It focuses
-on the browser-based interface and removes the terminal user interface (TUI).
-It is designed to compile the Ruby host into a native executable with
-[Spinel](https://github.com/matz/spinel). This design aims to make distribution
-across platforms easier.
+From the repository root, start the host with a private state directory.
+For an existing service, follow the [environment migration](docs/CLI.md#environment-migration)
+before you restart it.
 
-Tycho Next is still in development, so we recommend continuing to use the
-original Tycho for everyday work.
-
-To try Tycho Next, follow the [source setup instructions](https://github.com/firewalker06/tycho/blob/next/README.md#start-from-source).
-
-## Install
-
-Homebrew is the primary install path:
-
-```bash
-brew tap firewalker06/tycho
-brew install tycho
-tycho
+```sh
+mkdir -p "$HOME/.local/share/tycho-next"
+chmod 700 "$HOME/.local/share/tycho-next"
+TYCHO_STATE_DIR="$HOME/.local/share/tycho-next" bin/tycho
 ```
 
-Homebrew bottles support Apple Silicon macOS and Linux. v0.11.0 is the last
-Tycho Intel macOS bottle; v0.11.1 ships no Intel macOS bottle. Intel users can
-run Tycho from source and should migrate Homebrew installations to Apple
-Silicon.
+To save these settings, put `TYCHO_STATE_DIR=/absolute/path/to/state` in
+`.env` at the root of this checkout. Use the full path to your private directory.
+Then run `bin/tycho` or `bin/tycho serve --daemon`. See [Local environment settings](docs/CLI.md#local-environment-settings).
 
-To run from source, install Ruby 4.0.9+, Bundler, Go, and native build tools,
-then run:
+Open the URL that the host prints. The default address is `127.0.0.1` and the
+default port is `7583`. Set `TYCHO_PORT` to change the port. For a temporary
+test, set `TYCHO_PORT=0` to use a free port.
 
-```bash
-git clone https://github.com/firewalker06/tycho.git tycho
-cd tycho
-bin/setup
-bin/tycho
+The default loopback start allows access without a token. To enable token
+access, add `remote-token` to the state directory or set `TYCHO_TOKEN_FILE` to
+a private token file. In the browser, enter the token in **Remote token** and
+select **Save**. For access from another device, use a private token and an
+HTTPS proxy.
+
+Press Ctrl+C to stop the foreground host. To start the host in the background, run
+
+```sh
+TYCHO_STATE_DIR="$HOME/.local/share/tycho-next" bin/tycho serve --daemon
 ```
 
-`bin/setup --check` reports missing requirements without changing files. See
-[setup requirements](docs/SETUP_REQUIREMENTS.md) for dependency profiles,
-optional integrations, and environment overrides.
+In **Settings > Servers**, open **Host actions** and select **Restart server**.
+Confirm the restart. The browser reconnects on the same port.
+See [Background startup](docs/CLI.md#background-startup) for logs and how to stop the daemon.
 
-## Configure
+Use the same state directory on the next start
+to keep projects, agent history, schedules, and settings. The [local state guide](docs/LOCAL_STATE.md)
+covers SQLite requirements, backups, and restore.
 
-Tycho stores project definitions in `HOME/.tycho/config/hq.yml`. A minimal project
-looks like this:
+See the [runtime CLI contract](docs/CLI.md) for help, version, startup,
+diagnostics, restart, updates, schedule management, and differences from the Tycho CLI.
 
-```yaml
-projects:
-  - key: my-workspace
-    name: My Workspace
-    group: Personal
-    path: HOME/Code/my-workspace
-    agent: codex
+## Run your first task
+
+1. Select **New project** to add a workspace in the host user's home folder.
+   On the first screen, you can also select **Create Welcome Sandbox**.
+2. Follow the setup guide for your agent CLI. Check its status in
+   **Automation** in **Settings**.
+3. Open the project. Select **New agent**, choose the harness, enter a prompt,
+   and select **Create and run**.
+4. Read the result in **Conversation** or open the run's **Summary**. Open
+   **Agents** to find saved agents and runs again.
+
+### Codex in a service
+
+The service can have a different `PATH` and `HOME` from your shell. Set
+`TYCHO_CODEX` to the full path of the installed CLI. Set `CODEX_HOME` to an
+existing directory that the service user has permission to use for the intended
+account. Use absolute paths in the service configuration. Tycho Next uses these
+settings for discovery, authentication checks and agent runs.
+
+For an isolated account, run these commands as the service user with the
+service's `HOME`. Replace the executable path with your installation path.
+
+```sh
+export TYCHO_CODEX="/absolute/path/to/codex"
+export CODEX_HOME="$HOME/.codex-tycho"
+mkdir -m 700 "$CODEX_HOME"
+"$TYCHO_CODEX" login
+"$TYCHO_CODEX" login status
 ```
 
-You can also create projects from the TUI or the command line:
+To use an existing authorized home, set `CODEX_HOME` to that directory and
+run only the status check. Keep credentials in their original home. Save both
+variables in the service configuration and restart Tycho Next. In **Settings**
+under **Automation**, open the Codex actions and select **Check authentication**.
 
-```bash
-tycho project create my-workspace --path HOME/Code/my-workspace --harness codex
+## Verification
+
+Use CRuby 4.0.10 and Node.js 26. Use the [test guide](https://github.com/firewalker06/tycho/tree/next/test) to select checks. Run them from the repository root. The first command tests the working tree. The offline suite runs the CLI fixtures once against an export of the latest commit. Omit the fixture filter to test the full runtime group in the working tree.
+
+```sh
+ruby test/runners/verify_host.rb --target ruby --offline --group runtime --fixture test/http/host_runtime_test.rb
+mkdir -p build
+ci_dir=$(mktemp -d "$PWD/build/local-ci.XXXXXX")
+test/runners/offline_checks.sh "$ci_dir/offline"
 ```
 
-The complete annotated configuration is in
-[`config/hq.yml.example`](config/hq.yml.example). Schedules, prompt templates,
-hooks, and response style use separate files under `HOME/.tycho/config`.
-For compatible local wrappers and gateways, see [custom harness
-profiles](docs/CUSTOM_HARNESSES.md).
+For a clean, pushed commit, use `TEST_WORKERS=8 bin/ci --no-signoff` to run checks in parallel. The default is one worker. See [Parallel runs](docs/LOCAL_CI.md#parallel-runs).
 
-Tycho launches agent CLIs with access to the selected project. Review project
-paths, prompts, and sandbox settings before starting an agent. Pi has
-[no native sandbox equivalent](docs/PI_CODING_AGENT.md#sandbox-behavior).
-Do not commit your Tycho config, `.env`, logs, transcripts, or generated agent
-artifacts; they may contain local paths, source context, or credentials. See
-the [security policy](SECURITY.md).
+### Browser checks
 
-## Run
+For routine checks, use Google Chrome. The runner uses
+`/Applications/Google Chrome.app` by default. Set `CHROME_PATH` to the Chrome
+executable if you use a different installation. Results can differ between
+Chrome versions. For the signoff, use the pinned `chrome-headless-shell` in
+[Local CI signoff](docs/LOCAL_CI.md#browser-decision). Use the same `ci_dir` as
+above.
 
-Open the TUI:
-
-```bash
-tycho
+```sh
+npm install --prefix "$ci_dir/browser-deps" --ignore-scripts --no-audit --no-fund playwright@1.56.1
+ENTRY_PLAYWRIGHT="$ci_dir/browser-deps/node_modules/playwright" \
+  test/runners/browser_checks.sh "$ci_dir/browser-evidence"
 ```
 
-Restart a controlled Remote server with `tycho serve restart`; `tycho restart` is retained as a deprecated compatibility alias. Add `--server SERVER_KEY` to ask a configured authenticated remote host to restart itself, and add `--json` for machine-readable output.
+The runner saves a log for each check, runs the full sequence after a failed
+check, and returns a nonzero exit status if a check fails.
 
-For a Homebrew installation, `tycho update` upgrades Tycho and restarts any
-running local Remote server and scheduler daemon with the stable launcher. It
-reports a no-op when either service is absent; source checkouts update through
-Git instead. Add `--server SERVER_KEY` to update a configured authenticated
-Homebrew peer; a source-installed peer rejects the command without changing it.
+### Local CI signoff
 
-To run your first agent:
+Before you open a pull request, push your branch to `origin` and run the full
+CI suite from a clean checkout. You can open the pull request without CI signoff.
 
-1. Press `2` and select the project with `j`/`k`.
-2. Press `n`, enter a name and prompt, then choose **Create and Run Agent**.
-3. Continue in the open chat. Type a follow-up and press Enter; reopen the chat
-   later with `c` or Enter on the selected agent.
-
-Start the browser-based Remote UI:
-
-```bash
-tycho serve
+```sh
+bin/ci --no-signoff
 ```
 
-Without `TYCHO_REMOTE_TOKEN`, the Remote UI and API are safe only on localhost.
-Set a token before binding to Tailscale or any other non-loopback address:
+Before merge, a trusted maintainer must review the code, run `bin/ci` on the
+exact final pushed pull request head and publish a successful
+`signoff/tycho-next-ci` status. A new head needs a new review and signoff.
 
-```bash
-TYCHO_REMOTE_TOKEN="$(ruby -rsecurerandom -e 'puts SecureRandom.hex(24)')" \
-  tycho serve
+```sh
+bin/ci
 ```
 
-See [Remote Sessions](docs/REMOTE_SERVER.md) for binding, Tailscale, daemon,
-multiserver, authentication, and API details.
+Both commands run the suites above with pinned Playwright and
+`chrome-headless-shell`. Follow the [contribution guide](CONTRIBUTING.md),
+[Local CI signoff](docs/LOCAL_CI.md) and the
+[pull request template](.github/PULL_REQUEST_TEMPLATE.md).
 
-Run scheduled agents:
+### Optional native build
 
-```bash
-tycho schedule list
-tycho schedule daemon
+If the task requires a native build, use either macOS or Windows on your own platform. Run the affected checks against the executable. You only need one platform.
+
+On macOS, install the command-line tools and OpenSSL 3 development libraries. Use the same `ci_dir` as above. Build the pinned Spinel compiler and run the offline checks with a fresh output directory.
+
+```sh
+mkdir "$ci_dir/spinel"
+test/runners/build_spinel.sh "$ci_dir/spinel"
+test/runners/offline_checks.sh "$ci_dir/native" --spinel "$ci_dir/spinel/bin/spinel"
 ```
 
-See [Scheduled Runs](docs/SCHEDULED_RUNS.md) for schedule configuration and
-runtime policies. Run `tycho --help` for the full command list.
+On Windows, use the pinned Spinel revision and the Windows patches in `docs/`. To check a compiled executable from PowerShell, set `$env:TYCHO_BINARY` to its full path.
 
-Source-checkout users can replace `tycho` with `bin/tycho` in these examples.
-
-## Documentation
-
-- [Interaction Profiler](docs/REMOTE_UI_INTERACTION_PROFILER.md) — optional interaction verification with timing and screenshot reports during feature work; outside normal CI.
-
-- [Setup requirements](docs/SETUP_REQUIREMENTS.md) — dependencies, setup
-  profiles, paths, and environment overrides.
-- [Custom harness profiles](docs/CUSTOM_HARNESSES.md) — compatible Codex,
-  Claude, OpenCode, and Pi wrapper configuration.
-- [Experimental native agy adapter](docs/AGY.md) — isolated Antigravity CLI
-  PoC, native conversation resume, and unverified safety boundaries.
-- [Remote Sessions](docs/REMOTE_SERVER.md) — Remote UI, API, authentication,
-  Tailscale, and multiserver operation.
-- [Scheduled Runs](docs/SCHEDULED_RUNS.md) — recurring agent configuration and
-  policies.
-- [Local CI signoff](docs/LOCAL_CI.md) — required maintainer-run
-  `bin/test --workers 1` attestations for pull requests.
-- [Agent memory](docs/AGENT_MEMORY.md) and
-  [delegation](docs/AGENT_DELEGATION.md) — session persistence and managed-agent
-  ownership.
-- [Hooks](docs/HOOKS.md), [skills](docs/TYCHO_SKILLS.md), and
-  [usage metrics](docs/USAGE_METRICS.md) — optional operator workflows.
-- [Upgrading](docs/UPGRADING.md) — version-specific command and skill migration
-  notes.
-- Pull request diffs use an authenticated local `gh` CLI and provide read-only,
-  agent-scoped snapshots. Attach or detach catalog entries with
-  `tycho agent pr-diff add|remove` locally or through `--server`.
-- [Gotchas](docs/GOTCHAS.md) — known operational pitfalls.
-- [Project status](docs/PROJECT_STATUS.md) — roadmap and architectural
-  decisions.
-
-## Contributing
-
-Run `bin/test` locally before opening a PR. You can open the PR without
-CI signoff. Before merge, a maintainer must run `bin/test --workers 1` on
-the final pushed commit and [publish CI signoff](docs/LOCAL_CI.md).
-See the [contribution guide](CONTRIBUTING.md) for details.
-
-Tycho is released under the [MIT License](LICENSE).
+```powershell
+ruby test/runners/verify_host.rb --target native --offline --group runtime --binary "$env:TYCHO_BINARY"
+```
