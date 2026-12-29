@@ -46,7 +46,7 @@ puts <<~FORMULA
     end
 
     test do
-      assert_equal version.to_s, shell_output("#{bin}/tycho --version").strip
+      assert_equal version.to_s, shell_output("\#{bin}/tycho --version").strip
     end
   end
 FORMULA

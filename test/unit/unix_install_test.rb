@@ -55,6 +55,18 @@ Dir.mktmpdir("tycho-install-") do |home|
     run.call("--uninstall", true)
     raise if File.symlink?(link) || File.read("#{home}/state") != "user data"
   end
+  formula = ["ruby", "packaging/unix/formula.rb", "v1.1.0", home]
+  content, error, status = Open3.capture3(*formula)
+  raise error unless status.success?
+  targets.each_key do |target|
+    name = "Tycho-v1.1.0-#{target}.tar.gz"
+    raise unless content.include?(name) && content.include?(Digest::SHA256.file("#{home}/#{name}").hexdigest)
+  end
+  File.write("#{home}/tycho.rb", content)
+  raise unless system("ruby", "-c", "#{home}/tycho.rb")
+  File.write("#{home}/Tycho-v1.1.0-linux-x64.tar.gz.sha256", "invalid")
+  raise if Open3.capture3(*formula).last.success?
+
   env["CPU"] = "unsupported"
   run.call("v1.0.0", false)
   run.call("../invalid", false)
