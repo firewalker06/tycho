@@ -31,10 +31,11 @@ jobs:
           mkdir -p build/spinel
           revision=$(sed -n 's/^revision=//p' test/runners/build_spinel.sh)
           git -C build/spinel init
+          git -C build/spinel config core.autocrlf false
           git -C build/spinel fetch --no-tags --depth=1 https://github.com/matz/spinel.git "$revision"
           git -C build/spinel checkout --detach "$revision"
           for patch in docs/spinel-windows-*.patch; do
-            git -C build/spinel apply "../../$patch"
+            git show "HEAD:$patch" | git -C build/spinel apply -
           done
           make -C build/spinel deps
           make -C build/spinel -j4
