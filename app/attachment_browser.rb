@@ -153,7 +153,7 @@ module TnextAttachmentBrowser
         const filters = new Map();
         const openedLinks = new Set();
         const openPreviews = new Map();
-        let previewTrigger;
+        let restorePreviewSource;
         let lastPreview;
         let returnRoute;
 
@@ -277,8 +277,8 @@ module TnextAttachmentBrowser
           parking.append(preview);
           panels.closePeer("attachment");
           decorate(preview);
-          if (restore) previewTrigger?.focus({ preventScroll: true });
-          previewTrigger = null;
+          if (restore) restorePreviewSource?.();
+          restorePreviewSource = null;
           if (destination) routeChanged(destination);
           return Boolean(destination);
         }
@@ -321,7 +321,13 @@ module TnextAttachmentBrowser
           const editor = target === editorPreview;
           if (!editor) {
             if (trigger) {
-              previewTrigger = trigger;
+              const row = trigger.closest(".attachment-row");
+              const pane = row?.closest(".task-conversation-scroll, [data-panel-scroll]");
+              const top = row?.getBoundingClientRect().top;
+              restorePreviewSource = () => {
+                trigger.focus({ preventScroll: true });
+                if (pane && row.getClientRects().length) pane.scrollTop += row.getBoundingClientRect().top - top;
+              };
               const source = trigger.closest("[data-agent-pane]")?.dataset.agentPane;
               lastPreview = { selection, source, trigger, sourceHash: returnRoute || location.hash };
             }
