@@ -39,7 +39,9 @@ end
 
 def with_server_process(command, state, token_file)
   env = server_env(state, token_file)
-  input, output, child = Open3.popen2e(env, *command, chdir: state)
+  # A single string is parsed as a command line, including spaces in the install path.
+  executable, *args = command
+  input, output, child = Open3.popen2e(env, [executable, executable], *args, chdir: state)
   begin
     input.close
     yield output, child
