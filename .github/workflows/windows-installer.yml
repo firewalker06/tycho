@@ -20,11 +20,21 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/cache/restore@v4
+        id: native
+        if: github.event_name == 'pull_request'
+        with:
+          path: |
+            build/tycho.exe
+            build/*.dll
+          key: windows-native-${{ runner.os }}-${{ hashFiles('app/**', 'docs/spinel-windows-*.patch', 'test/runners/build_spinel.sh', '.github/workflows/windows-installer.yml') }}
       - uses: msys2/setup-msys2@v2
+        if: steps.native.outputs.cache-hit != 'true'
         with:
           msystem: UCRT64
           install: ruby git make diffutils curl tar mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-openssl mingw-w64-ucrt-x86_64-sqlite3
       - name: Compile native host
+        if: steps.native.outputs.cache-hit != 'true'
         shell: msys2 {0}
         run: |
           set -eu
@@ -59,6 +69,13 @@ jobs:
           build/spinel/bin/spinel.exe "$PWD/build/source/app/server.rb" --require-gate --no-inline-hot -O 0 \
             --jobs=1 "${links[@]}" --link -lssl --link -lcrypto --link -lcrypt32 --link -lws2_32 \
             --link -lbcrypt --link -lz --link -lsqlite3 -o build/tycho.exe
+      - uses: actions/cache/save@v4
+        if: github.event_name == 'pull_request' && steps.native.outputs.cache-hit != 'true'
+        with:
+          path: |
+            build/tycho.exe
+            build/*.dll
+          key: ${{ steps.native.outputs.cache-primary-key }}
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '4.0.10'

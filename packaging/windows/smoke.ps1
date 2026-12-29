@@ -19,6 +19,7 @@ try {
   $ruby = Join-Path $env:RUNNER_TOOL_CACHE 'Ruby/4.0.10/x64/bin/ruby.exe'
   $git = Join-Path $env:ProgramFiles 'Git/cmd'
   $env:Path = "$(Split-Path $ruby);$git;$env:Path"
+  $env:TYCHO_SQLITE_LIBRARY = (Resolve-Path "$install/libsqlite3-*.dll").Path
   & $ruby test/runners/verify_host.rb --target native --offline --group runtime --binary $binary
   if ($LASTEXITCODE) { throw 'Native runtime checks failed' }
 } finally {
