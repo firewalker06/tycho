@@ -1,5 +1,9 @@
 # Tycho
 
+> **Legacy branch**
+>
+> Development is closed on this branch. Do not make changes here.
+
 Tycho is a local-first control center for supervising coding-agent sessions
 across projects. It gives a solo developer or technical lead one place to
 start agents, answer follow-up questions, inspect logs and results, and run
