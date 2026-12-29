@@ -276,15 +276,29 @@ module TnextTaskViews
       }
     }
     @media (pointer: coarse) { #task-composer textarea { font-size: 16px; } }
-    #task-queue-panel:has([data-task-queue], [data-queue-error]:not(:empty), button:not([hidden])) { margin-top: 12px; }
-    [data-task-queue] { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
-    [data-task-queue] summary { padding: 10px; cursor: pointer; }
-    [data-task-queue] summary span, [data-task-queue] time { color: var(--muted); margin-left: 6px; }
-    .task-queue-body { padding: 0 10px 10px; }
-    .task-queue-list { max-height: min(58dvh, 240px); overflow-y: auto; overscroll-behavior-y: contain;
+    .conversation-disclosure { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 8px 12px;
+      min-height: 40px; cursor: pointer; list-style: none; font-size: 14px; font-weight: 700; }
+    .conversation-disclosure::-webkit-details-marker { display: none; }
+    .conversation-disclosure::after { content: ""; width: 8px; height: 8px; margin-inline-start: auto;
+      border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+    details[open] > .conversation-disclosure::after { transform: translateY(2px) rotate(225deg); }
+    .conversation-disclosure:hover { color: var(--accent); }
+    .conversation-status { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 400; color: var(--muted); }
+    .conversation-status::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+    .conversation-status[data-connected="false"]::before { background: transparent; border: 1px solid currentColor; }
+    #task-queue-panel { margin-block: 8px; }
+    [data-task-queue] { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); font-size: 14px; }
+    [data-task-queue] time, [data-queue-count] { color: var(--muted); font-size: 13px; font-weight: 400; }
+    [data-task-queue] button, [data-queue-edit] > summary { min-height: 36px; padding: 4px 10px; font-size: 13px; }
+    [data-queue-edit] > summary { width: fit-content; border: 1px solid var(--border); border-radius: 8px; }
+    [data-task-queue] label { display: flex; align-items: center; gap: 6px; min-height: 28px; }
+    [data-task-queue] input { margin: 0; accent-color: var(--accent); }
+    .task-queue-body { container-type: inline-size; padding: 0 10px 8px; }
+    .task-queue-list { max-height: min(36dvh, 240px); overflow-y: auto; overscroll-behavior-y: contain;
       margin: 0; padding-left: 24px; scroll-padding-block: 4px; }
+    .task-queue-list .task-queue-actions:not(:empty) { margin-top: 8px; }
     .task-queue-list :focus-visible { outline-offset: -2px; }
-    .task-queue-list li { margin-top: 8px; padding: 8px 0; overflow-wrap: anywhere; border-top: 1px solid var(--border); }
+    .task-queue-list li { margin-top: 8px; padding: 8px 0 8px 4px; overflow-wrap: anywhere; border-top: 1px solid var(--border); }
     .task-queue-prompt { white-space: pre-wrap; margin: 4px 0; }
     .task-queue-time { margin: 4px 0; color: var(--muted); }
     .task-queue-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -293,9 +307,9 @@ module TnextTaskViews
     [data-queue-edit-form] { display: grid; gap: 4px; }
     [data-queue-edit] textarea { display: block; width: 100%; max-height: 116px; resize: vertical;
       background: var(--canvas); color: var(--ink); border: 1px solid var(--border); font: inherit; }
-    @media (max-width: 480px) {
+    @container (max-width: 760px) {
       [data-queue-selection] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      [data-queue-selection] button { padding-inline: 8px; font-size: 14px; }
+      [data-queue-selection] button { padding-inline: 4px; }
     }
     #task-create { position: absolute; right: 12px; top: calc(10px + var(--top, 0px)); z-index: 3; }
     header:has(#task-create:not([hidden])) .header-row { padding-right: 68px; }

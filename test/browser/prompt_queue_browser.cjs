@@ -202,12 +202,15 @@ async function checkQueueBounds(page, label, origin, token, create, api) {
     const pane = list.closest("[data-task-queue]").getBoundingClientRect();
     const dockBox = dock.getBoundingClientRect();
     return {
+      composerFits: pane.bottom < dock.querySelector("#task-turn-prompt").getBoundingClientRect().top &&
+        dock.querySelector("#task-composer").getBoundingClientRect().bottom <= dockBox.bottom + 1,
       paneFits: pane.left >= dockBox.left - 1 && pane.right <= dockBox.right + 1 &&
         pane.top >= dockBox.top - 1 && pane.bottom <= dockBox.bottom + 1,
       listScrolls: list.scrollHeight > list.clientHeight && getComputedStyle(list).overflowY === "auto",
       dockTop: dock.scrollTop
     };
   });
+  observe(label, "queue:composer-visible-below-list", layout.composerFits, true);
   observe(label, "queue:pane-fits-dock", layout.paneFits, true);
   observe(label, "queue:list-scrolls-independently", layout.listScrolls, true);
   await list.focus();
@@ -453,6 +456,7 @@ async function run(browser, label, options) {
     await page.getByLabel("Remote token").fill(token);
     await button("Save").click();
     await button("Queue").waitFor();
+    assert.equal(await list.count(), 0);
     const initial = await until("initial fixture process", async () => (await launches(workspace))[0]);
 
     // Test an open editor, selection, and an independent tab and route before sending.
@@ -500,6 +504,8 @@ async function run(browser, label, options) {
     observe(label, "outbox:dismiss-keeps-draft", await text.inputValue(), "Keep an unconfirmed draft");
     observe(label, "outbox:late-failure-keeps-other-tab-draft", await tabText.inputValue(), "draft from another tab");
     assert.equal((await getQueue()).pending_count, 1);
+    await list.locator("[data-queue-entry]").waitFor({ state: "attached" });
+    assert.equal(await list.locator("[data-queue-entry]").count(), 1);
     await api(queuePath + "/" + heldMessage.queue_entry.id, 200, undefined, "DELETE");
 
     const future = await enqueue("Future entry kept", { delay: 3600 });
@@ -836,7 +842,7 @@ async function run(browser, label, options) {
     const remaining = (await api(cancellationPath + "/prompt-queue")).prompt_queue.entries;
     observe(label, "stale-reply:newer-queue-unchanged", remaining.map(entry => entry.prompt).join(","), "Accepted after remove");
     observe(label, "layout:overflow-css-px", await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
-    if (options.viewport.width < 900) await checkQueueBounds(page, label, origin, token, create, api);
+    await checkQueueBounds(page, label, origin, token, create, api);
     assert.deepEqual(errors, []);
     console.log(`${label}: drafts, FIFO, delay, lost message and edit response, host and worker loss, scheduled source, protected retry, partial result and manual discard passed`);
   } finally {
