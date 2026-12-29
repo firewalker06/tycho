@@ -25,6 +25,7 @@ class TnextResultViews
     user: "M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2",
     summary: "M4 8V4h4m8 0h4v4m0 8v4h-4m-8 0H4v-4m4-8h8m-8 4h8m-8 4h8",
     clip: "m20 11-8 8a5 5 0 0 1-7-7l9-9a3 3 0 0 1 5 5l-9 9a1.5 1.5 0 0 1-2-2l8-8",
+    more: "M5 12h.01 M12 12h.01 M19 12h.01",
     previous: "m6 15 6-6 6 6", next: "m6 9 6 6 6-6",
     success: "M4 12l5 5L20 6", failure: "m6 6 12 12M18 6 6 18", neutral: "M12 7v5m0 5h.01"
   }.freeze
@@ -174,7 +175,8 @@ class TnextResultViews
         last = group.last
         last_label = last["tool_name"] || last["role"] || last["kind"].tr("_", " ")
         last_label = "system" if last["role"] == "user" && conversation_grouped?(last, first + ending - 1)
-        html << %(<li data-block="#{first + index}" data-block-end="#{first + ending}"><details class="task-event-group"><summary><span data-priority="#{priority}">#{label}</span><span><span data-event-count>#{count}</span> / #{escape(last_label)}</span></summary><ol class="task-message-group">#{body}</ol></details></li>)
+        suffix = last["kind"] == "turn_completed" ? "" : " / #{escape(last_label)}"
+        html << %(<li data-block="#{first + index}" data-block-end="#{first + ending}"><details class="task-event-group"><summary><span data-priority="#{priority}">#{label}</span><span><span data-event-count>#{count}</span>#{suffix}</span></summary><ol class="task-message-group">#{body}</ol></details></li>)
         index = ending
       else
         html << message(block, first + index)
@@ -200,6 +202,16 @@ class TnextResultViews
 
     return usage_message(block, attrs) if block["kind"] == "agent_usage"
 
+    if block["kind"] == "turn_completed"
+      return <<~HTML
+        <li class="task-message-header" #{attrs}>
+          <span class="task-summary-status ui-badge ui-status" data-intent="success">Turn completed</span>
+          <span class="task-message-role">#{message_timestamp(block["created_at"])}</span>
+          #{copy_control(block["content"], nil, nil)}
+        </li>
+      HTML
+    end
+
     special = special_notice(block, attrs)
     return special if special
     return local_delegation_message(block).sub("<li", "<li #{attrs}") if %w[delegation_event delegation_callback archived_work].include?(block["kind"])
@@ -215,8 +227,6 @@ class TnextResultViews
     label = if result
               number = summary_run_number(block)
               number ? "Summary ##{number}" : "Summary"
-            elsif block["kind"] == "turn_completed"
-              "Turn completed"
             elsif tool
               block["tool_name"] || "Tool"
             else
@@ -257,7 +267,7 @@ class TnextResultViews
     return "" unless present?(text)
 
     attr = index ? %(data-copy-block="#{index}" data-block-version="#{version}") : %(data-copy-text="#{escape(text.gsub("\r\n", "\n").gsub("\r", "\n")).gsub("\n", "&#10;")}")
-    %(<details class="task-message-actions"><summary aria-label="Message actions">⋯</summary><button type="button" #{attr}>Copy text</button></details>)
+    %(<details class="task-message-actions"><summary aria-label="Message actions">#{result_icon(:more)}</summary><button type="button" #{attr}>Copy text</button></details>)
   end
 
   def summary(latest)
@@ -305,7 +315,7 @@ class TnextResultViews
       return ""
     end
     <<~HTML
-      <div class="task-summary-freshness ui-alert" data-intent="warning">
+      <div class="task-summary-freshness ui-alert" data-intent="#{selected == latest ? "warning" : "info"}">
         <div role="status"><strong class="ui-alert__title">#{title}</strong><span>#{detail}</span></div>
         #{action}
       </div>

@@ -78,6 +78,30 @@ async function verify(browser, viewport) {
     if (!await firstCard.isVisible()) {
       await page.locator("#task-conversation-link").click();
     }
+    await firstCard.waitFor();
+    const activity = page.locator(".task-event-group").filter({ hasText: "Turn completed" });
+    const toggle = activity.locator(":scope > summary");
+    assert.doesNotMatch(await toggle.innerText(), /turn completed/i);
+    const completion = activity.locator('.ui-status[data-intent="success"]');
+    assert.equal(await completion.count(), 1);
+    assert.equal(await completion.isVisible(), false);
+    await toggle.press("Enter");
+    await completion.waitFor();
+    assert.equal(await completion.innerText(), "Turn completed");
+    await toggle.click();
+    const more = firstCard.getByLabel("Message actions");
+    const open = firstCard.getByLabel("Open full summary");
+    const center = async control => {
+      const box = await control.boundingBox();
+      return box.x + box.width / 2;
+    };
+    assert(Math.abs(await center(more.locator("svg")) - await center(open)) < 1);
+    if (viewport.width === 390) await more.tap();
+    else await more.press("Enter");
+    const copy = firstCard.getByRole("button", { name: "Copy text" });
+    await copy.waitFor();
+    await copy.press("Escape");
+    assert(await more.evaluate(node => node === document.activeElement));
     const delegatedMenu = firstCard.getByLabel("Show delegated actions (3)", { exact: true });
     await delegatedMenu.click();
     const menu = firstCard.getByRole("region", { name: "Summary delegated actions", exact: true });
@@ -123,7 +147,9 @@ async function verify(browser, viewport) {
     await shown(initialResult);
     assert.equal(await actionRows.count(), 3);
     assert.equal(await summary.getByText("Newer summary available", { exact: true }).count(), 1);
-    await latest.click();
+    assert.equal(await summary.locator('.ui-alert[data-intent="info"] [role="status"]').count(), 1);
+    if (viewport.width === 390) await latest.tap();
+    else await latest.press("Enter");
     await shown(laterResult);
     assert.equal(requestedRun(page), second);
     assert.equal(await actionRows.count(), 1);

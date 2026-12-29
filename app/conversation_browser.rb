@@ -88,7 +88,10 @@ module TnextConversationBrowser
     .task-message-role .icon { width: 14px; height: 14px; }
     #task-conversation .task-message-role time { font-size: 11px; text-transform: none; opacity: .72; }
     .task-message-header .task-message-actions { position: relative; top: auto; right: auto; margin-inline-start: auto; flex: none; }
-    .task-message-header .task-message-actions summary { padding: 3px 5px; width: 28px; color: var(--muted); }
+    .task-message-header .task-message-actions summary { display: grid; place-items: center; padding: 0; width: 28px; min-height: 28px; color: var(--muted); }
+    [data-message-role="summary"] .task-message-actions summary { width: 44px; min-height: 44px; }
+    .task-message-actions summary::-webkit-details-marker { display: none; }
+    .task-message-actions .icon { width: 20px; height: 20px; stroke-width: 3; stroke-linecap: round; }
     .task-message-header .task-message-actions button { position: absolute; inset: 100% 0 auto auto; width: max-content; }
     .task-message-main { display: flex; align-items: start; gap: 10px; min-width: 0; }
     .task-message-main .task-message-content { flex: 1; min-width: 0; }
@@ -110,6 +113,8 @@ module TnextConversationBrowser
     .task-summary-card-actions .icon { width: 18px; height: 18px; }
     :is(.task-summary-status, #task-outcome)[data-tone="success"] { --result-tone: var(--result-success); }
     :is(.task-summary-status, #task-outcome)[data-tone="failure"] { --result-tone: var(--result-danger); }
+    .task-summary-status[data-intent="success"] { --result-tone: var(--result-success); }
+    .task-summary-status.ui-status { padding: 3px 8px; font-size: 12px; font-weight: 500; }
     .task-summary-status { padding: 0 6px; border: 1px solid color-mix(in srgb, var(--result-tone, var(--muted)) 50%, transparent);
       border-radius: 999px; color: var(--result-tone, var(--muted)); background: color-mix(in srgb, var(--result-tone, var(--muted)) 12%, transparent);
       font-size: 10px; font-weight: 700; text-transform: none; }
