@@ -18,11 +18,12 @@ module TnextAttachmentBrowser
       background: color-mix(in srgb, var(--accent) 10%, var(--panel)); border-radius: 8px;
     }
     .task-attachment.attachment-row { display: flex; align-items: center; min-width: 0; padding: 0 0 0 10px; gap: 0; }
-    .attachment-row:is([data-attachment-kind="files"], [data-attachment-kind="images"]) { position: relative; }
-    .attachment-copy a:is([data-preview-attachment], [data-saved-file])::after {
+    .attachment-row { position: relative; }
+    .attachment-copy a::after {
       content: ""; position: absolute; inset: 0; border-radius: 8px;
     }
-    .attachment-copy a:is([data-preview-attachment], [data-saved-file]):focus-visible::after {
+    .attachment-row[data-attachment-kind="links"] .attachment-copy a:focus-visible { outline: none; }
+    .attachment-copy a:focus-visible::after {
       outline: 2px solid var(--accent); outline-offset: -2px;
     }
     .attachment-row .attachment-tool { position: relative; }
