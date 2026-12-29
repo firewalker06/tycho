@@ -19,6 +19,7 @@ html = TnextResultViews.new(agent, [block], "Project", "first", nil).render
  "Attachment unavailable.", "Removed link (unavailable)", 'href="https://example.test/old"'].each do |label|
   abort "Missing Summary attachment detail #{label.inspect}" unless html.include?(label)
 end
+abort "Expected link blocks in Conversation and Summary" unless html.scan('data-attachment-kind="links"').length == 2
 abort "Removed Summary link opened" if html.include?('href="https://example.test/gone"')
 block["metadata"]["summary_sections"] << {
   "type" => "attachment",

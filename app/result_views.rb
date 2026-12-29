@@ -476,7 +476,8 @@ class TnextResultViews
     when "link"
       url = target.last
       label = present?(title) ? title : url
-      content = TnextResultHTML.external_link(escape(label), url)
+      link = item.merge("title" => label, "url" => url)
+      return [TnextAttachmentViews.row(link, preview, number: number), target]
     when "file"
       return ["", nil] unless present?(item["path"])
 
