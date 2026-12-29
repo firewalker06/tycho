@@ -289,7 +289,12 @@ async function trial(browser, vm, width, height) {
     await open(routeFor(parent));
     if (original) await page.reload();
     const linked = page.locator(original ? "[data-toggle-linked-agents]" : "#agent-linked-agents > summary");
-    await linked.click();
+    if (original) await linked.click();
+    else {
+      await linked.press("Enter");
+      await page.locator("#agent-linked-agents[open]").getByText("Connected", { exact: true }).waitFor();
+      assert(await linked.evaluate(node => node.matches(":focus-visible")));
+    }
     const flyout = page.locator(original ? "#agent-linked-agents-flyout" : "#agent-linked-agents");
     await flyout.getByRole("link", { name: /Lifecycle child/ }).click();
     await page.waitForURL(where(routeFor(child)));
@@ -310,6 +315,7 @@ async function trial(browser, vm, width, height) {
     await history.click();
     const reconnect = flyout.getByRole("button", { name: "Reconnect delegation reports" });
     await reconnect.waitFor();
+    if (!original) await flyout.getByText("Disconnected", { exact: true }).waitFor();
     if (original) await vm.api("/agents/" + child.key + "/delegation", { connected: true }, "PATCH");
     else await reconnect.click();
     await until("reconnected", async () => (await vm.detail(child.key)).delegation.parent.connected === true);

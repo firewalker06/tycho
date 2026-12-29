@@ -201,7 +201,7 @@ module TnextAgentPanelBrowser
     @media (min-width: 900px) and (max-width: 1099px) {
       #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) > main { padding-bottom: 0; }
     }
-    [data-panel-workspace] #task-agent-dock:has([data-task-queue][open]) { max-height: min(70dvh, 580px); }
+    [data-panel-workspace] #task-agent-dock:has([data-task-queue][open]) { max-height: min(80dvh, 680px); }
   CSS
 
   SCRIPT = <<~'JS'

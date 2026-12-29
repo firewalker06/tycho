@@ -20,9 +20,9 @@ module TnextPromptQueueViews
                end
     <<~HTML
       <details data-task-queue data-revision="#{queue["revision"]}" data-batch="#{escape(batch && batch["batch_id"])}" data-blocked-by-inquiry="#{queue['blocked_by_inquiry']}">
-        <summary id="queue-summary" aria-label="Queued messages">
+        <summary class="conversation-disclosure" id="queue-summary" aria-label="Queued messages">
           <strong>#{entries.length} queued</strong>
-          <span>#{escape(notice)}</span>
+          <span class="conversation-status">#{escape(notice)}</span>
           #{queue_time(processing["not_before"])}
         </summary>
         <div class="task-queue-body">
@@ -86,7 +86,7 @@ module TnextPromptQueueViews
     controls = if editable
                  <<~HTML
                    <details data-queue-edit>
-                     <summary id="queue-edit-#{id}">Edit</summary>
+                     <summary class="conversation-disclosure" id="queue-edit-#{id}">Edit</summary>
                      <form data-queue-edit-form>
                        <label for="queue-prompt-#{id}">Edit queued prompt #{entry["position"]}</label>
                        <textarea id="queue-prompt-#{id}" name="prompt" rows="3" required>
@@ -105,7 +105,7 @@ module TnextPromptQueueViews
           data-protected="#{entry["protected"] == true}">
         #{selection}
         <p class="task-queue-prompt">#{escape(queue_display_prompt(entry))}</p>
-        <small>#{escape(source)} · #{escape(state)}#{entry["protected"] ? " · Protected" : ""}</small>
+        <small class="conversation-status">#{escape(source)} · #{escape(state)}#{entry["protected"] ? " · Protected" : ""}</small>
         #{entry["not_before"] ? %(<p class="task-queue-time">Eligible #{queue_time(entry["not_before"])}</p>) : ""}
         <div class="task-queue-actions">#{controls}</div>
       </li>
@@ -140,7 +140,7 @@ module TnextPromptQueueViews
       reason = outcome && present?(outcome["reason"]) ? %(<p>#{escape(outcome["reason"])}</p>) : ""
       <<~HTML
         <li data-read-entry="#{escape(entry["id"])}">
-          <small>#{label} · #{escape(status)}</small>
+          <small class="conversation-status">#{label} · #{escape(status)}</small>
           <div class="task-markdown">#{markdown(queue_display_prompt(entry))}#{attachments}#{report}#{reason}</div>
         </li>
       HTML
