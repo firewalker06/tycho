@@ -22,22 +22,15 @@ puts <<~FORMULA
     version "#{version.delete_prefix("v")}"
     license "MIT"
 
-    on_macos do
-      depends_on arch: :arm64
-      depends_on macos: :sequoia
-      #{asset(version, directory, "macos-arm64")}
+    depends_on :linux
+    depends_on "curl"
+    depends_on "openssl@3"
+    depends_on "sqlite"
+    on_arm do
+      #{asset(version, directory, "linux-arm64").gsub("\n", "\n  ")}
     end
-
-    on_linux do
-      depends_on "curl"
-      depends_on "openssl@3"
-      depends_on "sqlite"
-      on_arm do
-        #{asset(version, directory, "linux-arm64").gsub("\n", "\n  ")}
-      end
-      on_intel do
-        #{asset(version, directory, "linux-x64").gsub("\n", "\n  ")}
-      end
+    on_intel do
+      #{asset(version, directory, "linux-x64").gsub("\n", "\n  ")}
     end
 
     def install

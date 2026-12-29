@@ -12,9 +12,9 @@ schedules, notifications, appearance, and connected servers.
 
 Open `docs/design-system/guide.html` in a browser to use the [design guide](https://github.com/firewalker06/tycho/blob/next/docs/design-system/guide.html) offline. The guide is a copy of the [Tycho design system](https://github.com/firewalker06/tycho/tree/62e47f4139aacde1ccaeb23c80d60207443ebbc9/docs/design-system). Attach screenshots directly to the GitHub issue or pull request. Keep them out of Git.
 
-## Install on macOS or Linux
+## Install on Linux
 
-See the [Unix installation guide](docs/UNIX_INSTALL.md) for supported systems,
+See the [Linux installation guide](docs/UNIX_INSTALL.md) for supported systems,
 checksum verification and the standalone installer. It also covers Homebrew,
 upgrades and removal. Use the source instructions below to run this checkout.
 

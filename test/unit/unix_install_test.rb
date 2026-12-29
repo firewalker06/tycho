@@ -31,7 +31,7 @@ Dir.mktmpdir("tycho-install-") do |home|
   end
 
   File.write("#{home}/state", "user data")
-  targets = { "macos-arm64" => %w[Darwin arm64], "linux-arm64" => %w[Linux aarch64],
+  targets = { "linux-arm64" => %w[Linux aarch64],
               "linux-x64" => %w[Linux x86_64] }
   targets.each do |target, platform|
     env["SYSTEM"], env["CPU"] = platform
@@ -67,6 +67,9 @@ Dir.mktmpdir("tycho-install-") do |home|
   File.write("#{home}/Tycho-v1.1.0-linux-x64.tar.gz.sha256", "invalid")
   raise if Open3.capture3(*formula).last.success?
 
+  env["SYSTEM"] = "unsupported"
+  run.call("v1.0.0", false)
+  env["SYSTEM"] = "Linux"
   env["CPU"] = "unsupported"
   run.call("v1.0.0", false)
   run.call("../invalid", false)

@@ -26,9 +26,8 @@ fi
 
 remove() {
   [ -n "$previous" ] || return 0
-  rm -f "$previous/bin/tycho" "$previous/LICENSE" "$previous/OPENSSL-LICENSE" \
-    "$previous/lib/libssl.3.dylib" "$previous/lib/libcrypto.3.dylib"
-  rmdir "$previous/bin" "$previous/lib" "$previous" 2>/dev/null || :
+  rm -f "$previous/bin/tycho" "$previous/LICENSE"
+  rmdir "$previous/bin" "$previous" 2>/dev/null || :
 }
 
 if [ "${1:-}" = --uninstall ]; then
@@ -42,7 +41,6 @@ version=${1:-}
 case "$version" in *[!v0-9.]*) fail "Invalid version" ;; esac
 printf '%s\n' "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || fail "Usage: install.sh vX.Y.Z | --uninstall"
 case "$(uname -s):$(uname -m)" in
-  Darwin:arm64) target=macos-arm64 ;;
   Linux:aarch64|Linux:arm64) target=linux-arm64 ;;
   Linux:x86_64) target=linux-x64 ;;
   *) fail "Unsupported operating system or CPU" ;;
