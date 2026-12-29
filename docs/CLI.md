@@ -78,6 +78,63 @@ On macOS or Linux, use `kill -TERM PID` to stop the server. Each restart changes
 the process ID. Check the latest `Server PID` for the listening address in the log
 and verify the process before you stop it.
 
+## Recover archived Tycho conversations
+
+Use `bin/migrate` from the source checkout with Ruby 4.0.10. Keep a private
+copy of the source archives. Log text can contain sensitive data.
+
+1. Preview the import. Use the exact project key and workspace path from
+   the original manifests. For Tycho Alpha, run this command from Tycho Beta.
+
+   ```sh
+   bin/migrate --project tycho --workspace "$PWD/../tycho" --name "Tycho Alpha"
+   ```
+
+2. Check `recoverable` and `skipped`. The default source is
+   `~/.tycho/logs/agents/archive`. To use a snapshot, add `--source DIR`
+   to both commands. The counts for other projects and missing manifests
+   cover the entire source directory. Use `--json` for compact output.
+
+3. To write the recovered history, specify a new directory or an empty
+   directory that you own with mode 0700. The parent directory must exist.
+   Keep the destination host stopped during the import. The script ignores
+   `TYCHO_STATE_DIR` and does not merge into an existing live installation.
+
+   ```sh
+   bin/migrate --project tycho --workspace "$PWD/../tycho" --name "Tycho Alpha" \
+     --apply --state-dir "$HOME/tycho-alpha-recovery"
+   ```
+
+4. Repeat the same command on the same snapshot. Expect zero imports and
+   one unchanged record per recovered conversation. If a saved record or
+   its source has changed, the script cancels the transaction. Use a fresh
+   directory to recover a different snapshot. To undo a trial, stop the
+   trial host and set its state directory aside. Keep the original archives.
+
+5. Start a separate loopback host with the recovered state. Open the printed
+   URL. Check the archived agent count, messages, summaries and Focus.
+
+   ```sh
+   TYCHO_STATE_DIR="$HOME/tycho-alpha-recovery" ruby app/server.rb serve --host 127.0.0.1 --port 0
+   ```
+
+### Recovery limits
+
+- A folder needs a matching manifest and one valid memory JSONL file with
+  an assistant reply and a user message or a saved prompt. The importer
+  skips unsafe files, invalid events and ambiguous histories. It counts
+  identical copies of an agent once. The size limits are 8 MiB per manifest
+  and 64 MiB per memory file.
+- The importer uses saved summaries to separate runs. It preserves messages,
+  tool summaries, times, summary links and valid Focus boards. It adds the
+  manifest prompt when it is absent from the messages. It keeps other event
+  text as system messages. A missing summary stays absent. Run counts can
+  differ from legacy counters.
+- Imported agents are archived and read-only. The importer does not copy
+  raw provider logs or local attachment files. It does not resume sessions,
+  dispatch queues, follow links or execute callbacks. Keep the original
+  files for details that are unavailable in the recovered history.
+
 ## Environment migration
 
 Before restarting an existing Next service, change each `TNEXT_` setting to
