@@ -12,6 +12,12 @@ the code and run `bin/ci` to test the final pushed commit and post the
 `signoff/tycho-next-ci` commit status for it. The status is the CI evidence for
 merge.
 
+During the promotion to main, `bin/ci` also publishes `signoff/tycho-bin-test`
+because main still requires that name. Both statuses report the same Next suite
+result on the same pushed SHA. The alias does not run the legacy `bin/test`.
+After the rule on main requires `signoff/tycho-next-ci`, remove the alias from
+`CONTEXTS` in `bin/ci` and update the tests and this guide in a separate PR.
+
 For changes to `next`, do not merge a pull request unless `signoff/tycho-next-ci` is
 green on its current head. Do not run `gh signoff install`. This is a
 trusted-maintainer workflow. It does not replace independent review.
@@ -115,7 +121,7 @@ exit status follows the serial suite order.
   - `test/runners/browser_checks.sh`
 - The runtime step checks HTTP and process behavior in the checkout. The offline export runs the full runtime group, including each CLI fixture once. The parity group owns the project diff and deletion checks at both widths.
 - Checks again that `HEAD` and the clean state did not change.
-- Posts the status and prints `gh signoff status` when signoff is enabled.
+- Posts both statuses and prints `gh signoff status` when signoff is enabled.
 
 Logs and evidence stay in `build/ci/`. Git ignores `build/`. The native build is
 not part of the signoff.
@@ -131,6 +137,10 @@ not part of the signoff.
   fails. The script prints the reason and `No status was posted`, and exits with
   status 2.
 
+For each result, the runner repeats the command with `tycho-bin-test` in place
+of `tycho-next-ci`. If either write fails, the runner attempts the other write,
+reports the error and exits with status 2. Check both statuses before merge.
+
 The script returns the exit status of the first failed suite. If it switched the
 checkout, it stays detached. Use `git switch -` to return.
 
@@ -144,13 +154,12 @@ gh signoff status --commit COMMIT_SHA
 gh pr view --json headRefOid,mergeStateStatus,statusCheckRollup
 ```
 
-- `gh signoff status` shows `signoff/tycho-next-ci`. It also shows `✗ signoff`
+- `gh signoff status` shows both names. It also shows `✗ signoff`
   for the bare default context. This repository does not use that context.
   Ignore it.
 - `gh pr view` shows the pull request head. The status must be on that SHA.
   Give `gh pr view` the pull request number if the checkout is detached.
-- `gh signoff check --branch main tycho-next-ci` exits with status 1. This is
-  expected, because
+- Use `gh signoff contexts --branch main` to check which name the rule requires.
 
 ## Browser decision
 

@@ -4,7 +4,7 @@
 # Local CI and signoff for Tycho Next. See docs/LOCAL_CI.md.
 #
 # Tests one exact pushed commit in a clean checkout. Then it posts the
-# signoff/tycho-next-ci status for that commit. Test tools stay under build/.
+# both signoff statuses for that commit. Test tools stay under build/.
 
 require "fileutils"
 require "json"
@@ -12,7 +12,8 @@ require "open3"
 require "optparse"
 require "rbconfig"
 
-CONTEXT = "tycho-next-ci"
+# Remove the legacy alias after main requires signoff/tycho-next-ci.
+CONTEXTS = %w[tycho-next-ci tycho-bin-test].freeze
 REQUIRED_RUBY = "4.0.10"
 REQUIRED_NODE_MAJOR = "26"
 REQUIRED_SIGNOFF = "0.4.1"
@@ -182,15 +183,22 @@ def run_suites(evidence, workers)
 end
 
 def post_signoff(sha, failures)
-  if failures.empty?
-    capture("gh", "signoff", "--commit", sha, CONTEXT)
-    info "signed off #{sha} for #{CONTEXT}"
-  else
-    names = failures.map(&:first).join(", ")
-    description = "Local suites failed: #{names}. chrome-headless-shell #{CHROME_VERSION}. See local output."
-    capture("gh", "signoff", "fail", "--commit", sha, CONTEXT, "--description", description)
-    info "reported failure for #{sha}: #{names}"
+  names = failures.map(&:first).join(", ")
+  description = "Local suites failed: #{names}. chrome-headless-shell #{CHROME_VERSION}. See local output."
+  errors = []
+  CONTEXTS.each do |context|
+    if failures.empty?
+      capture("gh", "signoff", "--commit", sha, context)
+      info "signed off #{sha} for #{context}"
+    else
+      capture("gh", "signoff", "fail", "--commit", sha, context, "--description", description)
+      info "reported failure for #{sha} on #{context}: #{names}"
+    end
+  rescue Stop => error
+    errors << "#{context}: #{error.message}"
   end
+  raise Stop, errors.join("\n") unless errors.empty?
+
   puts capture("gh", "signoff", "status", "--commit", sha)
 end
 
@@ -198,7 +206,7 @@ options = { commit: nil, signoff: true }
 parser = OptionParser.new do |opts|
   opts.banner = "Usage: bin/ci [--commit SHA] [--no-signoff]"
   opts.separator ""
-  opts.separator "Run the local CI suites on one exact pushed commit and post signoff/#{CONTEXT}."
+  opts.separator "Run the local CI suites on one exact pushed commit and post #{CONTEXTS.join(" and ")}."
   opts.separator "Set TEST_WORKERS to a positive integer for parallel CI (default: 1)."
   opts.on("--commit REV", "Commit to test. Default: HEAD. It must be on origin.") { |value| options[:commit] = value }
   opts.on("--no-signoff", "Run the suites. Post no status.") { options[:signoff] = false }

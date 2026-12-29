@@ -10,6 +10,7 @@ jobs = []
 add = ->(name, *command) { jobs << CiPool::Job.new(name: name, command: command) }
 add.call("parity-map", "node", "test/runners/parity_browser.cjs", "--check-map")
 add.call("ci-pool", ruby, "test/unit/ci_pool_test.rb")
+add.call("ci-signoff", ruby, "test/unit/ci_signoff_test.rb")
 add.call("fixture-chrome", "node", "--test", "test/unit/fixture_chrome_test.cjs")
 add.call("queue", "node", "test/http/queue_http.cjs", ruby, File.expand_path("app/server.rb"))
 add.call("agent-titles", ruby, "test/http/agent_titles_test.rb")
