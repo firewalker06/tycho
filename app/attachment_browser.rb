@@ -18,6 +18,14 @@ module TnextAttachmentBrowser
       background: color-mix(in srgb, var(--accent) 10%, var(--panel)); border-radius: 8px;
     }
     .task-attachment.attachment-row { display: flex; align-items: center; min-width: 0; padding: 0 0 0 10px; gap: 0; }
+    .attachment-row:is([data-attachment-kind="files"], [data-attachment-kind="images"]) { position: relative; }
+    .attachment-copy a:is([data-preview-attachment], [data-saved-file])::after {
+      content: ""; position: absolute; inset: 0; border-radius: 8px;
+    }
+    .attachment-copy a:is([data-preview-attachment], [data-saved-file]):focus-visible::after {
+      outline: 2px solid var(--accent); outline-offset: -2px;
+    }
+    .attachment-row .attachment-tool { position: relative; }
     .attachment-row > .icon, .focus-link .icon { flex: none; color: #8be9fd; }
     [data-appearance="light"] :is(.attachment-row, .focus-link) > .icon, [data-appearance="light"] .focus-link .icon { color: #256977; }
     .attachment-copy { flex: 1; min-width: 0; padding: 10px; overflow-wrap: anywhere; }
@@ -369,6 +377,7 @@ module TnextAttachmentBrowser
             close.dataset.closePreview = "";
             close.textContent = "Close preview";
             target.replaceChildren(status, close);
+            if (state.focusOnLoad) close.focus({ preventScroll: true });
             decorate(target);
           } finally {
             if (current()) state.request = null;
@@ -540,7 +549,7 @@ module TnextAttachmentBrowser
               const selection = route(link.hash);
               if (!selection) return;
               event.preventDefault();
-              const menu = control.closest("details");
+              const menu = control.closest(".attachment-summary-menu, .attachment-collection");
               const trigger = menu?.querySelector("summary") || control;
               if (menu) menu.open = false;
               if (inEditor) {
