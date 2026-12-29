@@ -218,7 +218,9 @@ module TychoMigration
       found = {}
       Dir.children(@source).sort.each do |name|
         folder = File.join(@source, name)
-        next unless File.lstat(folder).directory?
+        stat = File.lstat(folder)
+        raise Skip, "unsafe archive link" if stat.symlink?
+        next unless stat.directory?
 
         archive = Archive.new(folder, @project).load
         key = archive.key

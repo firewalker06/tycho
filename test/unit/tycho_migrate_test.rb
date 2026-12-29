@@ -69,6 +69,7 @@ Dir.mktmpdir do |root|
     unsafe.unlink
     unsafe.make_symlink(valid / "example.memory.jsonl")
     (@source / "unknown").mkdir
+    (@source / "linked").make_symlink(valid)
     snapshot = -> { @source.glob("*/*").to_h { |f| [f, f.binread] } }
     original = snapshot.call
     (host.state / "remote-token").unlink
@@ -77,7 +78,7 @@ Dir.mktmpdir do |root|
     equal(["dry-run", 2, 0], preview.values_at("mode", "recoverable", "imported"))
     equal({ "duplicate" => 1, "other project" => 1, "workspace mismatch" => 1, "no assistant reply" => 1,
       "no user prompt" => 1, "ambiguous agent" => 2, "unreadable or invalid archive" => 1,
-      "unsafe file" => 1, "missing manifest" => 1 }, preview["skipped"])
+      "unsafe file" => 1, "unsafe archive link" => 1, "missing manifest" => 1 }, preview["skipped"])
     equal([1, 1, 1], preview["counts"].values_at("manifest_prompts", "focus", "skipped_focus"))
     migrate("--apply", success: false)
     migrate("--apply", "--state-dir", (@source / "output").to_s, success: false)
@@ -117,6 +118,12 @@ Dir.mktmpdir do |root|
     equal([], recovered["run_summaries"])
     host.stop
     equal(2, migrate(*apply)["unchanged"])
+    host.start
+    equal([], host.response("/agents").last.fetch("agents"))
+    equal(page.values_at("conversation", "run_summaries"),
+      host.response("#{path}/conversation").last.values_at("conversation", "run_summaries"))
+    host.stop
+    equal(original, snapshot.call)
     saved = db.read("focus", key)
     db.write("focus", key, saved.merge("revision" => 8))
     assert(migrate(*apply, success: false).include?("conflict"))
