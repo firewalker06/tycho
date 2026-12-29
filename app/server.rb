@@ -148,12 +148,15 @@ module TnextHost
 
   def self.native_entry
     # A PATH launch can leave only the program name in $0.
-    return File.realpath($0) unless File.basename($0) == $0
+    entry = $0
+    entry = entry.tr("\\", "/") if TnextProcessGroup.windows?
+    return File.realpath(entry) unless File.basename(entry) == entry
 
     ENV["PATH"].to_s.split(File::PATH_SEPARATOR).each do |directory|
       next if directory.empty?
 
-      path = File.join(directory, $0)
+      directory = directory.tr("\\", "/") if TnextProcessGroup.windows?
+      path = File.join(directory, entry)
       path += ".exe" if TnextProcessGroup.windows? && File.extname(path).empty?
       return File.realpath(path) if File.file?(path) && File.executable?(path)
     end
