@@ -206,7 +206,7 @@ class TnextResultViews
       return <<~HTML
         <li class="task-message-header" #{attrs}>
           <span class="task-summary-status ui-badge ui-status" data-intent="success">Turn completed</span>
-          <span class="task-message-role">#{message_timestamp(block["created_at"])}</span>
+          <span class="task-message-role">#{timestamp(block["created_at"])}</span>
           #{copy_control(block["content"], nil, nil)}
         </li>
       HTML

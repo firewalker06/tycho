@@ -88,6 +88,7 @@ async function verify(browser, viewport) {
     await toggle.press("Enter");
     await completion.waitFor();
     assert.equal(await completion.innerText(), "Turn completed");
+    assert(await completion.locator("..").locator("time[datetime]").isVisible());
     await toggle.click();
     const more = firstCard.getByLabel("Message actions");
     const open = firstCard.getByLabel("Open full summary");
