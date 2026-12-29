@@ -269,6 +269,10 @@ async function trial(browser, vm, width, height) {
     const linked = page.locator(original ? "[data-toggle-linked-agents]" : "#agent-linked-agents > summary");
     if (original) await linked.click();
     else {
+      const shortcut = page.getByRole("button", { name: "Show linked agents" });
+      await shortcut.press("Enter");
+      assert(await linked.evaluate(node => node.parentElement.open && node === document.activeElement));
+      await linked.press("Enter");
       await linked.press("Enter");
       await page.locator("#agent-linked-agents[open]").getByText("Connected", { exact: true }).waitFor();
       assert(await linked.evaluate(node => node.matches(":focus-visible")));
@@ -276,7 +280,16 @@ async function trial(browser, vm, width, height) {
     const flyout = page.locator(original ? "#agent-linked-agents-flyout" : "#agent-linked-agents");
     await flyout.getByRole("link", { name: /Lifecycle child/ }).click();
     await page.waitForURL(where(routeFor(child)));
-    await linked.click();
+    if (original) await linked.click();
+    else {
+      const shortcut = page.getByRole("button", { name: "Show linked agents" });
+      await page.reload();
+      await shortcut.waitFor();
+      await page.locator("#task-editor-open").click();
+      assert(await shortcut.isDisabled());
+      await page.locator(width >= 900 ? "#task-editor-open" : "#task-editor-close").click();
+      await shortcut.click();
+    }
     await flyout.getByText("Started by", { exact: true }).waitFor();
     await capture("linked", linked);
     const linkedParent = (await vm.detail(child.key)).delegation.parent;

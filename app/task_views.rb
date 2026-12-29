@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "attachment_views"
 require_relative "prompt_queue_browser"
 require_relative "prompt_outbox_browser"
 require_relative "conversation_browser"
@@ -148,6 +149,9 @@ module TnextTaskViews
                   <button id="task-skill-button" type="button" title="Insert skill" aria-expanded="false" aria-controls="task-skill-picker">
                     <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"></rect><path d="m8 16 8-8"></path></svg><span class="sr-only">Insert skill</span>
                   </button>
+                  <button id="task-linked-agents" type="button" title="Show linked agents" aria-controls="agent-linked-agents" hidden>
+                    #{TnextAttachmentViews.icon("link")}<span class="sr-only">Show linked agents</span>
+                  </button>
                   <button id="task-discard-draft" type="button" title="Discard draft" hidden>
                     <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18m-2 0-1 14H6L5 6m4 0V3h6v3m-5 4v6m4-6v6"></path></svg><span class="sr-only">Discard draft</span>
                   </button>
@@ -209,7 +213,7 @@ module TnextTaskViews
     #task-composer textarea { width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--ink); font: inherit; }
     .task-composer-input { display: grid; position: relative; min-height: 0; }
     #task-composer .task-composer-input textarea { display: block; min-height: 92px; padding: 10px 54px 10px 12px; resize: none; }
-    .task-composer-field-actions { position: absolute; inset: 3px 4px auto auto; display: grid; justify-items: center; color: var(--muted); }
+    .task-composer-field-actions { position: absolute; inset: 3px 5px auto auto; display: grid; grid-template-rows: repeat(2, 42px); color: var(--muted); }
     #task-composer > [aria-label="Prompt actions"] { justify-content: space-between; }
     #task-composer button[type=submit] { margin-left: auto; }
     #task-running-indicator { display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; margin-left: auto; color: var(--accent); }
@@ -218,16 +222,18 @@ module TnextTaskViews
     @keyframes task-running-spin { to { transform: rotate(360deg); } }
     @media (prefers-reduced-motion: reduce) { #task-running-indicator .icon { animation: none; } }
     #task-composer #task-send-prompt { min-height: 44px; font-weight: 600; }
-    #task-composer :is(#task-upload, #task-speech, #task-skill-button, #task-editor-open, #task-discard-draft) {
-      width: 38px; min-width: 38px; min-height: 42px; padding: 0; border-color: transparent; background: transparent;
+    #task-composer :is(#task-upload, #task-speech, #task-skill-button, #task-linked-agents, #task-editor-open, #task-discard-draft) {
+      display: grid; place-items: center; width: 38px; min-width: 38px; min-height: 42px; padding: 0; border-color: transparent; background: transparent;
     }
-    #task-composer :is(#task-upload, #task-speech, #task-skill-button, #task-editor-open, #task-discard-draft) .icon { width: 17px; height: 17px; }
+    #task-composer :is(#task-upload, #task-speech, #task-skill-button, #task-linked-agents, #task-editor-open, #task-discard-draft) .icon { width: 20px; height: 20px; margin: 0; }
+    #task-composer :is(#task-editor-open, #task-speech) .icon { width: 18px; height: 18px; }
+    #task-speech { grid-row: 2; }
     .task-editor-vertical { display: none; }
     #task-composer #task-upload { color: var(--theme-pink, #ff79c6); }
     [data-appearance="light"] #task-composer #task-upload { color: var(--muted); }
-    #task-composer #task-skill-button { color: var(--accent); }
+    #task-composer :is(#task-skill-button, #task-linked-agents) { color: var(--accent); }
     #task-composer [aria-label="Prompt actions"] { gap: 8px; }
-    #task-composer :is(#task-upload, #task-skill-button) { width: 36px; min-width: 36px; }
+    #task-composer :is(#task-upload, #task-skill-button, #task-linked-agents) { width: 36px; min-width: 36px; }
     #task-composer #task-editor-attachments { flex: none; width: 36px; --composer-clip: #8be9fd; }
     [data-appearance="light"] #task-composer #task-editor-attachments { --composer-clip: var(--muted); }
     #task-editor-attachments .attachment-collection > summary {
@@ -235,7 +241,7 @@ module TnextTaskViews
       border-color: transparent; background: transparent; color: var(--composer-clip);
     }
     #task-editor-attachments .attachment-collection > summary::-webkit-details-marker { display: none; }
-    #task-editor-attachments .icon { width: 19px; height: 19px; }
+    #task-editor-attachments .icon { width: 20px; height: 20px; margin: 0; }
     #task-editor-attachments .attachment-collection > summary > span {
       position: absolute; inset: -1px 0 auto auto; min-width: 16px; padding-inline: 3px; border-radius: 9px;
       background: var(--composer-clip); color: var(--canvas); font-size: 10px; font-weight: 700; text-align: center;
@@ -603,6 +609,7 @@ module TnextTaskViews
         const retryAction = byId("task-action-retry");
         const removeAction = byId("task-action-remove");
         const editor = byId("task-editor");
+        const linkedAgents = byId("task-linked-agents");
         const editorOpen = byId("task-editor-open");
         const speech = window.mountComposerSpeech({ form: composer, input: turnPrompt, editor });
         const editorBody = byId("task-composer-body");
@@ -1474,6 +1481,7 @@ module TnextTaskViews
           syncComposerAttachments();
           editorSlot.toggleAttribute("data-expanded", Boolean(editorKey) && panelEditor.matches);
           editorOpen.hidden = editor.open;
+          linkedAgents.disabled = Boolean(editorKey);
           const label = !panelEditor.matches ? "Open full-screen editor" : editorKey
             ? "Collapse editor" : "Expand editor to panel height";
           editorOpen.querySelector("span").textContent = editorOpen.title = label;
@@ -1507,6 +1515,12 @@ module TnextTaskViews
           if (restoreFocus && !composer.hidden) focusPrompt(selection);
         }
 
+        linkedAgents.addEventListener("click", () => {
+          const links = byId("agent-linked-agents");
+          if (!links) return;
+          links.open = true;
+          links.querySelector("summary").focus();
+        });
         editorOpen.addEventListener("click", () => editorKey ? closeEditor() : openEditor());
         byId("task-editor-close").addEventListener("click", () => closeEditor());
         editor.addEventListener("cancel", event => {
@@ -1863,6 +1877,7 @@ module TnextTaskViews
           if (missingFilesStatus.textContent !== warning) missingFilesStatus.textContent = warning;
           skills.controls(disabled || composer.hidden);
           speech.controls(!disabled && !composer.hidden && !["blocked", "awaiting-input"].includes(agent?.status));
+          linkedAgents.hidden = !byId("agent-linked-agents");
           byId("task-running-indicator").hidden = !running;
           send.textContent = running ? "Queue" : "Send prompt";
           turnPrompt.placeholder = running ? "Queue another prompt" : "Send a prompt";
