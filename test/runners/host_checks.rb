@@ -7,6 +7,7 @@ require "open3"
 require "optparse"
 require "rbconfig"
 require "tmpdir"
+require_relative "ci_pool"
 
 ROOT = File.expand_path("../..", __dir__)
 
@@ -31,6 +32,7 @@ def check(results, output, env, source, name, *command)
   abort "Failed host check: #{name}"
 end
 
+workers = CiPool.workers
 output = compiler = nil
 options = OptionParser.new do |parser|
   parser.banner = "Usage: ruby test/runners/host_checks.rb --evidence DIRECTORY [--spinel COMPILER]"
@@ -66,23 +68,39 @@ Dir.mktmpdir("tnext-host-ci-") do |root|
   run.call("export", "tar", "-xf", archive)
   File.write(File.join(source, ".source-commit"), "#{revision}\n")
 
-  run.call("ruby-syntax", ruby, "-rrbconfig", "-e", <<~RUBY)
+  jobs = []
+  prepare = lambda do |name, *command|
+    job_env = env.merge("HOME" => Dir.mktmpdir("h", home), "TMPDIR" => Dir.mktmpdir("t", tmp))
+    jobs << CiPool::Job.new(name: name, command: command, env: job_env)
+  end
+  prepare.call("ruby-syntax", ruby, "-rrbconfig", "-e", <<~RUBY)
     files = Dir.glob("app/**/*.rb").sort
     abort "The app contains no Ruby files" if files.empty?
     files.each { |path| abort path unless system(RbConfig.ruby, "-c", path) }
   RUBY
   entry = File.join(source, "app/server.rb")
-  run.call("cli-merge", ruby, "test/checks/cli_merge_test.rb")
-  run.call("host-source", ruby, "test/checks/host_source_test.rb")
-  run.call("parity-register", ruby, "test/checks/parity_register_test.rb")
-  run.call("start-retry-identity", ruby, "test/unit/start_retry_identity_test.rb")
-  run.call("provider-usage", ruby, "test/unit/provider_usage_test.rb")
-  run.call("minimal-recovery", ruby, "test/unit/minimal_recovery_test.rb")
-  run.call("windows-harnesses", ruby, "test/unit/windows_harnesses_test.rb")
-  run.call("memory-handoff-normalize", ruby, "test/unit/memory_handoff_normalize_test.rb")
-  run.call("sqlite-recovery", ruby, "test/unit/sqlite_recovery_test.rb")
-  run.call("conversation-search", ruby, "test/unit/conversation_search_test.rb")
-  run.call("ruby-offline", ruby, "test/runners/verify_host.rb", "--target", "ruby", "--offline")
+  prepare.call("cli-merge", ruby, "test/checks/cli_merge_test.rb")
+  prepare.call("host-source", ruby, "test/checks/host_source_test.rb")
+  prepare.call("parity-register", ruby, "test/checks/parity_register_test.rb")
+  prepare.call("start-retry-identity", ruby, "test/unit/start_retry_identity_test.rb")
+  prepare.call("provider-usage", ruby, "test/unit/provider_usage_test.rb")
+  prepare.call("minimal-recovery", ruby, "test/unit/minimal_recovery_test.rb")
+  prepare.call("windows-harnesses", ruby, "test/unit/windows_harnesses_test.rb")
+  prepare.call("memory-handoff-normalize", ruby, "test/unit/memory_handoff_normalize_test.rb")
+  prepare.call("sqlite-recovery", ruby, "test/unit/sqlite_recovery_test.rb")
+  prepare.call("conversation-search", ruby, "test/unit/conversation_search_test.rb")
+
+  if workers > 1
+    priority = %w[windows-harnesses cli-merge ruby-syntax parity-register]
+    jobs.sort_by! { |job| priority.index(job.name) || priority.size }
+  end
+  results = CiPool.run(jobs, workers, output, chdir: source, unsetenv_others: true) do |name, status, log|
+    report[:checks][name] = { exit: status.exitstatus, signal: status.termsig, log_sha256: Digest::SHA256.file(log).hexdigest }
+  end
+  abort "Failed host checks: #{results.reject { |_, code| code.zero? }.keys.join(', ')}" unless results.values.all?(&:zero?)
+
+  run.call("ruby-offline", ruby, "test/runners/verify_host.rb", "--target", "ruby", "--offline",
+           "--workers", workers.to_s)
 
   if compiler
     binary = File.join(output, "tycho-next")
