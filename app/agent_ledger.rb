@@ -10,6 +10,7 @@ module TnextCatalogIcons
     folder: "M3 7V5a1 1 0 0 1 1-1h5l3 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z",
     plus: "M12 5v14 M5 12h14",
     unknown: "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18 M9 12h6",
+    caret: "m6 9 6 6 6-6",
     check: "m5 12 4 4L19 6",
     unread: "M12.7 3H4a2 2 0 0 0-2 2v16.286a.71.71 0 0 0 1.212.502l2.202-2.202A2 2 0 0 1 6.828 19H20a2 2 0 0 0 2-2v-4.7 M22 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
     waiting: "M7 5h10a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3Z M10 10a2 2 0 1 1 3 2l-1 1m0 3h.01",
@@ -280,8 +281,9 @@ class TnextAgentLedger
     return agent_row(agent, :grid) if children.empty?
 
     rows = children.map { |child| agent_tree_row(child, descendants, ancestors + [key]) }.join
+    label = "#{agent["name"] || key} with #{children.length} delegated #{children.length == 1 ? "agent" : "agents"}"
     tree = %(<details class="catalog-delegates" data-refresh-key="delegates" data-tree="#{escape(key)}">
-      <summary>#{children.length} delegated #{children.length == 1 ? "agent" : "agents"}</summary>
+      <summary aria-label="#{escape(label)}">#{TnextCatalogIcons.draw(:caret)}<span>#{children.length}</span></summary>
       <ul class="catalog-agent-list">#{rows}</ul>
     </details>)
     agent_row(agent, :grid, tree)
@@ -294,7 +296,7 @@ class TnextAgentLedger
     status = agent["archived"] ? "Archived" : agent["last_result"].to_s
     check = if layout == :grid && !agent["archived"]
               disabled = [nil, "online"].include?(agent["server_status"]) ? "" : " disabled"
-              %(<input type="checkbox" data-agent-select data-refresh-key="select-agent" value="#{escape(agent['key'])}" aria-label="Select #{escape(name)}" hidden#{disabled}>)
+              %(<label class="catalog-select" data-refresh-key="select-agent"><input type="checkbox" data-agent-select value="#{escape(agent['key'])}" aria-label="Select #{escape(name)}" hidden#{disabled}></label>)
             else
               ""
             end
