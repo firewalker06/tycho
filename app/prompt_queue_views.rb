@@ -135,7 +135,7 @@ module TnextPromptQueueViews
       available = @attachments.to_h { |item| [item["id"], item] }
       attachments = list(entry["attachments"]).map do |item|
         source = available[item["id"]]
-        TnextAttachmentViews.row(source || item.merge("removed" => true))
+        TnextAttachmentViews.row(source || item.merge("removed" => true), true)
       end.join
       reason = outcome && present?(outcome["reason"]) ? %(<p>#{escape(outcome["reason"])}</p>) : ""
       <<~HTML

@@ -414,6 +414,7 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
   assert.equal(await frame.getAttribute("sandbox"), "allow-popups allow-scripts");
   await frame.contentFrame().getByRole("heading", { name: "Sample HTML card" }).waitFor();
   await page.goto(vm.base + "/ui" + attachment("Binary sample"));
+  await document.getByText("This file type cannot be previewed.").waitFor();
   const [download] = await Promise.all([
     page.waitForEvent("download"), document.getByRole("button", { name: "Download file", exact: true }).click()
   ]);
@@ -729,10 +730,17 @@ async function checkWidth(browser, width, height) {
     await page.goto(vm.base + "/ui" + agentHash);
     const evidence = original ? await originalControls(page, vm, key, items) :
       await rebuiltControls(page, vm, key, items, width, () => liveFrames);
-    await page.goto(vm.base + "/ui#attachment/" + items["Field notes"].id);
     vm.write("reports/notes.md", notes("Second draft"));
     assert((await vm.json(api)).attachment.content.includes("Second draft"));
     fs.unlinkSync(path.join(vm.workspace, "transient.txt"));
+    if (!original) {
+      await page.goto(vm.base + "/ui" + agentHash);
+      await page.getByLabel("Choose summary attachment", { exact: true }).press("Enter");
+      await page.getByRole("link", { name: "Removed source", exact: true }).press("Enter");
+      await page.locator("#task-attachment-preview").getByText("Attachment file is not readable.").waitFor();
+      await page.getByRole("button", { name: "Close preview" }).click();
+    }
+    await page.goto(vm.base + "/ui#attachment/" + items["Field notes"].id);
     const missingResponse = await vm.request(missing);
     assert.equal(missingResponse.status, 404);
     assert.equal((await vm.request(missing + "/blob")).status, 404);

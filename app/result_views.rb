@@ -232,7 +232,7 @@ class TnextResultViews
             else
               { "user" => answer_id ? "Your answer" : "You", "assistant" => "Assistant", "system" => "System" }[display_role] || "Tycho"
             end
-    rows = result || answer_id ? "" : summary_attachments(details).map { |item| attachment_row(item)[0] }.join
+    rows = result || answer_id ? "" : summary_attachments(details).map { |item| attachment_row(item, true)[0] }.join
     text = block["content"].to_s
     truncated = !answer_id && text.bytesize > BLOCK_PREVIEW_BYTES
     preview = truncated ? text.byteslice(0, BLOCK_PREVIEW_BYTES).scrub : text

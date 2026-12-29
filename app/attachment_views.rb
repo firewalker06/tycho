@@ -41,6 +41,7 @@ module TnextAttachmentViews
   def self.metadata_line(item, number)
     kind = label(item).downcase
     target = kind == "link" ? item["url"].to_s.sub(%r{\Ahttps?://}i, "") : item["path"]
+    target = nil if item["source"] == "remote_upload"
     fields = [number && "##{number}", kind, size(item["size_bytes"]), target]
     %(<small>#{escape(fields.compact.join(" / "))}</small>)
   end
@@ -223,7 +224,7 @@ module TnextAttachmentViews
       html = interactive_html(source, item["preview_assets"] || {})
       %(<iframe sandbox="allow-popups allow-scripts" referrerpolicy="no-referrer" title="#{escape(item['title'])} preview" srcdoc="#{escape(html)}"></iframe>)
     when "binary"
-      download(item, "Download file")
+      %(<p>This file type cannot be previewed.</p>#{download(item, "Download file")})
     else
       language = File.extname(item["filename"] || item["path"]).delete_prefix(".").downcase
       truncated + TnextAttachmentCode.render(language == "json" && !item["content_truncated"] ? formatted_json(source) : source, language)

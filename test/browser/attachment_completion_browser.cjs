@@ -29,7 +29,9 @@ const note = "Composer fixture bytes.\n";
 const jsonSource = '{"status":"ready","active":true,"count":7}';
 const diffSource = "@@ -1,2 +1,2 @@\n-old\n+new\n context\n";
 const erbSource = "<main><%= title %></main>";
+const longName = "release-" + "verification".repeat(8) + ".txt";
 const codeUploads = [
+  { name: longName, mimeType: "text/plain", buffer: Buffer.from("Ready to ship") },
   { name: "uploaded.json", mimeType: "application/json", buffer: Buffer.from(jsonSource) },
   { name: "change.diff", mimeType: "text/plain", buffer: Buffer.from(diffSource) },
   { name: "view.html.erb", mimeType: "text/plain", buffer: Buffer.from(erbSource) },
@@ -111,6 +113,48 @@ async function checkHighlightRecoveryAndContrast(page, open, id, width) {
   await page.evaluate(() => localStorage.removeItem("hq.remote.themes.v1"));
   await page.reload();
   console.log(JSON.stringify({ width, prismRetried: true, jsonContrast: ratios }));
+}
+
+async function checkFileBlocks(page) {
+  await page.reload();
+  const rows = page.locator('[data-message-role="user"] .attachment-row');
+  await rows.last().waitFor();
+  await page.locator("#task-upload:enabled").waitFor();
+  const settle = () => page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  await settle();
+  assert.equal(await rows.count(), 5);
+  const preview = page.locator("#task-attachment-preview");
+  const source = page.url();
+  for (const [name, content] of [["composer-note.txt", note.trim()], [longName, "Ready to ship"]]) {
+    const link = rows.getByRole("link", { name, exact: true });
+    const row = rows.filter({ hasText: name });
+    assert.match(await row.innerText(), /file \/ \d+ B/);
+    assert.equal(await row.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true);
+    await row.evaluate(node => {
+      node.scrollIntoView({ block: "center" });
+      node.addEventListener("click", () => {
+        window.fileTopAtOpen = node.getBoundingClientRect().top;
+      }, { capture: true, once: true });
+    });
+    if (name === longName) await link.press("Enter");
+    else await row.click({ position: { x: 12, y: 20 } });
+    await preview.locator(".attachment-document").getByText(content, { exact: true }).waitFor();
+    assert.equal(page.url(), source);
+    const top = await page.evaluate(() => window.fileTopAtOpen);
+    if (name === longName && await row.isVisible()) {
+      await row.evaluate(node => node.closest(".task-conversation-scroll").scrollBy(0, 110));
+      assert(Math.abs((await row.boundingBox()).y - top) > 100);
+    }
+    await preview.getByRole("button", { name: "Close preview" }).press("Enter");
+    await preview.waitFor({ state: "hidden" });
+    assert(await link.evaluate(node => node === document.activeElement));
+    assert(Math.abs((await row.boundingBox()).y - top) < 2);
+    await settle();
+    assert(Math.abs((await row.boundingBox()).y - top) < 2);
+  }
 }
 
 async function checkCodeUploads(page, vm, open, agent, width) {
@@ -385,6 +429,7 @@ async function check(browser, width, height) {
     if (original) assert.equal(metadata.receipt?.client_request_id, intent);
     else assert(JSON.stringify(metadata).includes("composer-note.txt"));
     assert(!JSON.stringify(metadata).includes(Buffer.from(note).toString("base64")));
+    if (!original) await checkFileBlocks(page);
     if (!original) await checkCodeUploads(page, vm, open, done, width);
     await vm.stop();
     await vm.start();
