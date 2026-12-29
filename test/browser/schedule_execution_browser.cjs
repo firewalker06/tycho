@@ -459,7 +459,9 @@ async function exercise(width) {
       await clock(root, "2031-03-10T08:58:00Z");
       check(width, "due time before cutoff", (await schedule("cutoff")).next_due_at, "2031-03-10T08:01:00Z");
       await clock(root, "2031-03-10T09:01:00Z");
+      await api("/settings/display-time-zone", "PATCH", { time_zone: "Pacific/Honolulu" });
       await open("#schedules");
+      await page.reload();
       const daemon = async () => (await api("/schedules")).daemon;
       const daemonIs = expected => page.locator(`[data-daemon-status]:text-is("${expected}")`).waitFor({ state: "attached" });
       const daemonButton = async (label, confirmation) => {
@@ -472,8 +474,22 @@ async function exercise(width) {
       await daemonIs("stopped");
       check(width, "past due remains dormant with daemon stopped", (await log()).length, 3);
       await row("cutoff").getByText("Stopped", { exact: true }).waitFor();
+      const cutoff = "2031-03-10T08:59:00Z";
+      const cardTime = await row("cutoff").locator(`time[datetime="${cutoff}"]`).innerText();
+      check(width, "selected zone moves cutoff to previous day", cardTime, "2031-03-09 22:59");
+      const expired = page.locator("#schedule-command-error");
+      await button(row("cutoff"), "Resume schedule").click();
+      await expired.waitFor();
+      check(width, "resume error matches cutoff card", await expired.innerText(), `Schedule "cutoff" ended at ${cardTime}`);
+      check(width, "expiry instant preserved", await expired.locator("time").getAttribute("datetime"), cutoff);
+      const refresh = await api("/schedules/cutoff/refresh-session", "POST", {}, 409);
+      check(width, "refresh retains raw expiry message", refresh.error, `Schedule "cutoff" ended at ${cutoff}`);
+      check(width, "refresh supplies expiry instant", refresh.details.ends_at, cutoff);
       await runNow("cutoff", "Cutoff fixture");
-      await result('Schedule "cutoff" ended at 2031-03-10T08:59:00Z');
+      await result(`Schedule "cutoff" ended at ${cardTime}`);
+      await api("/settings/display-time-zone", "PATCH", { time_zone: null });
+      await page.reload();
+      await daemonIs("stopped");
       const startResponse = page.waitForResponse(response => response.url() === origin + "/schedules/daemon/start" &&
         response.request().method() === "POST");
       await daemonButton("Start daemon");

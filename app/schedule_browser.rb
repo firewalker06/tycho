@@ -543,7 +543,14 @@ module TnextScheduleBrowser
         } catch (error) {
           if (occurrence && error.status >= 400 && error.status < 500) clearRequest();
           if (location.hash === origin) {
-            commandError.textContent = error.message;
+            const end = error.details?.ends_at;
+            if (end && error.message.endsWith(end)) {
+              const time = document.createElement("time");
+              time.dateTime = time.textContent = end;
+              commandError.replaceChildren(error.message.slice(0, -end.length), time);
+            } else {
+              commandError.textContent = error.message;
+            }
             commandError.hidden = false;
           }
         } finally {
