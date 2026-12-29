@@ -7,7 +7,9 @@ const { setTimeout: delay } = require("node:timers/promises");
 const { chromium } = require(process.env.ENTRY_PLAYWRIGHT || "playwright");
 const { fixture } = require("../support/attachment_fixture.cjs");
 
-const [target, source] = process.argv.slice(2);
+const [target, source, screen] = process.argv.slice(2);
+const screens = { desktop: [1440, 900], phone: [390, 844] };
+assert(screen === undefined || Object.hasOwn(screens, screen), "Unknown draft screen");
 assert(["--ruby", "--binary"].includes(target) && source);
 const database = "tycho-next-draft-attachments";
 const bytes = Buffer.from([0, 128, 255, 3, 10, 13, 10]);
@@ -2143,7 +2145,7 @@ async function queue(vm, page) {
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
   try {
-    for (const [width, height] of [[1440, 900], [390, 844]]) {
+    for (const [width, height] of screen ? [screens[screen]] : Object.values(screens)) {
       const vm = await fixture(target, path.resolve(source));
       const context = await browser.newContext({ viewport: { width, height }, colorScheme: "dark",
         isMobile: width === 390, hasTouch: width === 390, serviceWorkers: "block" });

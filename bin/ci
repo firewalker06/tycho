@@ -141,21 +141,37 @@ def pin_environment(values)
   end
 end
 
-def record_run(evidence, sha, browser)
+def record_run(evidence, sha, browser, workers)
   lines = ["commit: #{sha}", "ruby: #{RUBY_VERSION}", "node: #{capture("node", "--version")}",
-           "playwright: #{PLAYWRIGHT_VERSION}", "browser: #{browser}"]
+           "playwright: #{PLAYWRIGHT_VERSION}", "browser: #{browser}", "workers: #{workers}"]
   File.write(File.join(evidence, "ci.txt"), "#{lines.join("\n")}\n")
   lines.each { |line| info line }
 end
 
-def run_suites(evidence)
+def run_suites(evidence, workers)
+  directory = File.join(evidence, "offline")
+  offline = workers / 2
+  browser = workers - offline
   suites = [
-    ["runtime", ["ruby", "test/runners/verify_host.rb", "--target", "ruby", "--offline", "--group", "runtime",
-                 "--fixture", "test/http/host_runtime_test.rb"]],
-    ["offline", ["test/runners/offline_checks.sh", File.join(evidence, "offline")]],
-    ["browser", ["test/runners/browser_checks.sh", File.join(evidence, "browser-evidence")]]
+    ["runtime", 1, ["ruby", "test/runners/verify_host.rb", "--target", "ruby", "--offline", "--group", "runtime",
+                    "--fixture", "test/http/host_runtime_test.rb"]]
   ]
-  suites.filter_map do |name, command|
+  if browser > 1
+    # Run the checkout tests in the spare browser slots during the runtime check.
+    suites << ["offline-checkout", browser - 1, ["ruby", "test/runners/offline_checks.rb", directory]]
+    suites << ["offline", offline, ["ruby", "test/runners/host_checks.rb", "--evidence", File.join(directory, "host")]]
+  else
+    suites << ["offline", 1, ["test/runners/offline_checks.sh", directory]]
+  end
+  suites << ["browser", browser, ["test/runners/browser_checks.sh", File.join(evidence, "browser-evidence")]]
+  if workers > 1
+    jobs = suites.map do |name, slots, command|
+      CiPool::Job.new(name: name, command: command, env: {"TEST_WORKERS" => slots.to_s}, slots: slots)
+    end
+    return CiPool.run(jobs, workers, evidence).reject { |_, status| status.zero? }.to_a
+  end
+
+  suites.filter_map do |name, _, command|
     puts "\n== #{name}: #{command.join(" ")}"
     $stdout.flush
     system(*command, chdir: ROOT)
@@ -183,6 +199,7 @@ parser = OptionParser.new do |opts|
   opts.banner = "Usage: bin/ci [--commit SHA] [--no-signoff]"
   opts.separator ""
   opts.separator "Run the local CI suites on one exact pushed commit and post signoff/#{CONTEXT}."
+  opts.separator "Set TEST_WORKERS to a positive integer for parallel CI (default: 1)."
   opts.on("--commit REV", "Commit to test. Default: HEAD. It must be on origin.") { |value| options[:commit] = value }
   opts.on("--no-signoff", "Run the suites. Post no status.") { options[:signoff] = false }
   opts.on("-h", "--help", "Show this help") do
@@ -225,6 +242,12 @@ begin
     exec(RbConfig.ruby, runner, *arguments)
   end
   require_exact_checkout(sha)
+  require_relative "../test/runners/ci_pool"
+  begin
+    workers = CiPool.workers
+  rescue ArgumentError => error
+    raise Stop, error.message
+  end
   require_prerequisites(options[:signoff])
 
   playwright, chrome = prepare_tools
@@ -234,9 +257,9 @@ begin
   FileUtils.mkdir_p(evidence)
   info "testing #{sha}"
   info "evidence: build/ci/#{File.basename(evidence)}"
-  record_run(evidence, sha, capture(chrome, "--version"))
+  record_run(evidence, sha, capture(chrome, "--version"), workers)
 
-  failures = run_suites(evidence)
+  failures = run_suites(evidence, workers)
   require_exact_checkout(sha)
 rescue Stop => error
   warn "bin/ci: #{error.message}"

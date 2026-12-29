@@ -69,6 +69,33 @@ wrong version. Use `--force` with the install command to replace another version
 | `--no-signoff` | Run the suites and post no status. Use it before opening a pull request. |
 | `-h`, `--help` | Show the usage. |
 
+## Parallel runs
+
+The default is one worker. For a parallel run, set a positive integer.
+
+```sh
+TEST_WORKERS=8 bin/ci --no-signoff
+```
+
+The limit counts test jobs. A job can start multiple processes, such as Chrome,
+a local host and a test worker. Reduce the limit if the machine runs out of
+memory or a test times out. Use `TEST_WORKERS=1` for the original serial order.
+
+With two or more workers, the runtime check starts alongside the offline suite.
+The offline suite reserves half the workers, rounded down. The browser suite
+uses the rest as soon as capacity is available. With three or more workers,
+the offline checkout tests use the spare browser slots during the runtime
+check. The exported host has its own directory. The exported Ruby checks use
+separate home and temporary directories. The runtime CLI cases run in four
+groups. The browser runner schedules each parity fixture separately and checks
+the desktop and phone draft scenarios independently.
+
+See `ci.txt` for the worker limit and the suite logs for elapsed times. The
+browser evidence directory contains per-job logs and the combined
+`parity.json` for a successful parity run. Failed jobs retain their own logs.
+All three suites must pass for signoff. If more than one suite fails, the
+exit status follows the serial suite order.
+
 ## What it does
 
 - Clears inherited `GIT_*`, `GH_REPO` and `GH_HOST` variables for its own process.
@@ -82,7 +109,7 @@ wrong version. Use `--force` with the install command to replace another version
 - Prints the commit, the tool versions and the browser version, and saves them in
   `build/ci/*/ci.txt`.
 - Runs the local suites from the README [Verification](../README.md#verification)
-  section, in this order. It runs all three even if one fails:
+  section. The default order follows this list. It runs all three even if one fails.
   - `ruby test/runners/verify_host.rb --target ruby --offline --group runtime --fixture test/http/host_runtime_test.rb`
   - `test/runners/offline_checks.sh`
   - `test/runners/browser_checks.sh`
