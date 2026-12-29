@@ -23,7 +23,7 @@ jobs:
       - uses: msys2/setup-msys2@v2
         with:
           msystem: UCRT64
-          install: git make diffutils curl tar mingw-w64-ucrt-x86_64-gcc
+          install: ruby git make diffutils curl tar mingw-w64-ucrt-x86_64-gcc
       - name: Compile native host
         shell: msys2 {0}
         run: |
