@@ -43,7 +43,9 @@ jobs:
           for package in json base64 openssl tmpdir zlib; do
             objects+=("packages/$package/sp_$package.o")
           done
-          make -C build/spinel -j4 regexp bin/spinel lib/spinel_rt_responds_generated.h "${objects[@]}"
+          # Spinel selects the matching _mt objects when the host uses threads.
+          make -C build/spinel -j4 regexp bin/spinel lib/spinel_rt_responds_generated.h \
+            "${objects[@]}" "${objects[@]/%.o/_mt.o}"
           # The Windows driver resolves package paths from bin/ instead of the root.
           links=()
           for object in "${objects[@]}"; do
