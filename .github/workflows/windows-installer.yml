@@ -40,8 +40,9 @@ jobs:
           # Tycho does not import PTY, which requires POSIX terminals.
           sed -i 's| packages/pty/sp_pty.o||g' build/spinel/Makefile
           make -C build/spinel deps
-          make -C build/spinel -j4 OPENSSL_AVAILABLE=yes
-          cp /ucrt64/bin/lib{ssl,crypto}-3-x64.dll build/
+          make -C build/spinel -j4 OPENSSL_AVAILABLE=yes \
+            --eval='tycho: regexp bin/spinel $(BUNDLED_NATIVE_OBJS) lib/spinel_rt_responds_generated.h' tycho
+          cp /ucrt64/bin/lib{ssl,crypto}-*.dll build/
           build/spinel/bin/spinel.exe app/server.rb --require-gate --no-inline-hot -O 0 -o build/tycho.exe
       - uses: ruby/setup-ruby@v1
         with:

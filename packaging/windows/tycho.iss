@@ -13,5 +13,5 @@ WizardStyle=modern
 
 [Files]
 Source: "..\..\build\tycho.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\..\build\libssl-3-x64.dll"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\..\build\libcrypto-3-x64.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\build\libssl-*.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\build\libcrypto-*.dll"; DestDir: "{app}"; Flags: ignoreversion
