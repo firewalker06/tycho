@@ -1,0 +1,64 @@
+# frozen_string_literal: true
+
+require "digest"
+require "fileutils"
+require "open3"
+require "tmpdir"
+
+Dir.mktmpdir("tycho-install-") do |home|
+  tools = File.join(home, "tools")
+  FileUtils.mkdir_p([tools, "#{home}/bin"])
+  File.write("#{tools}/uname", <<~SH)
+    #!/bin/sh
+    case "$1" in
+      -s) echo "$SYSTEM" ;;
+      -m) echo "$CPU" ;;
+    esac
+  SH
+  File.write("#{tools}/curl", <<~SH)
+    #!/bin/sh
+    set -eu
+    test "$8" = "https://github.com/firewalker06/tycho/releases/download/$VERSION/$7"
+    cp "$HOME/$7" "$7"
+  SH
+  FileUtils.chmod(0o755, Dir["#{tools}/*"])
+  env = { "HOME" => home, "PATH" => "#{tools}:#{ENV.fetch("PATH")}" }
+  link = "#{home}/.local/bin/tycho"
+  run = lambda do |version, success|
+    env["VERSION"] = version
+    out, err, status = Open3.capture3(env, "packaging/unix/install.sh", version)
+    raise "#{version} #{out} #{err}" unless status.success? == success
+  end
+
+  File.write("#{home}/state", "user data")
+  targets = { "macos-arm64" => %w[Darwin arm64], "linux-arm64" => %w[Linux aarch64],
+              "linux-x64" => %w[Linux x86_64] }
+  targets.each do |target, platform|
+    env["SYSTEM"], env["CPU"] = platform
+    %w[v1.0.0 v1.1.0].each do |version|
+      name = "Tycho-#{version}-#{target}.tar.gz"
+      File.write("#{home}/bin/tycho", "#!/bin/sh\necho #{version.delete_prefix("v")}\n", perm: 0o755)
+      raise unless system("tar", "-czf", name, "bin", chdir: home)
+      checksum = "#{Digest::SHA256.file("#{home}/#{name}").hexdigest}  #{name}\n"
+      File.write("#{home}/#{name}.sha256", checksum)
+      if File.symlink?(link)
+        old = File.realpath(link)
+        File.write("#{home}/#{name}.sha256", "bad checksum")
+        run.call(version, false)
+        raise unless File.realpath(link) == old
+        File.write("#{home}/#{name}.sha256", checksum)
+      end
+      run.call(version, true)
+      raise if old && File.exist?(old)
+      raise unless IO.popen([link, "--version"], &:read).strip == version.delete_prefix("v")
+    end
+    run.call("--uninstall", true)
+    raise if File.symlink?(link) || File.read("#{home}/state") != "user data"
+  end
+  env["CPU"] = "unsupported"
+  run.call("v1.0.0", false)
+  run.call("../invalid", false)
+  File.write(link, "other")
+  run.call("--uninstall", false)
+  raise unless File.read(link) == "other"
+end
