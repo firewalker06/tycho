@@ -292,11 +292,24 @@ module TnextAgentLifecycleViews
     #agent-catalog-actions { position: relative; }
     #agent-catalog-actions summary { cursor: pointer; white-space: nowrap; }
     .lifecycle-menu { position: absolute; z-index: 4; inset-inline-end: 0; min-width: max-content; display: grid; gap: 4px; margin-top: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
-    .catalog-agent:has(> [data-agent-select]:not([hidden])) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; }
-    [data-agent-select] { margin-inline-start: 10px; }
-    .catalog-delegates { grid-column: 1 / -1; padding: 0 10px 8px; }
-    .catalog-delegates summary { cursor: pointer; min-height: 32px; padding: 4px; }
-    .catalog-delegates ul { margin-top: 4px; }
+    #catalog .catalog-agent { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+    #catalog .catalog-agent > a { grid-column: 2; }
+    .catalog-select { display: grid; place-items: center; width: 44px; align-self: stretch; cursor: pointer; }
+    .catalog-select:has([hidden]) { display: none; }
+    [data-agent-select] { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); cursor: inherit; }
+    [data-agent-select]:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .catalog-delegates { display: contents; }
+    .catalog-delegates::details-content { grid-column: 1 / -1; min-width: 0; }
+    .catalog-delegates > summary {
+      display: flex; align-items: center; justify-content: center; gap: 4px; align-self: stretch;
+      min-width: 44px; min-height: 44px; padding: 4px 8px; border-left: 1px solid var(--border); cursor: pointer;
+    }
+    .catalog-delegates > summary::-webkit-details-marker { display: none; }
+    .catalog-delegates > summary:hover { background: var(--selected); }
+    .catalog-delegates > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+    .catalog-delegates > summary .icon { width: 16px; height: 16px; }
+    .catalog-delegates[open] > summary .icon { transform: rotate(180deg); }
+    .catalog-delegates > ul { padding: 0 8px 8px; }
     .agent-linked-actions ul { margin: 0; padding-inline-start: 1.2em; }
     .agent-linked-actions button { margin: 4px; }
   CSS

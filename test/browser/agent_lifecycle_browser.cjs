@@ -257,12 +257,34 @@ async function trial(browser, vm, width, height) {
     if (!original) {
       await open("#agents");
       const tree = page.locator(".catalog-delegates[data-tree='" + parent.key + "']");
-      await tree.locator("summary").waitFor();
+      const caret = tree.locator(":scope > summary");
+      await caret.waitFor();
       const row = tree.getByRole("link", { name: child.name, exact: true });
       check(width, "delegated-catalog-child-collapsed", await row.isVisible(), false);
-      await tree.locator("summary").click();
+      await page.locator(width === 390 ? ".project-sort summary" : "#agent-catalog-actions > summary").click();
+      await button("Select agents").click();
+      const parentBox = page.getByRole("checkbox", { name: "Select " + edited.name, exact: true });
+      const childBox = tree.getByRole("checkbox", { name: "Select " + child.name, exact: true });
+      await parentBox.press("Space");
+      const box = await parentBox.boundingBox();
+      const toggle = await caret.boundingBox();
+      check(width, "delegated-controls-aligned", box.width === 20 && toggle.width >= 44 &&
+        Math.abs(box.y + box.height / 2 - toggle.y - toggle.height / 2) < 1);
+      check(width, "selection-keeps-tree-closed", await parentBox.isChecked() && !await row.isVisible());
+      await caret.click();
       await row.waitFor();
-      check(width, "delegated-catalog-child-disclosed", await row.isVisible());
+      await childBox.check();
+      await capture("delegated-selection", childBox);
+      await caret.press("Enter");
+      check(width, "collapse-keeps-selection", !await row.isVisible() && await page.locator("#agent-selection").innerText() === "2 selected");
+      await caret.press("Space");
+      check(width, "delegated-catalog-child-disclosed", await row.isVisible() && await childBox.isChecked() && await parentBox.isChecked());
+      await childBox.uncheck();
+      await parentBox.press("Space");
+      check(width, "clear-keeps-tree-open", await row.isVisible() && await page.locator("#agent-selection").innerText() === "0 selected" &&
+        page.url() === where("#agents"));
+      await row.click();
+      await page.waitForURL(where(routeFor(child)));
     }
     await open(routeFor(parent));
     if (original) await page.reload();
