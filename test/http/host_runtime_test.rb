@@ -373,7 +373,12 @@ def verify_runtime(command, state, shell)
     expect_response("explicit token requires auth", request(port, "/projects"), 401, JSON_TYPE, { "error" => "Unauthorized" })
     expect_response("explicit token accepted", request(port, "/projects", authorization: TOKEN), 200, JSON_TYPE, expected)
   end
-  verify_agent_recovery(command, state, local)
+  # The synthetic provider uses a shebang and Process.getpgrp.
+  if Gem.win_platform?
+    puts "Agent recovery fixture requires POSIX process groups."
+  else
+    verify_agent_recovery(command, state, local)
+  end
   actual_shell
 end
 
