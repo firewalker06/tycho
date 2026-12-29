@@ -32,7 +32,8 @@ class TnextSettingsView
   def summary
     server = @lifecycle.metadata
     github = @github ? @github.capability : { "enabled" => false }
-    { "setup" => @connection.summary.merge("server" => server, "build" => { "version" => server["version"] }, "github" => github) }
+    { "setup" => @connection.summary.merge("display_time_zone" => TnextDisplayTime.preference(File.dirname(@catalog_path)),
+      "server" => server, "build" => { "version" => server["version"] }, "github" => github) }
   end
 
   def render
@@ -75,6 +76,13 @@ class TnextSettingsView
 
   def configuration(state)
     <<~HTML
+      <div class="configuration-card">
+        <label class="ui-field">Display time zone
+          <select class="ui-input" data-display-zone></select>
+        </label>
+        <p>Applies to this host and connected servers. Schedule execution stays the same.</p>
+        <span role="status"></span>
+      </div>
       #{TnextAppearanceView.render}
       <div class="settings-config-grid">
         <div>#{TnextHarnessSettingsView.quick_default(TnextSetupRoutes.quick_settings(@catalog_path, state))}</div>

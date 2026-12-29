@@ -72,8 +72,8 @@ module TnextCliMetrics
       "Known estimated cost: #{cost(summary['known_estimated_cost_usd'])}",
       "Priced / unpriced runs: #{summary.fetch('priced_run_count')} / #{summary.fetch('unpriced_run_count')}",
       "Priced run coverage: #{percent(summary['priced_run_coverage'])}",
-      "Range: #{result.dig('query', 'from') || 'unbounded'} <= start < " \
-      "#{result.dig('query', 'to') || 'unbounded'} (#{result.dig('query', 'timezone')})",
+      "Range: #{TnextDisplayTime.cli(result.dig('query', 'from')) || 'unbounded'} <= start < " \
+      "#{TnextDisplayTime.cli(result.dig('query', 'to')) || 'unbounded'}",
       "Costs are estimates, not invoices."
     ].join("\n")
   end

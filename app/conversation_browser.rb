@@ -216,13 +216,6 @@ module TnextConversationBrowser
 
         function remember(node) {
           savedMarkup.set(node, node.outerHTML);
-          for (const time of node.querySelectorAll("[data-message-time]")) {
-            const seconds = Math.max(0, Math.round((Date.now() - Date.parse(time.dateTime)) / 1000));
-            if (seconds < 60) time.textContent = `${seconds}s`;
-            else if (seconds < 3600) time.textContent = `${Math.floor(seconds / 60)}m`;
-            else if (seconds < 86400) time.textContent = `${Math.floor(seconds / 3600)}h`;
-            else time.textContent = `${Math.floor(seconds / 86400)}d`;
-          }
         }
 
         function ensureMounted() {
@@ -281,8 +274,6 @@ module TnextConversationBrowser
           return true;
         }
 
-        // Rebuild the overlap from server markup so local expansions and relative
-        // timestamps don't look like new output on every subsequent refresh.
         function restoreGroupStart(list, next) {
           const group = next.firstElementChild;
           if (!group?.querySelector(".task-message-group")) return;

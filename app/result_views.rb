@@ -253,7 +253,7 @@ class TnextResultViews
     <<~HTML
       <li class="task-message task-message-card" data-message-role="#{escape(role)}" #{attrs}#{answer_attrs}>
         <div class="task-message-header">
-          <div class="task-message-role">#{icon && result_icon(icon)}<strong>#{escape(label)}</strong>#{status}#{message_timestamp(block['created_at'])}</div>
+          <div class="task-message-role">#{icon && result_icon(icon)}<strong>#{escape(label)}</strong>#{status}#{timestamp(block['created_at'])}</div>
           #{copy}
         </div>
         <div class="task-message-main"><div class="task-message-content task-markdown">#{content}</div>#{actions}</div>
@@ -278,7 +278,7 @@ class TnextResultViews
     number = summary_run_number(selected)
     run_label = number ? "Run ##{number}" : nil
     meta = [run_label, outcome].compact.map { |value| escape(value) }
-    date = selected && summary_timestamp(selected["created_at"])
+    date = selected && timestamp(selected["created_at"])
     meta << date unless date.to_s.empty?
     body = selected ? summary_detail(selected) : summary_empty
     <<~HTML

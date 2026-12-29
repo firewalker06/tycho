@@ -24,6 +24,15 @@ class TnextScheduleStore
     end
   end
 
+  class Expired < Error
+    attr_reader :ends_at
+
+    def initialize(record)
+      @ends_at = record.fetch("ends_at")
+      super("Schedule #{record.fetch("key").inspect} ended at #{@ends_at}", 409)
+    end
+  end
+
   class MissingMessageFile < Error; end
 
   attr_reader :harnesses

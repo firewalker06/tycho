@@ -62,12 +62,17 @@ module TnextNotificationBrowser
 
   SCRIPT = <<~'JS'
     function notificationFacts(list, pairs) {
-      list.replaceChildren(...pairs.map(([name, value]) => {
+      list.replaceChildren(...pairs.map(([name, value, instant]) => {
         const row = document.createElement("div");
         const label = document.createElement("dt");
         const content = document.createElement("dd");
         label.textContent = name;
         content.textContent = value;
+        if (instant) {
+          const time = document.createElement("time");
+          time.dateTime = time.textContent = instant;
+          content.append(time);
+        }
         row.append(label, content);
         return row;
       }));
@@ -263,8 +268,8 @@ module TnextNotificationBrowser
           const label = state === "active" ? "Agent is active" : state === "archived" ? "Agent is archived" : "Original agent is not available";
           const rows = [["Agent", notification.agent_name || "Unknown"], ["Target", label]];
           if (notification.queue_work_batch_id) rows.push(["Queue work", notification.queue_work_batch_id]);
-          rows.push(["Resolution", notification.resolved_at ? "Resolved " + notification.resolved_at : "Needs attention"],
-            ["Created", notification.created_at || "Unknown"]);
+          rows.push(["Resolution", notification.resolved_at ? "Resolved " : "Needs attention", notification.resolved_at],
+            ["Created", notification.created_at ? "" : "Unknown", notification.created_at]);
           show(notification.title || "Tycho notification", label, notification.detail || notification.body || "", rows, destination);
           if (id) void trace.record("view.rendered", { view: "notification" }, id);
         } catch (error) {

@@ -1,5 +1,6 @@
 "use strict";
 
+const { readAgent, writeAgent } = require("../support/local_state.cjs");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const { setTimeout: delay } = require("node:timers/promises");
@@ -16,7 +17,7 @@ const { chromium } = require(process.env.ENTRY_PLAYWRIGHT ||
 async function check(browser, mode, executable, root, width, height) {
   const host = await fixture(mode, executable, path.join(root, "host"), "Host Atlas", "host-conversation", false);
   const peer = await fixture(mode, executable, path.join(root, "peer"), "Peer Atlas", "peer-conversation", false);
-  const context = await browserContext(browser, host.base, width, height, { colorScheme: "light" });
+  const context = await browserContext(browser, host.base, width, height, { colorScheme: "light", timezoneId: "Asia/Jakarta" });
   const token = randomUUID();
   const prompt = "Read the synthetic peer case";
   const reply = "The synthetic peer case is complete";
@@ -24,6 +25,7 @@ async function check(browser, mode, executable, root, width, height) {
   const runId = randomUUID();
   const errors = [];
   const page = await context.newPage();
+  await page.clock.setFixedTime(new Date("2026-01-02T03:00:00Z"));
   await page.addInitScript(() => localStorage.setItem("hq.remote.appearance", "light"));
   page.setDefaultTimeout(12000);
   page.on("pageerror", error => errors.push(error.stack || error.message));
@@ -48,14 +50,14 @@ async function check(browser, mode, executable, root, width, height) {
     assert.equal(creation.status, 201);
     const { agent } = await creation.json();
     const record = path.join("agent-runs", agent.key + ".json");
-    const local = JSON.parse(fs.readFileSync(path.join(host.root, record), "utf8"));
+    const local = JSON.parse(readAgent(path.join(host.root, record)));
     const now = new Date().toISOString();
     fs.mkdirSync(path.join(peer.root, "agent-runs"), { mode: 0o700 });
-    fs.writeFileSync(path.join(peer.root, record), JSON.stringify({
+    writeAgent(path.join(peer.root, record), JSON.stringify({
       ...local, name: "Peer Agent", workspace: peer.workspace, phase: "finished", prompt: "Set up the peer fixture",
       result: "no_action_needed", started_at: now, finished_at: now, current_run_id: runId,
       run_count: 1, last_exit_code: 0, summary: "Synthetic peer result",
-      transcript: [{ kind: "message", role: "user", content: prompt },
+      transcript: [{ kind: "message", role: "user", content: prompt, created_at: "2026-01-01T18:30:00Z" },
         { kind: "message", role: "assistant", content: reply }],
     }), { mode: 0o600 });
     await peer.start(token);
@@ -75,6 +77,9 @@ async function check(browser, mode, executable, root, width, height) {
       await heading("Peer Agent").waitFor();
       const conversation = page.locator("#task-conversation");
       await conversation.getByText(reply, { exact: true }).waitFor();
+      const stamp = conversation.locator('time[datetime="2026-01-01T18:30:00Z"]');
+      assert.equal(await stamp.getAttribute("title"), "2026-01-02 01:30:00 Asia/Jakarta");
+      assert.equal(await stamp.innerText(), "Today 01:30");
       const text = await conversation.innerText();
       assert.ok(text.includes(prompt) && text.indexOf(prompt) < text.indexOf(reply));
       assert.equal(await conversation.getByText(prompt, { exact: true }).count(), 1);
@@ -86,6 +91,7 @@ async function check(browser, mode, executable, root, width, height) {
     };
     await page.goto(host.base + "/ui" + peerHash);
     await verifyPeer();
+    await capture("jakarta");
     await input.fill(draft);
     assert.equal((await savedDraft()).text, draft);
     await page.evaluate(() => { window.peerOutageFixtureDocument = true; });

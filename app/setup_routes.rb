@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "welcome"
+require_relative "display_time"
 require_relative "response_style"
 require_relative "managed_prompts"
 require_relative "project_defaults"
@@ -37,6 +38,11 @@ module TnextSetupRoutes
       catalog = TnextManagedPrompts.new(TnextLocalState.new(File.dirname(catalog_path)))
       body = object(client, request) if method == "PATCH"
       payload = { "managed_prompts" => body ? catalog.save(body["prompts"], body["revision"]) : catalog.settings }
+    elsif path == "/settings/display-time-zone" && method == "PATCH"
+      body = object(client, request)
+      raise ArgumentError, "Choose a time zone." unless body.key?("time_zone")
+
+      payload = { "time_zone" => TnextDisplayTime.save(File.dirname(catalog_path), body["time_zone"]) }
     elsif path == STYLE_SETTINGS && %w[GET PATCH PUT DELETE].include?(method)
       return serve_response_style(client, request, catalog_path)
     elsif path == QUICK_SETTINGS && method == "GET"

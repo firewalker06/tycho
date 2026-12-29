@@ -306,7 +306,7 @@ class TnextReviewThreadViews
     line = item["line"] || item["original_line"]
     label = escape(item.dig("user", "login") || "GitHub user")
     %(<div class="review-comment"><details data-review-comment="#{item["id"].to_i}"><summary>#{label}#{inline && line ? " · Line #{line.to_i}" : ""}</summary>
-      <small>#{escape(item["created_at"])}</small></details>
+      <small><time datetime="#{escape(item["created_at"])}">#{escape(item["created_at"])}</time></small></details>
       <p class="review-comment-text">#{escape(item["body"])}</p></div>)
   end
 

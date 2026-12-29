@@ -109,6 +109,8 @@ module TnextScheduleRoutes
       schedule = method == "GET" ? store.find(key) : store.save(key, body, projects)
       [200, { "schedule" => schedule }]
     end
+  rescue TnextScheduleStore::Expired => error
+    [error.status, { "error" => error.message, "details" => { "ends_at" => error.ends_at } }]
   rescue TnextScheduleStore::Error => error
     [error.status, { "error" => error.message }]
   rescue TnextHarnessRegistry::Error => error
