@@ -43,14 +43,14 @@ Dir.mktmpdir("tycho-launcher-") do |root|
       equal("", err)
       out.chomp
     end
-    equal("Tycho Next Alpha", version.call({}))
+    equal("0.18.0", version.call({}))
     marker = File.join(install, ".source-commit")
     File.write(marker, "bad revision\n")
-    equal("Tycho Next Alpha", version.call({}))
+    equal("0.18.0", version.call({}))
     File.write(marker, "0123456789" * 4 + "\n")
     equal("01234567", version.call({}))
     git(install, "init", "-q")
-    equal("Tycho Next Alpha", version.call({}))
+    equal("0.18.0", version.call({}))
     git(install, "commit", "--allow-empty", "-m", "First version")
     git(install, "pack-refs", "--all")
     head = git(install, "rev-parse", "--short=8", "HEAD")

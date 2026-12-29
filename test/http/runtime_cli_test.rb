@@ -168,7 +168,7 @@ def verify_arguments(command)
   end
   default_version = invoke(command, "--version", env: env)
   equal("", default_version.last)
-  assert(default_version.first.match?(/\A(?:Tycho Next Alpha|[0-9a-f]{8,64})\n\z/))
+  assert(default_version.first.match?(/\A(?:0[.]18[.]0|[0-9a-f]{8,64})\n\z/))
   # Migration check: legacy service settings alone cannot select a state directory.
   Dir.mktmpdir("tycho-legacy-") do |root|
     legacy = env.merge("TNEXT_STATE_DIR" => root, "TNEXT_VERSION" => "Old", "TYCHO_HOME" => root)

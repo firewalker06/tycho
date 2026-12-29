@@ -1,0 +1,77 @@
+name: Windows installer
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Attach to the existing v0.18.0 draft release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0.10'
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: git make diffutils curl tar mingw-w64-ucrt-x86_64-gcc
+      - name: Compile native host
+        shell: msys2 {0}
+        run: |
+          set -eu
+          mkdir -p build/spinel
+          revision=$(sed -n 's/^revision=//p' test/runners/build_spinel.sh)
+          git -C build/spinel init
+          git -C build/spinel fetch --no-tags --depth=1 https://github.com/matz/spinel.git "$revision"
+          git -C build/spinel checkout --detach "$revision"
+          for patch in docs/spinel-windows-*.patch; do
+            git -C build/spinel apply "../../$patch"
+          done
+          make -C build/spinel deps
+          make -C build/spinel -j4
+          build/spinel/bin/spinel.exe app/server.rb --require-gate --no-inline-hot -O 0 -o build/tycho.exe
+      - name: Package and check installation
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" packaging/windows/tycho.iss
+          if ($LASTEXITCODE) { throw 'Installer compilation failed' }
+          ./packaging/windows/smoke.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tycho-v0.18.0-windows-x64
+          path: dist/Tycho-v0.18.0-windows-x64.exe*
+          if-no-files-found: error
+
+  upload:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.upload && github.ref == 'refs/tags/v0.18.0' && github.repository == 'firewalker06/tycho'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Tycho-v0.18.0-windows-x64
+      - name: Verify and attach to draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          name=Tycho-v0.18.0-windows-x64.exe
+          sha256sum -c "$name.sha256"
+          test "$(gh release view v0.18.0 --json isDraft --jq .isDraft)" = true
+          gh release upload v0.18.0 "$name" "$name.sha256"
