@@ -161,9 +161,6 @@ module TnextAgentPanelBrowser
     }
     [data-panel-workspace] #task-queue-panel:not(:has([data-task-queue], [data-queue-error]:not(:empty), button:not([hidden]))) {
       display: none; }
-    [data-panel-workspace] #task-composer :is(#task-editor-open, #task-speech) { position: absolute; inset-inline-end: 4px; min-height: 40px; }
-    [data-panel-workspace] #task-composer #task-editor-open { inset-block-start: 3px; }
-    [data-panel-workspace] #task-composer #task-speech { inset-block-start: 44px; color: var(--muted); }
     [data-panel-workspace] :is(#task-upload-error, #task-speech-status, #task-agent-status):empty { display: none; }
     [data-panel-workspace] #task-send-prompt { border-color: var(--accent); background: var(--accent);
       color: var(--canvas); font-weight: 700; flex: 0 0 auto; }

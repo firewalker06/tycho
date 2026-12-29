@@ -330,6 +330,27 @@ async function launch(state, codex, home, port = "0") {
   }
 }
 
+async function checkComposer(page) {
+  const layout = await page.locator("#task-composer").evaluate(form => {
+    const box = selector => form.querySelector(selector).getBoundingClientRect();
+    const prompt = box("textarea");
+    const tools = ["#task-upload", "#task-skill-button"].map(selector => {
+      const button = box(selector);
+      const icon = box(selector + " svg");
+      return [icon.left - prompt.left, icon.width, button.width >= 36 && button.height >= 42];
+    });
+    const fields = ["#task-editor-open", "#task-speech"].map(selector => {
+      const button = box(selector);
+      if (!button.width) return null;
+      const icon = box(selector + " svg");
+      return [prompt.right - icon.right, icon.top - prompt.top, icon.width, button.width >= 38 && button.height >= 40];
+    });
+    return { tools, fields };
+  });
+  assert.deepEqual(layout.tools, [[8, 20, true], [52, 20, true]]);
+  assert.deepEqual(layout.fields, [await page.locator("#task-editor").isVisible() ? null : [15, 15, 18, true], [15, 57, 18, true]]);
+}
+
 async function run(browser, label, options) {
   const root = await mkdtemp(join(tmpdir(), "tnext-prompt-queue-"));
   const state = join(root, "state");
@@ -457,6 +478,7 @@ async function run(browser, label, options) {
     await button("Save").click();
     await button("Queue").waitFor();
     assert.equal(await list.count(), 0);
+    await checkComposer(page);
     const initial = await until("initial fixture process", async () => (await launches(workspace))[0]);
 
     // Test an open editor, selection, and an independent tab and route before sending.
@@ -472,6 +494,7 @@ async function run(browser, label, options) {
     await page.reload();
     await editor.waitFor();
     assert.equal(await text.inputValue(), "draft main");
+    await checkComposer(page);
     observe(label, "editor:selection-after-reload", (await text.evaluate(control => [control.selectionStart, control.selectionEnd])).join(","), "1,5");
     await page.keyboard.press("Escape");
     await editor.waitFor({ state: "hidden" });
@@ -558,6 +581,7 @@ async function run(browser, label, options) {
     await list.locator(".task-queue-prompt").getByText("Second edited", { exact: true }).waitFor();
     assert.deepEqual(firstEdit, retryEdit);
     observe(label, "lost-edit:once", (await getQueue()).entries.filter(entry => entry.prompt === "Second edited").length, 1);
+    await checkComposer(page);
     if (capture) await page.screenshot({ path: join(capture, `${label}-busy-queue.png`), fullPage: true });
 
     await restart();
