@@ -106,10 +106,16 @@ copy of the source archives. Log text can contain sensitive data.
    ```
 
 4. Repeat the same command on the same snapshot. Expect zero imports and
-   one unchanged record per recovered conversation. If a saved record or
-   its source has changed, the script cancels the transaction. Use a fresh
-   directory to recover a different snapshot. To undo a trial, stop the
-   trial host and set its state directory aside. Keep the original archives.
+   one unchanged record per recovered conversation. Check `skipped` again.
+   The importer checks for conflicts only for eligible archives. If the
+   source or saved record for an eligible import has changed, the importer
+   rolls back all writes from this run.
+
+   If a previous archive is now damaged or ambiguous, the importer reports
+   it in `skipped` and keeps the saved copy. Missing folders are not counted.
+   New eligible archives can still be imported. Use a fresh directory for a
+   different snapshot. To undo a trial, stop the trial host and set its
+   state directory aside. Keep the original archives.
 
 5. Start a separate loopback host with the recovered state. Open the printed
    URL. Check the archived agent count, messages, summaries and Focus.

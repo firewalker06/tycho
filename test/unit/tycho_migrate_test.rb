@@ -133,6 +133,23 @@ Dir.mktmpdir do |root|
     (fallback / "example.memory.jsonl").open("a") { |f| f.puts JSON.generate(reply) }
     assert(migrate(*apply, success: false).include?("conflict"))
     equal(2, db.all("agent").size)
+    (fallback / "example.memory.jsonl").write("{")
+    mixed = migrate(*apply)
+    equal([1, 1], mixed.values_at("imported", "unchanged"))
+    equal(2, mixed["skipped"]["unreadable or invalid archive"])
+    equal(records.find { |r| r["key"] == alternate }, db.read("agent", alternate))
+    equal(%w[added fallback good], db.all("agent").map { |r| r["name"] }.sort)
+
+    @source = host.root / "dates"
+    @source.mkdir
+    archive("impossible", [first, reply.merge("created_at" => "2026-02-30T12:00:00Z")])
+    archive("non-leap", history, "created_at" => "2026-02-29T12:00:00Z")
+    archive("leap", [first, reply.merge("created_at" => "2028-02-29T12:00:00Z")])
+    dates = migrate(*apply)
+    equal(1, dates["imported"])
+    equal({ "invalid calendar date" => 2 }, dates["skipped"])
+    leap = db.all("agent").find { |r| r["name"] == "leap" }
+    equal("2028-02-29T12:00:00.000000Z", leap["transcript"].last["created_at"])
   end
 end
 puts "PASS Tycho recoverable archive import"

@@ -202,7 +202,6 @@ module TnextAgentRunHistory
     runs.each do |run|
       instruction = run["run_system_message"].to_s
       blocks << message("system", instruction, run["started_at"]) unless instruction.empty?
-      # Imported archives can already contain all user messages in the transcript.
       unless run["run_queue_id"] || (record["tycho_archive"] && run["run_prompt"] == "")
         handoff = run["run_count"] == 1 && record.dig("context_options", 2)
         input = message(handoff ? "system" : "user", (run["run_prompt"] || record["prompt"]).to_s, run["started_at"])

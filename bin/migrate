@@ -1,6 +1,7 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
+require "date"
 require "digest"
 require "json"
 require "optparse"
@@ -9,13 +10,10 @@ require_relative "../app/local_state"
 require_relative "../app/focus_store"
 require_relative "../app/agent_reads"
 
-# Offline import of Tycho's archived memory logs. Never load the launcher
-# environment or run provider commands from an archive.
 module TychoMigration
   class Skip < StandardError; end
   class Conflict < StandardError; end
 
-  # Reuse the host's Focus validation without touching destination state.
   FocusInput = Struct.new(:document) do
     def read(_kind, _key)
       document
@@ -88,6 +86,11 @@ module TychoMigration
 
     def timestamp(value)
       raise Skip, "missing timestamp" unless value.is_a?(String)
+
+      date = value.match(/\A\s*(-?\d+)-(\d\d)-(\d\d)T/i)
+      unless date && Date.valid_date?(*date.captures.map(&:to_i), Date::GREGORIAN)
+        raise Skip, "invalid calendar date"
+      end
 
       Time.iso8601(value).utc.iso8601(6)
     end
@@ -212,8 +215,6 @@ module TychoMigration
 
     private
 
-    # Hold only the fingerprints between passes. A changed archive cancels the
-    # transaction, and two different eligible histories never share a key.
     def scan
       found = {}
       Dir.children(@source).sort.each do |name|
