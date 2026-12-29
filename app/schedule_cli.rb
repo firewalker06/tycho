@@ -132,7 +132,7 @@ module TnextCLI
       puts "Daemon: #{reply.dig('daemon', 'status')}"
       rows = reply.fetch("schedules")
       puts "No schedules configured." if rows.empty?
-      rows.each { |row| puts [row["key"], row["status"], row["next_due_at"] || "n/a"].join("\t") }
+      rows.each { |row| puts [row["key"], row["status"], TnextDisplayTime.cli(row["next_due_at"]) || "n/a"].join("\t") }
     when "validate" then puts "Schedules valid."
     when "run" then puts "#{reply['queued'] ? 'Queued' : 'Started'} schedule #{key}."
     when "start" then puts "Scheduler daemon start accepted."

@@ -2,6 +2,7 @@
 
 require "zlib"
 require_relative "prism_asset"
+require_relative "display_time_browser"
 require_relative "draft_attachments_browser"
 
 module TnextBrowserAssets
@@ -9,7 +10,7 @@ module TnextBrowserAssets
   FEATURES = %w[agent lifecycle review settings schedules workspace project-changes new-project hidden notification trace prism].freeze
 
   def self.shell
-    TnextShellSurfaces::SCRIPT + TnextTaskViews::CREATE_MENU_SCRIPT + TnextCatalogViews::SCRIPT +
+    TnextDisplayTimeBrowser::SCRIPT + TnextShellSurfaces::SCRIPT + TnextTaskViews::CREATE_MENU_SCRIPT + TnextCatalogViews::SCRIPT +
       TnextProjectChangeBrowser::ROUTES + TnextScheduleBrowser::ROUTES + TnextReviewBrowser::ROUTES +
       TnextShellNavigation::SCRIPT + TnextSetupBrowser::SCRIPT + TnextServerBrowser::SCRIPT +
       TnextLiveBrowser::SCRIPT + TnextAgentSwitcherBrowser::SCRIPT + TnextBackdropBrowser::SCRIPT +

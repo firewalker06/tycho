@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "cli_client"
+require_relative "display_time"
 require_relative "local_state"
 require_relative "cli_harness_list"
 require_relative "backdrop_library"

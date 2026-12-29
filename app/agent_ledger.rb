@@ -329,7 +329,7 @@ class TnextAgentLedger
       age = [(Time.now.to_f - stamp).to_i, 0].max
       value = age >= 86_400 ? "#{age / 86_400}d" : age >= 3600 ? "#{age / 3600}h" : age >= 60 ? "#{age / 60}m" : "#{age}s"
       freshness = age < 900 ? "fresh" : age < 3600 ? "recent" : ""
-      meta << %(<time class="#{freshness}" datetime="#{Time.at(stamp).utc.iso8601}">#{value}</time>)
+      meta << %(<time data-agent-age class="#{freshness}" datetime="#{Time.at(stamp).utc.iso8601}">#{value}</time>)
     end
     meta << "Archived · read-only" if agent["archived"]
     meta << highlight(project_name) unless project_name.to_s.empty?

@@ -638,6 +638,7 @@ class TnextUI
       let bootRetryTimer;
       let bootFailures = 0;
       const backdrop = mountBackdropSettings(byId("settings-view"), requestTask);
+      const displayTime = mountDisplayTime(requestTask);
       const shell = mountShellNavigation(requestTask, "/ui/fragments/settings", () => live.manual(), backdrop, checkAccess);
       const badge = mountUnreadBadge(byId("agent-switcher-trigger"));
       const createMenu = mountCreateMenu(() => runFeatureAction("agent", () => tasks.openQuickAgent()),
@@ -723,7 +724,7 @@ class TnextUI
         },
         schedules() {
           schedules = window.TnextScheduleBrowser({
-            request: requestTask, heading, subtitle, refreshAgent: () => tasks?.refresh(true)
+            request: requestTask, heading, subtitle, displayTime, refreshAgent: () => tasks?.refresh(true)
           });
         },
         workspace() { showWorkspace = window.mountWorkspace(requestTask); },
@@ -1373,6 +1374,7 @@ class TnextUI
         render();
       });
       function setSetupCapabilities(readiness) {
+        displayTime.apply(readiness?.setup?.display_time_zone || null);
         document.documentElement.toggleAttribute("data-github-review", readiness?.setup?.github?.enabled === true);
         shell.setHost(readiness?.setup?.server);
       }

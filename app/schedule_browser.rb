@@ -273,16 +273,13 @@ module TnextScheduleBrowser
   JS
 
   SCRIPT = <<~'JS'
-    window.TnextScheduleBrowser = ({ request, heading, subtitle, refreshAgent }) => {
+    window.TnextScheduleBrowser = ({ request, heading, subtitle, displayTime, refreshAgent }) => {
       const main = document.getElementById("schedule-view");
       const create = document.getElementById("schedule-create");
       const headerItems = document.getElementById("schedule-header-items");
       const headerMenu = headerItems.closest("details");
       const daemonStatus = document.querySelector("[data-daemon-status]");
       const confirmDialog = document.getElementById("schedule-confirmation");
-      const localTime = new Intl.DateTimeFormat(undefined, {
-        month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"
-      });
       const isList = (hash) => /^#\/*schedules\/?(?:\?|$)/.test(hash);
       let route, reply, generation = 0, flight;
       let commanding = false;
@@ -362,13 +359,15 @@ module TnextScheduleBrowser
       function restoreDraft(form) {
         const end = form.elements.ends_at;
         if (end?.dataset.endsAt) {
-          const date = new Date(end.dataset.endsAt);
-          date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
-          end.value = date.toISOString().slice(0, 16);
+          end.value = displayTime.wall(new Date(end.dataset.endsAt)).slice(0, 16);
         }
         let draft;
         try { draft = JSON.parse(sessionStorage.getItem(draftKey())); } catch {}
         if (draft) {
+          if (draft.ends_at_instant && end) {
+            end.dataset.endsAt = draft.ends_at_instant;
+            draft.ends_at = displayTime.wall(new Date(draft.ends_at_instant)).slice(0, 16);
+          }
           for (const [name, value] of Object.entries(draft)) {
             const field = form.elements[name];
             if (field?.name === name && !field.readOnly && !["model", "reasoning_effort"].includes(name)) field.value = value;
@@ -413,10 +412,6 @@ module TnextScheduleBrowser
         }
         refreshMarkup(main, data.html);
         reply = data;
-        for (const time of main.querySelectorAll("[data-schedule-local-time]")) {
-          const date = new Date(time.dateTime);
-          if (Number.isFinite(date.getTime())) time.textContent = localTime.format(date);
-        }
         const form = main.querySelector("form");
         if (form) restoreDraft(form);
       }
@@ -587,6 +582,9 @@ module TnextScheduleBrowser
         const form = event.target.closest("form");
         if (!form) return;
         const draft = Object.fromEntries(new FormData(form));
+        if (draft.ends_at) {
+          try { draft.ends_at_instant = displayTime.instant(draft.ends_at, form.elements.ends_at.dataset.endsAt); } catch {}
+        }
         if (draft.loop_template) {
           draft.loop_copied = form.elements.loop_template.selectedOptions[0]?.dataset.prompt === draft.message;
         }
@@ -618,7 +616,6 @@ module TnextScheduleBrowser
         const error = form.querySelector("[role=alert]");
         const payload = Object.fromEntries(new FormData(form));
         const loop = form.id === "schedule-loop-form";
-        if (payload.ends_at && !loop) payload.ends_at = new Date(payload.ends_at).toISOString();
         if (loop && payload.message !== form.elements.loop_template.selectedOptions[0]?.dataset.prompt) {
           delete payload.loop_template;
         }
@@ -636,6 +633,7 @@ module TnextScheduleBrowser
         form.dataset.pending = "true";
         error.hidden = true;
         try {
+          if (payload.ends_at) payload.ends_at = displayTime.instant(payload.ends_at, form.elements.ends_at.dataset.endsAt);
           const action = form.getAttribute("action");
           const data = await request(action, { method: form.dataset.method, body: JSON.stringify(payload) });
           if (observed !== generation) return;
