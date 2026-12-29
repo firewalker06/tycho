@@ -221,6 +221,7 @@ end
 ENV.keys.grep(/\AGIT_/).each { |name| ENV.delete(name) }
 %w[GH_REPO GH_HOST].each { |name| ENV.delete(name) }
 
+started = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
 switched = false
 begin
   require_clean_checkout
@@ -253,8 +254,7 @@ begin
   playwright, chrome = prepare_tools
   pin_environment("CHROME_PATH" => chrome, "TASK_CHROME" => chrome, "ENTRY_CHROME" => chrome,
                   "ENTRY_PLAYWRIGHT" => playwright)
-  evidence = File.join(ROOT, "build", "ci", "#{Time.now.strftime("%Y%m%d-%H%M%S")}-#{sha[0, 7]}")
-  FileUtils.mkdir_p(evidence)
+  evidence = CiPool.evidence_directory(File.join(ROOT, "build", "ci"), sha)
   info "testing #{sha}"
   info "evidence: build/ci/#{File.basename(evidence)}"
   record_run(evidence, sha, capture(chrome, "--version"), workers)
@@ -280,5 +280,13 @@ if options[:signoff]
   end
 else
   info(failures.empty? ? "suites passed. No status was posted (--no-signoff)." : "suites failed: #{failures.map(&:first).join(", ")}. No status was posted (--no-signoff).")
+end
+elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - started
+report = CiPool.elapsed_report(elapsed)
+info report
+begin
+  File.open(File.join(evidence, "ci.txt"), "a") { |file| file.puts report }
+rescue SystemCallError => error
+  warn "bin/ci: Cannot save elapsed time. #{error.message}"
 end
 exit(failures.empty? ? 0 : failures.first.last)

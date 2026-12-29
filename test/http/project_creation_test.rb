@@ -55,6 +55,22 @@ Dir.mktmpdir("tnext-project-") do |root|
     equal("keep this content", (existing / "keep.txt").read)
     assert(!(starter / "linked_folder").exist?)
 
+    request = {"key" => "cafe-workbench", "name" => "Café Workbench", "creation_request_id" => SecureRandom.uuid}
+    expected = request.merge("path" => (starter / request["key"]).to_s, "group" => nil)
+    code, result = host.response("/projects", request)
+    equal(201, code)
+    equal(expected, result.fetch("project").slice(*expected.keys))
+    host.stop
+    host.start
+    code, result = host.response("/projects/cafe-workbench")
+    equal(200, code)
+    identity = expected.except("creation_request_id")
+    equal(identity, result.fetch("project").slice(*identity.keys))
+    code, result = host.response("/projects", request)
+    equal(201, code)
+    equal(expected, result.fetch("project").slice(*expected.keys))
+    equal(1, host.response("/projects").last.fetch("projects").count { |project| project["key"] == request["key"] })
+
     explicit = home / "explicit-new"
     equal(201, host.response("/projects", {key: "explicit", name: "Explicit", path: explicit.to_s}).first)
     assert(explicit.directory?)
