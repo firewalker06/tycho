@@ -53,17 +53,22 @@ class AgentCliFixture
       ["create", "fixture", "prompt", "--root", "--parent-agent", MISSING_AGENT],
       ["create", "fixture", "prompt", "--run=true"], ["list", "a", "b"],
       ["list", "--archived", "--include-archived"], ["status", "../agent"],
-      ["status", MISSING_AGENT, "--server=../host"], ["status", "bad-\xff".b],
+      ["status", MISSING_AGENT, "--server=../host"],
       ["focus", MISSING_AGENT, "--revision", "0"], ["focus", MISSING_AGENT, "--file", "-"],
       ["focus", MISSING_AGENT, "--file", "-", "--revision", "1.2"],
       ["run", MISSING_AGENT, "--parent-agent", "missing"], ["stop", MISSING_AGENT, "extra"],
       ["logs", MISSING_AGENT, "--type", "random"], ["logs", MISSING_AGENT, "--type", "raw"],
       ["logs", MISSING_AGENT, "--follow"], ["send", MISSING_AGENT],
       ["send", MISSING_AGENT, "hi", "--delay=-1"], ["send", MISSING_AGENT, "hi", "--delay", "0x10"],
-      ["send", MISSING_AGENT, "invalid-\xff".b], ["archive"], ["clone", MISSING_AGENT, "--archive"],
+      ["archive"], ["clone", MISSING_AGENT, "--archive"],
       ["pr-diff", "add", MISSING_AGENT], ["pr-diff", "remove", MISSING_AGENT],
       ["finalize", MISSING_AGENT], ["store", "backups"], ["store", "restore", "snapshot.json"]
     ]
+    # Windows converts invalid argument bytes to Unicode before the CLI sees them.
+    unless Gem.win_platform?
+      invalid << ["status", "bad-\xff".b]
+      invalid << ["send", MISSING_AGENT, "invalid-\xff".b]
+    end
     invalid.each { |args| assert(!json(*args, "--json", status: 64).fetch("error").empty?) }
     out, err = invoke("status", "bad", status: 64)
     equal("", out)

@@ -1,0 +1,114 @@
+name: Windows installer
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Attach to the existing v0.18.0 draft release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        id: native
+        if: github.event_name == 'pull_request'
+        with:
+          path: |
+            build/tycho.exe
+            build/*.dll
+          key: windows-native-${{ runner.os }}-${{ hashFiles('app/**', 'docs/spinel-windows-*.patch', 'test/runners/build_spinel.sh', '.github/workflows/windows-installer.yml') }}
+      - uses: msys2/setup-msys2@v2
+        if: steps.native.outputs.cache-hit != 'true'
+        with:
+          msystem: UCRT64
+          install: ruby git make diffutils curl tar mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-openssl mingw-w64-ucrt-x86_64-sqlite3
+      - name: Compile native host
+        if: steps.native.outputs.cache-hit != 'true'
+        shell: msys2 {0}
+        run: |
+          set -eu
+          mkdir -p build/spinel
+          revision=$(sed -n 's/^revision=//p' test/runners/build_spinel.sh)
+          git -C build/spinel init
+          git -C build/spinel config core.autocrlf false
+          git -C build/spinel fetch --no-tags --depth=1 https://github.com/matz/spinel.git "$revision"
+          git -C build/spinel checkout --detach "$revision"
+          for patch in docs/spinel-windows-*.patch; do
+            git show "HEAD:$patch" | git -C build/spinel apply -
+          done
+          make -C build/spinel deps
+          # Build only the packages used by Tycho. PTY requires POSIX terminals.
+          objects=()
+          for package in json base64 openssl tmpdir zlib; do
+            objects+=("packages/$package/sp_$package.o")
+          done
+          # Spinel selects the matching _mt objects when the host uses threads.
+          make -C build/spinel -j4 regexp bin/spinel lib/spinel_rt_responds_generated.h \
+            "${objects[@]}" "${objects[@]/%.o/_mt.o}"
+          # The Windows driver resolves package paths from bin/ instead of the root.
+          links=()
+          for object in "${objects[@]}"; do
+            test -f "build/spinel/$object"
+            links+=(--link "build/spinel/$object")
+          done
+          cp /ucrt64/bin/lib{ssl,crypto}-*.dll /ucrt64/bin/libsqlite3-*.dll build/
+          # Compile the original Git bytes, independent of Windows checkout settings.
+          mkdir -p build/source
+          git archive HEAD app | tar -x -C build/source
+          build/spinel/bin/spinel.exe "$PWD/build/source/app/server.rb" --require-gate --no-inline-hot -O 0 \
+            --jobs=1 "${links[@]}" --link -lssl --link -lcrypto --link -lcrypt32 --link -lws2_32 \
+            --link -lbcrypt --link -lz --link -lsqlite3 -o build/tycho.exe
+      - uses: actions/cache/save@v4
+        if: github.event_name == 'pull_request' && steps.native.outputs.cache-hit != 'true'
+        with:
+          path: |
+            build/tycho.exe
+            build/*.dll
+          key: ${{ steps.native.outputs.cache-primary-key }}
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0.10'
+      - name: Package and check installation
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" packaging/windows/tycho.iss
+          if ($LASTEXITCODE) { throw 'Installer compilation failed' }
+          ./packaging/windows/smoke.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tycho-v0.18.0-windows-x64
+          path: dist/Tycho-v0.18.0-windows-x64.exe*
+          if-no-files-found: error
+
+  upload:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.upload && github.ref == 'refs/tags/v0.18.0' && github.repository == 'firewalker06/tycho'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Tycho-v0.18.0-windows-x64
+      - name: Verify and attach to draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          name=Tycho-v0.18.0-windows-x64.exe
+          sha256sum -c "$name.sha256"
+          test "$(gh release view v0.18.0 --json isDraft --jq .isDraft)" = true
+          gh release upload v0.18.0 "$name" "$name.sha256"

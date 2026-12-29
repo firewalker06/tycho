@@ -39,7 +39,9 @@ end
 
 def with_server_process(command, state, token_file)
   env = server_env(state, token_file)
-  input, output, child = Open3.popen2e(env, *command, chdir: state)
+  # A single string is parsed as a command line, including spaces in the install path.
+  executable, *args = command
+  input, output, child = Open3.popen2e(env, [executable, executable], *args, chdir: state)
   begin
     input.close
     yield output, child
@@ -373,7 +375,12 @@ def verify_runtime(command, state, shell)
     expect_response("explicit token requires auth", request(port, "/projects"), 401, JSON_TYPE, { "error" => "Unauthorized" })
     expect_response("explicit token accepted", request(port, "/projects", authorization: TOKEN), 200, JSON_TYPE, expected)
   end
-  verify_agent_recovery(command, state, local)
+  # The synthetic provider uses a shebang and Process.getpgrp.
+  if Gem.win_platform?
+    puts "Agent recovery fixture requires POSIX process groups."
+  else
+    verify_agent_recovery(command, state, local)
+  end
   actual_shell
 end
 

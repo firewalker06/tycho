@@ -69,17 +69,20 @@ class QueueCliFixture
     cases = [
       [["queue"], "AGENT_KEY"],
       [["queue", "../other"], "exact Tycho Next agent key"],
-      [["queue", "bad-\xff".b], "exact Tycho Next agent key"],
       [["queue", key, "--server=../remote"], "connected server key"],
       [["queue-work", "process", key, "--entry-ids", "#{id},#{id}", "--expected-entry-ids", id], "distinct queue entry IDs"],
       [["queue-work", "remove", key, "--entry-ids", id], "--expected-entry-ids"],
       [["queue-work", "complete", key, "bad", "--dispositions-json", "[]"], "batch ID"],
       [["queue-work", "complete", key, id, "--dispositions-json", "{"], "non-empty JSON array"],
       [["queue-work", "complete", key, id, "--dispositions-json", "{}"], "non-empty JSON array"],
-      [["queue-work", "discard", key, "--reason=\xff".b], "valid UTF-8"],
       [%w[queue-work cleanup-migrations], "retired"],
       [%w[queue-work cleanup-migrations --apply], "retired"]
     ]
+    # Windows converts invalid argument bytes to Unicode before the CLI sees them.
+    unless Gem.win_platform?
+      cases << [["queue", "bad-\xff".b], "exact Tycho Next agent key"]
+      cases << [["queue-work", "discard", key, "--reason=\xff".b], "valid UTF-8"]
+    end
     cases.each do |args, error|
       result = json(*args, env: env, status: 64)
       assert(result.fetch("error").downcase.include?(error.downcase), result.inspect)

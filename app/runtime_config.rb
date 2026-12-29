@@ -2,7 +2,7 @@
 
 module TnextRuntimeConfig
   DEFAULT_PORT = "7583"
-  DEFAULT_VERSION = "Tycho Next Alpha"
+  DEFAULT_VERSION = "0.18.0"
   TOKEN_FORMAT = /\A[A-Za-z0-9._~+\/-]+=*\z/
   TOKEN_READ_ERROR = "Cannot read the configured token file"
 

@@ -60,7 +60,7 @@ commit ID. The host reads it at startup. Restart the host to show a new commit
 in **Settings > Servers**. For a compiled CLI, the checkout root is the executable
 directory or its parent if the directory is named `bin`. A source export without
 `.git` can provide the full commit ID in `.source-commit`. If no revision is
-available, the version is `Tycho Next Alpha`.
+available, the version is `0.18.0`.
 
 ## Background startup
 
