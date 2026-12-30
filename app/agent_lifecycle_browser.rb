@@ -395,7 +395,7 @@ module TnextAgentLifecycleBrowser
         if (control.dataset.connected === "true") {
           void updateDelegation(control);
         } else {
-          disconnectIntent = { hash: location.hash, key: control.dataset.delegationChange };
+          disconnectIntent = { hash: location.hash, key: control.dataset.delegationChange, surface: control.closest(".agent-linked-actions").id };
           delegateDialog.returnValue = "cancel";
           delegateDialog.showModal();
         }
@@ -404,7 +404,7 @@ module TnextAgentLifecycleBrowser
         const intent = disconnectIntent;
         disconnectIntent = null;
         if (delegateDialog.returnValue !== "disconnect" || !intent || location.hash !== intent.hash) return;
-        const control = byId("task-agent-fragment").querySelector(
+        const control = byId(intent.surface)?.querySelector(
           `[data-delegation-change="${CSS.escape(intent.key)}"][data-connected="false"]`);
         if (control && !control.disabled) void updateDelegation(control);
       });

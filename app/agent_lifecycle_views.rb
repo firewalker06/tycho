@@ -326,12 +326,13 @@ module TnextAgentLifecycleViews
     [data-conversation-links]:has(.agent-linked-actions) { max-height: min(38dvh, 320px); overflow: auto; margin-bottom: 8px; }
     .agent-linked-actions { border: 1px solid var(--border); border-radius: 8px; font-size: 14px; }
     .agent-linked-actions strong { display: block; margin: 0 12px 4px; color: var(--muted); font-size: 13px; }
+    .agent-linked-actions header { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; }
     .agent-linked-actions ul { list-style: none; margin: 0 0 8px 12px; padding: 0; border-left: 2px solid var(--accent); }
     .agent-linked-actions li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
       gap: 8px; padding: 8px 12px; border-top: 1px solid var(--border); }
     .agent-linked-actions li > div { min-width: 0; display: grid; gap: 4px; font-weight: 700; }
     .agent-linked-actions button { font-size: 13px; min-height: 36px; }
     .agent-linked-actions :focus-visible { outline-offset: -2px; }
-    #agent-linked-history { border-top: 1px solid var(--border); }
+    .agent-linked-history { border-top: 1px solid var(--border); }
   CSS
 end

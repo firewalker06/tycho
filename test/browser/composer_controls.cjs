@@ -190,6 +190,23 @@ async function check(browser) {
       await page.unroute(endpoint);
       await goto("#agent/" + key);
       await prompt.waitFor();
+      assert.equal(await page.locator("#task-linked-agents").isVisible(), false);
+      const names = Array.from({ length: 80 }, (_, i) => ({ name: "skill-" + String(i).padStart(2, "0") }));
+      const longList = "**/agents/" + key + "/skills";
+      await page.route(longList, route => route.fulfill({ json: { skills: names, trigger: "$" } }));
+      await prompt.fill("Check this report");
+      await prompt.evaluate(input => input.setSelectionRange(6, 10));
+      const send = page.locator("#task-send-prompt");
+      const position = await send.boundingBox();
+      await button("Insert skill").click();
+      const options = picker.getByRole("listbox");
+      await options.getByRole("option").last().scrollIntoViewIfNeeded();
+      assert(await options.evaluate(list => list.scrollTop > 0));
+      assert.deepEqual(await send.boundingBox(), position);
+      await options.getByRole("option").last().click();
+      assert.equal(await prompt.inputValue(), "Check $skill-79  report");
+      assert(await prompt.evaluate(input => input === document.activeElement));
+      await page.unroute(longList);
     }
 
     const before = "Write [replace] here.";
