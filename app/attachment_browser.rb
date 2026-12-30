@@ -18,6 +18,15 @@ module TnextAttachmentBrowser
       background: color-mix(in srgb, var(--accent) 10%, var(--panel)); border-radius: 8px;
     }
     .task-attachment.attachment-row { display: flex; align-items: center; min-width: 0; padding: 0 0 0 10px; gap: 0; }
+    .attachment-row { position: relative; }
+    .attachment-copy a::after {
+      content: ""; position: absolute; inset: 0; border-radius: 8px;
+    }
+    .attachment-row[data-attachment-kind="links"] .attachment-copy a:focus-visible { outline: none; }
+    .attachment-copy a:focus-visible::after {
+      outline: 2px solid var(--accent); outline-offset: -2px;
+    }
+    .attachment-row .attachment-tool { position: relative; }
     .attachment-row > .icon, .focus-link .icon { flex: none; color: #8be9fd; }
     [data-appearance="light"] :is(.attachment-row, .focus-link) > .icon, [data-appearance="light"] .focus-link .icon { color: #256977; }
     .attachment-copy { flex: 1; min-width: 0; padding: 10px; overflow-wrap: anywhere; }
@@ -145,7 +154,7 @@ module TnextAttachmentBrowser
         const filters = new Map();
         const openedLinks = new Set();
         const openPreviews = new Map();
-        let previewTrigger;
+        let restorePreviewSource;
         let lastPreview;
         let returnRoute;
 
@@ -269,8 +278,8 @@ module TnextAttachmentBrowser
           parking.append(preview);
           panels.closePeer("attachment");
           decorate(preview);
-          if (restore) previewTrigger?.focus({ preventScroll: true });
-          previewTrigger = null;
+          if (restore) restorePreviewSource?.();
+          restorePreviewSource = null;
           if (destination) routeChanged(destination);
           return Boolean(destination);
         }
@@ -313,7 +322,13 @@ module TnextAttachmentBrowser
           const editor = target === editorPreview;
           if (!editor) {
             if (trigger) {
-              previewTrigger = trigger;
+              const row = trigger.closest(".attachment-row");
+              const pane = row?.closest(".task-conversation-scroll, [data-panel-scroll]");
+              const top = row?.getBoundingClientRect().top;
+              restorePreviewSource = () => {
+                trigger.focus({ preventScroll: true });
+                if (pane && row.getClientRects().length) pane.scrollTop += row.getBoundingClientRect().top - top;
+              };
               const source = trigger.closest("[data-agent-pane]")?.dataset.agentPane;
               lastPreview = { selection, source, trigger, sourceHash: returnRoute || location.hash };
             }
@@ -369,6 +384,7 @@ module TnextAttachmentBrowser
             close.dataset.closePreview = "";
             close.textContent = "Close preview";
             target.replaceChildren(status, close);
+            if (state.focusOnLoad) close.focus({ preventScroll: true });
             decorate(target);
           } finally {
             if (current()) state.request = null;
@@ -540,7 +556,7 @@ module TnextAttachmentBrowser
               const selection = route(link.hash);
               if (!selection) return;
               event.preventDefault();
-              const menu = control.closest("details");
+              const menu = control.closest(".attachment-summary-menu, .attachment-collection");
               const trigger = menu?.querySelector("summary") || control;
               if (menu) menu.open = false;
               if (inEditor) {

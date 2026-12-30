@@ -8,7 +8,7 @@ module TnextAgentRunHistory
   ].freeze
   PRIVATE_FIELDS = %w[
     retry_transcript attempt_output_started_at provider_codex_home run_attempt provider_resumed provider_baseline provider_notices retry_usage retry_pricing_context retry_claude_session_total retry_subagents wait_incident run_wait_recovery
-    request_id fingerprint phase assistant transcript output_started_at result history context_signal context_acknowledged context_dismissed replacement_notice context_options context_pending_at project_context provider_turn_completed
+    tycho_archive request_id fingerprint phase assistant transcript output_started_at result history context_signal context_acknowledged context_dismissed replacement_notice context_options context_pending_at project_context provider_turn_completed
     context_schedule_prompt context_schedule_result context_handoff_prompt
     run_prompt run_request_id run_adapter session_adapter auto_name_default
     run_request_fingerprint stop_requested_at result_details summary_sections
@@ -202,7 +202,7 @@ module TnextAgentRunHistory
     runs.each do |run|
       instruction = run["run_system_message"].to_s
       blocks << message("system", instruction, run["started_at"]) unless instruction.empty?
-      unless run["run_queue_id"]
+      unless run["run_queue_id"] || (record["tycho_archive"] && run["run_prompt"] == "")
         handoff = run["run_count"] == 1 && record.dig("context_options", 2)
         input = message(handoff ? "system" : "user", (run["run_prompt"] || record["prompt"]).to_s, run["started_at"])
         input["metadata"] = run["inquiry_response"] if run["inquiry_response"]
@@ -236,7 +236,9 @@ module TnextAgentRunHistory
       preview = run["finished_at"] ? run : provider_usage_state(run, events)
       usage = usage_block(run, preview["run_usage"], preview["provider_status"])
       blocks << usage if usage
-      blocks << run_summary(record, run, actions[run["current_run_id"]]) if run["finished_at"]
+      if run["finished_at"] && (!record["tycho_archive"] || run["summary"])
+        blocks << run_summary(record, run, actions[run["current_run_id"]])
+      end
     end
     if (notice = record["replacement_notice"])
       blocks << { "kind" => "context_replacement_notice", "content" => notice["notice"],

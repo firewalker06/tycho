@@ -50,12 +50,14 @@ module TnextAgentPanelBrowser
     :root[data-theme="dracula"] #task-summary #task-metrics > div { background: #44475a; }
     :root[data-theme="nord"] #task-summary #task-metrics > div { background: #d8dee9; }
     #task-summary #task-result { margin-top: 0; }
-    .task-summary-freshness { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 8px; margin-block-end: 12px; padding: 10px; border: 1px solid var(--border);
-      border-inline-start: 3px solid var(--theme-warning, var(--accent)); border-radius: 8px; background: var(--panel); }
-    .task-summary-freshness [role="status"] { display: grid; gap: 4px; font-size: 13px; }
-    .task-summary-freshness span { color: var(--muted); }
-    .task-summary-freshness .ui-button { display: inline-flex; align-items: center; min-height: 44px;
+    .task-summary-freshness { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px;
+      margin-block-end: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 12px;
+      background: var(--panel); color: var(--muted); font-size: 13px; }
+    .task-summary-freshness::before { content: "i"; display: grid; place-items: center; width: 24px; height: 24px;
+      border: 1px solid currentColor; border-radius: 50%; color: var(--result-clip); font-weight: 700; }
+    .task-summary-freshness[data-intent="warning"]::before { content: "!"; color: var(--theme-warning, var(--accent)); }
+    .task-summary-freshness .ui-alert__title { display: block; margin-bottom: 4px; color: var(--ink); }
+    .task-summary-freshness .ui-button { grid-column: 2; justify-self: start; display: inline-flex; align-items: center; min-height: 44px;
       padding-inline: 10px; border: 1px solid var(--border); border-radius: 8px; color: var(--ink); }
     .task-summary-freshness .ui-button:hover { background: var(--selected); }
     .task-summary-delegation { margin-block-start: 12px; }
@@ -159,9 +161,6 @@ module TnextAgentPanelBrowser
     }
     [data-panel-workspace] #task-queue-panel:not(:has([data-task-queue], [data-queue-error]:not(:empty), button:not([hidden]))) {
       display: none; }
-    [data-panel-workspace] #task-composer :is(#task-editor-open, #task-speech) { position: absolute; inset-inline-end: 4px; min-height: 40px; }
-    [data-panel-workspace] #task-composer #task-editor-open { inset-block-start: 3px; }
-    [data-panel-workspace] #task-composer #task-speech { inset-block-start: 44px; color: var(--muted); }
     [data-panel-workspace] :is(#task-upload-error, #task-speech-status, #task-agent-status):empty { display: none; }
     [data-panel-workspace] #task-send-prompt { border-color: var(--accent); background: var(--accent);
       color: var(--canvas); font-weight: 700; flex: 0 0 auto; }
@@ -199,7 +198,7 @@ module TnextAgentPanelBrowser
     @media (min-width: 900px) and (max-width: 1099px) {
       #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) > main { padding-bottom: 0; }
     }
-    [data-panel-workspace] #task-agent-dock:has([data-task-queue][open]) { max-height: min(70dvh, 580px); }
+    [data-panel-workspace] #task-agent-dock:has([data-task-queue][open]) { max-height: min(80dvh, 680px); }
   CSS
 
   SCRIPT = <<~'JS'

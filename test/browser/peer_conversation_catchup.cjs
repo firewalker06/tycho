@@ -1,6 +1,6 @@
 "use strict";
 
-const { readAgent } = require("../support/local_state.cjs");
+const { readAgent, writeAgent } = require("../support/local_state.cjs");
 
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
@@ -15,8 +15,7 @@ const localDraft = "Keep a separate draft on the local owner";
 const pause = 125;
 
 function writeRecord(file, record) {
-  fs.writeFileSync(file + ".next", JSON.stringify(record), { mode: 0o600 });
-  fs.renameSync(file + ".next", file);
+  writeAgent(file, JSON.stringify(record));
 }
 
 function finished(seed, workspace, name, label, revision, count, history = [], result = "success") {

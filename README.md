@@ -38,7 +38,13 @@ New-Item -ItemType Directory -Force -Path $env:TYCHO_STATE_DIR | Out-Null
 & "$env:LOCALAPPDATA\Programs\Tycho\tycho.exe" serve
 ```
 
-### macOS and Linux
+### Linux ARM64 and x64
+
+See the [Linux installation guide](docs/UNIX_INSTALL.md) for supported systems,
+checksum verification and the standalone installer. It also covers Homebrew,
+upgrades and removal.
+
+### Run from source on macOS and Linux
 
 [Run Tycho from source](#start-from-source) with Ruby. You can also use
 this method on Windows with Ruby and SQLite.

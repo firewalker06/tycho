@@ -170,6 +170,73 @@ async function originalResponseStyle(vm) {
 }
 
 const routeFor = agent => "#agent/" + encodeURIComponent(agent.key);
+async function delegationGroup(browser, vm, width, height, nestedGroup) {
+  const page = await browser.newPage({ viewport: { width, height }, isMobile: width === 390, hasTouch: width === 390 });
+  const root = await vm.create("Design System Audit and Release Verification", { start: true });
+  await vm.complete(root.key, 1);
+  const child = await vm.create("Check tests", { project_key: "child", parent_agent_key: root.key, start: true });
+  await vm.complete(child.key, 1);
+  const held = { project_key: "held", parent_agent_key: nestedGroup ? child.key : root.key, prompt: "Lifecycle worker held", start: true };
+  try {
+    await vm.create("Review changes for the narrowest supported mobile device", held);
+    await page.goto(vm.origin + "/ui#agents");
+    await page.getByLabel("Remote token", { exact: true }).fill(vm.token);
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    const tree = page.locator('.catalog-delegates[data-tree="' + root.key + '"]');
+    const toggle = tree.locator(":scope > summary");
+    const nested = tree.locator(".catalog-delegates > summary").last();
+    const childLink = tree.getByRole("link", { name: child.name, exact: true });
+    const group = tree.locator("..");
+    const badge = group.locator(":scope > a .delegated-running-count");
+    const snapshot = async state => {
+      if (process.env.LIFECYCLE_CAPTURES) await page.screenshot({
+        path: path.join(process.env.LIFECYCLE_CAPTURES, width + (nestedGroup ? "-nested-" : "-direct-") + state + ".png")
+      });
+    };
+    async function verify(open, running) {
+      await until("delegation state", async () => await toggle.getAttribute("aria-expanded") === String(open));
+      assert.equal(await toggle.getAttribute("aria-label"), (open ? "Hide " : "Show ") + root.name + " with 2 delegated agents");
+      assert.equal(await toggle.innerText(), "2");
+      assert.equal(await badge.innerText(), String(running));
+      assert.equal(await childLink.isVisible(), open);
+    }
+    await toggle.waitFor();
+    await verify(false, 1);
+    await snapshot("collapsed");
+    await toggle.press("Enter");
+    await verify(true, 1);
+    if (nestedGroup) {
+      assert.equal(await nested.innerText(), "1");
+      await nested.click();
+    }
+    await group.getByText(/^Review changes/).first().waitFor();
+    assert(await group.evaluate(node => node.scrollWidth <= node.clientWidth && node.getBoundingClientRect().right <= innerWidth));
+    assert(await tree.locator("li").evaluateAll(rows => rows.length === 2 && rows.every(row =>
+      getComputedStyle(row).borderRadius === "0px" && getComputedStyle(row).borderTopWidth === "1px" &&
+      getComputedStyle(row.parentElement).borderLeftWidth === "2px")));
+    await snapshot("expanded");
+    await vm.api("/agents/" + child.key + "/messages", {
+      prompt: "Lifecycle worker held", start: true, client_request_id: randomUUID()
+    });
+    await until("both descendants running", async () => await badge.innerText() === "2");
+    await verify(true, 2);
+    await toggle.click();
+    await verify(false, 2);
+    vm.release("child");
+    await until("one descendant running", async () => await badge.innerText() === "1");
+    await verify(false, 1);
+    await page.reload();
+    await toggle.waitFor();
+    await verify(false, 1);
+    await toggle.press("Space");
+    await verify(true, 1);
+  } finally {
+    vm.release("child");
+    vm.release("held");
+    await page.close();
+  }
+}
+
 async function trial(browser, vm, width, height) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1,
     colorScheme: "dark", reducedMotion: "reduce", isMobile: width === 390, hasTouch: width === 390, serviceWorkers: "block" });
@@ -257,21 +324,61 @@ async function trial(browser, vm, width, height) {
     if (!original) {
       await open("#agents");
       const tree = page.locator(".catalog-delegates[data-tree='" + parent.key + "']");
-      await tree.locator("summary").waitFor();
+      const caret = tree.locator(":scope > summary");
+      await caret.waitFor();
       const row = tree.getByRole("link", { name: child.name, exact: true });
       check(width, "delegated-catalog-child-collapsed", await row.isVisible(), false);
-      await tree.locator("summary").click();
+      await page.locator(width === 390 ? ".project-sort summary" : "#agent-catalog-actions > summary").click();
+      await button("Select agents").click();
+      const parentBox = page.getByRole("checkbox", { name: "Select " + edited.name, exact: true });
+      const childBox = tree.getByRole("checkbox", { name: "Select " + child.name, exact: true });
+      await parentBox.press("Space");
+      const box = await parentBox.boundingBox();
+      const toggle = await caret.boundingBox();
+      check(width, "delegated-controls-aligned", box.width === 20 && toggle.width >= 44 &&
+        Math.abs(box.y + box.height / 2 - toggle.y - toggle.height / 2) < 1);
+      check(width, "selection-keeps-tree-closed", await parentBox.isChecked() && !await row.isVisible());
+      await caret.click();
       await row.waitFor();
-      check(width, "delegated-catalog-child-disclosed", await row.isVisible());
+      await childBox.check();
+      await capture("delegated-selection", childBox);
+      await caret.press("Enter");
+      check(width, "collapse-keeps-selection", !await row.isVisible() && await page.locator("#agent-selection").innerText() === "2 selected");
+      await caret.press("Space");
+      check(width, "delegated-catalog-child-disclosed", await row.isVisible() && await childBox.isChecked() && await parentBox.isChecked());
+      await childBox.uncheck();
+      await parentBox.press("Space");
+      check(width, "clear-keeps-tree-open", await row.isVisible() && await page.locator("#agent-selection").innerText() === "0 selected" &&
+        page.url() === where("#agents"));
+      await row.click();
+      await page.waitForURL(where(routeFor(child)));
     }
     await open(routeFor(parent));
     if (original) await page.reload();
     const linked = page.locator(original ? "[data-toggle-linked-agents]" : "#agent-linked-agents > summary");
-    await linked.click();
+    if (original) await linked.click();
+    else {
+      const shortcut = page.getByRole("button", { name: "Show linked agents" });
+      await shortcut.press("Enter");
+      assert(await linked.evaluate(node => node.parentElement.open && node === document.activeElement));
+      await linked.press("Enter");
+      await linked.press("Enter");
+      await page.locator("#agent-linked-agents[open]").getByText("Connected", { exact: true }).waitFor();
+      assert(await linked.evaluate(node => node.matches(":focus-visible")));
+    }
     const flyout = page.locator(original ? "#agent-linked-agents-flyout" : "#agent-linked-agents");
     await flyout.getByRole("link", { name: /Lifecycle child/ }).click();
     await page.waitForURL(where(routeFor(child)));
-    await linked.click();
+    if (original) await linked.click();
+    else {
+      const shortcut = page.getByRole("button", { name: "Show linked agents" });
+      await page.reload();
+      await shortcut.waitFor();
+      await page.locator("#task-editor-open").click();
+      assert(await shortcut.isDisabled());
+      await page.locator(width >= 900 ? "#task-editor-open" : "#task-editor-close").click();
+      await shortcut.click();
+    }
     await flyout.getByText("Started by", { exact: true }).waitFor();
     await capture("linked", linked);
     const linkedParent = (await vm.detail(child.key)).delegation.parent;
@@ -288,6 +395,7 @@ async function trial(browser, vm, width, height) {
     await history.click();
     const reconnect = flyout.getByRole("button", { name: "Reconnect delegation reports" });
     await reconnect.waitFor();
+    if (!original) await flyout.getByText("Disconnected", { exact: true }).waitFor();
     if (original) await vm.api("/agents/" + child.key + "/delegation", { connected: true }, "PATCH");
     else await reconnect.click();
     await until("reconnected", async () => (await vm.detail(child.key)).delegation.parent.connected === true);
@@ -777,6 +885,13 @@ async function main() {
     const chrome = process.env.ENTRY_CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
     browser = await chromium.launch({ executablePath: chrome, headless: true });
     for (const [width, height] of [[1440, 1000], [390, 844]]) {
+      if (!original) {
+        for (const nested of [false, true]) {
+          const group = await host(path.join(root, "tree-" + width + "-" + nested), source);
+          try { await group.start(); await delegationGroup(browser, group, width, height, nested); }
+          finally { await group.stop(); }
+        }
+      }
       const vm = await host(path.join(root, "run-" + width), source);
       try { await vm.start(); await trial(browser, vm, width, height); }
       finally { await vm.stop(); }

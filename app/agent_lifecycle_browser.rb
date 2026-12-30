@@ -90,7 +90,18 @@ module TnextAgentLifecycleBrowser
       const visibleInputs = () => inputs().filter(input => !input.disabled && input.getClientRects().length);
       const bulkTrigger = () => menu.getClientRects().length ? menu.querySelector("summary") : catalog.querySelector(".project-sort summary");
 
+      function syncDisclosure(tree) {
+        const toggle = tree.querySelector(":scope > summary");
+        toggle.setAttribute("aria-expanded", String(tree.open));
+        toggle.setAttribute("aria-label", (tree.open ? "Hide " : "Show ") + toggle.dataset.label);
+      }
+
+      catalog.addEventListener("toggle", event => {
+        if (event.target.matches(".catalog-delegates")) syncDisclosure(event.target);
+      }, true);
+
       function syncSelection() {
+        catalog.querySelectorAll(".catalog-delegates[open]").forEach(syncDisclosure);
         for (const input of inputs()) {
           input.hidden = !selecting;
           input.checked = selection.has(input.value);

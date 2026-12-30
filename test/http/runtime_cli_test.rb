@@ -1407,6 +1407,24 @@ def verify_utf8_schedule_values(command)
   end
 end
 
+def verify_expired_schedule_time(command)
+  Dir.mktmpdir("tnext-cli-expiry-") do |root|
+    IsolatedHost.open(root, command) do |host|
+      env = start_schedule_fixture(host).first.merge("TZ" => "UTC")
+      equal(200, host.response("/settings/display-time-zone", { "time_zone" => "Asia/Jakarta" }, method: "PATCH").first)
+      cutoff = "2026-01-01T18:30:00Z"
+      json_result(command, "schedule", "create", "weekly-check", "--project-key=atlas", "--cron=0 9 * * *",
+                  "--message=Fixture", "--ends-at=#{cutoff}", env: env)
+      args = %w[schedule resume weekly-check]
+      message = %(Schedule "weekly-check" ended at )
+      equal(["", "HTTP 409: #{message}2026-01-02T01:30:00+07:00\n"], invoke(command, *args, env: env, status: 1))
+      equal("HTTP 409: #{message}#{cutoff}", json_error(command, *args, env: env))
+      status, error = host.response("/schedules/weekly-check/resume", {})
+      equal([409, message + cutoff, cutoff], [status, error["error"], error.dig("details", "ends_at")])
+    end
+  end
+end
+
 def verify_schedules(command)
   Dir.mktmpdir("tnext-cli-schedules-") do |root|
     IsolatedHost.open(root, command) do |host|
@@ -1575,6 +1593,7 @@ checks = {
     verify_slow_doctor(command)
   end,
   "schedule" => lambda do
+    verify_expired_schedule_time(command)
     verify_schedules(command)
     verify_missing_files_on_restart(command)
     verify_inherited_schedule_settings(command)

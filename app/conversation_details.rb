@@ -95,26 +95,6 @@ module TnextConversationDetails
     end
   end
 
-  def message_timestamp(value)
-    return "" unless present?(value)
-
-    time = Time.iso8601(value).utc
-    label = time.strftime("%Y-%m-%d %H:%M UTC")
-    %(<time data-message-time datetime="#{time.iso8601}" title="#{label}">#{label}</time>)
-  rescue ArgumentError
-    ""
-  end
-
-  def summary_timestamp(value)
-    return "" unless present?(value)
-
-    time = Time.iso8601(value).getlocal
-    label = time.strftime("%b %-d, %-I:%M\u00a0%p")
-    %(<time datetime="#{time.iso8601}" title="#{label} #{time.strftime('%z')}">#{label}</time>)
-  rescue ArgumentError
-    ""
-  end
-
   def conversation_end
     <<~HTML
       <div class="task-conversation-end">

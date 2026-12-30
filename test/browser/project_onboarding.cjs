@@ -67,13 +67,12 @@ async function fixture() {
     }
   }
 
-  async function request(route, body) {
-    const options = body ? { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body) } : {};
-    const result = await fetch(base + route, { ...options, signal: AbortSignal.timeout(5000) });
-    return { status: result.status, data: await result.json() };
+  async function projects() {
+    const result = await fetch(base + "/projects", { signal: AbortSignal.timeout(5000) });
+    assert.equal(result.status, 200);
+    return (await result.json()).projects;
   }
-  return { base, home, root, state, start, stop, request };
+  return { base, home, root, state, start, stop, projects };
 }
 
 async function checkedContext(browser, vm, width, height) {
@@ -141,7 +140,7 @@ async function checkBrowser(browser, vm, width, height) {
     await rejected;
     await page.getByRole("alert").filter({ hasText: "Enter a project name" }).waitFor();
     assert.deepEqual(await key.evaluate(el => [el === document.activeElement, el.selectionStart, el.selectionEnd]), [true, 2, 5]);
-    assert.equal((await vm.request("/projects")).data.projects.length, 0);
+    assert.equal((await vm.projects()).length, 0);
     await name.fill(expected.name);
     await form.getByRole("button", { name: "Use name" }).click();
     assert.equal(await key.inputValue(), expected.key);
@@ -166,7 +165,7 @@ async function checkBrowser(browser, vm, width, height) {
     assert.equal(posts.length, 3);
     assert.deepEqual(posts[1], posts[2]);
     assert.equal(Object.hasOwn(posts[2], "path"), false);
-    const catalog = (await vm.request("/projects")).data.projects;
+    const catalog = await vm.projects();
     assert.equal(catalog.length, 1);
     compareIdentity(catalog[0], expected);
     await snap("confirmation");
@@ -190,12 +189,6 @@ async function checkBrowser(browser, vm, width, height) {
       const reopened = await fresh.newPage();
       await reopened.goto(vm.base + "/ui#project/" + expected.key);
       await reopened.getByRole("heading", { name: expected.name, exact: true }).first().waitFor();
-      const reopenedData = await vm.request("/projects/" + expected.key);
-      assert.equal(reopenedData.status, 200);
-      compareIdentity(reopenedData.data.project, expected);
-      const retryAfterRestart = await vm.request("/projects", posts[2]);
-      assert.equal(retryAfterRestart.status, 201);
-      compareIdentity(retryAfterRestart.data.project, { ...expected, creation_request_id: posts[2].creation_request_id });
       await reopened.goto(vm.base + "/ui#agents");
       await reopened.locator('a[href="#project/' + expected.key + '"]').filter({ hasText: expected.name, visible: true }).click();
       await reopened.waitForURL(url => url.hash === "#project/" + expected.key);

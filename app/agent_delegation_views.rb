@@ -15,13 +15,13 @@ module TnextAgentDelegationViews
     current = groups.first
     older = groups.last
     past = if !older.empty?
-             %(<details id="agent-linked-history"><summary>Archived or disconnected (#{older.length})</summary>#{link_groups(older, parent)}</details>)
+             %(<details id="agent-linked-history"><summary class="conversation-disclosure">Archived or disconnected (#{older.length})</summary>#{link_groups(older, parent)}</details>)
            else
              ""
            end
     <<~HTML
       <details id="agent-linked-agents" class="agent-linked-actions">
-        <summary aria-label="Show linked agents">Linked agents (#{current.length})</summary>
+        <summary class="conversation-disclosure">Linked agents <span>#{current.length}</span></summary>
         #{link_groups(current, parent)}
         #{past}
         <p data-delegation-error role="alert"></p>
@@ -49,13 +49,20 @@ module TnextAgentDelegationViews
     control = ""
     labels = []
     labels << "Archived" if reference["state"] == "archived"
-    labels << "Disconnected" unless connected
+    labels << (connected ? "Connected" : "Disconnected")
     labels << "Takeover" if reference["owner"] == "user"
     if !@agent["archived"] && reference["state"] == "active"
       action = connected ? "Disconnect delegation reports" : "Reconnect delegation reports"
       control = %(<button type="button" data-delegation-change="#{escape(child_key)}" data-connected="#{!connected}">#{action}</button>)
     end
-    %(<li>#{linked_reference(reference)} #{escape(labels.join(' / '))} #{control}</li>)
+    <<~HTML
+      <li>
+        <div>#{linked_reference(reference)}
+          <small class="conversation-status" data-connected="#{connected}">#{escape(labels.join(" / "))}</small>
+        </div>
+        #{control}
+      </li>
+    HTML
   end
 
   def linked_reference(reference)
