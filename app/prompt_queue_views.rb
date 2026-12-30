@@ -15,6 +15,7 @@ module TnextPromptQueueViews
     paused = processing["state"] == "stopped"
     notice = paused ? "Queue paused." : processing["message"]
     reasons = [queue["pause_reason"], (processing["message"] if paused && !interrupted)].compact.uniq
+    summary_reason = reasons.delete(processing["message"]) if paused && !interrupted && processing["message"] != notice
     recovery = if !@agent["running"] && batch
                  queue_recovery_controls(queue, failure, batch, interrupted)
                else
@@ -26,6 +27,7 @@ module TnextPromptQueueViews
           <strong>#{entries.length} queued</strong>
           <span class="conversation-status">#{escape(notice)}</span>
           #{queue_time(processing["not_before"])}
+          #{%(<span class="queue-summary-reason">#{escape(summary_reason)}</span>) if summary_reason}
         </summary>
         <div class="task-queue-body">
           #{reasons.reject { |reason| reason == notice }.map { |reason| "<p>#{escape(reason)}</p>" }.join}

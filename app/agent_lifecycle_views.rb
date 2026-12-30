@@ -335,7 +335,7 @@ module TnextAgentLifecycleViews
     .linked-list ul { display: grid; gap: 6px; padding: 0; margin: 0 0 8px; list-style: none; }
     .linked-list ul:last-child { margin-bottom: 0; }
     .linked-list li { position: relative; display: grid; grid-template-columns: 34px minmax(0,1fr) auto; align-items: center; gap: 8px;
-      padding: 6px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--panel); }
+      padding: 7px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--panel); }
     .linked-list li[data-connected="false"] { border-style: dashed; }
     .linked-avatar, .linked-tools button { display: inline-grid; place-items: center; width: 34px; height: 34px; min-height: 34px;
       padding: 0; border: 1px solid var(--border); border-radius: 7px; }

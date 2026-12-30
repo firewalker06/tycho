@@ -300,6 +300,7 @@ module TnextTaskViews
     .conversation-status { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 400; color: var(--muted); }
     .conversation-status::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
     .conversation-status[data-connected="false"]::before { background: transparent; border: 1px solid currentColor; }
+    .queue-summary-reason { flex-basis: 100%; order: 1; color: var(--muted); font-size: 13px; font-weight: 400; }
     #task-queue-panel { margin-block: 8px; }
     [data-task-queue] { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); font-size: 14px; }
     [data-task-queue] time, [data-queue-count] { color: var(--muted); font-size: 13px; font-weight: 400; }
@@ -1538,7 +1539,11 @@ module TnextTaskViews
             const right = left + (viewport?.width || innerWidth) - 16;
             const bottom = (viewport?.offsetTop || 0) + (viewport?.height || innerHeight) - 8;
             const anchor = button.getBoundingClientRect();
-            const above = Math.max(0, anchor.top - top - 8);
+            const queueStatus = panel === linkedPicker && !editor.open &&
+              byId("queue-summary")?.querySelector(".conversation-status");
+            const statusBottom = queueStatus && queueStatus.getBoundingClientRect().bottom;
+            const limit = statusBottom > top && anchor.top - statusBottom >= 100 ? statusBottom + 4 : top;
+            const above = Math.max(0, anchor.top - limit - 8);
             const below = Math.max(0, bottom - anchor.bottom - 8);
             const up = above >= Math.min(180, below);
             panel.style.width = Math.min(panel === linkedPicker ? 360 : 320, right - left, composer.clientWidth - (innerWidth < 900 ? 12 : 0)) + "px";
