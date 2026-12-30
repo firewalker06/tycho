@@ -1541,7 +1541,7 @@ module TnextTaskViews
             const above = Math.max(0, anchor.top - top - 8);
             const below = Math.max(0, bottom - anchor.bottom - 8);
             const up = above >= Math.min(180, below);
-            panel.style.width = Math.min(panel === linkedPicker ? 360 : 320, right - left, composer.clientWidth) + "px";
+            panel.style.width = Math.min(panel === linkedPicker ? 360 : 320, right - left, composer.clientWidth - (innerWidth < 900 ? 12 : 0)) + "px";
             panel.style.maxHeight = Math.min(innerWidth < 900 ? 520 : 340, up ? above : below) + "px";
             panel.style.left = Math.max(left, Math.min(anchor.left, right - panel.offsetWidth)) + "px";
             panel.style.top = Math.max(top, up ? anchor.top - panel.offsetHeight - 8 : anchor.bottom + 8) + "px";
