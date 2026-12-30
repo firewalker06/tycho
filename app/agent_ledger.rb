@@ -2,6 +2,7 @@
 
 require "time"
 require "uri"
+require_relative "agent_roles"
 require_relative "result_markdown"
 require_relative "server_views"
 
@@ -29,6 +30,8 @@ module TnextCatalogIcons
 end
 
 class TnextAgentLedger
+  include TnextAgentRoles
+
   SORTS = {
     "relevancy" => "Relevancy",
     "agent_name_asc" => "Agents A-Z",
@@ -42,6 +45,7 @@ class TnextAgentLedger
   NO_MATCH = 4
 
   def initialize(catalog, sort, query, archived = false, limit = nil, server = nil)
+    index_schedules([])
     @projects = archived ? catalog.archive_projects : catalog.projects
     @archived = archived
     @server_count = catalog.respond_to?(:servers) ? catalog.servers.length : 1
@@ -268,7 +272,7 @@ class TnextAgentLedger
       keys = agents.to_h { |agent| [agent["key"], true] }
       descendants = agents.group_by { |agent| agent.dig("delegation", "parent", "key") }
       rows = agents.reject { |agent| keys[agent.dig("delegation", "parent", "key")] }
-        .map { |agent| agent_tree_row(agent, descendants, []) }
+        .map { |agent| agent_tree_row(agent, descendants, []).first }
     else
       rows = agents.map { |agent| agent_row(agent, layout) }
     end
@@ -278,18 +282,27 @@ class TnextAgentLedger
   def agent_tree_row(agent, descendants, ancestors)
     key = agent["key"]
     children = descendants.fetch(key, []).reject { |child| ancestors.include?(child["key"]) }
-    return agent_row(agent, :grid) if children.empty?
-
-    rows = children.map { |child| agent_tree_row(child, descendants, ancestors + [key]) }.join
-    label = "#{agent["name"] || key} with #{children.length} delegated #{children.length == 1 ? "agent" : "agents"}"
-    tree = %(<details class="catalog-delegates" data-refresh-key="delegates" data-tree="#{escape(key)}">
-      <summary aria-label="#{escape(label)}">#{TnextCatalogIcons.draw(:caret)}<span>#{children.length}</span></summary>
-      <ul class="catalog-agent-list">#{rows}</ul>
-    </details>)
-    agent_row(agent, :grid, tree)
+    total = running = 0
+    rows = children.map do |child|
+      html, size, active = agent_tree_row(child, descendants, ancestors + [key])
+      total += size
+      running += active
+      html
+    end
+    tree = ""
+    if total.positive?
+      label = "#{agent["name"] || key} with #{total} delegated #{total == 1 ? "agent" : "agents"}"
+      tree = %(<details class="catalog-delegates" data-refresh-key="delegates" data-tree="#{escape(key)}">
+        <summary data-refresh-key="toggle" data-label="#{escape(label)}" aria-label="Show #{escape(label)}" aria-expanded="false">#{TnextCatalogIcons.draw(:caret)}<span>#{total}</span></summary>
+        <ul class="catalog-agent-list">#{rows.join}</ul>
+      </details>)
+    end
+    row = agent_row(agent, :grid, tree, running)
+    running += 1 if agent["running"] || agent["status"] == "running"
+    [row, total + 1, running]
   end
 
-  def agent_row(agent, layout, tree = "")
+  def agent_row(agent, layout, tree = "", running = 0)
     project = @project_by_key.fetch(agent["project_key"])
     name = agent["name"] || agent["key"]
     unread = agent["unread"] ? '<span class="catalog-unread">Unread</span>' : ""
@@ -300,7 +313,7 @@ class TnextAgentLedger
             else
               ""
             end
-    return catalog_row(agent, project, name, check, tree) unless layout == :now
+    return catalog_row(agent, project, name, check, tree, running) unless layout == :now
 
     description = [project["name"], agent["server_name"], status, agent["unread"] ? "Unread" : nil].compact.join(", ")
     <<~HTML
@@ -311,15 +324,22 @@ class TnextAgentLedger
     HTML
   end
 
-  def catalog_row(agent, project, name, check, tree)
+  def catalog_row(agent, project, name, check, tree, running)
     href = escape(agent_href(agent))
     icon, status = row_status(agent)
     meta = agent_metadata(agent, project["name"])
     description = "#{project['name']}, #{status}"
+    badge = ""
+    if running.positive?
+      count = "#{running} delegated #{running == 1 ? "agent" : "agents"} running"
+      description += ", #{count}"
+      badge = %(<span class="delegated-running-count" aria-label="#{count}">#{running}</span>)
+    end
+    icons = roles(agent, !tree.empty?)
     <<~HTML
       <li class="catalog-agent" data-refresh-key="#{href}">#{check}<a href="#{href}" aria-label="#{escape(name)}" aria-description="#{escape(description)}">
-        <span class="catalog-row-mark" data-status="#{icon}" data-tone="#{%w[Succeeded Partial].include?(status) ? 'success' : 'default'}" role="img" aria-label="#{status}" title="#{status}">#{TnextCatalogIcons.draw(icon)}<span class="sr-only">#{status}</span></span>
-        <span class="catalog-agent-name"><strong><span>#{highlight(name)}</span></strong><small>#{meta}</small></span>
+        <span class="catalog-row-mark" data-status="#{icon}" data-tone="#{%w[Succeeded Partial].include?(status) ? 'success' : 'default'}" role="img" aria-label="#{status}" title="#{status}">#{TnextCatalogIcons.draw(icon)}<span class="sr-only">#{status}</span>#{badge}</span>
+        <span class="catalog-agent-name"><strong>#{icons}<span>#{highlight(name)}</span></strong><small>#{meta}</small></span>
       </a>#{tree}</li>
     HTML
   end

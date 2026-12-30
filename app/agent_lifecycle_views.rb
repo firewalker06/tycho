@@ -309,7 +309,20 @@ module TnextAgentLifecycleViews
     .catalog-delegates > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
     .catalog-delegates > summary .icon { width: 16px; height: 16px; }
     .catalog-delegates[open] > summary .icon { transform: rotate(180deg); }
-    .catalog-delegates > ul { padding: 0 8px 8px; }
+    #catalog .catalog-agent:has(> .catalog-delegates) { overflow: hidden; align-self: start; }
+    #catalog .catalog-delegates > ul { margin-left: 22px; border-left: 2px solid color-mix(in srgb, var(--accent) 48%, var(--border)); }
+    #catalog .catalog-delegates li.catalog-agent { border: 0; border-top: 1px solid var(--border); border-radius: 0; }
+    #catalog .catalog-delegates .catalog-delegates .catalog-delegates .catalog-delegates > ul { margin-left: 0; border-left: 0; }
+    @media (max-width: 640px) { #catalog .catalog-delegates > ul { margin-left: 14px; } }
+    #catalog .catalog-row-mark { position: relative; }
+    .delegated-running-count { position: absolute; top: 0; left: calc(50% + 11px); display: grid; place-items: center;
+      min-width: 18px; height: 18px; padding: 0 3px; border-radius: 999px; background: var(--accent); color: var(--canvas);
+      font-size: 11px; font-weight: 700; line-height: 1; }
+    #catalog .catalog-agent-name strong:has(.agent-role) { min-width: 0; display: flex; align-items: center; gap: 6px; }
+    #catalog .catalog-agent-name strong > .agent-role { display: flex; color: var(--accent); }
+    #catalog .agent-role .icon { width: 14px; height: 14px; }
+    #catalog .agent-role ~ span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #catalog .catalog-agent:has(> .catalog-select :checked) > a { background: var(--selected); }
     [data-conversation-links]:has(.agent-linked-actions) { max-height: min(38dvh, 320px); overflow: auto; margin-bottom: 8px; }
     .agent-linked-actions { border: 1px solid var(--border); border-radius: 8px; font-size: 14px; }
     .agent-linked-actions strong { display: block; margin: 0 12px 4px; color: var(--muted); font-size: 13px; }

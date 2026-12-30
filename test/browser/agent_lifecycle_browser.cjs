@@ -170,6 +170,73 @@ async function originalResponseStyle(vm) {
 }
 
 const routeFor = agent => "#agent/" + encodeURIComponent(agent.key);
+async function delegationGroup(browser, vm, width, height, nestedGroup) {
+  const page = await browser.newPage({ viewport: { width, height }, isMobile: width === 390, hasTouch: width === 390 });
+  const root = await vm.create("Design System Audit and Release Verification", { start: true });
+  await vm.complete(root.key, 1);
+  const child = await vm.create("Check tests", { project_key: "child", parent_agent_key: root.key, start: true });
+  await vm.complete(child.key, 1);
+  const held = { project_key: "held", parent_agent_key: nestedGroup ? child.key : root.key, prompt: "Lifecycle worker held", start: true };
+  try {
+    await vm.create("Review changes for the narrowest supported mobile device", held);
+    await page.goto(vm.origin + "/ui#agents");
+    await page.getByLabel("Remote token", { exact: true }).fill(vm.token);
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    const tree = page.locator('.catalog-delegates[data-tree="' + root.key + '"]');
+    const toggle = tree.locator(":scope > summary");
+    const nested = tree.locator(".catalog-delegates > summary").last();
+    const childLink = tree.getByRole("link", { name: child.name, exact: true });
+    const group = tree.locator("..");
+    const badge = group.locator(":scope > a .delegated-running-count");
+    const snapshot = async state => {
+      if (process.env.LIFECYCLE_CAPTURES) await page.screenshot({
+        path: path.join(process.env.LIFECYCLE_CAPTURES, width + (nestedGroup ? "-nested-" : "-direct-") + state + ".png")
+      });
+    };
+    async function verify(open, running) {
+      await until("delegation state", async () => await toggle.getAttribute("aria-expanded") === String(open));
+      assert.equal(await toggle.getAttribute("aria-label"), (open ? "Hide " : "Show ") + root.name + " with 2 delegated agents");
+      assert.equal(await toggle.innerText(), "2");
+      assert.equal(await badge.innerText(), String(running));
+      assert.equal(await childLink.isVisible(), open);
+    }
+    await toggle.waitFor();
+    await verify(false, 1);
+    await snapshot("collapsed");
+    await toggle.press("Enter");
+    await verify(true, 1);
+    if (nestedGroup) {
+      assert.equal(await nested.innerText(), "1");
+      await nested.click();
+    }
+    await group.getByText(/^Review changes/).first().waitFor();
+    assert(await group.evaluate(node => node.scrollWidth <= node.clientWidth && node.getBoundingClientRect().right <= innerWidth));
+    assert(await tree.locator("li").evaluateAll(rows => rows.length === 2 && rows.every(row =>
+      getComputedStyle(row).borderRadius === "0px" && getComputedStyle(row).borderTopWidth === "1px" &&
+      getComputedStyle(row.parentElement).borderLeftWidth === "2px")));
+    await snapshot("expanded");
+    await vm.api("/agents/" + child.key + "/messages", {
+      prompt: "Lifecycle worker held", start: true, client_request_id: randomUUID()
+    });
+    await until("both descendants running", async () => await badge.innerText() === "2");
+    await verify(true, 2);
+    await toggle.click();
+    await verify(false, 2);
+    vm.release("child");
+    await until("one descendant running", async () => await badge.innerText() === "1");
+    await verify(false, 1);
+    await page.reload();
+    await toggle.waitFor();
+    await verify(false, 1);
+    await toggle.press("Space");
+    await verify(true, 1);
+  } finally {
+    vm.release("child");
+    vm.release("held");
+    await page.close();
+  }
+}
+
 async function trial(browser, vm, width, height) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1,
     colorScheme: "dark", reducedMotion: "reduce", isMobile: width === 390, hasTouch: width === 390, serviceWorkers: "block" });
@@ -818,6 +885,13 @@ async function main() {
     const chrome = process.env.ENTRY_CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
     browser = await chromium.launch({ executablePath: chrome, headless: true });
     for (const [width, height] of [[1440, 1000], [390, 844]]) {
+      if (!original) {
+        for (const nested of [false, true]) {
+          const group = await host(path.join(root, "tree-" + width + "-" + nested), source);
+          try { await group.start(); await delegationGroup(browser, group, width, height, nested); }
+          finally { await group.stop(); }
+        }
+      }
       const vm = await host(path.join(root, "run-" + width), source);
       try { await vm.start(); await trial(browser, vm, width, height); }
       finally { await vm.stop(); }
