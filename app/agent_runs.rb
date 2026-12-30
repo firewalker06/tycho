@@ -1722,7 +1722,7 @@ class TnextAgentRuns
     end
     sources = @state.revisions(projects ? %w[agent removed-attachment] : %w[removed-attachment])
     # Rebuild cached pages with the current delegation timeline.
-    version = Digest::SHA256.hexdigest(JSON.generate([3, record["revision"], projects, sources, offset]))
+    version = Digest::SHA256.hexdigest(JSON.generate([4, record["revision"], projects, sources, offset]))
     page = read_conversation_page(record, query, version)
     return page if page
 

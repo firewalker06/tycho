@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../../app/result_views"
+require_relative "../../app/agent_runs"
 
 agent = { "key" => "fixture-parent", "name" => "Fixture parent", "project_key" => "fixture" }
 block = {
@@ -57,3 +58,10 @@ html = render.call
 expect_callback(html, common + [">Saved copy of inline evidence</a>", "Removed saved evidence (unavailable)"])
 abort "Delegation callback rendered a section that was absent" if html.include?("Callback details")
 puts "PASS delegation callback with structured sections, removed links or no sections"
+
+saved = { "child_key" => "gone", "report_id" => "fixture-report", "summary" => "Saved result",
+          "delivery_state" => "parent_archived", "finished_at" => "2026-01-01T00:00:00Z" }
+history = TnextAgentRuns.allocate.send(:delegation_history, agent.merge("delegation_reports" => [saved]), [], [])
+html = TnextResultViews.new(agent, history, "Fixture project", nil, nil).render
+expect_callback(html, ["Saved result", "Parent archived. Tycho kept this report in history.", "Unavailable agent is unavailable"])
+puts "PASS saved result and archive notice for a missing child"

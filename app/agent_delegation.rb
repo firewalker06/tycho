@@ -310,7 +310,7 @@ module TnextAgentDelegation
       results = group.map do |report|
         child = children.find { |item| item["key"] == report["child_key"] }
         reference = delegation_reference(report["child_key"], child&.fetch("delegation_edge") || {}, projects, child)
-        next { "agent_reference" => reference } unless %w[active archived].include?(reference["state"])
+        next { "agent_reference" => reference } if reference["state"] == "hidden"
 
         entry = receipts[report["report_id"]]
         state = if record["archived"] && entry && entry["state"] == "discarded"
@@ -318,7 +318,8 @@ module TnextAgentDelegation
                 else
                   entry&.dig("disposition", "outcome") || report["delivery_state"]
                 end
-        @attachments.references(child, report, report["finished_at"]).merge("delivery_state" => state, "agent_reference" => reference)
+        result = child ? @attachments.references(child, report, report["finished_at"]) : report
+        result.merge("delivery_state" => state, "agent_reference" => reference)
       end
       fields = if results.one?
                  { "agent_reference" => results.first["agent_reference"], "delegation_report" => results.first }
