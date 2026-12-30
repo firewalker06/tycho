@@ -50,7 +50,9 @@ async function checkHistory(page, base) {
     assert.equal(await card.locator("a").count(), 0);
     assert(await card.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
   }
-  await page.getByRole("button", { name: "Load older messages" }).click();
+  const older = page.getByRole("button", { name: "Load older messages" });
+  await older.focus();
+  await older.press("Enter");
   const group = cards.filter({ hasText: "2 delegated agents" });
   await group.getByRole("heading", { name: "Review release" }).waitFor();
   await group.getByRole("heading", { name: "Check archive" }).waitFor();
