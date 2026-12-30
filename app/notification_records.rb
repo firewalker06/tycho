@@ -102,15 +102,20 @@ class TnextNotificationRecords
     current = agents.reject { |agent| agent["target_state"] == "archived" }
     count = [current.count { |agent| agent["unread"] }, 1].max
     records = rows
+    # Discard and manual completion resolve the queue error without starting a new run.
+    # Its retained queue alert already represents that run's result.
+    queue_runs = records.values.select { |row| row["kind"] == "queue_process_failed" }
+      .to_h { |row| [[row["agent_key"], row["run_count"]], true] }
     queue_ids = []
     pending = []
     current.each do |agent|
-      if agent["unread"] && agent["result"] != "no_action_needed" && !agent["queue_run"] && TYPES.key?(agent["status"])
+      queue_alert = agent["queue_failure"] || queue_runs[[agent["key"], agent["run_count"]]]
+      if agent["unread"] && !queue_alert && TYPES.key?(agent["status"])
         id = Digest::SHA256.hexdigest(["agent", agent["key"], agent["current_run_id"], agent["status"]].join(":"))
         add_message(records, pending, agent_message(agent, agent["status"], id, count))
       end
       if agent["queue_failure"]
-        message = queue_message(agent, count)
+        message = queue_message(agent, count, records)
         queue_ids << message[0]["id"]
         add_message(records, pending, message)
       end
@@ -144,16 +149,23 @@ class TnextNotificationRecords
     [record, payload, *self.class.delivery_options(type)]
   end
 
-  def queue_message(agent, count)
+  def queue_message(agent, count, records)
     failure = agent.fetch("queue_failure")
     entries = failure.fetch("unresolved_entry_ids")
-    id = Digest::SHA256.hexdigest(["queue-failure", agent["key"], failure["id"], *entries.sort].join(":"))
+    identity = ["queue-failure", agent["key"], failure["id"], *entries.sort]
+    old_id = Digest::SHA256.hexdigest(identity.join(":"))
+    # Keep the existing click destination when upgrading during the same failed run.
+    id = if records[old_id] && records[old_id]["run_count"] == agent["run_count"]
+           old_id
+         else
+           Digest::SHA256.hexdigest((identity + [failure["run_id"]]).join(":"))
+         end
     detail = failure.fetch("message")
     payload = { "title" => "Queue processing failed", "body" => "#{agent["name"]}: #{text_preview(detail)}",
       "tag" => "hq:queue-failure:#{id}", "renotify" => false, "silent" => false,
       "badge_count" => count, "url" => record_route(id) }
     record = base_record(agent, id, "queue_process_failed", "queue_work", "failed", "queue_process_failed", payload)
-    record.merge!("queue_work_batch_id" => failure["id"], "queue_entry_ids" => entries, "detail" => detail)
+    record.merge!("queue_work_batch_id" => failure["id"], "queue_entry_ids" => entries, "failed_at" => failure["failed_at"], "detail" => detail)
     [record, payload, "high", 3600]
   end
 
