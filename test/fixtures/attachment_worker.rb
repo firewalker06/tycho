@@ -61,6 +61,10 @@ if initial && prompt.include?("outside workspace")
     items.first["path"] = "//outside/share/wide.png"
     items.last["path"] = '\\\\outside\share\phone.png'
   end
+  if prompt.include?("remote file URIs")
+    items.first["path"] = "file://outside/share/wide.png"
+    items.last["path"] = "FILE://outside/share/phone.png"
+  end
   if prompt.include?("path in title")
     items.last["title"] = items.last["path"]
     items.last["description"] = items.last["path"]

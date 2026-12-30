@@ -136,10 +136,8 @@ class TnextAttachments
              when "link" then TnextResultHTML.external_url(item["url"])
              when "file"
                path = item["path"]
-               if path.is_a?(String) && path.start_with?("//", "\\")
-                 return outside_workspace(record, item, path)
-               end
-               candidate = expanded_path(path, workspace)
+               candidate = expanded_path(path, workspace, network: :network)
+               return outside_workspace(record, item, path) if candidate == :network
                return nil if candidate == File.expand_path(workspace)
                return outside_workspace(record, item, candidate) if candidate && !relative_path(candidate, workspace)
 
@@ -268,16 +266,19 @@ class TnextAttachments
     candidate if candidate && !workspace.to_s.empty? && relative_path(candidate, workspace)
   end
 
-  private def expanded_path(value, base)
-    return nil unless value.is_a?(String) && !value.empty? && !base.to_s.empty?
-    return nil if value.match?(/[\x00-\x1f\x7f]/) || value.start_with?("//", "\\")
+  private def expanded_path(value, base, network: nil)
+    return nil unless value.is_a?(String) && !value.empty?
+    return network if value.start_with?("//", "\\")
+    return nil if base.to_s.empty? || value.match?(/[\x00-\x1f\x7f]/)
 
     if value.match?(/\Afile:/i)
       uri = URI.parse(value)
-      return nil unless ["", "localhost"].include?(uri.host.to_s) && !uri.query && !uri.fragment
+      return network unless ["", "localhost"].include?(uri.host.to_s)
+      return nil if uri.query || uri.fragment
 
       value = self.class.decode_path(uri.path.to_s)
       return nil unless value && value.valid_encoding?
+      return network if value.start_with?("//", "\\")
     elsif value.match?(/\A[a-z][a-z0-9+.-]*:/i) && !(File::ALT_SEPARATOR == "\\" && value.match?(/\A[A-Za-z]:[\\\/]/))
       return nil
     end
