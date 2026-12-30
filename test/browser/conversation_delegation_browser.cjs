@@ -1,0 +1,130 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { randomUUID } = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
+const { fixture } = require("../support/attachment_fixture.cjs");
+const { writeAgent } = require("../support/local_state.cjs");
+const { chromium } = require(process.env.ENTRY_PLAYWRIGHT || "playwright");
+
+const [target, product] = process.argv.slice(2);
+const legacy = target === "--reference";
+const evidence = process.env.TYCHO_DELEGATION_SCREENSHOTS;
+const before = process.env.TYCHO_DELEGATION_BASELINE === "1";
+
+const historyKey = "atlas-agent-000000000000000000001604";
+
+function seedHistory({ state, workspace }) {
+  const stamp = "2025-01-01T12:00:00Z";
+  const grouped = { kind: "message", role: "user", created_at: stamp, metadata: {
+    delegation_callback: true, delegation_reports: [
+      { child: { name: "Review release" }, summary: "See [release notes](https://example.test/notes)." },
+      { child: { name: "Check archive" }, summary: "Archive verified." },
+    ],
+  } };
+  const started = { kind: "delegation_event", created_at: stamp, metadata: { event: "agent_started" } };
+  const transcript = [started, grouped];
+  for (let index = 0; index < 51; index++) {
+    transcript.push({ kind: "message", role: "assistant", content: "History marker " + index, created_at: stamp });
+  }
+  for (const state of ["missing", "hidden", "offline"]) {
+    transcript.push({ kind: "delegation_callback", created_at: stamp, metadata: {
+      agent_reference: { state, name: state === "hidden" ? undefined : "Release".repeat(20) },
+      delegation_report: { summary: "Unavailable " + state },
+    } });
+  }
+  const agent = { key: historyKey, name: "History fixture", project_key: "atlas", agent: "codex", workspace,
+    phase: "finished", result: "success", summary: "History saved", current_run_id: randomUUID(), run_count: 1,
+    prompt: "Review.", revision: 1, created_at: stamp, updated_at: stamp, started_at: stamp, finished_at: stamp, transcript };
+  writeAgent(path.join(state, "agent-runs", historyKey + ".json"), JSON.stringify(agent));
+}
+
+async function checkHistory(page, base) {
+  await page.goto(base + "/ui#agent/" + historyKey);
+  const cards = page.locator(".delegation-result");
+  for (const state of ["missing", "hidden", "offline"]) {
+    const card = cards.filter({ hasText: "Unavailable " + state });
+    await card.waitFor();
+    assert.equal(await card.locator(".delegation-open").getAttribute("aria-disabled"), "true");
+    assert.equal(await card.locator("a").count(), 0);
+    assert(await card.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  }
+  await page.getByRole("button", { name: "Load older messages" }).click();
+  const group = cards.filter({ hasText: "2 delegated agents" });
+  await group.getByRole("heading", { name: "Review release" }).waitFor();
+  await group.getByRole("heading", { name: "Check archive" }).waitFor();
+  assert.equal(await group.getByRole("link", { name: "release notes" }).getAttribute("href"), "https://example.test/notes");
+  assert.equal(await page.locator("#task-messages [data-delegation-event]").getByText("Started", { exact: true }).count(), 0);
+  const markers = await page.locator("#task-messages .task-message-content p").allTextContents();
+  assert.deepEqual(markers.filter(text => text.startsWith("History marker")), Array.from({ length: 51 }, (_, i) => "History marker " + i));
+}
+
+(async () => {
+  const vm = await fixture(target, path.resolve(product), {
+    configure(options) {
+      fs.copyFileSync(path.join(__dirname, "../fixtures/conversation_delegation_worker.rb"), path.join(options.root, "codex"));
+      fs.chmodSync(path.join(options.root, "codex"), 0o700);
+      if (!legacy && !before) seedHistory(options);
+    },
+  });
+  const browser = await chromium.launch({ executablePath: process.env.ENTRY_CHROME || process.env.CHROME_PATH });
+  try {
+    await vm.start();
+    const parent = await vm.create("Release review", { start: false });
+    const child = await vm.create("Check tests", { start: false, parent_agent_key: parent });
+    const send = async (prompt, fields = {}) => {
+      const response = await vm.request("/agents/" + child + "/messages", { method: "POST",
+        data: { parent_agent_key: parent, prompt, start: true, client_request_id: randomUUID(), ...fields } });
+      assert(response.ok, "Send failed with HTTP " + response.status);
+      return response.json();
+    };
+    const message = "Verify the release checklist.\nRecord the result.";
+    const followup = "Check the release notes.";
+    await send(message);
+    await send(followup, { delay: 3600 });
+    vm.write("release-child", "");
+    await vm.completed(child, 1, 0);
+    await vm.completed(parent, 1, 0);
+
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+      const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
+      await page.goto(vm.base + "/ui#agent/" + parent);
+      await page.getByLabel("Remote token", { exact: true }).fill(vm.token);
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      const report = page.locator(legacy ? ".delegation-callback-event" : '[data-delegation-event="delegation_callback"]').first();
+      await report.waitFor({ timeout: 15000 });
+      const first = legacy ? page.locator(".delegation-send-event").first() : before ?
+        page.locator('[data-delegation-event="delegation_event"]').first() : page.locator(".delegation-send").first();
+      await first.evaluate(el => el.scrollIntoView({ block: "start" }));
+      await page.evaluate(() => document.fonts.ready);
+      if (evidence) await page.screenshot({ path: path.join(evidence, process.env.TYCHO_DELEGATION_LABEL + "-" + width + ".png") });
+      if (!legacy && !before) {
+        const sent = page.locator(".delegation-send").filter({ hasText: message.split("\n")[0] });
+        const queued = page.locator(".delegation-send").filter({ hasText: followup });
+        for (let attempt = 0; attempt < 2; attempt++) {
+          await sent.waitFor();
+          assert.equal(await sent.locator("pre").textContent(), message);
+          assert.equal(await sent.locator(".delegation-brand").innerText(), "SENT");
+          assert.equal(await queued.locator(".delegation-brand").innerText(), "QUEUED");
+          assert.equal(await report.getByRole("link", { name: "Open subagent Check tests" }).count(), 1);
+          assert.equal(await page.locator("#task-messages [data-delegation-event]").getByText("Started", { exact: true }).count(), 0);
+          assert.equal(await sent.count(), 1);
+          assert.equal(await queued.count(), 1);
+          if (attempt === 0) await page.reload();
+        }
+        const open = report.getByRole("link", { name: "Open subagent Check tests" });
+        await open.focus();
+        await open.press("Enter");
+        await page.waitForURL(url => url.hash === "#agent/" + child);
+        await checkHistory(page, vm.base);
+      }
+      await page.close();
+    }
+  } finally {
+    vm.write("release-child", "");
+    await browser.close();
+    await vm.stop();
+    fs.rmSync(vm.root, { recursive: true, force: true });
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });

@@ -34,13 +34,14 @@ end
 
 common = [
   'data-delegation-event="delegation_callback"',
-  'href="#agent/fixture-child">Fixture child</a>',
-  "partial · Run #2",
+  'href="#agent/fixture-child" aria-label="Open subagent Fixture child"',
+  "<strong>Fixture child</strong>",
   "Synthetic callback result",
   'href="https://example.test/saved"'
 ]
 render = -> { TnextResultViews.new(agent, [block], "Fixture project", nil, nil).render }
 html = render.call
+abort "Callback repeated the run status" if html.include?("partial · Run #2")
 expect_callback(html, common + [
   "<h4>Callback details</h4>",
   ">Inline evidence</a>",

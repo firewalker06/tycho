@@ -2320,6 +2320,11 @@ textarea {line-height:1.4}
     .delegation-card { display: flex; align-items: center; gap: 8px; width: min(100%, 420px); box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--border); border-radius: 7px; color: var(--text); text-decoration: none; }
     .delegation-card > svg { flex: none; width: 34px; height: 30px; color: var(--accent); }
     .delegation-card > span, .delegation-prompt { display: grid; gap: 3px; min-width: 0; }
+    .delegation-card strong { color: var(--text); }
+    .delegation-card small { font-size: 11px; }
+    .delegation-card[data-status="succeeded"] > svg { color: var(--result-success, var(--ok)); }
+    .delegation-card[data-status="failed"] > svg { color: var(--danger); }
+    .delegation-card[aria-disabled] { opacity: .72; }
     .delegation-card small, .delegation-prompt > span { color: var(--muted); }
     .delegation-prompt pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
     .delegation-result { display: grid; gap: 5px; margin-inline-start: 28px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--accent) 70%, var(--border)); border-radius: 8px; background: color-mix(in srgb, var(--accent) 18%, var(--panel)); }
@@ -2330,6 +2335,11 @@ textarea {line-height:1.4}
     .delegation-open svg { width: 15px; height: 15px; }
     .delegation-open[aria-disabled] { opacity: .5; }
     a:is(.delegation-card,.delegation-open):is(:hover,:focus-visible) { background: var(--panel-soft); color: var(--text); }
+    .delegation-result .task-markdown { min-width: 0; font-size: 14px; line-height: 1.55; }
+    @media (max-width: 640px) {
+      .delegation-send { margin-inline-end: 0; }
+      .delegation-card { width: 100%; }
+    }
     .delegation-result .task-markdown > :first-child { margin-top: 0; }
     .delegation-result .task-markdown > :last-child { margin-bottom: 0; }
 </style>
@@ -2713,12 +2723,12 @@ textarea {line-height:1.4}
         <h2 class="ui-heading" data-level="2" id="guide-conversation-delegation" tabindex="-1">Conversation delegation</h2>
         <p class="ui-text" data-tone="muted">The parent sees Sent or Queued when it sends a message. The child returns a report with a link to its Conversation.</p>
         <div class="product-example ui-stack">
-          <article class="delegation-send"><header class="delegation-heading"><span class="delegation-brand">Sent</span><time>2m</time></header>
-            <a class="delegation-card" href="#guide-tree"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6V2H8 M15 11v2 M2 12h2 M20 12h2 M20 16a2 2 0 0 1-2 2H8.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 4 20.286V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z M9 11v2"/></svg><span><strong>Check tests</strong><small>Succeeded · Web</small></span></a>
+          <article class="delegation-send"><div class="delegation-heading"><span class="delegation-brand">Sent</span><time>2m</time></div>
+            <a class="delegation-card" data-status="succeeded" href="#guide-tree"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6V2H8 M15 11v2 M2 12h2 M20 12h2 M20 16a2 2 0 0 1-2 2H8.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 4 20.286V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z M9 11v2"/></svg><span><strong>Check tests</strong><small>Succeeded · Web</small></span></a>
             <div class="delegation-prompt"><span>Message</span><pre>Verify the release checklist.</pre></div>
           </article>
-          <article class="delegation-result"><header class="delegation-heading"><span class="delegation-brand">Delegated agent</span><time>2m</time><strong>Check tests</strong>
-            <a class="delegation-open" href="#guide-tree" aria-label="Open subagent Check tests"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M14 3h7v7m0-7L10 14 M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5"/></svg></a></header>
+          <article class="delegation-result"><div class="delegation-heading"><span class="delegation-brand">Delegated agent</span><time>2m</time><strong>Check tests</strong>
+            <a class="delegation-open" href="#guide-tree" aria-label="Open subagent Check tests"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M14 3h7v7m0-7L10 14 M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5"/></svg></a></div>
             <div class="task-markdown"><p>All checks passed. The review is complete.</p></div>
           </article>
         </div>
