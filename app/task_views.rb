@@ -328,7 +328,7 @@ module TnextTaskViews
     [data-queue-entry]:has(> label input:checked) > details[open] > summary { background: transparent; }
     .task-queue-body:has(#queue-tools[aria-pressed=true]) [data-queue-entry] > label { position: absolute; inset: 0 auto auto 0; width: 44px; height: 46px; display: flex; align-items: center; padding-left: 14px;
       cursor: pointer; -webkit-tap-highlight-color: transparent; }
-    .task-queue-body:has(#queue-tools[aria-pressed=true]) [data-queue-entry] > details > summary { padding-left: 44px; -webkit-tap-highlight-color: transparent; }
+    .task-queue-body:has(#queue-tools[aria-pressed=true]) [data-queue-entry] > details > summary { padding-inline: 44px 22px; column-gap: 16px; -webkit-tap-highlight-color: transparent; }
     @media (forced-colors: active) { [data-queue-entry] > label input { appearance: auto; } }
     #queue-summary::after { order: -1; margin: 0 4px 0 0; }
     @container (min-width: 540px) {

@@ -536,7 +536,28 @@ async function run(browser, label, options) {
       const disclosure = first.locator(":scope > summary");
       const activate = position => options.hasTouch ? disclosure.tap({ position }) : disclosure.click({ position });
       const caret = { x: (await disclosure.boundingBox()).width - 16, y: 20 };
+      const text = disclosure.locator(".task-queue-prompt");
+      const checkTextEdge = async () => {
+        const summaryBox = await disclosure.boundingBox();
+        const textBox = await text.boundingBox();
+        assert(textBox.x + textBox.width <= summaryBox.x + summaryBox.width - 44,
+          "the prompt must end before the caret target");
+      };
+      await checkTextEdge();
       await activate(caret);
+      await checkTextEdge();
+      const edge = await text.evaluate(node => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const line = [...range.getClientRects()].sort((a, b) => b.right - a.right)[0];
+        const box = node.closest("summary").getBoundingClientRect();
+        return { x: line.right - box.left - 2, y: line.top - box.top + line.height / 2 };
+      });
+      await activate(edge);
+      assert(!await checks.first().isChecked());
+      assert(await disclosure.evaluate(node => node.parentElement.open));
+      await activate(edge);
+      assert(await checks.first().isChecked());
       const lowerLine = { x: 52, y: (await disclosure.boundingBox()).height - 16 };
       assert(lowerLine.y > 46, "fixture must wrap beyond the first line");
       await activate(lowerLine);
