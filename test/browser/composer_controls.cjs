@@ -152,14 +152,12 @@ async function check(browser) {
     if (original) {
       await picker.getByRole("button", { name: "$tycho", exact: true }).click();
     } else {
-      const filter = page.getByRole("searchbox", { name: "Filter skills", exact: true });
-      await filter.fill("tych");
-      await picker.getByRole("option", { name: "$tycho", exact: true }).waitFor();
+      assert.equal(await picker.getByRole("searchbox").count(), 0);
       await page.reload();
-      await picker.getByRole("option", { name: "$tycho", exact: true }).waitFor();
-      assert.equal(await filter.inputValue(), "tych");
-      assert(await filter.evaluate(input => input === document.activeElement));
-      await filter.press("Enter");
+      const option = picker.getByRole("option", { name: "$tycho", exact: true });
+      await option.waitFor();
+      assert.equal((await option.boundingBox()).height, 36);
+      await option.press("Enter");
     }
     assert.equal((await prompt.inputValue()).trim(), "$tycho");
     await prompt.fill(original ? "Check $wor" : "Check $work");

@@ -127,7 +127,6 @@ module TnextTaskViews
                 </div>
                 <section id="task-review-context" aria-label="Pull request context" hidden></section>
                 <section id="task-skill-picker" aria-label="Skills picker" class="composer-popover" popover="manual">
-                  <input id="task-skill-filter" type="search" placeholder="Filter skills" aria-label="Filter skills" aria-controls="task-skill-options" autocomplete="off" hidden>
                   <p id="task-skill-status" role="status"></p>
                   <div id="task-skill-options" role="listbox" aria-label="Skills"></div>
                 </section>
@@ -213,13 +212,14 @@ module TnextTaskViews
     .task-composer-input { display: grid; position: relative; min-height: 0; }
     #task-composer .task-composer-input textarea { display: block; min-height: 92px; padding: 10px 54px 10px 12px; resize: none; }
     .task-composer-field-actions { position: absolute; inset: 3px 5px auto auto; display: grid; grid-template-rows: repeat(2, 42px); color: var(--muted); }
-    #task-composer > [aria-label="Prompt actions"] { justify-content: flex-start; anchor-name: --prompt-actions; }
+    #task-composer > [aria-label="Prompt actions"] { justify-content: flex-start; }
     #task-composer button[type=submit] { margin-left: auto; }
-    .composer-popover { position: fixed; position-anchor: --prompt-actions;
-      inset: auto auto anchor(top) max(8px, min(anchor(left), calc(100vw - 328px))); margin: 0 0 6px;
-      width: min(320px, calc(100vw - 16px)); max-height: min(42dvh, 340px); overflow: auto; overscroll-behavior: contain;
-      padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--ink); box-shadow: var(--shadow); }
     #task-linked-agents { position: relative; }
+    .composer-popover { position: fixed; inset: auto; margin: 0; overflow: auto; overscroll-behavior: contain;
+      padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--ink);
+      box-shadow: 0 12px 28px rgb(0 0 0 / 32%); }
+    #task-linked-picker { padding: 10px 12px; border-color: color-mix(in srgb, var(--accent) 46%, var(--border));
+      background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
     #task-linked-agents [data-link-count] { position: absolute; inset: 0 0 auto auto; background: var(--accent); color: var(--canvas);
       border-radius: 9px; min-width: 16px; font-size: 10px; }
     #task-discard-draft { justify-self: start; }
@@ -1528,6 +1528,30 @@ module TnextTaskViews
         const linkedPicker = byId("task-linked-picker");
         const skillPicker = byId("task-skill-picker");
         for (const panel of [linkedPicker, skillPicker]) {
+          const button = panel === linkedPicker ? linkedAgents : byId("task-skill-button");
+          const position = () => {
+            if (!panel.matches(":popover-open")) return;
+            const viewport = window.visualViewport;
+            const left = (viewport?.offsetLeft || 0) + 8;
+            const top = Math.max((viewport?.offsetTop || 0) + 8, editor.open ? 8 :
+              (document.querySelector(".header-row")?.getBoundingClientRect().bottom || 0) + 8);
+            const right = left + (viewport?.width || innerWidth) - 16;
+            const bottom = (viewport?.offsetTop || 0) + (viewport?.height || innerHeight) - 8;
+            const anchor = button.getBoundingClientRect();
+            const above = Math.max(0, anchor.top - top - 8);
+            const below = Math.max(0, bottom - anchor.bottom - 8);
+            const up = above >= Math.min(180, below);
+            panel.style.width = Math.min(panel === linkedPicker ? 360 : 320, right - left, composer.clientWidth) + "px";
+            panel.style.maxHeight = Math.min(innerWidth < 900 ? 520 : 340, up ? above : below) + "px";
+            panel.style.left = Math.max(left, Math.min(anchor.left, right - panel.offsetWidth)) + "px";
+            panel.style.top = Math.max(top, up ? anchor.top - panel.offsetHeight - 8 : anchor.bottom + 8) + "px";
+          };
+          const observer = new ResizeObserver(position);
+          for (const node of [panel, composer, button]) observer.observe(node);
+          panel.addEventListener("toggle", position);
+          document.addEventListener("scroll", position, true);
+          window.visualViewport?.addEventListener("resize", position);
+          window.visualViewport?.addEventListener("scroll", position);
           panel.addEventListener("beforetoggle", event => {
             const open = event.newState === "open";
             if (panel === linkedPicker) linkedAgents.setAttribute("aria-expanded", String(open));
@@ -1585,9 +1609,9 @@ module TnextTaskViews
           if (!restoreControls) return;
           const { focus, skills: openSkills } = restoreControls;
           restoreControls = null;
-          if (typeof openSkills === "string") skills.restore(openSkills, focus === "task-skill-filter");
+          if (typeof openSkills === "string") skills.restore(openSkills, focus === "task-skill-button");
           const control = focus && byId(focus);
-          if (control && composer.contains(control) && control !== turnPrompt && control !== byId("task-skill-filter") &&
+          if (control && composer.contains(control) && control !== turnPrompt &&
               !control.disabled && control.getClientRects().length) control.focus({ preventScroll: true });
           if (control === turnPrompt) focusPrompt();
         }

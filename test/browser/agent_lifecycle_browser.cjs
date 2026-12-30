@@ -425,7 +425,7 @@ async function trial(browser, vm, width, height) {
     await history.click();
     const reconnect = flyout.getByRole("button", { name: "Reconnect delegation reports" });
     await reconnect.waitFor();
-    if (!original) await flyout.getByText("Disconnected", { exact: true }).waitFor();
+    if (!original) await flyout.getByText(/Reports disconnected/).waitFor();
     if (original) await vm.api("/agents/" + child.key + "/delegation", { connected: true }, "PATCH");
     else await reconnect.click();
     await until("reconnected", async () => (await vm.detail(child.key)).delegation.parent.connected === true);
@@ -711,7 +711,7 @@ async function trial(browser, vm, width, height) {
       assert.equal(await linked.locator("[data-link-count]").innerText(), "0");
       await flyout.getByText("Archived or disconnected (1)", { exact: true }).click();
       await flyout.getByRole("link", { name: archiveParent.name }).waitFor();
-      await flyout.getByText(/Archived \/ /).waitFor();
+      await flyout.getByText("Archived", { exact: true }).waitFor();
       for (let index = 0; index < 23; index++) {
         const saved = await vm.create("Archive page fixture " + index);
         await vm.api("/agents/" + saved.key + "/archive", {});

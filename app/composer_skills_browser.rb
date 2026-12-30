@@ -2,11 +2,11 @@
 
 module TnextComposerSkillsBrowser
   STYLE = <<~CSS
-    #task-skill-picker:popover-open { display: grid; gap: 6px; }
-    #task-skill-picker input { width: 100%; background: var(--canvas); padding: 6px; }
-    #task-skill-options { display: grid; max-height: min(24dvh, 200px); overflow: auto; gap: 4px; }
-    #task-skill-options [aria-selected="true"] { background: var(--selected); }
-    #task-skill-options button { text-align: start; overflow-wrap: anywhere; }
+    #task-skill-picker:popover-open { display: flex; flex-direction: column; gap: 6px; }
+    #task-skill-status { margin: 0; font-size: 12px; color: var(--muted); }
+    #task-skill-options { display: grid; min-height: 0; overflow: auto; gap: 6px; }
+    #task-skill-options[data-token] [aria-selected="true"] { background: var(--selected); }
+    #task-skill-options button { text-align: start; overflow-wrap: anywhere; min-height: 36px; padding: 4px 8px; border-radius: 8px; }
     #task-skill-status:empty { display: none; }
   CSS
 
@@ -14,7 +14,6 @@ module TnextComposerSkillsBrowser
     window.mountComposerSkills = ({ form, input, request, agentKey, changed }) => {
       const trigger = form.querySelector("#task-skill-button");
       const panel = form.querySelector("#task-skill-picker");
-      const filter = panel.querySelector("input");
       const list = panel.querySelector("[role=listbox]");
       const status = panel.querySelector("[role=status]");
       let mode = "", token, index = 0, generation = 0, composing = false, catalog, pending;
@@ -27,7 +26,7 @@ module TnextComposerSkillsBrowser
         panel.hidePopover();
         trigger.setAttribute("aria-expanded", "false");
         input.removeAttribute("aria-activedescendant");
-        filter.removeAttribute("aria-activedescendant");
+        list.removeAttribute("aria-activedescendant");
         if (save) changed();
       }
 
@@ -57,7 +56,7 @@ module TnextComposerSkillsBrowser
           option.type = "button";
           option.role = "option";
           option.id = "task-skill-option-" + position;
-          option.tabIndex = -1;
+          option.tabIndex = mode === "picker" ? 0 : -1;
           option.textContent = data.trigger + skill.name;
           option.addEventListener("pointerdown", event => event.preventDefault());
           option.addEventListener("click", () => insert(option.textContent));
@@ -72,7 +71,7 @@ module TnextComposerSkillsBrowser
       function highlight(scroll = false) {
         const option = list.children[index];
         for (const item of list.children) item.setAttribute("aria-selected", String(item === option));
-        const active = mode === "picker" ? filter : input;
+        const active = mode === "picker" ? list : input;
         if (option) active.setAttribute("aria-activedescendant", option.id);
         else active.removeAttribute("aria-activedescendant");
         if (scroll) option?.scrollIntoView({ block: "nearest" });
@@ -81,15 +80,13 @@ module TnextComposerSkillsBrowser
       function insert(value) {
         const start = mode === "token" ? token.start : input.selectionStart;
         const end = mode === "token" ? token.end : input.selectionEnd;
-        const before = input.value.slice(0, start);
-        const space = before && !/\s$/.test(before) ? " " : "";
-        input.setRangeText(space + value + " ", start, end, "end");
+        input.setRangeText(value + " ", start, end, "end");
         close(false);
         input.focus({ preventScroll: true });
         input.dispatchEvent(new Event("input", { bubbles: true }));
       }
 
-      async function show(next, seek = "", focus = false) {
+      async function show(next, focus = false) {
         const key = agentKey();
         if (!key || trigger.disabled || form.hidden) return;
         const id = ++generation;
@@ -97,10 +94,9 @@ module TnextComposerSkillsBrowser
         index = 0;
         panel.showPopover();
         trigger.setAttribute("aria-expanded", String(next === "picker"));
-        filter.hidden = next !== "picker";
+        list.toggleAttribute("data-token", next === "token");
         if (next === "picker") {
-          filter.value = seek;
-          if (focus) filter.focus({ preventScroll: true });
+          if (focus) trigger.focus({ preventScroll: true });
           changed();
         }
         render(null, "", "Loading skills…");
@@ -111,7 +107,7 @@ module TnextComposerSkillsBrowser
             close();
             return;
           }
-          const query = next === "picker" ? filter.value : token.value.slice(data.trigger.length);
+          const query = next === "picker" ? "" : token.value.slice(data.trigger.length);
           render(data, query);
         } catch (error) {
           if (generation === id) render(null, "", "Skills unavailable. " + error.message);
@@ -137,12 +133,7 @@ module TnextComposerSkillsBrowser
         void show("token");
       }
 
-      trigger.addEventListener("click", () => mode === "picker" ? close(true) : void show("picker", "", true));
-      filter.addEventListener("input", () => {
-        index = 0;
-        if (catalog?.key === agentKey()) render(catalog, filter.value);
-        changed();
-      });
+      trigger.addEventListener("click", () => mode === "picker" ? close(true) : void show("picker", true));
       input.addEventListener("input", typed);
       input.addEventListener("compositionstart", () => { composing = true; close(); });
       input.addEventListener("compositionend", () => { composing = false; typed(); });
@@ -151,13 +142,15 @@ module TnextComposerSkillsBrowser
         if (event.key === "Escape") {
           event.preventDefault();
           close(true);
-        } else if ([input, filter].includes(event.target) && list.children.length) {
+        } else if (([input, trigger].includes(event.target) || list.contains(event.target)) && list.children.length) {
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
             const step = event.key === "ArrowDown" ? 1 : -1;
+            if (list.contains(event.target)) index = Array.from(list.children).indexOf(event.target);
             index = (index + step + list.children.length) % list.children.length;
             highlight(true);
-          } else if ((event.key === "Enter" || event.key === "Tab" && mode === "token" && !event.shiftKey) &&
+            if (mode === "picker") list.children[index].focus();
+          } else if ((event.key === "Enter" && event.target !== trigger && !list.contains(event.target) || event.key === "Tab" && mode === "token" && !event.shiftKey) &&
               !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
             event.preventDefault();
             list.children[index]?.click();
@@ -180,8 +173,8 @@ module TnextComposerSkillsBrowser
       return { close, controls(disabled) {
         trigger.disabled = disabled;
         if (disabled) close(false, false);
-      }, snapshot() { return mode === "picker" ? filter.value : null; },
-      restore(value, focus) { if (typeof value === "string") void show("picker", value, focus); } };
+      }, snapshot() { return mode === "picker" ? "" : null; },
+      restore(value, focus) { if (typeof value === "string") void show("picker", focus); } };
     };
   JS
 end
