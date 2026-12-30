@@ -2311,6 +2311,21 @@ textarea {line-height:1.4}
 .guide-expanded #prompt-input {height:280px;max-height:280px;field-sizing:fixed}
 @media(max-width:640px) {button,summary {min-height:44px}.composer-action-menu > summary {min-height:44px}}
 }
+.task-settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.task-setting { position: relative; display: grid; align-content: center; gap: 3px; min-height: 64px; box-sizing: border-box;
+  padding: 8px 62px 8px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); overflow-wrap: anywhere; }
+.task-setting dt { font-size: 13px; color: var(--muted); }
+.task-setting dd { margin: 0; font-weight: 700; }
+.task-setting button { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); display: grid; place-items: center;
+  width: 44px; height: 44px; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: inherit; cursor: pointer; }
+.task-setting button:disabled { opacity: .45; cursor: default; }
+.task-setting button:enabled:hover { border-color: var(--accent); }
+.task-setting button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.task-setting svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.task-setting [role="img"] { display: inline-block; vertical-align: middle; color: var(--accent); }
+.task-setting .settings-harness { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 13px; }
+.settings-harness-mark { width: 14px; height: 14px; background: currentColor; mask: var(--harness-mark) center / contain no-repeat; }
+@media (max-width: 380px) { .task-settings-grid { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
 <body>
@@ -2336,6 +2351,7 @@ textarea {line-height:1.4}
           <li><a class="ui-link" href="#guide-review-diff">Review diff</a></li>
           <li><a class="ui-link" href="#preview-section-navigation">Section navigation</a></li>
           <li><a class="ui-link" href="#preview-searchable-collection">Searchable collection</a></li>
+          <li><a class="ui-link" href="#guide-settings">Conversation settings</a></li>
           <li><a class="ui-link" href="#preview-fields">Fields</a></li>
           <li><a class="ui-link" href="#preview-feedback">Feedback and realistic states</a></li>
           <li><a class="ui-link" href="#preview-conversation-form">Conversation form</a></li>
@@ -2840,6 +2856,27 @@ textarea {line-height:1.4}
         </div>
       </section>
 
+      <section class="ui-stack" aria-labelledby="guide-settings">
+        <h2 class="ui-heading" id="guide-settings" tabindex="-1">Conversation settings</h2>
+        <p class="ui-text">Use a copyable field for one labeled value. Keep the copy button beside the value when long text wraps. Show n/a with a disabled button for unavailable values. Sort fields by label in the settings grid.</p>
+        <dl class="task-settings-grid" id="guide-settings-example">
+          <div class="task-setting"><dt>Agent key</dt><dd>web-agent-9f8151a3b2<button type="button" aria-label="Copy Agent key" data-copy-text="web-agent-9f8151a3b2"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button></dd></div>
+          <div class="task-setting"><dt>Finished</dt><dd>n/a<button type="button" aria-label="Copy Finished" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button></dd></div>
+          <div class="task-setting"><dt>Harness</dt><dd><span class="settings-harness"><span aria-hidden="true" class="settings-harness-mark" style="--harness-mark:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDAiIGhlaWdodD0iMTAwIiBmaWxsPSJjdXJyZW50Q29sb3IiIHZpZXdCb3g9Ii0xNSAtMTUgMTIwIDEyMCI+CiAgICA8cGF0aCBjb2xvcj0iI2ZmZmZmZiIgZD0iTTM4LjM1NSAzNi41MnYtOS40MTVjMC0uNzkzLjI5Ny0xLjM4OC45OS0xLjc4NGwxOC45My0xMC45MDJjMi41NzgtMS40ODYgNS42NS0yLjE4IDguODItMi4xOCAxMS44OTQgMCAxOS40MjYgOS4yMTggMTkuNDI2IDE5LjAyOSAwIC42OTQgMCAxLjQ4Ni0uMSAyLjI4TDY2Ljc5OSAyMi4wNWMtMS4xODktLjY5NC0yLjM3OS0uNjk0LTMuNTY4IDBMMzguMzU1IDM2LjUyWm00NC4yMDIgMzYuNjdWNTAuNjk0YzAtMS4zODgtLjU5Ni0yLjM4LTEuNzg1LTMuMDczTDU1Ljg5NyAzMy4xNWw4LjEyNi00LjY1OGMuNjk0LS4zOTYgMS4yODktLjM5NiAxLjk4MiAwbDE4LjkzIDEwLjkwMmM1LjQ1MiAzLjE3MiA5LjExOCA5LjkxIDkuMTE4IDE2LjQ1MiAwIDcuNTMxLTQuNDYgMTQuNDctMTEuNDk2IDE3LjM0NFptLTUwLjA1LTE5LjgyLTguMTI3LTQuNzU3Yy0uNjkzLS4zOTYtLjk5LS45OS0uOTktMS43ODRWMjUuMDI1YzAtMTAuNjA1IDguMTI2LTE4LjYzMyAxOS4xMjctMTguNjMzIDQuMTYzIDAgOC4wMjggMS4zODggMTEuMyAzLjg2NWwtMTkuNTI1IDExLjNjLTEuMTg5LjY5My0xLjc4NCAxLjY4NC0xLjc4NCAzLjA3MnYyOC43NFpNNTAgNjMuNDc4bC0xMS42NDUtNi41NDFWNDMuMDYyTDUwIDM2LjUyMmwxMS42NDUgNi41NHYxMy44NzVMNTAgNjMuNDc3Wm03LjQ4MyAzMC4xMjljLTQuMTYzIDAtOC4wMjgtMS4zODgtMTEuMy0zLjg2NWwxOS41MjUtMTEuM2MxLjE4OS0uNjkzIDEuNzg0LTEuNjg0IDEuNzg0LTMuMDcxVjQ2LjYyOWw4LjIyNiA0Ljc1N2MuNjk0LjM5Ni45OTEuOTkxLjk5MSAxLjc4NHYyMS44MDNjMCAxMC42MDUtOC4yMjYgMTguNjMzLTE5LjIyNiAxOC42MzN2LjAwMVptLTIzLjQ5LTIyLjEwMS0xOC45My0xMC45MDJjLTUuNDUtMy4xNzItOS4xMTctOS45MS05LjExNy0xNi40NTEgMC03LjYzMiA0LjU1OS0xNC40NyAxMS41OTUtMTcuMzQ0djIyLjU5NmMwIDEuMzg4LjU5NSAyLjM3OSAxLjc4NCAzLjA3MmwyNC43NzcgMTQuMzctOC4xMjYgNC42NTljLS42OTQuMzk2LTEuMjg5LjM5Ni0xLjk4MiAwWk0zMi45MDUgODcuNzZjLTExLjIgMC0xOS40MjUtOC40MjUtMTkuNDI1LTE4LjgzIDAtLjc5NC4xLTEuNTg3LjE5OC0yLjM4TDMzLjIgNzcuODVjMS4xODkuNjkzIDIuMzc5LjY5MyAzLjU2OCAwbDI0Ljg3Ni0xNC4zN3Y5LjQxNWMwIC43OTMtLjI5OCAxLjM4OC0uOTkyIDEuNzg0TDQxLjcyNCA4NS41OGMtMi41NzYgMS40ODYtNS42NDkgMi4xOC04LjgyIDIuMThoLjAwMVptMjQuNTc5IDExLjc5M2MxMS45OTIgMCAyMi4wMDEtOC41MjMgMjQuMjgxLTE5LjgyMkM5Mi44NjQgNzYuODU3IDEwMCA2Ni40NTEgMTAwIDU1Ljg0NmMwLTYuOTM3LTIuOTczLTEzLjY3Ni04LjMyNS0xOC41MzMuNDk2LTIuMDgxLjc5My00LjE2My43OTMtNi4yNDMgMC0xNC4xNzItMTEuNDk2LTI0Ljc3Ny0yNC43NzctMjQuNzc3LTIuNjc2IDAtNS4yNTMuMzk2LTcuODMgMS4yODhDNTUuNDAxIDMuMjIxIDQ5LjI1Ny40NDUgNDIuNTE3LjQ0NWMtMTEuOTkyIDAtMjIuMDAxIDguNTIzLTI0LjI4MSAxOS44MjJDNy4xMzYgMjMuMTQgMCAzMy41NDcgMCA0NC4xNTJjMCA2LjkzOCAyLjk3MyAxMy42NzYgOC4zMjUgMTguNTMzLS40OTYgMi4wODEtLjc5MyA0LjE2My0uNzkzIDYuMjQzIDAgMTQuMTcyIDExLjQ5NyAyNC43NzggMjQuNzc3IDI0Ljc3OCAyLjY3NiAwIDUuMjUzLS4zOTcgNy44My0xLjI4OSA0LjQ1OSA0LjM2IDEwLjYwNCA3LjEzNiAxNy4zNDQgNy4xMzZaIi8+Cjwvc3ZnPgo=')"></span>codex</span><button type="button" aria-label="Copy Harness" data-copy-text="codex"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button></dd></div>
+          <div class="task-setting"><dt>Model / reasoning</dt><dd>default / high<button type="button" aria-label="Copy Model / reasoning" data-copy-text="default / high"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button></dd></div>
+          <div class="task-setting"><dt>Project</dt><dd>Web<button type="button" aria-label="Copy Project" data-copy-text="Web"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button></dd></div>
+          <div class="task-setting"><dt>Prompt template</dt><dd>Review<button type="button" aria-label="Copy Prompt template" data-copy-text="Review"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button></dd></div>
+          <div class="task-setting"><dt>Response style</dt><dd>Global<button type="button" aria-label="Copy Response style" data-copy-text="Global"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button></dd></div>
+          <div class="task-setting"><dt>Run ID</dt><dd>web-run-04-ec8bb02af77d<button type="button" aria-label="Copy Run ID" data-copy-text="web-run-04-ec8bb02af77d"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button></dd></div>
+          <div class="task-setting"><dt>Runs</dt><dd>4<button type="button" aria-label="Copy Runs" data-copy-text="4"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button></dd></div>
+          <div class="task-setting"><dt>Sandbox</dt><dd>workspace-write<button type="button" aria-label="Copy Sandbox" data-copy-text="workspace-write"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button></dd></div>
+          <div class="task-setting"><dt>Session ID</dt><dd>session-78bd2ce3<button type="button" aria-label="Copy Session ID" data-copy-text="session-78bd2ce3"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button></dd></div>
+          <div class="task-setting"><dt>Started</dt><dd>Today 13:18<button type="button" aria-label="Copy Started" data-copy-text="Today 13:18"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button></dd></div>
+          <div class="task-setting"><dt>Status</dt><dd><span role="img" aria-label="Running" title="Running"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 10.42 4.8-5.07 M19 18h3 M9.5 22 21.414 9.415A2 2 0 0 0 21.2 6.4l-5.61-4.208A1 1 0 0 0 14 3v2a2 2 0 0 1-1.394 1.906L8.677 8.053A1 1 0 0 0 8 9c-.155 6.393-2.082 9-4 9a2 2 0 0 0 0 4h14"/></svg></span><button type="button" aria-label="Copy Status" data-copy-text="Running"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button></dd></div>
+          <div class="task-setting"><dt>Workspace</dt><dd>/projects/web/example-with-a-long-workspace-directory-name<button type="button" aria-label="Copy Workspace" data-copy-text="/projects/web/example-with-a-long-workspace-directory-name"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button></dd></div>
+        </dl>
+        <p role="status" id="guide-settings-feedback"></p>
+      </section>
       <section class="ui-stack" aria-labelledby="preview-fields">
         <h2 id="preview-fields" class="ui-heading" data-level="2" tabindex="-1">Fields</h2>
         <p class="ui-text" data-tone="muted">Give each field a label. Place help and error text next to the field it describes.</p>
@@ -3005,6 +3042,18 @@ Check the error rate before you resume traffic.</textarea>
     </main>
     </div>
     <script>
+
+      document.querySelector('#guide-settings-example').addEventListener('click', async event => {
+        const button = event.target.closest('button[data-copy-text]');
+        if (!button) return;
+        const status = document.querySelector('#guide-settings-feedback');
+        try {
+          await navigator.clipboard.writeText(button.dataset.copyText);
+          status.textContent = 'Copied to clipboard';
+        } catch {
+          status.textContent = 'Could not copy to clipboard.';
+        }
+      });
 
       const contentsDisclosure = document.querySelector('.guide-contents-disclosure');
       const contentsToggle = contentsDisclosure.querySelector('summary');
