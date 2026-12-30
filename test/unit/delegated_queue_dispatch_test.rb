@@ -35,7 +35,7 @@ class DelegatedQueueDispatch
   end
 
   def child(key)
-    edge = @runs.send(:new_delegation, @parent.fetch("key"))
+    edge = @runs.send(:new_delegation, @parent.fetch("key"), "agent_created", Time.now.utc.iso8601)
     agent(key, "phase" => "running", "run_count" => 1, "current_run_id" => SecureRandom.uuid,
           "run_delegation" => edge, "delegation_edge" => edge)
   end
