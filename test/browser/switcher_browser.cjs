@@ -170,7 +170,7 @@ async function checkCreateMenu(page, navigate, panel, search) {
     assert.equal(await menu.isVisible(), false);
 
     catalog.resolve();
-    await page.getByText(/\d+ agents shown/).waitFor();
+    await page.getByText(/\d+ agents in/).waitFor();
     await focused(search);
     const expand = panel.getByRole("button", { name: /^Expand delegated agents \(/ });
     await expand.focus();

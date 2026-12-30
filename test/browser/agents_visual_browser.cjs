@@ -153,6 +153,7 @@ async function sample(browser, vm, original, size, theme, empty) {
     requestAnimationFrame(sample);
   }, { search: s.search, agent: s.agent });
   await context.addInitScript(({ mode, token }) => {
+    sessionStorage.setItem("hq.remote.agentSort", "relevancy");
     localStorage.setItem("hq.remote.appearance", mode);
     localStorage.setItem("hq.remote.token", token);
   }, { mode: theme, token: vm.token });
@@ -226,7 +227,7 @@ async function sample(browser, vm, original, size, theme, empty) {
     if (!original && !preview) {
       assert.equal(metrics.viewport[0], width);
       assert(metrics.overflow <= 1, "catalog fits the viewport");
-      assert.equal(metrics.nodes.catalog[0].text.includes("2 agents shown"), true);
+      assert.equal(metrics.nodes.catalog[0].text.includes("2 agents in 1 project"), true);
       assert(!metrics.nodes.project.length, "the flat sort displays the agent grid");
       assert.equal(metrics.nodes.agent.length, 2);
       assert.match(metrics.nodes.name[0].text, /Atlas release review/);
