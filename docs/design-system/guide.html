@@ -545,6 +545,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   line-height: var(--ds-line-body);
 }
 
+.guide-project-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 305px), 1fr)); gap: 10px; align-items: start; }
+.guide-project-card { min-width: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
+.guide-project-heading { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 4px 8px 4px 12px; }
+.guide-project-heading a { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; color: inherit; font-weight: 700; }
+.guide-project-heading small { color: var(--muted); }
+.guide-project-card .agent-row { border-width: 1px 0 0; border-radius: 0 0 10px 10px; }
+@media (max-width: 640px) { .guide-project-grid { grid-template-columns: minmax(0, 1fr); } }
+
 .ui-collection-group {
   min-width: 0;
   overflow: hidden;
@@ -1933,7 +1941,7 @@ h1 { font-size: 18px; line-height: 1.2; }
   @container (max-width:899px) {#header-side-conversations,.focused-view-toolbar,#header-detail-close {display:none}}
   @container (min-width:900px) {#back-button,.side-conversation-back {display:none}.app-header {border-left:1px solid var(--border)}}
 }
-@scope (.guide-tree) {
+@scope (.guide-tree, .guide-project-grid) {
 button { min-width: 0px; font: inherit; }
 button { min-height: 42px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); padding: 0px 12px; }
 button:not(:disabled) { cursor: pointer; }
@@ -2809,7 +2817,7 @@ textarea {line-height:1.4}
 
       <section class="ui-stack" aria-labelledby="preview-searchable-collection">
         <h2 id="preview-searchable-collection" class="ui-heading" data-level="2" tabindex="-1">Searchable collection</h2>
-        <p class="ui-text" data-tone="muted">Keep the result count with the search field. Group matching agents by project.</p>
+        <p class="ui-text" data-tone="muted">Project grid. Keep empty projects in order. Use a separate create action in each header and show agents below it.</p>
         <div class="ui-searchable-collection">
           <div class="ui-collection-toolbar">
             <label class="ui-search-field" for="preview-agent-search">
@@ -2817,7 +2825,7 @@ textarea {line-height:1.4}
       <circle cx="11" cy="11" r="8"></circle>
       <path d="m21 21-4.3-4.3"></path>
     </svg></span>
-              <input class="ui-search-field__input" aria-label="Search agents" id="preview-agent-search" type="search" value="release" aria-describedby="preview-agent-results">
+              <input class="ui-search-field__input" aria-label="Search agents" id="preview-agent-search" type="search" placeholder="Filter agents and projects" aria-describedby="preview-agent-results">
             </label>
             <button class="ui-button ui-icon-button" type="button" aria-label="Sort agents"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
       <path d="m3 16 4 4 4-4"></path>
@@ -2827,14 +2835,25 @@ textarea {line-height:1.4}
       <path d="M15 14h5l-5 6h5"></path>
     </svg></button>
           </div>
-          <p class="ui-collection-summary" id="preview-agent-results" role="status">2 agents match “release”</p>
-          <div class="ui-collection-results">
-            <section class="ui-collection-group ui-surface" aria-label="Tycho agents">
-              <div class="ui-stack" style="--ds-stack-gap:var(--ds-space-2)">
-                <strong>Tycho</strong>
-                <span class="ui-text" data-tone="muted">Release verifier · Succeeded</span>
-                <span class="ui-text" data-tone="muted">Release notes · Answer required</span>
+          <p class="ui-collection-summary" id="preview-agent-results" role="status">1 agent in 1 project · 1 empty</p>
+          <div class="ui-collection-results guide-project-grid product-example">
+            <section class="guide-project-card" aria-label="Atlas">
+              <div class="guide-project-heading">
+                <a href="#preview-searchable-collection"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7V5h6l2 2h10v12H3z"/></svg>Atlas</a>
+                <small>Host</small>
+                <button type="button" class="ui-button ui-icon-button" aria-label="New agent for Atlas">+</button>
               </div>
+            </section>
+            <section class="guide-project-card" aria-label="Clip Studio">
+              <div class="guide-project-heading">
+                <a href="#preview-searchable-collection"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7V5h6l2 2h10v12H3z"/></svg>Clip Studio</a>
+                <small>Studio</small><span aria-label="1 agent">1</span>
+                <button type="button" class="ui-button ui-icon-button" aria-label="New agent for Clip Studio">+</button>
+              </div>
+              <button type="button" class="agent-row">
+                <span class="agent-row-status" aria-label="Succeeded">✓</span>
+                <span class="row-title"><strong>Export review</strong><small class="agent-block-subtitle">Succeeded · codex</small></span>
+              </button>
             </section>
           </div>
         </div>
