@@ -2311,6 +2311,20 @@ textarea {line-height:1.4}
 .guide-expanded #prompt-input {height:280px;max-height:280px;field-sizing:fixed}
 @media(max-width:640px) {button,summary {min-height:44px}.composer-action-menu > summary {min-height:44px}}
 }
+  .guide-queue { max-width: 652px; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+  .guide-queue summary { display: flex; align-items: baseline; gap: 8px; padding: 14px 16px; cursor: pointer; list-style: none; }
+  .guide-queue summary::-webkit-details-marker { display: none; }
+  .guide-queue summary::after { content: ""; flex: none; width: 8px; height: 8px; margin-left: auto; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .guide-queue details[open] > summary::after, .guide-queue[open] > summary::after { transform: rotate(225deg); }
+  .guide-queue ol { list-style: none; counter-reset: entry; margin: 0; padding: 0; }
+  .guide-queue li { counter-increment: entry; border-top: 1px solid var(--border); }
+  .guide-queue li summary::before { content: counter(entry) "."; text-align: right; min-width: 2ch; }
+  .guide-queue li details[open] > summary { background: var(--ds-background-surface-raised); }
+  .guide-queue-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .guide-queue details[open] > summary .guide-queue-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .guide-queue-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; }
+  .guide-queue > .guide-queue-actions { padding-top: 0; }
+  .guide-queue form, .guide-queue p { margin: 12px 16px; }
 </style>
 </head>
 <body>
@@ -2339,6 +2353,7 @@ textarea {line-height:1.4}
           <li><a class="ui-link" href="#preview-fields">Fields</a></li>
           <li><a class="ui-link" href="#preview-feedback">Feedback and realistic states</a></li>
           <li><a class="ui-link" href="#preview-conversation-form">Conversation form</a></li>
+          <li><a class="ui-link" href="#preview-prompt-queue">Prompt Queue</a></li>
           <li><a class="ui-link" href="#preview-inquiry">Inquiry decision</a></li>
         </ol>
       </nav>
@@ -2960,6 +2975,22 @@ textarea {line-height:1.4}
     </svg></span><button class="primary ui-button" data-variant="brand" type="submit">Send prompt</button></span></div></div>
 </div></form></div><p id="guide-composer-feedback" class="ui-text" data-tone="muted" role="status" aria-live="polite">Local demo ready.</p>
 </section>
+      <section class="ui-stack" aria-labelledby="preview-prompt-queue">
+        <h2 id="preview-prompt-queue" class="ui-heading" data-level="2" tabindex="-1">Prompt Queue</h2>
+        <details open class="guide-queue" id="guide-queue">
+          <summary><strong id="guide-queue-count">2 queued</strong> <small id="guide-queue-state">● Queue paused</small></summary>
+          <div class="guide-queue-actions"><button class="ui-button" id="guide-queue-resume">Resume queue</button></div>
+          <ol>
+            <li><details open>
+              <summary><span class="guide-queue-text">Continue the release review. Verify the integration and both CI checks before opening the combined PR.</span></summary>
+              <div class="guide-queue-actions"><button class="ui-button" id="guide-queue-edit">Edit</button><button class="ui-button" data-variant="danger" id="guide-queue-delete">Delete</button></div>
+              <form hidden><label>Edit queued prompt <textarea class="ui-input" required></textarea></label>
+                <button class="ui-button">Save</button><button type="button" class="ui-button" id="guide-queue-cancel">Cancel</button></form>
+            </details></li>
+            <li><details><summary><span class="guide-queue-text">Delegated report</span></summary><p>Protected delegated report</p></details></li>
+          </ol>
+        </details>
+      </section>
       <section class="ui-stack" aria-labelledby="preview-inquiry">
         <h2 id="preview-inquiry" class="ui-heading" data-level="2" tabindex="-1">Inquiry decision</h2>
         <p class="ui-text" data-tone="muted">Mark required answers and explain what the operator must supply before sending.</p>
@@ -3182,5 +3213,33 @@ Check the error rate before you resume traffic.</textarea>
         root.dataset.backdrop = option.value.startsWith("builtin:") ? "photo" : "none";
       });
     </script>
-  </body>
+  <script>
+{
+  const queue = document.querySelector("#guide-queue");
+  const form = queue.querySelector("form");
+  const text = queue.querySelector(".guide-queue-text");
+  const input = form.querySelector("textarea");
+  const edit = queue.querySelector("#guide-queue-edit");
+  const closeEditor = () => { form.hidden = true; edit.focus(); };
+  edit.onclick = () => { input.value = text.textContent; form.hidden = false; input.focus(); };
+  form.onsubmit = event => {
+    event.preventDefault();
+    if (input.value.trim()) { text.textContent = input.value; closeEditor(); }
+  };
+  queue.querySelector("#guide-queue-cancel").onclick = closeEditor;
+  queue.querySelector("#guide-queue-delete").onclick = () => {
+    if (!confirm("Remove the selected queued messages?")) return;
+    edit.closest("li").remove();
+    queue.querySelector("#guide-queue-count").textContent = "1 queued";
+    queue.querySelector("li summary").focus();
+  };
+  queue.querySelector("#guide-queue-resume").onclick = event => {
+    event.target.parentElement.hidden = true;
+    event.target.remove();
+    queue.querySelector("#guide-queue-state").textContent = "● Ready to process";
+    queue.querySelector("summary").focus();
+  };
+}
+</script>
+</body>
 </html>
