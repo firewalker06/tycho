@@ -66,6 +66,10 @@ module TnextPromptQueueActions
     return change_queue_entry(record, method, action, body) if method != "POST"
 
     case action
+    when "resume"
+      queue_conflict("Review the current queue before resuming") unless queue_projection(record)["can_resume"]
+      release_queue_hold(record)
+      { "resumed" => true }
     when "process", "remove"
       change_queue_selection(record, action, body)
     when "retry", "discard"
@@ -146,6 +150,7 @@ module TnextPromptQueueActions
       end
 
       require_inquiry_run_available(record)
+      select_queue_entries(record, ordered_ids)
       begin_input_with_queue(record, answer)
       return { "status" => "started", "processed_entry_ids" => ordered_ids }
     end
@@ -153,16 +158,22 @@ module TnextPromptQueueActions
       queue_conflict("Resolve current queue work before processing more entries") unless interrupted_queue_batch?(record, batch)
       required_ids = unresolved_entries(record, batch).map { |entry| entry["id"] }
       queue_conflict("Select the full interrupted queue batch.") unless ordered_ids == required_ids
+      select_queue_entries(record, ordered_ids)
       recover_queue_entry(record, "retry", body)
       return { "status" => "started", "processed_entry_ids" => ordered_ids }
     end
     queue_conflict("Queue workspace is unavailable") unless queue_workspace_available?(record)
     queue_conflict("Select queued messages") unless selected.all? { |entry| entry["state"] == "queued" }
 
-    record["queue_hold"] = queue_paused?(record)
-    record["queue_only_ids"] = ordered_ids
+    select_queue_entries(record, ordered_ids)
     begin_batch_turn(record, open_queue_batch(record, selected))
     { "status" => "started", "processed_entry_ids" => ordered_ids }
+  end
+
+  def select_queue_entries(record, ordered_ids)
+    record["queue_hold"] = queue_paused?(record)
+    record["queue_hold_reason"] ||= "The queue was paused before this selection" if record["queue_hold"]
+    record["queue_only_ids"] = ordered_ids
   end
 
   def recover_queue_entry(record, action, body)
@@ -184,7 +195,7 @@ module TnextPromptQueueActions
       begin_input_with_queue(record, answer)
       return { "status" => "started", "batch" => queue_batch_payload(record, batch) }
     end
-    record["queue_hold"] = false unless record["queue_only_ids"]
+    release_queue_hold(record) unless record["queue_only_ids"]
     if action == "discard"
       pending = unresolved_entries(record, batch)
       queue_conflict("This batch has a protected delegated reply") if pending.any? { |entry| entry["source"] == "delegation_callback" }
@@ -276,7 +287,7 @@ module TnextPromptQueueActions
       return entry["disposition"] == { "outcome" => outcome, "reason" => reason } ? nil : "conflicting_outcome"
     end
 
-    record["queue_hold"] = true if outcome == "needs_input"
+    hold_queue(record, "A queue entry needs input") if outcome == "needs_input"
     set_queue_disposition(record, entry, outcome, reason)
     "saved"
   end

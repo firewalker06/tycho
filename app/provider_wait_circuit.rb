@@ -177,6 +177,7 @@ module TnextProviderCircuitRecovery
     entry = recovery_entry(record)
     return unless entry
 
+    hold_queue(record, reason) if record["queue_hold_incident"] == entry["source_key"]
     settle_queue_entry(record, entry, "discarded")
     (record["provider_notices"] ||= []) << provider_notice("system_notice", reason, {})
     advance_queue(record)

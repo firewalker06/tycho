@@ -49,6 +49,10 @@ module TnextPromptQueue
       key = record["key"]
       # The agent lock commits the choice and the new native run together.
       picked = with_state(key) do |current|
+        if legacy_recovered_hold?(current)
+          release_queue_hold(current)
+          advance_queue(current)
+        end
         entries = next_queue_entries(current)
         unless entries.empty? || !delegated_queue_ready?(current, entries)
           begin_batch_turn(current, open_queue_batch(current, entries))
@@ -165,11 +169,11 @@ module TnextPromptQueue
         end
         entry["message_uploads"] = @attachments.store_uploads(record, entry["id"], uploads) if uploads && !uploads.empty?
         entries << entry
-        record["queue_hold"] = false if deferred && record["phase"] == "idle" && !record.key?("queue_hold")
+        release_queue_hold(record) if deferred && record["phase"] == "idle" && !record.key?("queue_hold")
         if retire
           begin_input_with_queue(record, entry)
         elsif can_send
-          record["queue_hold"] = false if source == "user"
+          release_queue_hold(record) if source == "user"
           if queue_delivery?(entry)
             begin_batch_turn(record, open_queue_batch(record, [entry]))
           else
@@ -182,7 +186,7 @@ module TnextPromptQueue
               active_queue_batch(record).nil? && !TnextAgentRunHistory::ACTIVE_PHASES.include?(record["phase"])
           # A new Send can restart ordinary pending work. It keeps its place behind
           # already eligible entries. Failed work has its own explicit recovery.
-          record["queue_hold"] = false
+          release_queue_hold(record)
         end
         advance_queue(record)
       end
@@ -291,10 +295,51 @@ module TnextPromptQueue
     end
   end
 
+  # Before holds had an owner, only a direct user Send gives us proof
+  # that automatic processing was enabled. Require the uninterrupted recovery
+  # immediately after it. Later runs or missing records need operator review.
+  def legacy_recovered_hold?(record)
+    return false unless record["queue_hold"] && !record["queue_hold_reason"] && record["result"] == "success"
+
+    recovery = record["run_wait_recovery"]
+    incident = Array(record["history"]).last
+    entry = current_queue_entry(record)
+    return false unless recovery && incident && entry && entry["source"] == "sleep_circuit_breaker_recovery" &&
+                        entry["source_key"] == incident["current_run_id"] && recovery["incident_id"] == entry["source_key"] &&
+                        entry["run_id"] == record["current_run_id"] && entry.dig("disposition", "outcome") == "completed" &&
+                        recovery["ownership_generation"] == record.dig("delegation_edge", "ownership_generation") &&
+                        incident["result"] == "stopped" && !incident["run_queue_batch_id"]
+
+    return false if record["queue_only_ids"] || record["pending_inquiry_answer_id"] ||
+                    queue_entries(record).any? { |item| item.dig("disposition", "outcome") == "needs_input" }
+
+    input = queue_entries(record).find { |item| item["id"] == incident["run_queue_id"] }
+    input && input["source"] == "user" && input["accepted_queued"] == false && input["run_id"] == incident["current_run_id"]
+  end
+
+  def hold_queue(record, reason, incident = nil)
+    record["queue_hold"] = true
+    record["queue_hold_reason"] = reason
+    record["queue_hold_incident"] = incident
+  end
+
+  def release_queue_hold(record)
+    record["queue_hold"] = false
+    record.delete("queue_hold_reason")
+    record.delete("queue_hold_incident")
+  end
+
   def queue_paused?(record)
     return record["queue_hold"] if record.key?("queue_hold")
 
     record["phase"] == "idle" || %w[failed blocked input_required stopped].include?(record["result"])
+  end
+
+  def queue_pause_reason(record)
+    return record["queue_hold_reason"] if record["queue_hold_reason"]
+    return "The agent has not started" if record["phase"] == "idle" && !record.key?("queue_hold")
+
+    "The saved queue has no pause reason. Resume to process eligible work."
   end
 
   def settle_queue_entry(record, entry, state)
@@ -350,7 +395,7 @@ module TnextPromptQueue
                      elsif !queue_workspace_available?(record)
                        ["stopped", "Queue workspace is unavailable"]
                      elsif failure || (paused && !record["queue_only_ids"])
-                       ["stopped", "Queue paused"]
+                       ["stopped", queue_pause_reason(record)]
                      elsif waiting.none? { |entry| queue_due?(entry) }
                        ["delayed", "Waiting for the scheduled queue time"]
                      else
@@ -361,6 +406,8 @@ module TnextPromptQueue
       "entries" => entries.each_with_index.map { |entry, index| queue_public_entry(entry).merge("position" => index + 1) },
       "processing" => { "state" => state, "message" => message, "not_before" => state == "delayed" ? future : nil,
                         "interrupted" => !!interrupted },
+      "pause_reason" => paused && record["queue_hold_reason"],
+      "can_resume" => state == "stopped" && paused && !batch && !pending_inquiry_answer(record) && !recovery_entry(record) && queue_workspace_available?(record),
       "processing_stopped" => state == "stopped",
       "blocked_by_inquiry" => !current_inquiry(record).nil?,
       "unprocessed_reason" => interrupted ? message : nil,

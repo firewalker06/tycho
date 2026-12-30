@@ -117,7 +117,7 @@ class TnextAgentRuns
       action = parts[4]
       return method == "GET" if parts.length == 4 || (parts.length == 5 && action == "notice")
       return false unless parts.length == 5
-      return %w[process remove retry discard read].include?(action) if method == "POST"
+      return %w[process remove retry discard read resume].include?(action) if method == "POST"
 
       return %w[PUT PATCH DELETE].include?(method) && action.match?(QUEUE_ENTRY_ID)
     end
@@ -602,7 +602,7 @@ class TnextAgentRuns
       if entry && entry["source"] == "schedule" && entry["source_key"] == schedule_key &&
          !entry["accepted_queued"] && %w[failed stopped].include?(entry["state"])
         settle_queue_entry(record, entry, "completed")
-        record["queue_hold"] = false
+        release_queue_hold(record)
         advance_queue(record)
       end
     end
