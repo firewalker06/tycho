@@ -128,7 +128,7 @@ class TnextAgentLedger
     agents = agent_list(ordered, "Agents", :grid)
     first_agent = ordered.first
     agent_link = first_agent && agent_href(first_agent)
-    return [agents, agent_link] if @archived || (@query.empty? && first_agent)
+    return [agents, agent_link] if @archived
     return [agents, agent_link] if @selected_server && @selected_server["status"] != "online"
 
     matches = sorted_projects.each_with_index.filter_map do |project, index|

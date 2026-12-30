@@ -63,7 +63,7 @@ populated = server("local", [atlas, zeta], [older, newer], [retained])
   check("status color for #{label}", [server("local", [zeta], [entry])], ["#agent/older"],
         message: %(data-tone="#{tone}" role="img" aria-label="#{label}"))
 end
-check("default populated order", [populated], %w[#agent/newer #agent/older])
+check("flat populated order includes empty projects", [populated], %w[#agent/newer #agent/older #project/atlas-work])
 check("matching agent precedes empty project", [populated], %w[#agent/newer #project/atlas-work], query: "atlas")
 check("empty project group match", [populated], %w[#project/atlas-work], query: "FIELD NOTES")
 check("empty project key match", [populated], %w[#project/atlas-work], query: "atlas-work")

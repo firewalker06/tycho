@@ -623,6 +623,9 @@ async function trial(browser, vm, width, height) {
     const bulkA = await vm.create("Lifecycle bulk A");
     const bulkB = await vm.create("Lifecycle bulk B");
     await open("#agents");
+    if (!original) {
+      for (const agent of [bulkA, bulkB]) await page.getByRole("link", { name: agent.name, exact: true }).waitFor();
+    }
     const menu = page.locator(original ? (width === 390 ? ".agent-mobile-toolbar-trigger:visible" : ".agent-bulk-select-button:visible") : width === 390 ? ".project-sort summary" : "#agent-catalog-actions > summary");
     await menu.click();
     if (original && width === 390) await page.locator("[data-toggle-bulk-archive]:visible").first().click();

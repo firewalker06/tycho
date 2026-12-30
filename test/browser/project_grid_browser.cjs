@@ -63,6 +63,13 @@ async function sample(browser, host, width) {
     await page.reload();
     await cards.nth(59).waitFor();
     assert.equal(await cards.count(), 60);
+    await page.locator(".project-sort summary").click();
+    await page.getByRole("radio", { name: "Agents A-Z" }).click();
+    await cards.nth(54).waitFor();
+    assert.equal(await cards.count(), 55);
+    await page.reload();
+    await cards.nth(54).waitFor();
+    await results.getByText("7 agents in 5 projects · 55 empty", { exact: true }).waitFor();
     const search = page.locator("#filter");
     await search.fill("Beacon");
     await results.getByText("0 agents and 1 project match “Beacon”", { exact: true }).waitFor();
