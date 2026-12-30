@@ -3,13 +3,6 @@
 require_relative "catalog_icons"
 
 module TnextConversationDetails
-  USAGE_LABELS = {
-    "input_tokens" => "Input tokens", "cached_input_tokens" => "Cached input tokens",
-    "cache_creation_input_tokens" => "Cache creation input tokens", "cache_read_input_tokens" => "Cache read input tokens",
-    "output_tokens" => "Output tokens", "reasoning_output_tokens" => "Reasoning tokens",
-    "total_tokens" => "Total tokens", "cost_usd" => "Cost"
-  }.freeze
-
   private
 
   def result_icon(name)
@@ -143,73 +136,6 @@ module TnextConversationDetails
     unavailable = text.empty? || value.to_s.strip.empty? || value == "n/a"
     control = unavailable ? "disabled" : %(data-copy-text="#{escape(value)}")
     %(<div class="task-setting"><dt>#{escape(label)}</dt><dd>#{unavailable ? 'n/a' : text}<button type="button" aria-label="Copy #{escape(label)}" #{control}>#{result_icon(:copy)}</button></dd></div>)
-  end
-
-  def usage_message(block, attrs)
-    details = metadata(block)
-    usage = details["usage"]
-    provider = details["provider_status"]
-    run = details["run_number"]
-    <<~HTML
-      <li class="task-message" #{attrs} data-usage-run="#{escape(details['run_id'])}">
-        <p><strong>Run usage</strong> · Run ##{escape(run)} #{timestamp(block['created_at'])}</p>
-        #{render_usage(usage)}
-        #{render_provider_status(provider)}
-      </li>
-    HTML
-  end
-
-  def render_usage(usage)
-    return "" unless usage.is_a?(Hash)
-
-    native = usage["native_subagents"]
-    cost = usage["cost_usd"]
-    amount = cost.nil? ? "Unpriced" : currency(cost)
-    approximate = usage["native_subagents_detected"] || (native.is_a?(Hash) && !native.empty?)
-    amount = approximate_cost(amount) if cost && approximate
-    fields = metric_rows(usage["tokens"]) + %(<div><dt>Cost</dt><dd>#{amount}</dd></div>)
-    <<~HTML
-      <dl class="task-usage-grid" aria-label="Agent usage metrics">#{fields}</dl>
-      #{usage_breakdown("Model usage", usage['models'])}
-      #{usage_breakdown("Native subagent usage", native)}
-    HTML
-  end
-
-  def metric_rows(values)
-    return "" unless values.is_a?(Hash)
-
-    values.map do |name, value|
-      label = USAGE_LABELS[name]
-      next "" unless label && value.is_a?(Numeric)
-
-      visible = name == "cost_usd" ? currency(value) : value.to_i.to_s.reverse.scan(/.{1,3}/).join(",").reverse
-      "<div><dt>#{label}</dt><dd>#{visible}</dd></div>"
-    end.join
-  end
-
-  def usage_breakdown(label, entries)
-    return "" unless entries.is_a?(Hash) && !entries.empty?
-
-    groups = entries.map do |name, values|
-      "<h3>#{escape(name)}</h3><dl class=\"task-usage-grid\">#{metric_rows(values)}</dl>"
-    end.join
-    "<details><summary>#{label}</summary>#{groups}</details>"
-  end
-
-  def render_provider_status(provider)
-    return "" unless provider.is_a?(Hash)
-
-    reset = provider["reset_at"]
-    reset = Time.at(reset).utc.iso8601 if reset.is_a?(Integer) && reset.between?(0, 253402300799)
-    reset_html = timestamp(reset)
-    reset_html = escape(reset) if reset_html.empty?
-    <<~HTML
-      <details class="task-provider-status">
-        <summary>Provider status#{present?(provider['code']) ? " · #{escape(provider['code'])}" : ''}</summary>
-        #{present?(provider['message']) ? "<p>#{escape(provider['message'])}</p>" : ''}
-        #{reset_html.empty? ? '' : "<p>Resets #{reset_html}</p>"}
-      </details>
-    HTML
   end
 
   def summary_cost(details)

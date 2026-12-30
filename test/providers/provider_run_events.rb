@@ -190,8 +190,7 @@ def exercise(host, rendered)
   check_order(host, recovery, "Wait output", recoveries.first["content"], "Recovery output")
   check_cancelled_recovery(host, contested)
   if rendered
-    {corrected => ["Retrying 1 of 2", "Agent usage metrics"], recovery => ["Recovered from circuit breaker", "60 second recovery"],
-      unpriced => ["Unpriced"], measured => ["claude-sonnet-4-6", "toolu_child"]}.each do |agent, phrases|
+    {corrected => ["Retrying 1 of 2"], recovery => ["Recovered from circuit breaker", "60 second recovery"]}.each do |agent, phrases|
       html = host.request("/ui/fragments/agents/#{agent['key']}", html: true)
       phrases.each { |phrase| assert(html.include?(phrase), phrase) }
     end

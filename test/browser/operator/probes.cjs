@@ -143,10 +143,7 @@ async function history({ check, api, request, create, page, open, button, until,
   const link = scroll.getByRole("link", { name: "Open full summary", exact: true });
   const summaryHash = "#" + hash + "/summary/" + run;
   const href = await link.getAttribute("href");
-  const usage = scroll.locator('[data-usage-run="' + run + '"]').getByLabel("Agent usage metrics");
-  await usage.getByText("Unpriced", { exact: true }).waitFor();
-  check("unpriced-conversation", [await usage.getByText("8", { exact: true }).isVisible(),
-    await usage.getByText("Unpriced", { exact: true }).isVisible()], [true, true], [false, false]);
+  check("unpriced-conversation", await scroll.locator("[data-usage-run]").count(), 0, 1);
   check("history-fingerprints", [(await request(fullPath + "?version=wrong-fingerprint")).status,
     (await request(endpoint + "?before=" + first + "&version=wrong-fingerprint")).status, href],
   [409, 409, summaryHash], [200, 200, summaryHash]);

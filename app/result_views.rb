@@ -200,11 +200,11 @@ class TnextResultViews
   end
 
   def message(block, index)
+    return "" if block["kind"] == "agent_usage"
+
     run_id = metadata(block)["run_id"] || metadata(block)["summary_id"]
     attrs = %(data-block="#{index}" data-block-end="#{index + 1}"#{run_id ? %( data-run-id="#{escape(run_id)}") : ""})
     return queue_notice(block).sub("<li", "<li #{attrs}") if block["kind"] == "queue_read"
-
-    return usage_message(block, attrs) if block["kind"] == "agent_usage"
 
     if block["kind"] == "turn_completed"
       return <<~HTML

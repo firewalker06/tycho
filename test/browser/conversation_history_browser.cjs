@@ -579,8 +579,10 @@ async function run(browser, width, contextOnly = false) {
     const first = Number(await messages.getAttribute("data-first"));
     const end = Number(await messages.getAttribute("data-end"));
     assert.equal(first, firstLoaded, "catch-up preserves the loaded history without manual paging");
-    assert.deepEqual(blocks, Array.from({ length: end - first }, (_, index) => first + index),
-      "catch-up and older pages keep all events exactly once");
+    const storedBlocks = (await api(path + "/conversation?limit=2000")).conversation;
+    const visibleIndexes = storedBlocks.slice(first, end).flatMap((block, index) =>
+      block.kind === "agent_usage" ? [] : [first + index]);
+    assert.deepEqual(blocks, visibleIndexes, "catch-up and older pages keep visible events in order exactly once");
     const groups = messages.locator(".task-event-group");
     if (grouped) {
       const sizes = await groups.evaluateAll(nodes => nodes.map(node => node.querySelector(".task-message-group").childElementCount));
@@ -607,7 +609,7 @@ async function run(browser, width, contextOnly = false) {
     assert(await pane.evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop > 80),
       "Go to recent is shown when reading older messages after catch-up");
     await recent.click();
-    console.log(`${width}px reconnect and explicit catch-up passed (${newCount} new, ${blocks.length} consecutive blocks)`);
+    console.log(`${width}px reconnect and explicit catch-up passed (${newCount} new, ${blocks.length} visible blocks)`);
     if (noOlder) {
       await page.getByLabel("Conversation actions", { exact: true }).first().click();
       const refreshed = page.waitForResponse(response => response.url().includes("/ui/fragments" + path) && response.ok());
@@ -701,11 +703,12 @@ async function run(browser, width, contextOnly = false) {
     await page.getByRole("link", { name: "Conversation", exact: true }).click();
     await link.waitFor();
     assert.equal(await messages.getAttribute("data-first"), firstSavedBlock, "the prior Conversation window survives opening its Summary");
-    const usage = pane.locator(`[data-usage-run="${agent.current_run_id}"]`);
-    await usage.getByLabel("Agent usage metrics").getByText("1,200", { exact: true }).waitFor();
-    await usage.getByText("Provider status · allowed_warning", { exact: true }).press("Enter");
-    await usage.getByText("Synthetic provider event", { exact: true }).waitFor();
-    assert.equal(await usage.locator('time[datetime="2026-12-10T09:00:00Z"]').count(), 1);
+    const usageBlocks = (await api(path + "/conversation?limit=2000")).conversation;
+    const usageIndex = usageBlocks.findIndex(block => block.kind === "agent_usage" && block.metadata.run_id === agent.current_run_id);
+    assert(usageIndex >= Number(firstSavedBlock));
+    assert.equal(await messages.locator(`[data-block="${usageIndex}"]`).count(), 0);
+    const metrics = await api("/metrics?agent=" + agent.key);
+    assert.equal(metrics.runs.find(run => run.run_id === agent.current_run_id).tokens.input_tokens, 1200);
     const retained = await link.elementHandle();
     const sourceHash = new URL(page.url()).hash;
     assert.equal(sourceHash, `#agent/${agent.key}`);
@@ -757,10 +760,11 @@ async function run(browser, width, contextOnly = false) {
     }), [false, "synthetic-conversation-thread"]);
     await writeFile(join(workspace, "release-resume"), "");
     const latest = pane.getByRole("link", { name: "Open full summary" }).last();
-    const unpriced = pane.getByText("Unpriced", { exact: true });
-    await Promise.race([unpriced.waitFor(), pending.waitFor()]);
+    const resumedSummary = pane.getByRole("link", { name: "Open full summary" }).nth(1);
+    await Promise.race([resumedSummary.waitFor(), pending.waitFor()]);
     if (await pending.isVisible()) await pending.press("Enter");
-    await unpriced.waitFor();
+    await resumedSummary.waitFor();
+    assert.equal(await pane.locator("[data-usage-run]").count(), 0);
     await latest.click();
     await page.getByRole("heading", { name: "Saved resumed result" }).waitFor();
     const resumedRun = new URL(page.url()).hash.split("/").pop();
@@ -774,6 +778,14 @@ async function run(browser, width, contextOnly = false) {
     await page.getByRole("heading", { name: "Saved first result" }).waitFor();
     await assertSummaryCost(summary, agent.current_run_id, "~$0.0023");
     assert.deepEqual(await savedHistory(context, origin, headers, path, agent.current_run_id, summary), savedBefore);
+    await page.getByRole("link", { name: "Conversation", exact: true }).click();
+    await page.reload();
+    await resumedSummary.waitFor();
+    const reloadedFirst = Number(await messages.getAttribute("data-first"));
+    await older.click();
+    await page.waitForFunction(before => Number(document.querySelector("#task-messages").dataset.first) < before, reloadedFirst);
+    assert.equal(await pane.locator("[data-usage-run]").count(), 0);
+    assert.equal(await pane.getByRole("link", { name: "Open full summary" }).count(), 2);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
     assert.deepEqual(errors, []);
     assert.deepEqual(linkState, { connected: true, sameNode: true, savedLinkStillPresent: true },

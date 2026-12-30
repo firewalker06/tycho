@@ -77,9 +77,6 @@ module TnextConversationBrowser
     [data-conversation-feedback] { margin: 4px 0; color: var(--muted); }
     [data-conversation-feedback]:empty { margin: 0; }
     .task-message { position: relative; }
-    .task-usage-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 10px; }
-    .task-usage-grid dt { color: var(--muted); font-size: 13px; }
-    .task-usage-grid dd { margin: 0; }
     .task-settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
     .task-setting { position: relative; display: grid; align-content: center; gap: 3px; min-height: 64px; box-sizing: border-box;
       padding: 8px 62px 8px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-soft, color-mix(in srgb, var(--panel), var(--muted) 19%)); overflow-wrap: anywhere; }
