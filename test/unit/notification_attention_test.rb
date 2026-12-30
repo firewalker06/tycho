@@ -52,6 +52,7 @@ Dir.mktmpdir do |root|
   agent.merge!("result" => "failed", "queue_entries" => [entry], "queue_batches" => [{ "id" => "batch", "entry_ids" => ["entry"] }])
   agent.delete("queue_resume_pending")
   2.times do
+    agent["run_count"] += 1
     entry["run_id"] = agent["current_run_id"] = SecureRandom.uuid
     state.save_agent(agent)
     equal(["Queue processing failed"], poll.call.map { |p| p["title"] })
@@ -61,10 +62,9 @@ Dir.mktmpdir do |root|
   retained = notifications.list.select { |row| row["kind"] == "queue_process_failed" }
   equal(2, retained.size)
   equal(1, retained.count { |row| row["resolved_at"] })
-  entry["state"] = "completed"
-  agent["result"] = "success"
+  runs.send(:recover_queue_entry, agent, "discard", { "reason" => "Handled" })
   state.save_agent(agent)
-  poll.call
+  equal([], poll.call)
   assert(notifications.list.select { |row| row["kind"] == "queue_process_failed" }.all? { |row| row["resolved_at"] && row["detail"] })
 end
 puts "PASS operator notification eligibility and queue failure history"

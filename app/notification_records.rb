@@ -102,10 +102,15 @@ class TnextNotificationRecords
     current = agents.reject { |agent| agent["target_state"] == "archived" }
     count = [current.count { |agent| agent["unread"] }, 1].max
     records = rows
+    # Discard and manual completion resolve the queue error without starting a new run.
+    # Its retained queue alert already represents that run's result.
+    queue_runs = records.values.select { |row| row["kind"] == "queue_process_failed" }
+      .to_h { |row| [[row["agent_key"], row["run_count"]], true] }
     queue_ids = []
     pending = []
     current.each do |agent|
-      if agent["unread"] && !agent["queue_failure"] && TYPES.key?(agent["status"])
+      queue_alert = agent["queue_failure"] || queue_runs[[agent["key"], agent["run_count"]]]
+      if agent["unread"] && !queue_alert && TYPES.key?(agent["status"])
         id = Digest::SHA256.hexdigest(["agent", agent["key"], agent["current_run_id"], agent["status"]].join(":"))
         add_message(records, pending, agent_message(agent, agent["status"], id, count))
       end
