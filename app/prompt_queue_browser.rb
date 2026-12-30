@@ -39,8 +39,22 @@ module TnextPromptQueueBrowser
         (control.closest("form") || control).scrollIntoView({ block: "nearest", inline: "nearest" });
       }
 
+      // Native details toggle events can arrive after a refresh or navigation.
+      function saveDisclosures() {
+        const panel = fullQueue();
+        if (!key || !panel) return;
+        view.open = panel.open;
+        view.tools = Boolean(panel.querySelector("[data-queue-tools]")?.open);
+        view.expanded = Object.fromEntries(rows().map(entry =>
+          [id(entry), entry.querySelector("[data-queue-row]").open]));
+        store("view", view);
+      }
+
+      window.addEventListener("pagehide", saveDisclosures);
+
       function setKey(next) {
         if (key === next) return;
+        saveDisclosures();
         fullQueue()?.remove();
         key = next || "";
         markup = "";
@@ -102,6 +116,7 @@ module TnextPromptQueueBrowser
           return;
         }
         const focus = target.contains(document.activeElement) && document.activeElement.id;
+        saveDisclosures();
         const existing = fullQueue();
         const listTop = existing?.querySelector(".task-queue-list")?.scrollTop || 0;
         if (existing && node) existing.replaceWith(node);
