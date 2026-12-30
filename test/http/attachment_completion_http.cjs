@@ -46,6 +46,12 @@ assert(["--reference", "--ruby", "--binary"].includes(target) && source);
       const history = "/agents/" + imageKey + "/conversation";
       const summary = (await vm.json(history)).run_summaries[0].metadata.summary_id;
       const route = "/ui/fragments/agents/" + imageKey + "?summary=" + summary;
+      for (const offset of [524287, 524288, 524289]) {
+        vm.write("restricted.txt", "x".repeat(offset - 1) + "\npassword=synthetic-fixture-value");
+        const html = await (await vm.request(route)).text();
+        assert(html.includes("Restricted text (unavailable)"), "secret at byte offset " + offset);
+        assert(!html.includes("Download Restricted text"));
+      }
       for (const run of [1, 2]) {
         if (run === 2) {
           await vm.request("/agents/" + imageKey + "/messages", { method: "POST",
@@ -76,7 +82,7 @@ assert(["--reference", "--ruby", "--binary"].includes(target) && source);
       assert((await (await vm.request(route)).text()).includes("Preview Missing image"));
 
       for (const mode of [
-        "mixed", "rejected only", "rejected only with path in title",
+        "rejected only with drive paths", "mixed", "rejected only", "rejected only with path in title",
         "rejected only with network paths", "rejected only with remote file URIs",
       ]) {
         const key = await vm.create("Image check", { prompt: "Collect the attachment examples. Check outside workspace, " + mode });

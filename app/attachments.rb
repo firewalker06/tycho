@@ -284,7 +284,9 @@ class TnextAttachments
       value = self.class.decode_path(uri.path.to_s)
       return nil unless value && value.valid_encoding?
       return network if value.start_with?("//", "\\")
-    elsif value.match?(/\A[a-z][a-z0-9+.-]*:/i) && !(File::ALT_SEPARATOR == "\\" && value.match?(/\A[A-Za-z]:[\\\/]/))
+    elsif value.match?(/\A[A-Za-z]:[\\\/]/)
+      return network unless File::ALT_SEPARATOR == "\\"
+    elsif value.match?(/\A[a-z][a-z0-9+.-]*:/i)
       return nil
     end
     return nil if value.empty? || value.match?(/[\x00-\x1f\x7f]/)
@@ -308,11 +310,10 @@ class TnextAttachments
 
   private
 
-  # Apply the reader's access and secret checks without loading a whole download.
   def result_file_size(item, workspace)
     limit = item["format"] == "html" ? HTML_LIMIT : PREVIEW_LIMIT
     relative = relative_path(item["path"], workspace)
-    TnextWorkspaceFiles.new(workspace).attachment(relative, limit, true).last
+    TnextWorkspaceFiles.new(workspace).downloadable_size(relative, limit)
   rescue TnextWorkspaceFiles::Error, SystemCallError, IOError
     nil
   end

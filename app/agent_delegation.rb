@@ -318,7 +318,7 @@ module TnextAgentDelegation
                 else
                   entry&.dig("disposition", "outcome") || report["delivery_state"]
                 end
-        result = child ? @attachments.references(child, report, report["finished_at"]) : report
+        result = child ? @attachments.references(child, report, report["finished_at"]) : missing_child_report(report)
         result.merge("delivery_state" => state, "agent_reference" => reference)
       end
       fields = if results.one?
@@ -330,6 +330,27 @@ module TnextAgentDelegation
                   "content" => results.map { |report| report["summary"] }.compact.join("\n\n"), "metadata" => fields }
     end
     events
+  end
+
+  def missing_child_report(report)
+    result = report.dup
+    if report["attachments"].is_a?(Array)
+      result["attachments"] = report["attachments"].map { |item| missing_child_file(item) }
+    end
+    if report["summary_sections"].is_a?(Array)
+      result["summary_sections"] = report["summary_sections"].map do |section|
+        next section unless section.is_a?(Hash) && section["type"] == "attachment"
+
+        section.merge("attachment" => missing_child_file(section["attachment"]))
+      end
+    end
+    result
+  end
+
+  def missing_child_file(item)
+    return item unless item.is_a?(Hash) && item["type"] == "file" && item["id"]
+
+    item.slice("type", "title", "id").merge("unavailable" => true)
   end
 
   def delegated_event(event, time, reference)

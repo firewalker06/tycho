@@ -68,6 +68,10 @@ elsif initial && prompt.include?("outside workspace")
     file("Wide preview", "../outside/wide.png", "image/png"),
     file("Phone preview", "../outside/phone.png", "image/png")
   ]
+  if prompt.include?("drive paths")
+    items.first["path"] = "C:/outside/wide.png"
+    items.last["path"] = 'D:\outside\phone.png'
+  end
   if prompt.include?("network paths")
     items.first["path"] = "//outside/share/wide.png"
     items.last["path"] = '\\\\outside\share\phone.png'

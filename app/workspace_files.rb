@@ -122,6 +122,14 @@ class TnextWorkspaceFiles
     [bytes, observed["size"]]
   end
 
+  def downloadable_size(path, limit)
+    prefix, size = attachment(path, limit, true)
+    # Binary content stays binary. Longer text can contain credentials beyond the preview.
+    return size if size <= limit || binary?(prefix)
+
+    attachment(path, 0, false, true).last
+  end
+
   def attachment_size(path)
     File.size(resolve(clean_path(path, true), false))
   end

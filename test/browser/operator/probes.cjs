@@ -526,6 +526,7 @@ async function queueActions({ check, candidate, api, create, page, open, url, bu
   const seed = await api(root + "/messages", "POST", { prompt: "Initial queue entry", start: false }, 202);
   await open(agentHash(agent));
   await panel.click();
+  await page.locator("#queue-tools").click();
   const selected = page.getByRole("checkbox", { name: "Select entry 1", exact: true });
   await selected.check();
   const process = button(page, "Process selected");
@@ -596,6 +597,7 @@ async function staleQueueRefresh({ check, api, create, page, url, button, until,
   await page.goto(url(agentHash(agent)));
   await page.getByLabel("Queued messages", { exact: true }).click();
   const panel = page.locator("#task-queue-panel");
+  await panel.locator("#queue-tools").click();
   const row = panel.getByRole("checkbox", { name: "Select entry 1", exact: true });
   const selectAll = panel.getByRole("checkbox", { name: "Select all", exact: true });
   const process = button(panel, "Process selected");
