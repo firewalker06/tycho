@@ -292,12 +292,46 @@ module TnextAgentLifecycleViews
     #agent-catalog-actions { position: relative; }
     #agent-catalog-actions summary { cursor: pointer; white-space: nowrap; }
     .lifecycle-menu { position: absolute; z-index: 4; inset-inline-end: 0; min-width: max-content; display: grid; gap: 4px; margin-top: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
-    .catalog-agent:has(> [data-agent-select]:not([hidden])) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; }
-    [data-agent-select] { margin-inline-start: 10px; }
-    .catalog-delegates { grid-column: 1 / -1; padding: 0 10px 8px; }
-    .catalog-delegates summary { cursor: pointer; min-height: 32px; padding: 4px; }
-    .catalog-delegates ul { margin-top: 4px; }
-    .agent-linked-actions ul { margin: 0; padding-inline-start: 1.2em; }
-    .agent-linked-actions button { margin: 4px; }
+    #catalog .catalog-agent { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+    #catalog .catalog-agent > a { grid-column: 2; }
+    .catalog-select { display: grid; place-items: center; width: 44px; align-self: stretch; cursor: pointer; }
+    .catalog-select:has([hidden]) { display: none; }
+    [data-agent-select] { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); cursor: inherit; }
+    [data-agent-select]:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .catalog-delegates { display: contents; }
+    .catalog-delegates::details-content { grid-column: 1 / -1; min-width: 0; }
+    .catalog-delegates > summary {
+      display: flex; align-items: center; justify-content: center; gap: 4px; align-self: stretch;
+      min-width: 44px; min-height: 44px; padding: 4px 8px; border-left: 1px solid var(--border); cursor: pointer;
+    }
+    .catalog-delegates > summary::-webkit-details-marker { display: none; }
+    .catalog-delegates > summary:hover { background: var(--selected); }
+    .catalog-delegates > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+    .catalog-delegates > summary .icon { width: 16px; height: 16px; }
+    .catalog-delegates[open] > summary .icon { transform: rotate(180deg); }
+    #catalog .catalog-agent:has(> .catalog-delegates) { overflow: hidden; align-self: start; }
+    #catalog .catalog-delegates > ul { margin-left: 22px; border-left: 2px solid color-mix(in srgb, var(--accent) 48%, var(--border)); }
+    #catalog .catalog-delegates li.catalog-agent { border: 0; border-top: 1px solid var(--border); border-radius: 0; }
+    #catalog .catalog-delegates .catalog-delegates .catalog-delegates .catalog-delegates > ul { margin-left: 0; border-left: 0; }
+    @media (max-width: 640px) { #catalog .catalog-delegates > ul { margin-left: 14px; } }
+    #catalog .catalog-row-mark { position: relative; }
+    .delegated-running-count { position: absolute; top: 0; left: calc(50% + 11px); display: grid; place-items: center;
+      min-width: 18px; height: 18px; padding: 0 3px; border-radius: 999px; background: var(--accent); color: var(--canvas);
+      font-size: 11px; font-weight: 700; line-height: 1; }
+    #catalog .catalog-agent-name strong:has(.agent-role) { min-width: 0; display: flex; align-items: center; gap: 6px; }
+    #catalog .catalog-agent-name strong > .agent-role { display: flex; color: var(--accent); }
+    #catalog .agent-role .icon { width: 14px; height: 14px; }
+    #catalog .agent-role ~ span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #catalog .catalog-agent:has(> .catalog-select :checked) > a { background: var(--selected); }
+    [data-conversation-links]:has(.agent-linked-actions) { max-height: min(38dvh, 320px); overflow: auto; margin-bottom: 8px; }
+    .agent-linked-actions { border: 1px solid var(--border); border-radius: 8px; font-size: 14px; }
+    .agent-linked-actions strong { display: block; margin: 0 12px 4px; color: var(--muted); font-size: 13px; }
+    .agent-linked-actions ul { list-style: none; margin: 0 0 8px 12px; padding: 0; border-left: 2px solid var(--accent); }
+    .agent-linked-actions li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 8px 12px; border-top: 1px solid var(--border); }
+    .agent-linked-actions li > div { min-width: 0; display: grid; gap: 4px; font-weight: 700; }
+    .agent-linked-actions button { font-size: 13px; min-height: 36px; }
+    .agent-linked-actions :focus-visible { outline-offset: -2px; }
+    #agent-linked-history { border-top: 1px solid var(--border); }
   CSS
 end

@@ -2,6 +2,7 @@
 
 require "time"
 require "uri"
+require_relative "agent_roles"
 require_relative "result_markdown"
 require_relative "server_views"
 
@@ -10,6 +11,7 @@ module TnextCatalogIcons
     folder: "M3 7V5a1 1 0 0 1 1-1h5l3 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z",
     plus: "M12 5v14 M5 12h14",
     unknown: "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18 M9 12h6",
+    caret: "m6 9 6 6 6-6",
     check: "m5 12 4 4L19 6",
     unread: "M12.7 3H4a2 2 0 0 0-2 2v16.286a.71.71 0 0 0 1.212.502l2.202-2.202A2 2 0 0 1 6.828 19H20a2 2 0 0 0 2-2v-4.7 M22 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
     waiting: "M7 5h10a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3Z M10 10a2 2 0 1 1 3 2l-1 1m0 3h.01",
@@ -28,6 +30,8 @@ module TnextCatalogIcons
 end
 
 class TnextAgentLedger
+  include TnextAgentRoles
+
   SORTS = {
     "relevancy" => "Relevancy",
     "agent_name_asc" => "Agents A-Z",
@@ -41,6 +45,7 @@ class TnextAgentLedger
   NO_MATCH = 4
 
   def initialize(catalog, sort, query, archived = false, limit = nil, server = nil)
+    index_schedules([])
     @projects = archived ? catalog.archive_projects : catalog.projects
     @archived = archived
     @server_count = catalog.respond_to?(:servers) ? catalog.servers.length : 1
@@ -267,7 +272,7 @@ class TnextAgentLedger
       keys = agents.to_h { |agent| [agent["key"], true] }
       descendants = agents.group_by { |agent| agent.dig("delegation", "parent", "key") }
       rows = agents.reject { |agent| keys[agent.dig("delegation", "parent", "key")] }
-        .map { |agent| agent_tree_row(agent, descendants, []) }
+        .map { |agent| agent_tree_row(agent, descendants, []).first }
     else
       rows = agents.map { |agent| agent_row(agent, layout) }
     end
@@ -277,28 +282,38 @@ class TnextAgentLedger
   def agent_tree_row(agent, descendants, ancestors)
     key = agent["key"]
     children = descendants.fetch(key, []).reject { |child| ancestors.include?(child["key"]) }
-    return agent_row(agent, :grid) if children.empty?
-
-    rows = children.map { |child| agent_tree_row(child, descendants, ancestors + [key]) }.join
-    tree = %(<details class="catalog-delegates" data-refresh-key="delegates" data-tree="#{escape(key)}">
-      <summary>#{children.length} delegated #{children.length == 1 ? "agent" : "agents"}</summary>
-      <ul class="catalog-agent-list">#{rows}</ul>
-    </details>)
-    agent_row(agent, :grid, tree)
+    total = running = 0
+    rows = children.map do |child|
+      html, size, active = agent_tree_row(child, descendants, ancestors + [key])
+      total += size
+      running += active
+      html
+    end
+    tree = ""
+    if total.positive?
+      label = "#{agent["name"] || key} with #{total} delegated #{total == 1 ? "agent" : "agents"}"
+      tree = %(<details class="catalog-delegates" data-refresh-key="delegates" data-tree="#{escape(key)}">
+        <summary data-refresh-key="toggle" data-label="#{escape(label)}" aria-label="Show #{escape(label)}" aria-expanded="false">#{TnextCatalogIcons.draw(:caret)}<span>#{total}</span></summary>
+        <ul class="catalog-agent-list">#{rows.join}</ul>
+      </details>)
+    end
+    row = agent_row(agent, :grid, tree, running)
+    running += 1 if agent["running"] || agent["status"] == "running"
+    [row, total + 1, running]
   end
 
-  def agent_row(agent, layout, tree = "")
+  def agent_row(agent, layout, tree = "", running = 0)
     project = @project_by_key.fetch(agent["project_key"])
     name = agent["name"] || agent["key"]
     unread = agent["unread"] ? '<span class="catalog-unread">Unread</span>' : ""
     status = agent["archived"] ? "Archived" : agent["last_result"].to_s
     check = if layout == :grid && !agent["archived"]
               disabled = [nil, "online"].include?(agent["server_status"]) ? "" : " disabled"
-              %(<input type="checkbox" data-agent-select data-refresh-key="select-agent" value="#{escape(agent['key'])}" aria-label="Select #{escape(name)}" hidden#{disabled}>)
+              %(<label class="catalog-select" data-refresh-key="select-agent"><input type="checkbox" data-agent-select value="#{escape(agent['key'])}" aria-label="Select #{escape(name)}" hidden#{disabled}></label>)
             else
               ""
             end
-    return catalog_row(agent, project, name, check, tree) unless layout == :now
+    return catalog_row(agent, project, name, check, tree, running) unless layout == :now
 
     description = [project["name"], agent["server_name"], status, agent["unread"] ? "Unread" : nil].compact.join(", ")
     <<~HTML
@@ -309,15 +324,22 @@ class TnextAgentLedger
     HTML
   end
 
-  def catalog_row(agent, project, name, check, tree)
+  def catalog_row(agent, project, name, check, tree, running)
     href = escape(agent_href(agent))
     icon, status = row_status(agent)
     meta = agent_metadata(agent, project["name"])
     description = "#{project['name']}, #{status}"
+    badge = ""
+    if running.positive?
+      count = "#{running} delegated #{running == 1 ? "agent" : "agents"} running"
+      description += ", #{count}"
+      badge = %(<span class="delegated-running-count" aria-label="#{count}">#{running}</span>)
+    end
+    icons = roles(agent, !tree.empty?)
     <<~HTML
       <li class="catalog-agent" data-refresh-key="#{href}">#{check}<a href="#{href}" aria-label="#{escape(name)}" aria-description="#{escape(description)}">
-        <span class="catalog-row-mark" data-status="#{icon}" data-tone="#{%w[Succeeded Partial].include?(status) ? 'success' : 'default'}" role="img" aria-label="#{status}" title="#{status}">#{TnextCatalogIcons.draw(icon)}<span class="sr-only">#{status}</span></span>
-        <span class="catalog-agent-name"><strong><span>#{highlight(name)}</span></strong><small>#{meta}</small></span>
+        <span class="catalog-row-mark" data-status="#{icon}" data-tone="#{%w[Succeeded Partial].include?(status) ? 'success' : 'default'}" role="img" aria-label="#{status}" title="#{status}">#{TnextCatalogIcons.draw(icon)}<span class="sr-only">#{status}</span>#{badge}</span>
+        <span class="catalog-agent-name"><strong>#{icons}<span>#{highlight(name)}</span></strong><small>#{meta}</small></span>
       </a>#{tree}</li>
     HTML
   end
@@ -329,7 +351,7 @@ class TnextAgentLedger
       age = [(Time.now.to_f - stamp).to_i, 0].max
       value = age >= 86_400 ? "#{age / 86_400}d" : age >= 3600 ? "#{age / 3600}h" : age >= 60 ? "#{age / 60}m" : "#{age}s"
       freshness = age < 900 ? "fresh" : age < 3600 ? "recent" : ""
-      meta << %(<time class="#{freshness}" datetime="#{Time.at(stamp).utc.iso8601}">#{value}</time>)
+      meta << %(<time data-agent-age class="#{freshness}" datetime="#{Time.at(stamp).utc.iso8601}">#{value}</time>)
     end
     meta << "Archived · read-only" if agent["archived"]
     meta << highlight(project_name) unless project_name.to_s.empty?

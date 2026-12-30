@@ -177,6 +177,35 @@ async function checkLiveAttachment(page, vm, document, scoped, key, id, liveFram
     imageRequestsOnCacheRefresh: 2, currentCopySource: true };
 }
 
+async function checkLinkBlock(page, summary) {
+  const row = summary.locator('#task-result [data-attachment-kind="links"]');
+  const link = row.getByRole("link", { name: "Example reference", exact: true });
+  assert.equal(await row.locator("a, button").count(), 1);
+  const source = page.url();
+  const opened = [];
+  const record = popup => opened.push(popup);
+  page.on("popup", record);
+  async function activate(action) {
+    const [popup] = await Promise.all([page.waitForEvent("popup"), action()]);
+    await popup.waitForLoadState();
+    assert.equal(popup.url(), "https://example.invalid/reference");
+    await popup.close();
+    assert.equal(page.url(), source);
+  }
+  await row.evaluate(node => node.scrollIntoView({ block: "center" }));
+  const { width, height } = await row.boundingBox();
+  await activate(() => row.click({ position: { x: 16, y: height / 2 } }));
+  await activate(() => link.click());
+  await activate(() => row.click({ position: { x: width - 6, y: height / 2 } }));
+  await link.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  assert(await link.evaluate(node => node.matches(":focus-visible") &&
+    getComputedStyle(node, "::after").outlineStyle !== "none"));
+  await activate(() => page.keyboard.press("Enter"));
+  page.off("popup", record);
+  assert.equal(opened.length, 4);
+}
+
 async function rebuiltControls(page, vm, key, items, width, liveFrames) {
   const id = items["Field notes"].id;
   const agent = "#agent/" + key;
@@ -249,8 +278,10 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
   }
   await transcript.getByLabel("Choose summary attachment", { exact: true }).press("Enter");
   const saved = transcript.getByRole("region", { name: "Summary attachments" });
-  assert.equal(await saved.getByRole("link", { name: "View Example reference link", exact: true }).getAttribute("href"),
-    agent + "/attachment/" + items["Example reference"].id);
+  const savedLink = saved.locator('[data-attachment-kind="links"]');
+  await savedLink.waitFor();
+  assert.equal(await savedLink.locator("a, button").count(), 1);
+  assert.equal(await savedLink.getByRole("link").getAttribute("href"), "https://example.invalid/reference");
   await saved.getByRole("link", { name: "Field notes", exact: true }).click();
   await page.getByRole("link", { name: "Open attachment", exact: true }).click();
   await page.waitForURL("**" + scoped);
@@ -323,6 +354,7 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
   assert.match(await summary.innerText(), /#3 \/ file \/ .*card\.html/);
   assert.match(await summary.innerText(), /#2 \/ file \/ 25 B \/ .*data.json/);
   assert.match(await summary.innerText(), /#7 \/ link \/ example.invalid\/reference/);
+  await checkLinkBlock(page, summary);
   assert.equal(await summary.getByRole("button", { name: "Download Field notes" }).count(), 1);
   await summary.getByRole("link", { name: "Preview Field notes", exact: true }).press("Enter");
   assert.equal(new URL(page.url()).hash, summaryHash);
@@ -414,6 +446,7 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
   assert.equal(await frame.getAttribute("sandbox"), "allow-popups allow-scripts");
   await frame.contentFrame().getByRole("heading", { name: "Sample HTML card" }).waitFor();
   await page.goto(vm.base + "/ui" + attachment("Binary sample"));
+  await document.getByText("This file type cannot be previewed.").waitFor();
   const [download] = await Promise.all([
     page.waitForEvent("download"), document.getByRole("button", { name: "Download file", exact: true }).click()
   ]);
@@ -729,10 +762,17 @@ async function checkWidth(browser, width, height) {
     await page.goto(vm.base + "/ui" + agentHash);
     const evidence = original ? await originalControls(page, vm, key, items) :
       await rebuiltControls(page, vm, key, items, width, () => liveFrames);
-    await page.goto(vm.base + "/ui#attachment/" + items["Field notes"].id);
     vm.write("reports/notes.md", notes("Second draft"));
     assert((await vm.json(api)).attachment.content.includes("Second draft"));
     fs.unlinkSync(path.join(vm.workspace, "transient.txt"));
+    if (!original) {
+      await page.goto(vm.base + "/ui" + agentHash);
+      await page.getByLabel("Choose summary attachment", { exact: true }).press("Enter");
+      await page.getByRole("link", { name: "Removed source", exact: true }).press("Enter");
+      await page.locator("#task-attachment-preview").getByText("Attachment file is not readable.").waitFor();
+      await page.getByRole("button", { name: "Close preview" }).click();
+    }
+    await page.goto(vm.base + "/ui#attachment/" + items["Field notes"].id);
     const missingResponse = await vm.request(missing);
     assert.equal(missingResponse.status, 404);
     assert.equal((await vm.request(missing + "/blob")).status, 404);

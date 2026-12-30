@@ -67,7 +67,7 @@ async function launch(root, port = 0) {
 async function browserSession(origin, viewport, errors) {
   const browser = await chromium.launch({ executablePath: chrome });
   const context = await browser.newContext({
-    viewport, deviceScaleFactor: 1, colorScheme: "dark", reducedMotion: "reduce", timezoneId: "UTC",
+    viewport, deviceScaleFactor: 1, colorScheme: "dark", reducedMotion: "reduce", timezoneId: "Asia/Jakarta",
     serviceWorkers: "block", isMobile: viewport.width < 500, hasTouch: viewport.width < 500,
   });
   await context.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
@@ -152,7 +152,7 @@ async function exercise(viewport) {
     const recordPath = "/schedules/" + inline.key;
     const saved = (await api(recordPath)).schedule;
     check(viewport, "create fields", Object.fromEntries(Object.keys(inline).map(key => [key, saved[key]])), inline);
-    check(viewport, "end time normalized", saved.ends_at, "2099-05-11T09:15:00Z");
+    check(viewport, "end time normalized", saved.ends_at, "2099-05-11T02:15:00Z");
     check(viewport, "next due timestamp", Boolean(Date.parse(saved.next_due_at)), true);
     await page.getByRole("link", { name: "New schedule", exact: true }).waitFor();
 
@@ -322,6 +322,35 @@ async function exercise(viewport) {
     await page.getByRole("heading", { name: "Run message file unavailable" }).waitFor();
     await rename(file + ".saved", file);
 
+    const winter = "2099-01-01T18:30:00Z";
+    const summer = "2099-07-01T18:30:00Z";
+    await api(recordPath, "PATCH", { ends_at: winter });
+    await api("/schedules/file-convert", "PATCH", { ends_at: summer });
+    const due = (await api(recordPath)).schedule.next_due_at;
+    const stamp = value => page.locator('time[datetime="' + value + '"]:visible');
+    const zone = () => page.getByLabel("Display time zone");
+    const capture = async name => {
+      if (process.env.DISPLAY_TIME_CAPTURE) await page.screenshot({
+        path: join(process.env.DISPLAY_TIME_CAPTURE, viewport.width + "-" + name + ".png")
+      });
+    };
+    const changeZone = async value => {
+      await open("#settings");
+      await zone().scrollIntoViewIfNeeded({ timeout: 25000 });
+      await zone().selectOption(value);
+      await page.locator(".configuration-card").filter({ has: zone() }).getByText("Saved.").waitFor();
+      await capture(value ? "new-york-settings" : "device-settings");
+    };
+    await open("#schedules");
+    check(viewport, "device date rollover", await stamp(winter).innerText(), "2099-01-02 01:30");
+    await capture("jakarta");
+    await open(editHash);
+    await field("ends_at").fill("2099-01-02T03:30");
+    await changeZone("America/New_York");
+    await open(editHash);
+    check(viewport, "draft retains instant", await field("ends_at").inputValue(), "2099-01-01T15:30");
+    await cancel();
+    await api("/settings/display-time-zone", "PATCH", { time_zone: "../invalid" }, 400);
     await browser.close();
     browser = null;
     const firstPid = host.pid;
@@ -340,6 +369,16 @@ async function exercise(viewport) {
     check(viewport, "restarted Chrome reads committed edit", await field("name").inputValue(), "Newest external definition");
     check(viewport, "restarted Chrome reads inline message", await field("message").inputValue(), "Inline prompt after edit.");
     check(viewport, "form horizontal overflow pixels", await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    await open("#schedules");
+    check(viewport, "winter after restart", await stamp(winter).innerText(), "2099-01-01 13:30");
+    check(viewport, "summer after restart", await stamp(summer).innerText(), "2099-07-01 14:30");
+    await capture("new-york");
+    await changeZone("");
+    await page.reload();
+    check(viewport, "device default restored", await zone().inputValue({ timeout: 25000 }), "");
+    await open("#schedules");
+    check(viewport, "device time restored", await stamp(winter).innerText(), "2099-01-02 01:30");
+    check(viewport, "unchanged execution", (await api(recordPath)).schedule.next_due_at, due);
     check(viewport, "browser page errors", errors.length, 0);
     console.log(`Chrome ${session.version}, ${viewport.width} × ${viewport.height}: ${plan.filter(item => item.check.startsWith(viewport.width + ":")).length} checks passed`);
   } finally {

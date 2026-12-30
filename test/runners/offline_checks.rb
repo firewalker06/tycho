@@ -18,7 +18,7 @@ add.call("project-creation", ruby, "test/http/project_creation_test.rb")
 # Keep diagnostic output out of the machine-readable observations.
 add.call("lifecycle", "sh", "-c", 'exec "$1" test/http/lifecycle.rb --observe > "$2"',
          "lifecycle", ruby, File.join(evidence, "lifecycle.jsonl"))
-%w[delegation_report_view summary_attachment_numbers tycho_launcher skills appearance_photo_credits].each do |name|
+%w[delegation_report_view summary_attachment_numbers tycho_launcher skills tycho_migrate appearance_photo_credits].each do |name|
   add.call(name, ruby, "test/unit/#{name}_test.rb")
 end
 

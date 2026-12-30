@@ -202,12 +202,15 @@ async function checkQueueBounds(page, label, origin, token, create, api) {
     const pane = list.closest("[data-task-queue]").getBoundingClientRect();
     const dockBox = dock.getBoundingClientRect();
     return {
+      composerFits: pane.bottom < dock.querySelector("#task-turn-prompt").getBoundingClientRect().top &&
+        dock.querySelector("#task-composer").getBoundingClientRect().bottom <= dockBox.bottom + 1,
       paneFits: pane.left >= dockBox.left - 1 && pane.right <= dockBox.right + 1 &&
         pane.top >= dockBox.top - 1 && pane.bottom <= dockBox.bottom + 1,
       listScrolls: list.scrollHeight > list.clientHeight && getComputedStyle(list).overflowY === "auto",
       dockTop: dock.scrollTop
     };
   });
+  observe(label, "queue:composer-visible-below-list", layout.composerFits, true);
   observe(label, "queue:pane-fits-dock", layout.paneFits, true);
   observe(label, "queue:list-scrolls-independently", layout.listScrolls, true);
   await list.focus();
@@ -325,6 +328,27 @@ async function launch(state, codex, home, port = "0") {
   } finally {
     lines.close();
   }
+}
+
+async function checkComposer(page) {
+  const layout = await page.locator("#task-composer").evaluate(form => {
+    const box = selector => form.querySelector(selector).getBoundingClientRect();
+    const prompt = box("textarea");
+    const tools = ["#task-upload", "#task-skill-button"].map(selector => {
+      const button = box(selector);
+      const icon = box(selector + " svg");
+      return [icon.left - prompt.left, icon.width, button.width >= 36 && button.height >= 42];
+    });
+    const fields = ["#task-editor-open", "#task-speech"].map(selector => {
+      const button = box(selector);
+      if (!button.width) return null;
+      const icon = box(selector + " svg");
+      return [prompt.right - icon.right, icon.top - prompt.top, icon.width, button.width >= 38 && button.height >= 40];
+    });
+    return { tools, fields };
+  });
+  assert.deepEqual(layout.tools, [[8, 20, true], [52, 20, true]]);
+  assert.deepEqual(layout.fields, [await page.locator("#task-editor").isVisible() ? null : [15, 15, 18, true], [15, 57, 18, true]]);
 }
 
 async function run(browser, label, options) {
@@ -453,6 +477,8 @@ async function run(browser, label, options) {
     await page.getByLabel("Remote token").fill(token);
     await button("Save").click();
     await button("Queue").waitFor();
+    assert.equal(await list.count(), 0);
+    await checkComposer(page);
     const initial = await until("initial fixture process", async () => (await launches(workspace))[0]);
 
     // Test an open editor, selection, and an independent tab and route before sending.
@@ -468,6 +494,7 @@ async function run(browser, label, options) {
     await page.reload();
     await editor.waitFor();
     assert.equal(await text.inputValue(), "draft main");
+    await checkComposer(page);
     observe(label, "editor:selection-after-reload", (await text.evaluate(control => [control.selectionStart, control.selectionEnd])).join(","), "1,5");
     await page.keyboard.press("Escape");
     await editor.waitFor({ state: "hidden" });
@@ -500,6 +527,8 @@ async function run(browser, label, options) {
     observe(label, "outbox:dismiss-keeps-draft", await text.inputValue(), "Keep an unconfirmed draft");
     observe(label, "outbox:late-failure-keeps-other-tab-draft", await tabText.inputValue(), "draft from another tab");
     assert.equal((await getQueue()).pending_count, 1);
+    await list.locator("[data-queue-entry]").waitFor({ state: "attached" });
+    assert.equal(await list.locator("[data-queue-entry]").count(), 1);
     await api(queuePath + "/" + heldMessage.queue_entry.id, 200, undefined, "DELETE");
 
     const future = await enqueue("Future entry kept", { delay: 3600 });
@@ -552,6 +581,7 @@ async function run(browser, label, options) {
     await list.locator(".task-queue-prompt").getByText("Second edited", { exact: true }).waitFor();
     assert.deepEqual(firstEdit, retryEdit);
     observe(label, "lost-edit:once", (await getQueue()).entries.filter(entry => entry.prompt === "Second edited").length, 1);
+    await checkComposer(page);
     if (capture) await page.screenshot({ path: join(capture, `${label}-busy-queue.png`), fullPage: true });
 
     await restart();
@@ -836,7 +866,7 @@ async function run(browser, label, options) {
     const remaining = (await api(cancellationPath + "/prompt-queue")).prompt_queue.entries;
     observe(label, "stale-reply:newer-queue-unchanged", remaining.map(entry => entry.prompt).join(","), "Accepted after remove");
     observe(label, "layout:overflow-css-px", await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
-    if (options.viewport.width < 900) await checkQueueBounds(page, label, origin, token, create, api);
+    await checkQueueBounds(page, label, origin, token, create, api);
     assert.deepEqual(errors, []);
     console.log(`${label}: drafts, FIFO, delay, lost message and edit response, host and worker loss, scheduled source, protected retry, partial result and manual discard passed`);
   } finally {
