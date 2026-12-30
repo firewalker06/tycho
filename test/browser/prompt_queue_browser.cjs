@@ -532,6 +532,22 @@ async function run(browser, label, options) {
       await page.reload();
       assert(await checks.first().isChecked());
       assert.notEqual(await tint(), before);
+      // The caret discloses the row. Every line of the prompt selects it.
+      const disclosure = first.locator(":scope > summary");
+      const activate = position => options.hasTouch ? disclosure.tap({ position }) : disclosure.click({ position });
+      const caret = { x: (await disclosure.boundingBox()).width - 16, y: 20 };
+      await activate(caret);
+      const lowerLine = { x: 52, y: (await disclosure.boundingBox()).height - 16 };
+      assert(lowerLine.y > 46, "fixture must wrap beyond the first line");
+      await activate(lowerLine);
+      assert.equal(await checks.first().isChecked(), false);
+      assert(await first.evaluate(node => node.open));
+      await activate(lowerLine);
+      assert(await checks.first().isChecked());
+      assert(await first.evaluate(node => node.open));
+      if (capture) await pane.screenshot({ path: join(capture, label + "-wrapped.png") });
+      await activate(caret);
+      assert(!await first.evaluate(node => node.open));
       await checks.last().check();
       assert(await deleteSelection.isDisabled());
       await toggle.click();

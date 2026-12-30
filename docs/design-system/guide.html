@@ -2353,9 +2353,9 @@ textarea {line-height:1.4}
   .guide-queue li > label input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   .guide-queue li:has(> label input:checked) { background: color-mix(in srgb, var(--accent) 17%, var(--panel)); }
   .guide-queue li:has(> label input:checked) > details[open] > summary { background: transparent; }
-  .guide-queue:has(#guide-queue-tools[aria-pressed=true]) li > label { position: absolute; inset: 0 44px auto 0; height: 46px; display: flex; align-items: center; padding-left: 14px;
+  .guide-queue:has(#guide-queue-tools[aria-pressed=true]) li > label { position: absolute; inset: 0 auto auto 0; width: 44px; height: 46px; display: flex; align-items: center; padding-left: 14px;
     cursor: pointer; -webkit-tap-highlight-color: transparent; }
-  .guide-queue:has(#guide-queue-tools[aria-pressed=true]) li > details > summary { padding-left: 44px; }
+  .guide-queue:has(#guide-queue-tools[aria-pressed=true]) li > details > summary { padding-left: 44px; -webkit-tap-highlight-color: transparent; }
   @media (forced-colors: active) { .guide-queue li > label input { appearance: auto; } }
   .guide-queue > summary::after { order: -1; margin: 0 4px 0 0; }
   @container (min-width: 540px) {
@@ -3427,6 +3427,14 @@ Check the error rate before you resume traffic.</textarea>
     updateQueue();
   };
   queue.onchange = updateQueue;
+  queue.addEventListener("click", event => {
+    const summary = event.target.closest("li > details > summary");
+    if (!summary || !event.detail || toggle.getAttribute("aria-pressed") !== "true") return;
+    // Keep keyboard activation and the rightmost 44 px for the disclosure.
+    if (event.clientX >= summary.getBoundingClientRect().right - 44) return;
+    event.preventDefault();
+    summary.closest("li").querySelector("input").click();
+  });
   function applyQueue(scope, message) {
     if (message && (scope.some(protectedItem) || !confirm(message))) return;
     scope.forEach(item => item.remove());

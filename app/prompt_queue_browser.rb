@@ -309,6 +309,16 @@ module TnextPromptQueueBrowser
         operation("edit", event.target, { prompt: event.target.elements.prompt.value, expected_updated_at: version });
       });
       target.addEventListener("click", event => {
+        const summary = event.target.closest("[data-queue-row] > summary");
+        // Keep keyboard activation and the rightmost 44 px for the disclosure.
+        if (summary && event.detail && view.tools && event.clientX < summary.getBoundingClientRect().right - 44) {
+          const input = row(summary).querySelector("[data-queue-select]");
+          if (input) {
+            event.preventDefault();
+            input.click();
+            return;
+          }
+        }
         const editor = event.target.closest("[data-queue-edit] > summary")?.parentElement;
         if (editor && !editor.open && !event.defaultPrevented) {
           event.preventDefault();
