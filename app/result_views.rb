@@ -26,6 +26,7 @@ class TnextResultViews
     user: "M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2",
     summary: "M4 8V4h4m8 0h4v4m0 8v4h-4m-8 0H4v-4m4-8h8m-8 4h8m-8 4h8",
     clip: "m20 11-8 8a5 5 0 0 1-7-7l9-9a3 3 0 0 1 5 5l-9 9a1.5 1.5 0 0 1-2-2l8-8",
+    copy: "M8 10a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2z M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3",
     more: "M5 12h.01 M12 12h.01 M19 12h.01",
     previous: "m6 15 6-6 6 6", next: "m6 9 6 6 6-6",
     success: "M4 12l5 5L20 6", failure: "m6 6 12 12M18 6 6 18", neutral: "M12 7v5m0 5h.01"

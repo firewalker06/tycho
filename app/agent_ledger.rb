@@ -304,7 +304,7 @@ class TnextAgentLedger
 
   def catalog_row(agent, project, name, check, tree, running)
     href = escape(agent_href(agent))
-    icon, status = row_status(agent)
+    icon, status = TnextCatalogIcons.status(agent)
     meta = agent_metadata(agent, project["name"])
     description = "#{project['name']}, #{status}"
     badge = ""
@@ -343,24 +343,6 @@ class TnextAgentLedger
       escape(value) if value.is_a?(String) && !value.empty?
     end)
     meta.join(" / ")
-  end
-
-  def row_status(agent)
-    return [:archived, "Archived"] if agent["archived"]
-    return [:waiting, "Answer required"] if agent["awaiting_input"] || agent["status"] == "awaiting-input"
-    return [:running, "Running"] if agent["running"] || agent["status"] == "running"
-    return [:blocked, "Blocked"] if agent["blocked"] || agent["status"] == "blocked"
-    return [:unread, "Unread"] if agent["unread"]
-    return [:stopped, "Stopped"] if %w[stopped paused].include?(agent["status"])
-    return [:failed, "Failed"] if %w[failed error cancelled canceled].include?(agent["status"])
-    return [:check, "No action"] if agent["last_result"] == "no action"
-
-    return [:check, "Never run"] if agent["status"] == "idle" || agent["last_result"] == "never run"
-    return [:check, "Succeeded"] if agent["status"] == "succeeded" || agent["last_result"] == "success"
-    return [:check, "Partial"] if agent["status"] == "partial"
-    return [:stopped, "Inquiry dismissed"] if agent["status"] == "inquiry-dismissed"
-
-    [:unknown, "Unknown status"]
   end
 
   def highlight(value)

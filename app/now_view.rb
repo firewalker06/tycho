@@ -18,11 +18,6 @@ class TnextNowView
   }.freeze
   CHECK = '<path d="M20 6 9 17l-5-5"/>'
   PAUSE = '<rect width="4" height="16" x="14" y="4" rx="1"/><rect width="4" height="16" x="6" y="4" rx="1"/>'
-  HARNESS_LOGOS = {
-    "agy" => "antigravity-icon-one-color.svg", "claude" => "claude-spark-clay.svg",
-    "codex" => "openai-blossom-dark.svg", "dsh" => "deepseek-icon.svg",
-    "opencode" => "opencode-logo-dark.svg", "pi" => "pi-logo-auto.svg"
-  }.freeze
 
   def initialize(catalog, schedules)
     @catalog = catalog
@@ -216,7 +211,7 @@ class TnextNowView
       fields << %(<span class="now-harness" title="#{owner}">#{TnextServerIcons.draw(agent['server_local'] ? 'home' : agent['server_icon'])}#{owner}</span>)
     end
     harness = agent["agent"].to_s
-    mark = HARNESS_LOGOS[harness]
+    mark = TnextCatalogIcons::HARNESS_LOGOS[harness]
     fields << if mark
                 %(<span class="now-harness"><span class="now-harness-mark" aria-hidden="true" data-harness="#{harness}" style="--now-harness-url:url('/harness-logos/#{mark}')"></span><span>#{escape(harness)}</span></span>)
               else

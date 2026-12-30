@@ -1,6 +1,12 @@
 # frozen_string_literal: true
 
 module TnextCatalogIcons
+  HARNESS_LOGOS = {
+    "agy" => "antigravity-icon-one-color.svg", "claude" => "claude-spark-clay.svg",
+    "codex" => "openai-blossom-dark.svg", "dsh" => "deepseek-icon.svg",
+    "opencode" => "opencode-logo-dark.svg", "pi" => "pi-logo-auto.svg"
+  }.freeze
+
   PATHS = {
     folder: "M3 7V5a1 1 0 0 1 1-1h5l3 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z",
     plus: "M12 5v14 M5 12h14",
@@ -17,6 +23,24 @@ module TnextCatalogIcons
     revision: "M2 12h7m6 0h7m-7 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
     changes: "m8 6-6 6 6 6m8-12 6 6-6 6"
   }.freeze
+
+  def self.status(agent)
+    return [:archived, "Archived"] if agent["archived"]
+    return [:waiting, "Answer required"] if agent["awaiting_input"] || agent["status"] == "awaiting-input"
+    return [:running, "Running"] if agent["running"] || agent["status"] == "running"
+    return [:blocked, "Blocked"] if agent["blocked"] || agent["status"] == "blocked"
+    return [:unread, "Unread"] if agent["unread"]
+    return [:stopped, "Stopped"] if %w[stopped paused].include?(agent["status"])
+    return [:failed, "Failed"] if %w[failed error cancelled canceled].include?(agent["status"])
+    return [:check, "No action"] if agent["last_result"] == "no action"
+
+    return [:check, "Never run"] if agent["status"] == "idle" || agent["last_result"] == "never run"
+    return [:check, "Succeeded"] if agent["status"] == "succeeded" || agent["last_result"] == "success"
+    return [:check, "Partial"] if agent["status"] == "partial"
+    return [:stopped, "Inquiry dismissed"] if agent["status"] == "inquiry-dismissed"
+
+    [:unknown, "Unknown status"]
+  end
 
   def self.draw(name)
     %(<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="#{PATHS.fetch(name)}"></path></svg>)
