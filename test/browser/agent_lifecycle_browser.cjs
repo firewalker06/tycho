@@ -300,8 +300,7 @@ async function trial(browser, vm, width, height) {
     await page.getByLabel("Remote token", { exact: true }).fill(vm.token);
     await button("Save").click();
 
-    if (!original) await page.getByRole("button", { name: "Agent resources", exact: true }).click();
-    await page.locator(original ? "#header-more-button" : 'summary[aria-label="Agent More"]').click();
+    await page.locator(original ? "#header-more-button" : 'summary[aria-label="Conversation actions"]').click();
     await page.locator(original ? "[data-edit-agent]:visible" : 'a[href$="/edit"]:visible').filter({ hasText: "Edit agent" }).click();
     await settings("name").fill("Discard this name");
     await capture("edit", settings("name"));
@@ -366,7 +365,8 @@ async function trial(browser, vm, width, height) {
       assert.equal(await actions.getByText("Discard draft").count(), 0);
       await prompt.fill("Review the draft.");
       await page.locator("#task-upload-input").setInputFiles({ name: "draft.txt", mimeType: "text/plain", buffer: Buffer.from("Draft") });
-      await page.getByRole("button", { name: "Discard draft", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Remove draft.txt", exact: true }).waitFor();
+      assert.equal(await page.locator("#task-discard-confirmation, #task-discard-draft, #task-dock-resources").count(), 0);
       const send = page.locator("#task-send-prompt");
       const position = await send.boundingBox();
       await linked.press("Enter");

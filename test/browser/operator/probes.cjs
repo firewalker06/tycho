@@ -746,7 +746,7 @@ async function panels({ check, api, create, page, context, open, url, button, un
 
   const visible = async () => Promise.all([conversation, board, peer].map(panel => panel.isVisible()));
   check("three-slot-attachment", [await visible(), await viewer.getByLabel("View layout: Balanced").isVisible()],
-    [[true, true, true], true], [[true, false, true], true]);
+    [[true, true, true], false], [[true, false, true], true]);
   await close.click();
   await peer.waitFor({ state: "hidden" });
   check("close-focus-preview", [await fileLink.evaluate(link => link === document.activeElement), await board.isVisible()],

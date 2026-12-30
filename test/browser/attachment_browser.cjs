@@ -309,19 +309,11 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
   assert(await document.evaluate(element => element.scrollHeight > element.clientHeight && element.scrollTop > 0));
 
   const viewer = page.getByRole("region", { name: "Field notes", exact: true });
-  let widthSamples = [];
-  let layoutMode = "Balanced";
-  for (const mode of ["Balanced", "Widen detail", "Full view"]) {
-    await viewer.getByLabel("View layout: " + layoutMode, { exact: true }).press("Enter");
-    await viewer.getByRole("menuitemradio", { name: mode, exact: true }).click();
-    layoutMode = mode;
-    widthSamples.push(await document.evaluate(element => Math.round(element.getBoundingClientRect().width)));
-  }
-  assert(Math.max(...widthSamples) - Math.min(...widthSamples) <= 2, String(widthSamples));
+  assert.equal(await viewer.locator("[data-panel-layout]").count(), 0);
   assert(!await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth));
   await page.reload();
   await heading("First draft").waitFor();
-  await viewer.getByLabel("View layout: Full view", { exact: true }).waitFor();
+  assert.equal(await viewer.locator("[data-panel-layout]").count(), 0);
   // The chart is requested on demand. An unsupported chart keeps its source.
   for (const chart of await document.locator(".attachment-code:has([data-chart])").all()) {
     await chart.getByLabel("Code actions").click();
@@ -525,7 +517,7 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
   await page.locator("#task-editor-attachments summary span").getByText("6", { exact: true }).waitFor();
   assert.equal((await vm.request("/attachments/" + items["Binary sample"].id)).status, 404);
   assert(fs.existsSync(path.join(vm.workspace, "packet.bin")));
-  return { widthSamples, collection: true, summary: true, direct: true, scoped: true, copy: true,
+  return { collection: true, summary: true, direct: true, scoped: true, copy: true,
     binaryDownload: packet.length, markdown: true, json: true, html: true, mermaid: true, external: true, live };
 }
 

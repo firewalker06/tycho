@@ -66,11 +66,8 @@ class TnextResultViews
     latest = @summaries.last
     summary_href = escape(summary_hash(metadata(latest)["summary_id"]))
     unread_run = !@agent["archived"] && @agent["unread"] ? @agent["current_run_id"].to_s : ""
-    project_href = "#project/#{segment(@agent['project_key'])}?back_to=#{segment("agent/#{@agent['key']}")}"
-    project_link = %(<a id="task-agent-project-link" href="#{escape(project_href)}" aria-label="Project: #{escape(@project_name)}">#{escape(@project_name)}</a>)
     collection = TnextAttachmentViews.collection(@attachments, @agent["key"], trigger_label: "Browse agent attachments")
-    actions = agent_more(@summary_route) + collection
-    controls = TnextAgentPanelViews.side_controls(escape(agent_hash), summary_href, project_link, actions)
+    controls = TnextAgentPanelViews.side_controls(escape(agent_hash), summary_href, collection)
     panels = TnextAgentPanelViews.workspace(conversation_settings + conversation(known_history_version), summary(latest))
     <<~HTML
       <div data-agent-result data-running="#{@agent["running"] == true}" data-title="#{escape(title)}" data-subtitle="#{escape(subtitle)}"
@@ -94,30 +91,6 @@ class TnextResultViews
     return "" if @agent["archived"] || @agent["original_peer"] || !@schedule
 
     TnextScheduleViews.agent_menu(@schedule)
-  end
-
-  def agent_more(in_summary)
-    return "" if in_summary || @agent["archived"] || @agent["original_peer"]
-
-    base = escape(agent_hash)
-    loop_link = @schedule || @agent["running"] ? "" : %(<a href="#{base}/loop">Loop session</a>)
-    edit = if @agent["running"]
-             %(<button type="button" disabled>Edit agent</button>)
-           else
-             %(<a href="#{base}/edit">Edit agent</a>)
-           end
-    <<~HTML
-      <details class="schedule-agent-actions">
-        <summary aria-label="Agent More">More</summary>
-        <div class="schedule-menu" popover="manual" data-edge-flyout="196">
-          <a href="#{base}/pr-diffs" data-review-menu>Review</a>
-          #{loop_link}
-          #{edit}
-          <a href="#{base}/archive">Archive agent</a>
-          #{@agent["running"] ? "" : %(<a href="#{base}/clone">Clone agent</a>)}
-        </div>
-      </details>
-    HTML
   end
 
   def conversation(known_history_version)
@@ -297,7 +270,6 @@ class TnextResultViews
         #{body}
         <div class="agent-summary-actions">
           #{summary_menus(selected)}
-          #{TnextAgentPanelViews.layout_menu("summary")}
         </div>
       </section>
     HTML

@@ -65,7 +65,6 @@ module TnextAttachmentBrowser
     #task-attachment-preview { min-width: 0; }
     #task-attachment-preview > p:empty { display: none; }
     #task-agent-view[data-panel-workspace] .task-result-layout { display: contents; }
-    #task-agent-view:not([data-panel-workspace]) [data-panel-layout="attachment"] { display: none; }
     #task-editor-preview {
       inset: var(--top) var(--right) var(--bottom) var(--left);
       width: min(700px, calc(100vw - max(12px, var(--left)) - max(12px, var(--right))));

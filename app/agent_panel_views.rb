@@ -4,33 +4,11 @@ require_relative "result_markdown"
 
 module TnextAgentPanelViews
   BOT_MESSAGE_SQUARE = "M12 6V2H8 M15 11v2 M2 12h2 M20 12h2 M20 16a2 2 0 0 1-2 2H8.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 4 20.286V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z M9 11v2".freeze
-  MODES = {
-    "balanced" => ["Balanced", "M3 4h18v16H3z M12 4v16"],
-    "wide" => ["Widen detail", "M3 4h18v16H3z M8 4v16 M10 12h7 M14 9l3 3-3 3"],
-    "full" => ["Full view", "M9 4H4v5 M15 4h5v5 M20 15v5h-5 M4 15v5h5"]
-  }.freeze
-
   def self.subtitle(agent, project_name)
     status = agent["awaiting_input"] || agent["status"] == "awaiting-input" ? "Answer required" : agent["status"]
     status = status.to_s.tr("_-", " ").split.map(&:capitalize).join(" ")
     parts = [status, agent["server_name"] || "Host", project_name, agent["agent"]]
     parts.select { |part| part.is_a?(String) && !part.strip.empty? }.join(" / ")
-  end
-
-  def self.layout_menu(kind)
-    items = MODES.map do |mode, (label, path)|
-      %(<button type="button" role="menuitemradio" data-panel-mode="#{mode}" aria-checked="#{mode == "balanced"}">
-        #{icon(path)}<span>#{label}</span></button>)
-    end
-    label, path = MODES.fetch("balanced")
-    <<~HTML
-      <details class="agent-panel-menu" data-panel-menu data-panel-layout="#{kind}">
-        <summary aria-label="View layout: #{label}" title="View layout: #{label}" aria-haspopup="menu">
-          #{icon(path)}<span class="sr-only">#{label}</span>
-        </summary>
-        <div class="agent-panel-popover" role="menu">#{items.join}</div>
-      </details>
-    HTML
   end
 
   def self.collection_menu(label, name, items)
@@ -47,7 +25,7 @@ module TnextAgentPanelViews
     HTML
   end
 
-  def self.side_controls(agent_href, summary_href, project_link, actions)
+  def self.side_controls(agent_href, summary_href, collection)
     <<~HTML
       <nav aria-label="Agent views">
         <div class="task-side-controls" data-agent-panel-controls data-action-strip role="group" aria-label="Side Conversations">
@@ -61,8 +39,8 @@ module TnextAgentPanelViews
           <button type="button" data-panel-toggle="attachment" aria-controls="agent-pane-attachment"
             aria-pressed="false" hidden>Attachment</button>
         </div>
-        <div class="task-agent-nav" data-agent-extra-controls>#{project_link}#{actions}</div>
       </nav>
+      <div class="task-agent-nav" data-agent-extra-controls hidden>#{collection}</div>
     HTML
   end
 

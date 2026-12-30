@@ -721,9 +721,8 @@ async function settingsFlow(page, vm, width, height) {
   await vm.api("/agents/" + agent.key + "/start", { method: "POST", body: { client_request_id: randomUUID() } });
   const cold = await verifyTurn(vm, agent.key, coldLoopMarker, null, "disabled", false);
 
-  await page.getByRole("button", { name: "Agent resources", exact: true }).click();
-  await page.locator('summary[aria-label="Agent More"]').click();
-  await page.getByRole("link", { name: "Loop session", exact: true }).click();
+  await page.locator("#task-conversation-actions > summary").click();
+  await page.getByRole("menuitem", { name: "Loop session", exact: true }).click();
   const loopForm = page.locator("#schedule-loop-form");
   const loopPick = loopForm.getByRole("combobox", { name: "Prompt template", exact: true });
   const loopPrompt = loopForm.getByRole("textbox", { name: "Prompt sent on every run", exact: true });

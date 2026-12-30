@@ -371,7 +371,7 @@ async function checkConversationMenu(browser, vm, width, height) {
       await page.reload();
       await system.locator(":scope > summary").waitFor();
       check("one-context", await system.count(), 1);
-      await page.getByRole("button", { name: "Agent resources", exact: true }).waitFor();
+      await page.locator("#task-conversation-actions > summary").waitFor();
       await trigger.press("ArrowDown");
       const { git } = await vm.json(gitRoute + "status");
       await detail("See diff", git.dirty_files + " dirty files");
@@ -834,8 +834,8 @@ async function checkBrowser(browser, vm, width, height) {
       await link("Conversation").click();
       await waitForHash(agentHash);
       await exists(conversation);
-      await page.getByRole("button", { name: "Agent resources", exact: true }).click();
-      await link("Project: Atlas updated").click();
+      await page.locator("#task-conversation-actions > summary").click();
+      await page.getByRole("menuitem", { name: "Open project" }).click();
       await heading("Atlas updated").waitFor();
       await page.locator("#project-agents").getByRole("link", { name: /Diff fixture agent/ }).waitFor();
       await visible(vm.revision, false).waitFor();
