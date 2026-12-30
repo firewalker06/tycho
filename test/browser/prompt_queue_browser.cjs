@@ -225,10 +225,14 @@ async function checkQueueBounds(page, label, origin, token, create, api) {
   const input = form.getByRole("textbox");
   const save = form.getByRole("button", { name: "Save", exact: true });
   const cancel = form.getByRole("button", { name: "Cancel", exact: true });
-  await edit.focus();
+  await pane.locator("#queue-tools").click();
+  const disclosureRow = row.locator("[data-queue-row] > summary");
+  await disclosureRow.focus();
   await page.keyboard.press("Shift+Tab");
   observe(label, "queue:row-checkbox-outline-fits", await row.getByRole("checkbox").evaluate(queueFocusOutlineFits), true);
   await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await edit.focus();
   await page.keyboard.press("Enter");
   observe(label, "queue:full-editor-fits-on-open", await form.evaluate(queueEditorFits), true);
   observe(label, "queue:expanded-edit-outline-fits", await edit.evaluate(queueFocusOutlineFits), true);
@@ -452,11 +456,84 @@ async function run(browser, label, options) {
     const create = async (name, start) => (await api("/agents", 201, {
       name, project_key: "atlas", start, prompt: "Initial turn"
     })).agent;
+    // Exercise the public Ruby hooks while the shipped host uses the same state.
+    const enqueueHook = (agent, name, prompt, requestId, payload = null) => JSON.parse(execFileSync(
+      process.env.TASK_RUBY || "/usr/bin/ruby",
+      ["-r", resolve("app/agent_runs.rb"), "-r", "json", "-e", `
+        runs = TnextAgentRuns.new(ARGV[0], ARGV[1], [ARGV[2]] + JSON.parse(ARGV[3]))
+        options = { prompt: ARGV[6], request_id: ARGV[7] }
+        options[:schedule_key] = "demo-schedule" if ARGV[5] == "enqueue_scheduled"
+        options[:payload] = JSON.parse(ARGV[8]) if ARGV[5] == "enqueue_delegated_reply"
+        puts JSON.generate(runs.public_send(ARGV[5], ARGV[4], **options))
+      `, state, codex, command[0], JSON.stringify(command.slice(1)), agent.key, name, prompt, requestId, JSON.stringify(payload)], {
+        env: { PATH: process.env.PATH, HOME: home, TMPDIR: home, TYCHO_STATE_DIR: state, TYCHO_CODEX: codex }
+      }
+    ));
+    async function checkLayout() {
+      const agent = await create("Queue layout", false);
+      await api("/agents/" + agent.key + "/messages", 202, {
+        prompt: "Continue the release review. Verify the integration and both CI checks\nbefore opening the combined PR.", start: false
+      });
+      enqueueHook(agent, "enqueue_delegated_reply", "Delegated report", "layout-report", {
+        type: "delegated_agent_reports", reports: [{ agent: { name: "Fixture child" }, summary: "Review complete." }]
+      });
+      await page.goto(origin + "/ui#agent/" + agent.key);
+      const tokenField = page.getByLabel("Remote token");
+      if (process.env.TASK_QUEUE_LAYOUT) {
+        await tokenField.fill(token);
+        await page.getByRole("button", { name: "Save", exact: true }).click();
+      }
+      const pane = page.locator("[data-task-queue]");
+      await pane.locator("#queue-summary").click();
+      await pane.locator("#queue-resume").waitFor();
+      if (capture) await pane.screenshot({ path: join(capture, label + "-queue.png") });
+      const rows = pane.locator("[data-queue-row]");
+      assert(await rows.first().evaluate(node => node.open));
+      assert(!await rows.last().evaluate(node => node.open));
+      const first = rows.first();
+      const box = async node => node.boundingBox();
+      assert(await first.locator(":scope > summary").evaluate(node =>
+        getComputedStyle(node).backgroundColor !== "rgba(0, 0, 0, 0)"));
+      const highlight = await box(first.locator(":scope > summary"));
+      const edit = await box(first.locator("[data-queue-edit] > summary"));
+      const remove = await box(first.getByRole("button", { name: "Delete" }));
+      const resume = await box(pane.locator("#queue-resume"));
+      assert(Math.abs(edit.y - highlight.y - highlight.height - 12) < 1);
+      assert(Math.abs(remove.x - edit.x - edit.width - 8) < 1 && Math.abs(remove.y - edit.y) < 1);
+      assert(Math.abs(resume.x + resume.width - remove.x - remove.width) < 1);
+      // Replace the rows in the same browser task, before native toggle events run.
+      const keptOpen = await pane.evaluate(panel => {
+        const target = panel.parentElement.cloneNode(true);
+        const snapshot = target.querySelector("[data-task-queue]");
+        snapshot.remove();
+        const queue = window.mountPromptQueue({ target, fallbackFocus() {} });
+        queue.setKey("layout-refresh-fixture");
+        queue.render(snapshot);
+        const next = snapshot.cloneNode(true);
+        next.dataset.revision = String(Number(next.dataset.revision) + 1);
+        snapshot.querySelector("[data-queue-entry]:last-child summary").click();
+        queue.render(next);
+        return next.querySelector("[data-queue-entry]:last-child details").open;
+      });
+      assert(keptOpen, "synchronous refresh preserves the last row toggle");
+      const report = rows.last().locator(":scope > summary");
+      if (options.hasTouch) await report.tap();
+      else await report.press("Enter");
+      await rows.last().getByText("Protected delegated report").waitFor();
+      assert.equal(await rows.last().locator("[data-queue-operation], [data-queue-edit]").count(), 0);
+      await page.reload();
+      await rows.last().getByText("Protected delegated report").waitFor();
+    }
+    if (process.env.TASK_QUEUE_LAYOUT) {
+      await checkLayout();
+      return;
+    }
     if (boundsOnly) {
       await checkQueueBounds(page, label, origin, token, create, api);
       return;
     }
     const agent = await create("Queue fixture", true);
+    const hook = (...args) => enqueueHook(agent, ...args);
     const other = await create("Other draft", false);
     const path = "/agents/" + agent.key;
     const queuePath = path + "/prompt-queue";
@@ -570,6 +647,7 @@ async function run(browser, label, options) {
 
     await panel.click();
     const second = list.locator("li", { hasText: "Second waiting" });
+    await second.locator("[data-queue-row] > summary").click();
     await second.getByText("Edit", { exact: true }).click();
     const edit = second.getByRole("textbox");
     await edit.fill("Second edited");
@@ -605,26 +683,15 @@ async function run(browser, label, options) {
       item.metadata.prompt_queue_entries.map(entry => entry.prompt)), [[firstBody.prompt, "Second edited"], ["Delayed last"]]);
     await page.getByText("Read queue", { exact: true }).first().waitFor();
 
-    // Exercise the public Ruby hooks while the shipped host uses the same state.
-    const hook = (name, prompt, requestId, payload = null) => JSON.parse(execFileSync(
-      process.env.TASK_RUBY || "/usr/bin/ruby",
-      ["-r", resolve("app/agent_runs.rb"), "-r", "json", "-e", `
-        runs = TnextAgentRuns.new(ARGV[0], ARGV[1], [ARGV[2]] + JSON.parse(ARGV[3]))
-        options = { prompt: ARGV[6], request_id: ARGV[7] }
-        options[:schedule_key] = "demo-schedule" if ARGV[5] == "enqueue_scheduled"
-        options[:payload] = JSON.parse(ARGV[8]) if ARGV[5] == "enqueue_delegated_reply"
-        puts JSON.generate(runs.public_send(ARGV[5], ARGV[4], **options))
-      `, state, codex, command[0], JSON.stringify(command.slice(1)), agent.key, name, prompt, requestId, JSON.stringify(payload)], {
-        env: { PATH: process.env.PATH, HOME: home, TMPDIR: home, TYCHO_STATE_DIR: state, TYCHO_CODEX: codex }
-      }
-    ));
     const hold = await api(path + "/messages", 200, { prompt: "Hold for worker loss", start: true, client_request_id: randomUUID() });
     const workerTurn = await until("native process intact", async () =>
       (await launches(workspace)).find(entry => entry.prompt === "Hold for worker loss"));
     const scheduled = hook("enqueue_scheduled", "Scheduled after worker loss", "demo/occurrence");
     assert.equal(scheduled.queue_entry.source_key, "demo-schedule");
     assert.equal(hook("enqueue_scheduled", "Scheduled after worker loss", "demo/occurrence").queue_entry.id, scheduled.queue_entry.id);
-    await list.getByText("Schedule demo-schedule · queued", { exact: true }).waitFor();
+    const scheduledRow = list.locator(`[data-queue-entry="${scheduled.queue_entry.id}"] details[data-queue-row]`);
+    if (!await scheduledRow.evaluate(node => node.open)) await scheduledRow.locator(":scope > summary").click();
+    await scheduledRow.getByText("Schedule demo-schedule", { exact: true }).waitFor();
     await until("worker saved native PID", async () => (await api(path)).agent.pid === workerTurn.pid);
     process.kill(workerTurn.worker, "SIGKILL");
     await restart();
@@ -801,6 +868,7 @@ async function run(browser, label, options) {
     await api(idlePath + "/process", 409, processIds);
     await page.goto(origin + "/ui#agent/" + other.key);
     await panel.click();
+    await list.locator("#queue-tools").click();
     await page.getByRole("checkbox", { name: "Select entry 2", exact: true }).check();
     await button("Remove selected").click();
     await until("selected removed", async () => (await api(idlePath)).prompt_queue.pending_count === 1);
@@ -825,6 +893,7 @@ async function run(browser, label, options) {
     await api(selectionPath + "/messages", 202, { prompt: "Manual second", delay: "60", start: false });
     await page.goto(origin + "/ui#agent/" + selection.key);
     await panel.click();
+    await list.locator("#queue-tools").click();
     await page.getByRole("checkbox", { name: "Select entry 1", exact: true }).check();
     await button("Process selected").click();
     await until("only selected work settles", async () => {
@@ -895,6 +964,7 @@ async function run(browser, label, options) {
     assert.equal((await api(cancellationPath + "/prompt-queue")).prompt_queue.entries[0].prompt, "Delete one");
     await single.getByRole("button", { name: "Delete", exact: true }).click();
     await single.waitFor({ state: "detached" });
+    await list.locator("#queue-tools").click();
     holdRemove = true;
     await button("Remove all").click();
     const resumeReply = await until("older remove reply held", () => releaseRemove);
@@ -909,6 +979,7 @@ async function run(browser, label, options) {
     observe(label, "stale-reply:newer-queue-unchanged", remaining.map(entry => entry.prompt).join(","), "Accepted after remove");
     observe(label, "layout:overflow-css-px", await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
     await checkQueueBounds(page, label, origin, token, create, api);
+    await checkLayout();
     assert.deepEqual(errors, []);
     console.log(`${label}: drafts, FIFO, delay, lost message and edit response, host and worker loss, scheduled source, protected retry, partial result and manual discard passed`);
   } finally {
@@ -939,7 +1010,7 @@ async function run(browser, label, options) {
       await run(browser, "queue-bounds-320", { viewport: { width: 320, height: 844 }, isMobile: true, hasTouch: true });
       console.log("Queue bounds and editor focus passed at 320 CSS px.");
     } else {
-      await run(browser, "desktop", { viewport: { width: 1440, height: 900 } });
+      await run(browser, "desktop", { viewport: { width: process.env.TASK_QUEUE_LAYOUT ? 652 : 1440, height: 900 } });
       await run(browser, "phone-viewport", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     }
   } finally {

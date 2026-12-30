@@ -39,8 +39,23 @@ module TnextPromptQueueBrowser
         (control.closest("form") || control).scrollIntoView({ block: "nearest", inline: "nearest" });
       }
 
+      // Native details toggle events can arrive after a refresh or navigation.
+      function saveDisclosures() {
+        const panel = fullQueue();
+        if (!key || !panel) return;
+        view.open = panel.open;
+        const tools = panel.querySelector("[data-queue-tools]");
+        if (tools) view.tools = tools.open;
+        view.expanded = Object.fromEntries(rows().map(entry =>
+          [id(entry), entry.querySelector("[data-queue-row]").open]));
+        store("view", view);
+      }
+
+      window.addEventListener("pagehide", saveDisclosures);
+
       function setKey(next) {
         if (key === next) return;
+        saveDisclosures();
         fullQueue()?.remove();
         key = next || "";
         markup = "";
@@ -102,6 +117,7 @@ module TnextPromptQueueBrowser
           return;
         }
         const focus = target.contains(document.activeElement) && document.activeElement.id;
+        saveDisclosures();
         const existing = fullQueue();
         const listTop = existing?.querySelector(".task-queue-list")?.scrollTop || 0;
         if (existing && node) existing.replaceWith(node);
@@ -113,8 +129,13 @@ module TnextPromptQueueBrowser
           node.open = view.open;
           const knownIds = rows().map(id);
           view.selected = view.selected.filter(value => knownIds.includes(value));
+          view.expanded = Object.fromEntries(knownIds.map((entryId, index) =>
+            [entryId, view.expanded?.[entryId] ?? (index === 0 || Boolean(view.edits[entryId]))]));
+          const tools = node.querySelector("[data-queue-tools]");
+          if (tools) tools.open = Boolean(view.tools);
           for (const entry of rows()) {
             const entryId = id(entry);
+            entry.querySelector("[data-queue-row]").open = view.expanded[entryId];
             const select = entry.querySelector("[data-queue-select]");
             if (select) select.checked = view.selected.includes(entryId);
             const edit = view.edits[entryId];
@@ -149,6 +170,12 @@ module TnextPromptQueueBrowser
         if (!target.contains(detail)) return;
         if (detail.matches("[data-task-queue]")) {
           view.open = detail.open;
+          store("view", view);
+        } else if (detail.matches("[data-queue-tools]")) {
+          view.tools = detail.open;
+          store("view", view);
+        } else if (detail.matches("[data-queue-row]")) {
+          view.expanded[id(row(detail))] = detail.open;
           store("view", view);
         } else if (detail.matches("[data-queue-edit]")) {
           saveEdit(detail);
