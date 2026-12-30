@@ -65,7 +65,7 @@ async function sample(browser, host, width) {
     assert.equal(await cards.count(), 60);
     const search = page.locator("#filter");
     await search.fill("Beacon");
-    await results.getByText("0 agents in 0 projects · 1 empty match “Beacon”", { exact: true }).waitFor();
+    await results.getByText("0 agents and 1 project match “Beacon”", { exact: true }).waitFor();
     await cards.first().locator(".catalog-project-link").focus();
     await page.keyboard.press("Tab");
     assert.equal(await page.locator(":focus").getAttribute("aria-label"), "New agent for Beacon");
@@ -73,7 +73,7 @@ async function sample(browser, host, width) {
     await page.waitForURL("**#project/fixture-01/agent/new");
     await page.goto(host.base + "/ui#agents");
     await search.fill("Export review");
-    await results.getByText("1 agent in 1 project match “Export review”", { exact: true }).waitFor();
+    await results.getByText("1 agent and 1 project match “Export review”", { exact: true }).waitFor();
     await search.fill("no-such-project");
     await page.getByText("No matches", { exact: true }).waitFor();
     assert.equal(await cards.count(), 0);

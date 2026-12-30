@@ -65,7 +65,7 @@ async function checkCatalog(page, sample, expected) {
   await measure(sample, list, expected, true);
 
   await filter.fill("Fixture project");
-  await page.getByText("0 agents in 0 projects · 1 empty match “Fixture project”", { exact: true }).waitFor();
+  await page.getByText("0 agents and 1 project match “Fixture project”", { exact: true }).waitFor();
   assert.deepEqual(await rows.allTextContents(), names.slice(1));
   sample.actions.push("search");
   await filter.fill("");
