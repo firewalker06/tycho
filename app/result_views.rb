@@ -462,6 +462,8 @@ class TnextResultViews
   end
 
   def attachment_target(item)
+    return ["outside", item["id"]] if item["outside_workspace"]
+
     case item["type"]
     when "link"
       url = TnextResultHTML.external_url(item["url"])
