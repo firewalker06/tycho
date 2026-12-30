@@ -52,7 +52,16 @@ items = [
     "path" => nil, "description" => nil, "mime_type" => nil }
 ]
 summary = "Collected the attachment examples."
-if initial && prompt.include?("outside workspace")
+if initial && prompt.include?("workspace eligibility")
+  items = [
+    file("Excluded image", "tmp/example.png", "image/png"),
+    file("Missing image", "missing.png", "image/png"),
+    file("Allowed image", "previews/tycho/example.png", "image/png"),
+    file(".ssh/private.png", ".ssh/private.png", "image/png")
+  ]
+  items.last["description"] = items.last["path"]
+  summary = "Completed the image check."
+elsif initial && prompt.include?("outside workspace")
   items = [
     file("Wide preview", "../outside/wide.png", "image/png"),
     file("Phone preview", "../outside/phone.png", "image/png")

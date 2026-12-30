@@ -137,9 +137,9 @@ class TnextAttachments
              when "file"
                path = item["path"]
                candidate = expanded_path(path, workspace, network: :network)
-               return outside_workspace(record, item, path) if candidate == :network
+               return unavailable_file(record, item, path, outside: true) if candidate == :network
                return nil if candidate == File.expand_path(workspace)
-               return outside_workspace(record, item, candidate) if candidate && !relative_path(candidate, workspace)
+               return unavailable_file(record, item, candidate, outside: true) if candidate && !relative_path(candidate, workspace)
 
                candidate
              end
@@ -159,7 +159,11 @@ class TnextAttachments
     }
     return entry.merge("url" => target, "format" => "link") if type == "link"
 
-    entry.merge(workspace_file(target)).merge("path" => target, "blob_path" => "/attachments/#{id}/blob")
+    entry["path"] = target
+    size = file_size(entry, workspace)
+    return unavailable_file(record, item, target).merge("removed" => removed) unless size
+
+    entry.merge(workspace_file(target)).merge("size_bytes" => size, "blob_path" => "/attachments/#{id}/blob")
   end
 
   def detail(item, workspace, record = nil)
@@ -220,7 +224,7 @@ class TnextAttachments
 
   def add_file_sizes(items, workspace)
     items.each do |item|
-      item["size_bytes"] = file_size(item, workspace) if item["type"] == "file" && !item["outside_workspace"]
+      item["size_bytes"] ||= file_size(item, workspace) if item["type"] == "file" && item["path"]
     end
   end
 
@@ -303,12 +307,14 @@ class TnextAttachments
 
   private
 
-  def outside_workspace(record, item, candidate)
+  def unavailable_file(record, item, candidate, outside: false)
     # The prefix keeps display-only entries out of attachment resource routes.
     digest = Digest::SHA256.hexdigest(JSON.generate([record["key"], candidate]))[0, 32]
     title = item["title"].to_s.strip
     title = "Result file" if title.empty? || title.match?(%r{[/\\:%\x00-\x1f\x7f]})
-    { "type" => "file", "title" => title, "id" => "outside-#{digest}", "outside_workspace" => true }
+    prefix = outside ? "outside" : "unavailable"
+    flag = outside ? "outside_workspace" : "unavailable"
+    { "type" => "file", "title" => title, "id" => "#{prefix}-#{digest}", flag => true }
   end
 
   def inquiry_attachment_id(key, entry_id, index)
@@ -409,6 +415,10 @@ class TnextAttachments
     # Delegated reports can already contain the display-only entry.
     if item["outside_workspace"] && item["id"].to_s.match?(/\Aoutside-[0-9a-f]{32}\z/)
       return item.slice("type", "title", "id", "outside_workspace")
+    end
+
+    if item["unavailable"] && item["id"].to_s.match?(/\Aunavailable-[0-9a-f]{32}\z/)
+      return item.slice("type", "title", "id", "unavailable")
     end
 
     # Keep legacy labels in run history. Only the registry assigns IDs and owners.
