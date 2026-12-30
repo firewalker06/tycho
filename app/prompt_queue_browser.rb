@@ -44,7 +44,8 @@ module TnextPromptQueueBrowser
         const panel = fullQueue();
         if (!key || !panel) return;
         view.open = panel.open;
-        view.tools = Boolean(panel.querySelector("[data-queue-tools]")?.open);
+        const tools = panel.querySelector("[data-queue-tools]");
+        if (tools) view.tools = tools.open;
         view.expanded = Object.fromEntries(rows().map(entry =>
           [id(entry), entry.querySelector("[data-queue-row]").open]));
         store("view", view);
