@@ -118,10 +118,16 @@ class DelegatedQueueDispatch
   def wait_recovery(scenario)
     @parent.merge!("phase" => "running", "current_run_id" => SecureRandom.uuid, "run_count" => 1,
                    "session_id" => "fixture")
-    @parent["queue_hold"] = true if scenario == :previous_pause
+    @parent["queue_hold"] = true if [:previous_pause, :legacy_previous_pause].include?(scenario)
+    if scenario == :legacy
+      input = { "id" => SecureRandom.uuid, "source" => "user", "accepted_queued" => false, "state" => "in_progress",
+                "read_at" => Time.now.utc.iso8601(6), "run_id" => @parent.fetch("current_run_id") }
+      @parent["queue_entries"] = [input]
+      @parent["run_queue_id"] = input["id"]
+    end
     @runs.send(:record_wait_incident, @parent, {})
     @runs.send(:settle_wait_incident, @parent, false)
-    recovery = @parent.fetch("queue_entries").first
+    recovery = @parent.fetch("queue_entries").last
     @recovery_time = Time.iso8601(recovery.fetch("not_before"))
     7.times { |index| finish(child("report-#{index}")) }
     current = @state.read("agent", @parent.fetch("key"))
@@ -147,13 +153,13 @@ class DelegatedQueueDispatch
     end
     result = scenario == :failure ? "failed" : "success"
     @runs.send(:finish, current, result, "Recovery finished")
-    if [:legacy, :uncertain].include?(scenario)
+    if [:legacy, :legacy_previous_pause, :uncertain].include?(scenario)
       current["queue_hold"] = true
       current.delete("queue_hold_reason")
       current.delete("history") if scenario == :uncertain
       @state.save_agent(current)
     end
-    if [:new_pause, :failure, :ownership, :uncertain, :previous_pause].include?(scenario)
+    if [:new_pause, :failure, :ownership, :uncertain, :previous_pause, :legacy_previous_pause].include?(scenario)
       current = tick
       equal(1, @launched.size)
       equal(true, current.fetch("queue_hold"))
@@ -195,7 +201,7 @@ end
 
 Dir.mktmpdir { |root| DelegatedQueueDispatch.new(root).around_completion }
 Dir.mktmpdir { |root| DelegatedQueueDispatch.new(root).pending_peer }
-%i[automatic selected legacy new_pause previous_pause failure ownership uncertain].each do |scenario|
+%i[automatic selected legacy new_pause previous_pause legacy_previous_pause failure ownership uncertain].each do |scenario|
   Dir.mktmpdir { |root| DelegatedQueueDispatch.new(root).wait_recovery(scenario) }
 end
 %i[archive inquiry takeover].each { |state| Dir.mktmpdir { |root| DelegatedQueueDispatch.new(root).protected_parent(state) } }

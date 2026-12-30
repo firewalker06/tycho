@@ -295,8 +295,8 @@ module TnextPromptQueue
     end
   end
 
-  # Before holds had an owner, an initial run or a direct user Send gives
-  # us a known unpaused starting point. Require the uninterrupted recovery
+  # Before holds had an owner, only a direct user Send gives us proof
+  # that automatic processing was enabled. Require the uninterrupted recovery
   # immediately after it. Later runs or missing records need operator review.
   def legacy_recovered_hold?(record)
     return false unless record["queue_hold"] && !record["queue_hold_reason"] && record["result"] == "success"
@@ -312,8 +312,6 @@ module TnextPromptQueue
 
     return false if record["queue_only_ids"] || record["pending_inquiry_answer_id"] ||
                     queue_entries(record).any? { |item| item.dig("disposition", "outcome") == "needs_input" }
-
-    return true if incident["run_count"] == 1 && !incident["run_queue_id"] && record["run_count"] == 2
 
     input = queue_entries(record).find { |item| item["id"] == incident["run_queue_id"] }
     input && input["source"] == "user" && input["accepted_queued"] == false && input["run_id"] == incident["current_run_id"]
