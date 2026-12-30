@@ -159,11 +159,12 @@ class TnextAttachments
     }
     return entry.merge("url" => target, "format" => "link") if type == "link"
 
+    entry.merge!(workspace_file(target))
     entry["path"] = target
-    size = file_size(entry, workspace)
+    size = result_file_size(entry, workspace)
     return unavailable_file(record, item, target).merge("removed" => removed) unless size
 
-    entry.merge(workspace_file(target)).merge("size_bytes" => size, "blob_path" => "/attachments/#{id}/blob")
+    entry.merge("size_bytes" => size, "blob_path" => "/attachments/#{id}/blob")
   end
 
   def detail(item, workspace, record = nil)
@@ -307,11 +308,21 @@ class TnextAttachments
 
   private
 
+  # Apply the reader's access and secret checks without loading a whole download.
+  def result_file_size(item, workspace)
+    limit = item["format"] == "html" ? HTML_LIMIT : PREVIEW_LIMIT
+    relative = relative_path(item["path"], workspace)
+    TnextWorkspaceFiles.new(workspace).attachment(relative, limit, true).last
+  rescue TnextWorkspaceFiles::Error, SystemCallError, IOError
+    nil
+  end
+
   def unavailable_file(record, item, candidate, outside: false)
     # The prefix keeps display-only entries out of attachment resource routes.
     digest = Digest::SHA256.hexdigest(JSON.generate([record["key"], candidate]))[0, 32]
     title = item["title"].to_s.strip
     title = "Result file" if title.empty? || title.match?(%r{[/\\:%\x00-\x1f\x7f]})
+    title = "Result file" if !outside && title.downcase.include?(File.basename(candidate).downcase)
     prefix = outside ? "outside" : "unavailable"
     flag = outside ? "outside_workspace" : "unavailable"
     { "type" => "file", "title" => title, "id" => "#{prefix}-#{digest}", flag => true }

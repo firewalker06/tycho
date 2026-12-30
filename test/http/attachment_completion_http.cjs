@@ -28,11 +28,13 @@ assert(["--reference", "--ruby", "--binary"].includes(target) && source);
       }
       vm.write("tmp/example.png", png);
       vm.write(".ssh/private.png", png);
+      vm.write(".env", "fixture");
+      vm.write("restricted.txt", "password=synthetic-fixture-value");
       vm.write("previews/tycho/example.png", png);
       const imageKey = await vm.create("Image eligibility", { prompt: "Collect the attachment examples. Check workspace eligibility." });
-      const images = await vm.completed(imageKey, 1, 4);
+      const images = await vm.completed(imageKey, 1, 6);
       const rejected = images.attachments.filter(item => item.unavailable);
-      assert.deepEqual(rejected.map(item => item.title), ["Excluded image", "Missing image", "Result file"]);
+      assert.deepEqual(rejected.map(item => item.title), ["Excluded image", "Missing image", "Restricted text", "Result file", "Result file"]);
       for (const item of rejected) {
         assert(!item.path && !item.blob_path && !item.description);
         assert.equal((await vm.request("/attachments/" + item.id + "/blob")).status, 404);
@@ -48,16 +50,27 @@ assert(["--reference", "--ruby", "--binary"].includes(target) && source);
         if (run === 2) {
           await vm.request("/agents/" + imageKey + "/messages", { method: "POST",
             data: { prompt: "Collect the later attachment.", start: true, client_request_id: randomUUID() } });
-          await vm.completed(imageKey, 2, 5);
+          await vm.completed(imageKey, 2, 7);
         }
         const metadata = (await vm.json(history)).run_summaries.find(row => row.metadata.summary_id === summary).metadata;
-        assert.doesNotMatch(JSON.stringify(metadata), /tmp\/example|missing\.png|\.ssh/);
+        assert.doesNotMatch(JSON.stringify(metadata), /tmp\/example|missing\.png|\.ssh|\.env/);
         const fragment = await (await vm.request(route)).text();
         const html = fragment.split('id="task-summary"')[1].split('class="agent-summary-actions"')[0];
-        assert.equal(html.split("(unavailable)").length - 1, 3);
+        assert.equal(html.split("(unavailable)").length - 1, 5);
+        assert.doesNotMatch(html, /\.env|\.ssh|restricted\.txt|synthetic-fixture-value/);
         assert(html.includes("Tycho excludes folders") && html.includes("previews/tycho/"));
         assert(html.includes('data-attachment-download="' + allowed.id + '"'));
         for (const item of rejected) assert(!html.includes(item.id));
+      }
+      if (process.platform !== "win32" && process.getuid() !== 0) {
+        const pathName = path.join(vm.workspace, "previews/tycho/example.png");
+        fs.chmodSync(pathName, 0);
+        try {
+          assert.equal((await vm.request(allowed.blob_path)).status, 404);
+          assert(!(await (await vm.request(route)).text()).includes(allowed.id));
+        } finally {
+          fs.chmodSync(pathName, 0o600);
+        }
       }
       vm.write("missing.png", png);
       assert((await (await vm.request(route)).text()).includes("Preview Missing image"));

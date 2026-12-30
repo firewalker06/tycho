@@ -57,6 +57,8 @@ if initial && prompt.include?("workspace eligibility")
     file("Excluded image", "tmp/example.png", "image/png"),
     file("Missing image", "missing.png", "image/png"),
     file("Allowed image", "previews/tycho/example.png", "image/png"),
+    file("Restricted text", "restricted.txt", "text/plain"),
+    file("Copy of .env", ".env", "text/plain"),
     file(".ssh/private.png", ".ssh/private.png", "image/png")
   ]
   items.last["description"] = items.last["path"]
