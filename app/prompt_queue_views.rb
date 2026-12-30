@@ -14,25 +14,23 @@ module TnextPromptQueueViews
     interrupted = processing["interrupted"] && !queue["blocked_by_inquiry"]
     paused = processing["state"] == "stopped"
     notice = paused ? "Queue paused." : processing["message"]
-    reasons = [queue["pause_reason"], (processing["message"] if paused && !interrupted)].compact.uniq
-    summary_reason = reasons.delete(processing["message"]) if paused && !interrupted && processing["message"] != notice
-    recovery = if !@agent["running"] && batch
-                 queue_recovery_controls(queue, failure, batch, interrupted)
-               else
-                 queue_selection(queue) unless @agent["running"]
-               end
+    reasons = [queue["pause_reason"], (processing["message"] if paused && !interrupted)].select { |reason| present?(reason) }.uniq
+    summary_reason = reasons.delete(processing["message"]) if paused && !interrupted
+    recovery = queue_recovery_controls(queue, failure, batch, interrupted) if !@agent["running"] && batch
     <<~HTML
       <details data-task-queue data-revision="#{queue["revision"]}" data-batch="#{escape(batch && batch["batch_id"])}" data-blocked-by-inquiry="#{queue['blocked_by_inquiry']}">
-        <summary class="conversation-disclosure" id="queue-summary" aria-label="Queued messages">
-          <strong>#{entries.length} queued</strong>
-          <span class="conversation-status">#{escape(notice)}</span>
+        <summary class="conversation-disclosure" id="queue-summary" aria-label="Queued messages" aria-describedby="queue-count queue-state">
+          <strong id="queue-count">#{entries.length} queued</strong>
+          <span id="queue-state" class="conversation-status" #{'role="alert"' if failure && notice == failure["message"]}>#{escape(notice)}</span>
           #{queue_time(processing["not_before"])}
           #{%(<span class="queue-summary-reason">#{escape(summary_reason)}</span>) if summary_reason}
         </summary>
         <div class="task-queue-body">
-          #{reasons.reject { |reason| reason == notice }.map { |reason| "<p>#{escape(reason)}</p>" }.join}
+          #{reasons.map { |reason| %(<p class="queue-reason">#{escape(reason)}</p>) }.join}
+          #{%(<div class="queue-resume"><button id="queue-resume" type="button" data-queue-operation="resume">Resume queue</button></div>) if queue["can_resume"] && !@agent["running"]}
           #{recovery}
           <ol class="task-queue-list" id="queue-entries" tabindex="0" aria-label="Queue entries">#{entries.map { |entry| queue_entry(entry) }.join}</ol>
+          #{queue_selection unless batch || @agent["running"]}
         </div>
       </details>
     HTML
@@ -40,7 +38,7 @@ module TnextPromptQueueViews
 
   def queue_recovery_controls(queue, failure, batch, interrupted)
     waiting = queue["blocked_by_inquiry"] ? "disabled" : ""
-    error = failure ? %(<p role="alert">#{escape(failure["message"])}</p>) : ""
+    error = failure && failure["message"] != queue["processing"]["message"] ? %(<p role="alert">#{escape(failure["message"])}</p>) : ""
     if interrupted
       ids = batch["unresolved_entry_ids"]
       label = ids.length == queue["entries"].length ? "Process all" : "Process batch"
@@ -56,16 +54,18 @@ module TnextPromptQueueViews
     %(#{error}<div class="task-queue-actions">#{process}#{discard}</div>)
   end
 
-  def queue_selection(queue)
+  def queue_selection
     <<~HTML
-      <div class="task-queue-actions" data-queue-selection>
-        <label><input id="queue-select-all" type="checkbox" aria-label="Select all"> Select all <small aria-live="polite" data-queue-count>0 selected</small></label>
-        #{%(<button id="queue-resume" type="button" data-queue-operation="resume">Resume queue</button>) if queue["can_resume"]}
-        <button id="queue-process-selected" type="button" data-queue-operation="process-selected" disabled>Process selected</button>
-        <button id="queue-remove-selected" type="button" data-queue-operation="remove-selected" disabled>Remove selected</button>
-        <button id="queue-process-all" type="button" data-queue-operation="process-all" disabled>Process all</button>
-        <button id="queue-remove-all" type="button" data-queue-operation="remove-all" disabled>Remove all</button>
-      </div>
+      <details data-queue-tools>
+        <summary class="conversation-disclosure" id="queue-tools">Select and process entries</summary>
+        <div class="task-queue-actions" data-queue-selection>
+          <label><input id="queue-select-all" type="checkbox" aria-label="Select all"> Select all <small aria-live="polite" data-queue-count>0 selected</small></label>
+          <button id="queue-process-selected" type="button" data-queue-operation="process-selected" disabled>Process selected</button>
+          <button id="queue-remove-selected" type="button" data-queue-operation="remove-selected" disabled>Remove selected</button>
+          <button id="queue-process-all" type="button" data-queue-operation="process-all" disabled>Process all</button>
+          <button id="queue-remove-all" type="button" data-queue-operation="remove-all" disabled>Remove all</button>
+        </div>
+      </details>
     HTML
   end
 
@@ -78,14 +78,8 @@ module TnextPromptQueueViews
   def queue_entry(entry)
     id = escape(entry["id"])
     state = entry["state"].tr("_", " ")
-    source = case entry["source"]
-             when "schedule" then "Schedule #{entry["source_key"]}"
-             when "delegation_callback" then "Delegated reply"
-             when "sleep_circuit_breaker_recovery" then "Circuit-breaker recovery"
-             else "User message"
-             end
     editable = entry["state"] == "queued" && !entry["protected"] && entry["source"] != "sleep_circuit_breaker_recovery"
-    selection = if entry["state"] == "queued" && !@agent["running"]
+    selection = if entry["state"] == "queued" && !@agent["running"] && !@agent["prompt_queue"]["queue_work"]
                   %(<label><input id="queue-select-#{id}" type="checkbox" data-queue-select> Select entry #{entry["position"]}</label>)
                 end
     controls = if editable
@@ -109,10 +103,17 @@ module TnextPromptQueueViews
       <li data-queue-entry="#{id}" data-version="#{escape(entry["updated_at"])}"
           data-protected="#{entry["protected"] == true}">
         #{selection}
-        <p class="task-queue-prompt">#{escape(queue_display_prompt(entry))}</p>
-        <small class="conversation-status">#{escape(source)} · #{escape(state)}#{entry["protected"] ? " · Protected" : ""}</small>
+        <details data-queue-row>
+          <summary class="conversation-disclosure" id="queue-row-#{id}">
+            <span class="queue-position" aria-hidden="true">#{entry["position"]}.</span>
+            <span class="task-queue-prompt">#{escape(queue_display_prompt(entry))}</span>
+            #{%(<small>#{escape(state)}</small>) unless entry["state"] == "queued"}
+          </summary>
+          #{%(<p>Protected delegated report</p>) if entry["protected"]}
+          #{%(<p>Schedule #{escape(entry["source_key"])}</p>) if entry["source"] == "schedule"}
+          #{%(<div class="task-queue-actions queue-row-actions">#{controls}</div>) if controls}
+        </details>
         #{entry["not_before"] ? %(<p class="task-queue-time">Eligible #{queue_time(entry["not_before"])}</p>) : ""}
-        <div class="task-queue-actions">#{controls}</div>
       </li>
     HTML
   end
