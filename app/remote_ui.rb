@@ -943,6 +943,7 @@ class TnextUI
           const changedProject = key && projects.some(project => project.key === key) !==
             data.projects.some(project => project.key === key);
           projects = data.projects;
+          switcher.update(app.dataset.view === "empty" ? null : projects);
           if (Number.isSafeInteger(data.hidden_count)) shell.setHiddenCount(data.hidden_count);
           tasks?.setProjects(projects.filter(project => !project.server_status || project.server_status === "online"));
           if (changedProject || (gainedProjects && app.dataset.view === "empty")) render();

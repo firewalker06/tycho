@@ -119,7 +119,7 @@ module TnextPromptQueueBatches
 
   def begin_input_with_queue(record, input)
     batch = input_queue_batch(record, input)
-    record["queue_hold"] = false unless record["queue_only_ids"]
+    release_queue_hold(record) unless record["queue_only_ids"]
     if batch
       begin_batch_turn(record, batch, input)
     else
@@ -184,6 +184,7 @@ module TnextPromptQueueBatches
   end
 
   def finish_queue_turn(record, result)
+    selected = record["queue_only_ids"]
     entry = current_queue_entry(record)
     batch = run_queue_batch(record, entry)
     if !batch && entry && entry["source"] != "inquiry_answer" && !entry["read_at"] && !TnextPromptQueue::SETTLED_QUEUE_STATES.include?(entry["state"])
@@ -212,7 +213,28 @@ module TnextPromptQueueBatches
       end
       bump_queue_revision(record)
     end
-    record["queue_hold"] = true if !successful && !record["queue_only_ids"]
+    finish_queue_hold(record, successful, result, selected)
+  end
+
+  def finish_queue_hold(record, successful, result, selected)
+    recovery = record["run_wait_recovery"]
+    if recovery && record["queue_hold_incident"] && record["queue_hold_incident"] == recovery["incident_id"]
+      if recovery["ownership_generation"] != record.dig("delegation_edge", "ownership_generation")
+        hold_queue(record, "Agent ownership changed during recovery")
+      elsif successful
+        release_queue_hold(record)
+      else
+        hold_queue(record, "Automatic recovery ended with status #{result}")
+      end
+    elsif !successful && !selected
+      if record["queue_hold"]
+        record["queue_hold_reason"] ||= "The queue was already paused"
+      else
+        incident = recovery_entry(record) if result == "stopped"
+        reason = incident ? "Waiting for automatic recovery" : "The last run ended with status #{result}"
+        hold_queue(record, reason, incident && incident["source_key"])
+      end
+    end
   end
 
   def run_queue_batch(record, entry)

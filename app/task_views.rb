@@ -126,11 +126,11 @@ module TnextTaskViews
                   </div>
                 </div>
                 <section id="task-review-context" aria-label="Pull request context" hidden></section>
-                <section id="task-skill-picker" aria-label="Skills picker" hidden>
-                  <input id="task-skill-filter" type="search" aria-label="Filter skills" aria-controls="task-skill-options" autocomplete="off" hidden>
+                <section id="task-skill-picker" aria-label="Skills picker" class="composer-popover" popover="manual">
                   <p id="task-skill-status" role="status"></p>
                   <div id="task-skill-options" role="listbox" aria-label="Skills"></div>
                 </section>
+                <section id="task-linked-picker" class="composer-popover agent-linked-actions" popover="auto" aria-label="Linked agents"></section>
                 <details id="task-upload-list-group" class="pending-attachments" open hidden>
                   <summary class="pending-attachment-header">
                     <strong>Ready to attach</strong><span id="task-upload-count"></span>
@@ -138,6 +138,7 @@ module TnextTaskViews
                   </summary>
                   <ul id="task-upload-list" aria-label="Attached files"></ul>
                 </details>
+                <button id="task-discard-draft" type="button" hidden>Discard draft</button>
                 <ul id="task-upload-status" aria-label="Upload status" aria-live="polite"></ul>
                 <div class="task-queue-actions" data-action-strip role="group" aria-label="Prompt actions">
                   <input id="task-upload-input" type="file" multiple hidden>
@@ -146,14 +147,11 @@ module TnextTaskViews
                   </button>
                   <div id="task-editor-attachments" hidden></div>
                   <template id="task-composer-attachment-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m20 11-8 8a5 5 0 0 1-7-7l9-9a3 3 0 0 1 5 5l-9 9a1.5 1.5 0 0 1-2-2l8-8"></path></svg></template>
+                  <button id="task-linked-agents" type="button" title="Show linked agents" aria-label="Show linked agents" aria-expanded="false" aria-controls="task-linked-picker" popovertarget="task-linked-picker" hidden>
+                    #{TnextAttachmentViews.icon("link")}<span data-link-count aria-hidden="true"></span>
+                  </button>
                   <button id="task-skill-button" type="button" title="Insert skill" aria-expanded="false" aria-controls="task-skill-picker">
                     <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"></rect><path d="m8 16 8-8"></path></svg><span class="sr-only">Insert skill</span>
-                  </button>
-                  <button id="task-linked-agents" type="button" title="Show linked agents" aria-controls="agent-linked-agents" hidden>
-                    #{TnextAttachmentViews.icon("link")}<span class="sr-only">Show linked agents</span>
-                  </button>
-                  <button id="task-discard-draft" type="button" title="Discard draft" hidden>
-                    <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18m-2 0-1 14H6L5 6m4 0V3h6v3m-5 4v6m4-6v6"></path></svg><span class="sr-only">Discard draft</span>
                   </button>
                   <span id="task-running-indicator" aria-label="Agent running" title="Agent running" hidden>
                     <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a1 1 0 0 1-10 0 1 1 0 0 0-10 0 M7 20.7a1 1 0 1 1 5-8.7 1 1 0 1 0 5-8.6 M7 3.3a1 1 0 1 1 5 8.6 1 1 0 1 0 5 8.6"></path><circle cx="12" cy="12" r="10"></circle></svg>
@@ -214,18 +212,28 @@ module TnextTaskViews
     .task-composer-input { display: grid; position: relative; min-height: 0; }
     #task-composer .task-composer-input textarea { display: block; min-height: 92px; padding: 10px 54px 10px 12px; resize: none; }
     .task-composer-field-actions { position: absolute; inset: 3px 5px auto auto; display: grid; grid-template-rows: repeat(2, 42px); color: var(--muted); }
-    #task-composer > [aria-label="Prompt actions"] { justify-content: space-between; }
+    #task-composer > [aria-label="Prompt actions"] { justify-content: flex-start; }
     #task-composer button[type=submit] { margin-left: auto; }
+    #task-linked-agents { position: relative; }
+    .composer-popover { position: fixed; inset: auto; margin: 0; overflow: auto; overscroll-behavior: contain;
+      padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--ink);
+      box-shadow: 0 12px 28px rgb(0 0 0 / 32%); }
+    #task-linked-picker { padding: 10px 12px; border-color: color-mix(in srgb, var(--accent) 46%, var(--border));
+      background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
+    #task-linked-agents [data-link-count] { position: absolute; inset: 0 0 auto auto; background: var(--accent); color: var(--canvas);
+      border-radius: 9px; min-width: 16px; font-size: 10px; }
+    #task-discard-draft { justify-self: start; }
+    #task-agent-view:has(#task-composer:not([hidden])) [data-conversation-links] { display: none; }
     #task-running-indicator { display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; margin-left: auto; color: var(--accent); }
     #task-running-indicator .icon { width: 17px; height: 17px; animation: task-running-spin .9s linear infinite; }
     #task-running-indicator:not([hidden]) + #task-send-prompt { margin-left: 0; }
     @keyframes task-running-spin { to { transform: rotate(360deg); } }
     @media (prefers-reduced-motion: reduce) { #task-running-indicator .icon { animation: none; } }
     #task-composer #task-send-prompt { min-height: 44px; font-weight: 600; }
-    #task-composer :is(#task-upload, #task-speech, #task-skill-button, #task-linked-agents, #task-editor-open, #task-discard-draft) {
+    #task-composer :is(#task-upload, #task-speech, #task-skill-button, #task-linked-agents, #task-editor-open) {
       display: grid; place-items: center; width: 38px; min-width: 38px; min-height: 42px; padding: 0; border-color: transparent; background: transparent;
     }
-    #task-composer :is(#task-upload, #task-speech, #task-skill-button, #task-linked-agents, #task-editor-open, #task-discard-draft) .icon { width: 20px; height: 20px; margin: 0; }
+    #task-composer :is(#task-upload, #task-speech, #task-skill-button, #task-linked-agents, #task-editor-open) .icon { width: 20px; height: 20px; margin: 0; }
     #task-composer :is(#task-editor-open, #task-speech) .icon { width: 18px; height: 18px; }
     #task-speech { grid-row: 2; }
     .task-editor-vertical { display: none; }
@@ -292,6 +300,7 @@ module TnextTaskViews
     .conversation-status { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 400; color: var(--muted); }
     .conversation-status::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
     .conversation-status[data-connected="false"]::before { background: transparent; border: 1px solid currentColor; }
+    .queue-summary-reason { flex-basis: 100%; order: 1; color: var(--muted); font-size: 13px; font-weight: 400; }
     #task-queue-panel { margin-block: 8px; }
     [data-task-queue] { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); font-size: 14px; }
     [data-task-queue] time, [data-queue-count] { color: var(--muted); font-size: 13px; font-weight: 400; }
@@ -1036,6 +1045,8 @@ module TnextTaskViews
           speech.route();
           if (discardConfirmation.open) discardConfirmation.close("cancel");
           if (editorKey) closeEditor(false);
+          linkedPicker.hidePopover();
+          if (oldKey !== selected?.key) linkedPicker.replaceChildren();
           skills.close(false, false);
           restoreControls = null;
           current = next;
@@ -1515,12 +1526,53 @@ module TnextTaskViews
           if (restoreFocus && !composer.hidden) focusPrompt(selection);
         }
 
-        linkedAgents.addEventListener("click", () => {
-          const links = byId("agent-linked-agents");
-          if (!links) return;
-          links.open = true;
-          links.querySelector("summary").focus();
-        });
+        const linkedPicker = byId("task-linked-picker");
+        const skillPicker = byId("task-skill-picker");
+        for (const panel of [linkedPicker, skillPicker]) {
+          const button = panel === linkedPicker ? linkedAgents : byId("task-skill-button");
+          const position = () => {
+            if (!panel.matches(":popover-open")) return;
+            const viewport = window.visualViewport;
+            const left = (viewport?.offsetLeft || 0) + 8;
+            const top = Math.max((viewport?.offsetTop || 0) + 8, editor.open ? 8 :
+              (document.querySelector(".header-row")?.getBoundingClientRect().bottom || 0) + 8);
+            const right = left + (viewport?.width || innerWidth) - 16;
+            const bottom = (viewport?.offsetTop || 0) + (viewport?.height || innerHeight) - 8;
+            const anchor = button.getBoundingClientRect();
+            const queueStatus = panel === linkedPicker && !editor.open &&
+              byId("queue-summary")?.querySelector(".conversation-status");
+            const statusBottom = queueStatus && queueStatus.getBoundingClientRect().bottom;
+            const limit = statusBottom > top && anchor.top - statusBottom >= 100 ? statusBottom + 4 : top;
+            const above = Math.max(0, anchor.top - limit - 8);
+            const below = Math.max(0, bottom - anchor.bottom - 8);
+            const up = above >= Math.min(180, below);
+            panel.style.width = Math.min(panel === linkedPicker ? 360 : 320, right - left, composer.clientWidth - (innerWidth < 900 ? 12 : 0)) + "px";
+            panel.style.maxHeight = Math.min(innerWidth < 900 ? 520 : 340, up ? above : below) + "px";
+            panel.style.left = Math.max(left, Math.min(anchor.left, right - panel.offsetWidth)) + "px";
+            panel.style.top = Math.max(top, up ? anchor.top - panel.offsetHeight - 8 : anchor.bottom + 8) + "px";
+          };
+          const observer = new ResizeObserver(position);
+          for (const node of [panel, composer, button]) observer.observe(node);
+          panel.addEventListener("toggle", position);
+          document.addEventListener("scroll", position, true);
+          window.visualViewport?.addEventListener("resize", position);
+          window.visualViewport?.addEventListener("scroll", position);
+          panel.addEventListener("beforetoggle", event => {
+            const open = event.newState === "open";
+            if (panel === linkedPicker) linkedAgents.setAttribute("aria-expanded", String(open));
+            if (!open) return;
+            if (panel === linkedPicker) skills.close();
+            else linkedPicker.hidePopover();
+            const files = editorAttachments.querySelector("details[open]");
+            if (files) files.open = false;
+          });
+        }
+        editorAttachments.addEventListener("toggle", event => {
+          if (event.target.open) {
+            skills.close();
+            linkedPicker.hidePopover();
+          }
+        }, true);
         editorOpen.addEventListener("click", () => editorKey ? closeEditor() : openEditor());
         byId("task-editor-close").addEventListener("click", () => closeEditor());
         editor.addEventListener("cancel", event => {
@@ -1562,9 +1614,9 @@ module TnextTaskViews
           if (!restoreControls) return;
           const { focus, skills: openSkills } = restoreControls;
           restoreControls = null;
-          if (typeof openSkills === "string") skills.restore(openSkills, focus === "task-skill-filter");
+          if (typeof openSkills === "string") skills.restore(openSkills, focus === "task-skill-button");
           const control = focus && byId(focus);
-          if (control && composer.contains(control) && control !== turnPrompt && control !== byId("task-skill-filter") &&
+          if (control && composer.contains(control) && control !== turnPrompt &&
               !control.disabled && control.getClientRects().length) control.focus({ preventScroll: true });
           if (control === turnPrompt) focusPrompt();
         }
@@ -1858,13 +1910,6 @@ module TnextTaskViews
           stop.textContent = stopping ? "Stopping…" : "Stop";
           stop.disabled = disabled || stopping;
           composer.hidden = !agent || readOnly || agent.recovery === "true" || inquiries.blocksComposer();
-          const resources = byId("task-dock-resources");
-          if (composer.hidden) {
-            const dock = byId("task-agent-dock");
-            if (resources.parentElement !== dock) dock.insertBefore(resources, byId("task-agent-resource-panel"));
-          } else if (resources.parentElement !== send.parentElement) {
-            byId("task-running-indicator").before(resources);
-          }
           if (composer.hidden && editorKey) closeEditor(false);
           send.disabled = disabled || checkingDraft || Boolean(files?.restoring);
           stagedFiles.render(checkingDraft ? undefined : key, send.disabled, submission, files?.id);
@@ -1877,7 +1922,8 @@ module TnextTaskViews
           if (missingFilesStatus.textContent !== warning) missingFilesStatus.textContent = warning;
           skills.controls(disabled || composer.hidden);
           speech.controls(!disabled && !composer.hidden && !["blocked", "awaiting-input"].includes(agent?.status));
-          linkedAgents.hidden = !byId("agent-linked-agents");
+          linkedAgents.hidden = !linkedPicker.childElementCount;
+          if (composer.hidden || linkedAgents.hidden || linkedAgents.disabled) linkedPicker.hidePopover();
           byId("task-running-indicator").hidden = !running;
           send.textContent = running ? "Queue" : "Send prompt";
           turnPrompt.placeholder = running ? "Queue another prompt" : "Send a prompt";
@@ -2295,6 +2341,11 @@ module TnextTaskViews
               if (!standalone && wasRunning && source.dataset.running === "false") {
                 restoreReadingPosition = conversation.holdReadingPosition();
               }
+              const links = source.querySelector("[data-linked-rows]");
+              if (links) {
+                refreshChildren(linkedPicker, links);
+                linkedAgents.querySelector("[data-link-count]").textContent = links.dataset.current;
+              } else linkedPicker.replaceChildren();
               const queueNode = source.querySelector("[data-task-queue]");
               queueNode?.remove();
               const inquiry = panelPayload("conversation")?.body.querySelector("[data-inquiry-surface]");

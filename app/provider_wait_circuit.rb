@@ -160,14 +160,14 @@ module TnextProviderCircuitRecovery
     nil
   end
 
-  def eligible_wait_recovery(record)
+  def eligible_wait_recovery(record, cancel_stale_recovery)
     return if record["context_pending_at"] || record["context_replacement_recovery"]
 
     entry = recovery_entry(record)
     return unless entry
 
     if entry.dig("wait_recovery", "ownership_generation") != record.dig("delegation_edge", "ownership_generation")
-      cancel_wait_recovery(record, "Automatic recovery was cancelled because agent ownership changed.")
+      cancel_wait_recovery(record, "Automatic recovery was cancelled because agent ownership changed.") if cancel_stale_recovery
       return
     end
     queue_due?(entry) ? [entry] : []
@@ -177,6 +177,7 @@ module TnextProviderCircuitRecovery
     entry = recovery_entry(record)
     return unless entry
 
+    hold_queue(record, reason) if record["queue_hold_incident"] == entry["source_key"]
     settle_queue_entry(record, entry, "discarded")
     (record["provider_notices"] ||= []) << provider_notice("system_notice", reason, {})
     advance_queue(record)

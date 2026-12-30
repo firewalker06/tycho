@@ -287,6 +287,28 @@ module TnextSettingsDesign
     }
 
     #settings-view .ui-alert[data-intent="warning"] { border-inline-start-color: var(--ds-feedback-warning); }
+    #settings-view .settings-state-message:not([hidden]) {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: var(--ds-space-3);
+      margin-block: var(--ds-space-3);
+      border: 1px solid var(--ds-border-default);
+      border-radius: var(--ds-radius-lg);
+      color: var(--ds-text-muted);
+      line-height: var(--ds-line-body);
+    }
+    #settings-view .settings-state-message .ui-alert__icon {
+      display: grid; place-items: center; width: 1.5rem; height: 1.5rem;
+      border: 1px solid currentColor; border-radius: 50%;
+      color: var(--ds-feedback-warning); font-size: .75rem; font-weight: var(--ds-weight-bold);
+    }
+    #settings-view .settings-state-message .ui-alert__title {
+      display: block; margin-bottom: var(--ds-space-1);
+      color: var(--ds-text-primary); font-weight: var(--ds-weight-bold);
+    }
+    :root[data-appearance="light"] #settings-view .settings-state-message[data-intent="warning"] {
+      border-inline-start: 4px solid var(--ds-feedback-warning);
+    }
     #settings-view .ui-alert:empty { display: none; }
     #settings-view .settings-feedback:not(:empty) { padding: var(--ds-space-2) var(--ds-space-3); }
     #settings-view :is(.server-menu > div, dialog, .settings-feedback):not(:empty) {

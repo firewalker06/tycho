@@ -12,11 +12,14 @@ module TnextPromptQueueViews
     failure = queue["dispatch_error"]
     batch = queue["queue_work"]
     interrupted = processing["interrupted"] && !queue["blocked_by_inquiry"]
-    notice = interrupted ? "Queue paused." : processing["message"]
+    paused = processing["state"] == "stopped"
+    notice = paused ? "Queue paused." : processing["message"]
+    reasons = [queue["pause_reason"], (processing["message"] if paused && !interrupted)].compact.uniq
+    summary_reason = reasons.delete(processing["message"]) if paused && !interrupted && processing["message"] != notice
     recovery = if !@agent["running"] && batch
                  queue_recovery_controls(queue, failure, batch, interrupted)
                else
-                 queue_selection unless @agent["running"]
+                 queue_selection(queue) unless @agent["running"]
                end
     <<~HTML
       <details data-task-queue data-revision="#{queue["revision"]}" data-batch="#{escape(batch && batch["batch_id"])}" data-blocked-by-inquiry="#{queue['blocked_by_inquiry']}">
@@ -24,8 +27,10 @@ module TnextPromptQueueViews
           <strong>#{entries.length} queued</strong>
           <span class="conversation-status">#{escape(notice)}</span>
           #{queue_time(processing["not_before"])}
+          #{%(<span class="queue-summary-reason">#{escape(summary_reason)}</span>) if summary_reason}
         </summary>
         <div class="task-queue-body">
+          #{reasons.reject { |reason| reason == notice }.map { |reason| "<p>#{escape(reason)}</p>" }.join}
           #{recovery}
           <ol class="task-queue-list" id="queue-entries" tabindex="0" aria-label="Queue entries">#{entries.map { |entry| queue_entry(entry) }.join}</ol>
         </div>
@@ -51,11 +56,11 @@ module TnextPromptQueueViews
     %(#{error}<div class="task-queue-actions">#{process}#{discard}</div>)
   end
 
-  def queue_selection
+  def queue_selection(queue)
     <<~HTML
       <div class="task-queue-actions" data-queue-selection>
-        <label><input id="queue-select-all" type="checkbox"> Select all</label>
-        <small aria-live="polite" data-queue-count>0 selected</small>
+        <label><input id="queue-select-all" type="checkbox" aria-label="Select all"> Select all <small aria-live="polite" data-queue-count>0 selected</small></label>
+        #{%(<button id="queue-resume" type="button" data-queue-operation="resume">Resume queue</button>) if queue["can_resume"]}
         <button id="queue-process-selected" type="button" data-queue-operation="process-selected" disabled>Process selected</button>
         <button id="queue-remove-selected" type="button" data-queue-operation="remove-selected" disabled>Remove selected</button>
         <button id="queue-process-all" type="button" data-queue-operation="process-all" disabled>Process all</button>

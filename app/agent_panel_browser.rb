@@ -230,7 +230,9 @@ module TnextAgentPanelBrowser
           const width = Math.min(right - left, 320);
           resourceSlot.style.width = width + "px";
           resourceSlot.style.setProperty("--agent-resource-left", Math.max(left, Math.min(anchor.x, right - width)) + "px");
-          resourceSlot.style.setProperty("--agent-resource-bottom", innerHeight - anchor.top + 6 + "px");
+          const above = anchor.top >= innerHeight / 2;
+          resourceSlot.style.top = above ? "auto" : anchor.bottom + 6 + "px";
+          resourceSlot.style.bottom = above ? innerHeight - anchor.top + 6 + "px" : "auto";
         });
 
         function restoreState(key) {
@@ -263,6 +265,7 @@ module TnextAgentPanelBrowser
 
         function detach() {
           recordScroll();
+          dock.prepend(resources);
           nav?.remove();
           headerViews.replaceChildren();
           headerLayout.replaceChildren();
@@ -472,6 +475,7 @@ module TnextAgentPanelBrowser
           view.dataset.agentSelected = kindFor(route);
           if (nav) nav.hidden = tabHost !== nav;
           if (extras && managed && extras.parentElement !== resourceSlot) resourceSlot.append(extras);
+          if (managed && strip && resources.parentElement !== strip) strip.append(resources);
           resources.hidden = !managed || !extras?.childElementCount;
           if (narrow.matches || !managed || !kinds.includes("summary")) restoreLayoutMenu();
           else if (!layoutHome) {

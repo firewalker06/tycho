@@ -75,7 +75,7 @@ module TnextAgentDelegation
     edge["owner"] = owner
     edge["ownership_generation"] += 1
     edge["ownership_changed_at"] = timestamp
-    record["queue_hold"] = false if parent && record["result"] == "input_required"
+    release_queue_hold(record) if parent && record["result"] == "input_required"
   end
 
   def change_delegation(key, body, projects)
@@ -249,7 +249,8 @@ module TnextAgentDelegation
     end
     reference.merge!("key" => key, "agent_key" => key, "relationship_id" => edge["id"],
                      "state" => visible ? (record["archived"] ? "archived" : "active") : (record ? "hidden" : "missing"))
-    reference.merge!("name" => record["name"], "project_key" => record["project_key"]) if visible
+    reference.merge!("name" => record["name"], "project_key" => record["project_key"],
+                     "project_name" => visible["name"], "status" => agent_status(record)) if visible
     reference
   end
 

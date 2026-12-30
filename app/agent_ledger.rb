@@ -3,31 +3,9 @@
 require "time"
 require "uri"
 require_relative "agent_roles"
+require_relative "catalog_icons"
 require_relative "result_markdown"
 require_relative "server_views"
-
-module TnextCatalogIcons
-  PATHS = {
-    folder: "M3 7V5a1 1 0 0 1 1-1h5l3 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z",
-    plus: "M12 5v14 M5 12h14",
-    unknown: "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18 M9 12h6",
-    caret: "m6 9 6 6 6-6",
-    check: "m5 12 4 4L19 6",
-    unread: "M12.7 3H4a2 2 0 0 0-2 2v16.286a.71.71 0 0 0 1.212.502l2.202-2.202A2 2 0 0 1 6.828 19H20a2 2 0 0 0 2-2v-4.7 M22 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
-    waiting: "M7 5h10a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3Z M10 10a2 2 0 1 1 3 2l-1 1m0 3h.01",
-    running: "M3 16h17a2 2 0 0 0 2-2v-2l-6-2-3-5-3 1-2 6H4a2 2 0 0 0-2 2v1z M12 10l3-1 M15 12l3-1",
-    blocked: "M12 3 2 21h20L12 3Z M12 9v5m0 3h.01",
-    stopped: "M9 5H6v14h3z M18 5h-3v14h3z",
-    failed: "m6 6 12 12M18 6 6 18",
-    archived: "M3 4h18v4H3z M5 8v12h14V8m-9 4h4",
-    revision: "M2 12h7m6 0h7m-7 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
-    changes: "m8 6-6 6 6 6m8-12 6 6-6 6"
-  }.freeze
-
-  def self.draw(name)
-    %(<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="#{PATHS.fetch(name)}"></path></svg>)
-  end
-end
 
 class TnextAgentLedger
   include TnextAgentRoles

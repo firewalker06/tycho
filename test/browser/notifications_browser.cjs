@@ -1272,8 +1272,85 @@ async function localSmoke() {
   }
 }
 
+async function retirement() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tycho-push-retirement-"));
+  const contexts = [];
+  let provider, app;
+  try {
+    provider = await localProvider(root, wsServer, original);
+    const token = randomUUID();
+    app = await start(root, token, provider);
+    for (const name of ["affected", "healthy"]) contexts.push(await firefoxProfile(root, name, provider));
+    const first = contexts[0].pages()[0] || await contexts[0].newPage();
+    const fresh = await settings(first, app.base, token);
+    await fresh.getByText("This browser is not subscribed", { exact: false }).waitFor();
+    assert(!(await fresh.locator("[data-push-retired]").isVisible()));
+    const a = await enabledFirefox(contexts[0], app.base, token);
+    const b = await enabledFirefox(contexts[1], app.base, token);
+    assert.notEqual(a.channel, b.channel);
+    const panel = a.page.locator("#settings-push-notifications");
+    const warning = panel.locator("[data-push-retired]");
+    assert(!(await warning.isVisible()));
+    const endpoint = provider.origin + "/push/" + a.channel;
+    for (const code of [429, 503]) {
+      provider.failNext(code);
+      await panel.locator("[data-test-push]").click();
+      await until(async () => (await app.api("/push/status", "POST", { endpoint })).last_response_code === code, "Missing transient failure");
+      assert(!(await warning.isVisible()));
+    }
+    provider.failNext(410);
+    await panel.locator("[data-test-push]").click();
+    await until(async () => !(await app.api("/push/status", "POST", { endpoint })).subscribed, "Retirement not recorded");
+    await a.page.reload();
+    await settings(a.page, app.base);
+    await panel.getByText("This browser is not subscribed", { exact: false }).waitFor();
+    await b.page.reload();
+    const healthy = await settings(b.page, app.base);
+    await healthy.getByText("This browser is subscribed", { exact: false }).waitFor();
+    assert(!(await healthy.locator("[data-push-retired]").isVisible()));
+    await warning.waitFor();
+    assert.equal(await warning.getAttribute("role"), "status");
+    assert.equal(await warning.locator(".ui-alert__title").innerText(), "Push notifications expired");
+    assert.equal(await warning.locator(".ui-alert__icon[aria-hidden=true]").innerText(), "!");
+    assert((await warning.innerText()).includes("Select Enable notifications to reconnect this browser."));
+    assert.equal(await warning.evaluate(node => getComputedStyle(node).display), "grid");
+    const status = await app.api("/push/status", "POST", { endpoint });
+    assert(status.disabled_at && status.last_failed_at && status.last_attempted_at);
+    assert.equal(status.subscription_count, 1);
+    await app.api("/push/test", "POST", { endpoint }, 409);
+    await a.page.route("**/push/subscriptions", route => route.request().method() === "POST"
+      ? route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"Fixture registration failure"}' }) : route.continue());
+    await panel.locator("[data-enable-push]").click();
+    await panel.getByText("Fixture registration failure").waitFor();
+    await a.page.reload();
+    await settings(a.page, app.base);
+    await warning.waitFor();
+    await a.page.unroute("**/push/subscriptions");
+    await panel.locator("[data-enable-push]").click();
+    await panel.getByText("This browser is subscribed", { exact: false }).waitFor();
+    assert(!(await warning.isVisible()));
+    provider.failNext(404);
+    await panel.locator("[data-test-push]").click();
+    await warning.waitFor();
+    await panel.locator("[data-disable-push]").click();
+    await panel.getByText("Notifications disabled", { exact: true }).waitFor();
+    await a.page.reload();
+    await settings(a.page, app.base);
+    await panel.getByText("This browser is not subscribed", { exact: false }).waitFor();
+    assert(!(await warning.isVisible()));
+    provider.check();
+    console.log("PASS browser-specific push retirement, registration retry, explicit removal and reload");
+  } finally {
+    for (const context of contexts) await context.close();
+    if (app) await app.stop();
+    if (provider) await provider.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
 let check = run;
-if (compareRestart) check = compareUnsupportedRestart;
+if (process.argv.includes("--retirement")) check = retirement;
+else if (compareRestart) check = compareUnsupportedRestart;
 else if (process.argv.includes("--local-smoke")) check = localSmoke;
 else if (process.argv.includes("--route-check")) check = routeCheck;
 else if (process.argv.includes("--macos-pwa")) check = macosPwaCheck;
