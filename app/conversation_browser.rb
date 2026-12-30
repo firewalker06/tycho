@@ -55,7 +55,25 @@ module TnextConversationBrowser
     #task-conversation:has([data-inquiry-editor]:not([hidden])) > .task-conversation-scroll { min-height: 0; }
     .task-conversation-scroll:focus-visible { outline-offset: -2px; }
     [data-older-messages] { display: block; margin: 0 auto 12px; }
-    [data-catch-up] { display: block; align-self: end; flex: none; max-width: 100%; margin: 8px 0 0 auto; }
+    /* Keep the message viewport stable when the button crosses the 80 px boundary. */
+    .task-catch-up-slot {
+      position: sticky; bottom: 0; flex: none; height: 50px; display: grid; place-items: center; pointer-events: none;
+    }
+    #task-conversation [data-catch-up] {
+      pointer-events: auto;
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      min-height: 38px; max-width: 100%; padding: 0 12px; border-radius: 999px;
+      border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+      background: var(--panel); color: var(--accent); box-shadow: 0 8px 24px rgb(0 0 0 / 26%);
+      font-size: 13px; font-weight: 700; white-space: nowrap;
+    }
+    @media (max-width: 640px) {
+      #task-conversation [data-catch-up] { min-height: 44px; }
+    }
+    [data-catch-up]:not([data-pending])::before {
+      content: ""; box-sizing: border-box; width: 8px; height: 8px; margin: -3px 4px 0;
+      border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+    }
     [data-conversation-feedback] { margin: 4px 0; color: var(--muted); }
     [data-conversation-feedback]:empty { margin: 0; }
     .task-message { position: relative; }
@@ -213,7 +231,15 @@ module TnextConversationBrowser
         const messages = scope => scope.querySelector("#task-messages");
         const section = () => fragment.querySelector("#task-conversation");
         const children = scope => Array.from(scope.children);
-        const atRecent = pane => pane.scrollHeight - pane.clientHeight - pane.scrollTop <= 80;
+        function scrollRoot(pane) {
+          if (pane.scrollHeight > pane.clientHeight + 1) return pane;
+          const port = pane.closest("[data-panel-scroll]");
+          return port && port.scrollHeight > port.clientHeight + 1 ? port : document.scrollingElement;
+        }
+        const atRecent = pane => {
+          const root = scrollRoot(pane);
+          return root.scrollHeight - root.clientHeight - root.scrollTop <= 80;
+        };
         const readingMessage = pane => messages(pane).contains(document.activeElement) ||
           Boolean(pane.querySelector(".task-message-actions[open]"));
         const canFollow = pane => !pending && !older && !readingMessage(pane);
@@ -234,8 +260,8 @@ module TnextConversationBrowser
           catchUp.disabled = Boolean(catching || older);
           const count = pending ? Number(pending.dataset.end) - Number(list.dataset.end) : 0;
           catchUp.textContent = count > 0 ? `Load ${count} new message${count === 1 ? "" : "s"}` : pending ? "Load conversation update" : "Go to recent";
-          // Removing the control expands the pane and can clamp the scroll position.
-          catchUp.hidden = !pending && atRecent(pane) && (catchUp.hidden || !readingMessage(pane));
+          catchUp.toggleAttribute("data-pending", Boolean(pending));
+          catchUp.hidden = !pending && atRecent(pane);
         }
 
         function reset(nextPath) {
@@ -267,7 +293,8 @@ module TnextConversationBrowser
           const pane = data();
           if (!pane || !path) return;
           followingSizeChanges = true;
-          pane.scrollTop = pane.scrollHeight;
+          const root = scrollRoot(pane);
+          root.scrollTop = root.scrollHeight;
           scrollTop = pane.scrollTop;
           syncButtons();
         }
@@ -575,9 +602,17 @@ module TnextConversationBrowser
           if (control.hasAttribute("data-copy-text") || control.hasAttribute("data-copy-block")) void copy(control);
           if (control.hasAttribute("data-show-full")) void expand(control);
         });
-        fragment.addEventListener("scroll", event => {
+        document.addEventListener("scroll", event => {
           const pane = data();
-          if (!pane || event.target !== pane) return;
+          if (!pane) return;
+          const root = scrollRoot(pane);
+          if ((event.target === document ? document.scrollingElement : event.target) !== root) return;
+          if (root !== pane) {
+            followingSizeChanges = atRecent(pane);
+            syncButtons(pane);
+            readingChanged();
+            return;
+          }
           if (pane.scrollTop !== scrollTop) followingSizeChanges = atRecent(pane);
           const approachingTop = pane.scrollTop < scrollTop && pane.scrollTop <= 240;
           scrollTop = pane.scrollTop;

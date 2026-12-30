@@ -347,8 +347,8 @@ async function checkFocusedReading(link) {
   assert.equal(before.visible, true, "the operator starts with Go to recent visible");
   assert.equal(before.focused, true);
   assert.equal(before.text, "Saved first result");
-  assert.deepEqual({ afterScroll, afterResize }, { afterScroll: before, afterResize: before },
-    "focused reading near the end keeps the scroll position, selection and catch-up control before pending output");
+  assert.deepEqual({ afterScroll, afterResize }, { afterScroll: { ...before, visible: false }, afterResize: { ...before, visible: false } },
+    "focused reading near the end keeps the scroll position and selection when the recent button hides");
   console.log(JSON.stringify({ event: "history.focused-reading", before, afterScroll, afterResize }));
 }
 
@@ -483,6 +483,22 @@ async function run(browser, width, contextOnly = false) {
       })), errors);
       throw error;
     });
+    if (!grouped) {
+      const button = page.locator("[data-catch-up]");
+      for (const distance of [81, 80, 81]) {
+        await pane.evaluate((node, distance) => { node.scrollTop = node.scrollHeight - node.clientHeight - distance; }, distance);
+        await button.waitFor({ state: distance > 80 ? "visible" : "hidden" });
+        assert.equal(await pane.evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop), distance,
+          "button visibility preserves the distance from the end");
+      }
+      const bounds = await button.boundingBox();
+      if (width <= 640) assert(bounds.height >= 44, "the phone button has a 44 px touch target");
+      const port = await pane.boundingBox();
+      assert(Math.abs(bounds.x + bounds.width / 2 - port.x - port.width / 2) <= 1, "button centers on the Conversation");
+      await button.press("Enter");
+      assert.equal(await pane.evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop), 0);
+      assert(await pane.evaluate(node => node === document.activeElement));
+    }
     const anchor = await messages.locator(":scope > li").first().getAttribute("data-block");
     const anchorItem = messages.locator(`:scope > [data-block="${anchor}"]`);
     const originalGroup = await anchorItem.elementHandle();
@@ -541,6 +557,11 @@ async function run(browser, width, contextOnly = false) {
     await loadNew.waitFor({ timeout: 30000 });
     assert.equal(await pane.evaluate(node => node.scrollTop), scrollTop);
     assert.equal(await pane.getByText("Latest live output").count(), 0);
+    await pane.evaluate(node => { node.scrollTop = node.scrollHeight; });
+    assert(await loadNew.isVisible(), "pending output keeps priority at the bottom");
+    const loadedPane = await pane.boundingBox();
+    const pendingButton = await loadNew.boundingBox();
+    assert(loadedPane.y + loadedPane.height <= pendingButton.y + 1, "pending control clears the full message viewport");
     if (newCount === 51) {
       const beforeFailure = await messages.innerHTML();
       await page.route("**/*?before=**", async route => {

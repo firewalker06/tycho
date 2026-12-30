@@ -148,7 +148,7 @@ class TnextResultViews
           <div data-conversation-state>#{state}</div>
           #{context_actions}
         </div>
-        <button type="button" data-catch-up hidden>Go to recent</button>
+        <div class="task-catch-up-slot"><button type="button" data-catch-up hidden>Go to recent</button></div>
         <p data-conversation-feedback role="status"></p>
         #{TnextInquiryViews.new(@agent).render}
       </section>
