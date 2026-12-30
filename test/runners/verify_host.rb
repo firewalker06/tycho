@@ -182,6 +182,7 @@ HOST_CHECKS = {
   ],
   "providers" => [
     ["Provider start, resume and saved output", "http/provider_protocols.cjs", :executable, ["--browser"]],
+    ["Delegated wait recovery in parent queue reports", "providers/delegated_wait_recovery.rb", :command],
     ["Measured provider events and rendered results", "providers/provider_run_events.rb", :command, ["--rendered", "--"]],
     ["Provider cost in the selected run", "providers/provider_parity.rb", :command, ["--"]]
   ],

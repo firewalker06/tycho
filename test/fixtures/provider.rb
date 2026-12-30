@@ -48,7 +48,7 @@ end
 
 case adapter
 when "codex"
-  emit(type: "thread.started", thread_id: session)
+  emit(type: "thread.started", thread_id: session) unless prompt.include?("wait-recovery missing-session")
   emit(type: "turn.started")
   output = Pathname(option("-o"))
   if prompt.include?("fixture-lifetime")
