@@ -111,10 +111,15 @@ module TnextProviderCircuitRecovery
   def settle_wait_incident(record, invalid_session)
     incident = record["wait_incident"]
     record["assistant"] = nil
+    report = {
+      "type" => "sleep_circuit_breaker", "incident_id" => incident.fetch("id"), "expected_safety_behavior" => true,
+      "parent_action" => "required", "cancels_on" => %w[manual_prompt ownership_change]
+    }
     if record["run_wait_recovery"]
+      report.merge!("state" => "suppressed", "reason" => "recovery_loop")
       notice = "Automatic recovery stopped after repeated waits. Review the run before continuing."
-    elsif invalid_session || record["archive_requested_at"] || !record["session_id"] ||
-          record.dig("delegation_edge", "ownership_generation") != incident["ownership_generation"]
+    elsif (reason = wait_recovery_blocker(record, incident, invalid_session))
+      report.merge!("state" => "not_scheduled", "reason" => reason)
       notice = "Automatic recovery could not resume this native session. Review the run before continuing."
     else
       now = Time.now.utc
@@ -135,13 +140,24 @@ module TnextProviderCircuitRecovery
         "not_before" => recovery["not_before"], "wait_recovery" => recovery,
         "minimal" => record["run_minimal"]
       }
+      report.merge!("state" => "scheduled", "parent_action" => "none", "scheduled_at" => recovery["accepted_at"],
+                    "not_before" => recovery["not_before"], "delay_seconds" => recovery["delay_seconds"])
       bump_queue_revision(record)
       notice = "Stopped due to overusing sleep-like commands. Recovery is queued for 60 seconds."
     end
     stop_notice = provider_notice("system_notice", notice, incident)
     stop_notice["transcript_index"] = Array(record["transcript"]).length
     (record["provider_notices"] ||= []) << stop_notice
-    finish(record, "stopped", notice)
+    finish(record, "stopped", notice, recovery: report)
+  end
+
+  def wait_recovery_blocker(record, incident, invalid_session)
+    return "invalid_session" if invalid_session
+    return "archive_requested" if record["archive_requested_at"]
+    return "session_unavailable" unless record["session_id"]
+    return "ownership_change" if record.dig("delegation_edge", "ownership_generation") != incident["ownership_generation"]
+
+    nil
   end
 
   def eligible_wait_recovery(record)

@@ -52,9 +52,9 @@ module TnextAgentDelegation
     raise TnextAgentRuns::RequestError.new(409, "Delegation must stay on the same server")
   end
 
-  def new_delegation(parent_key)
-    { "id" => SecureRandom.uuid, "parent_key" => parent_key, "connected" => true,
-      "owner" => "parent", "ownership_generation" => 1, "connection_generation" => 1 }
+  def new_delegation(parent_key, origin, origin_at)
+    { "id" => SecureRandom.uuid, "parent_key" => parent_key, "origin" => origin, "origin_at" => origin_at,
+      "connected" => true, "owner" => "parent", "ownership_generation" => 1, "connection_generation" => 1 }
   end
 
   def apply_delegation_actor(record, body, projects)
@@ -64,7 +64,7 @@ module TnextAgentDelegation
       raise TnextAgentRuns::RequestError.new(409, "This agent already has a different parent")
     end
     if parent && !edge
-      record["delegation_edge"] = new_delegation(parent)
+      record["delegation_edge"] = new_delegation(parent, "agent_delegated", timestamp)
       return
     end
     return unless edge
@@ -84,6 +84,8 @@ module TnextAgentDelegation
       raise TnextAgentRuns::RequestError.new(422, "connected must be true or false")
     end
     changed = false
+    suppressed = 0
+    cancelled = 0
     record = with_state(key) do |current|
       require_writable_session(current)
       edge = current["delegation_edge"]
@@ -94,15 +96,25 @@ module TnextAgentDelegation
         edge["connection_generation"] += 1
         edge["connection_changed_at"] = timestamp
         changed = true
-        advance(current)
+      end
+      unless connected
+        outbox = Array(current["delegation_outbox"])
+        before = outbox.length
+        outbox.delete_if { |report| report["relationship_id"] == edge["id"] }
+        suppressed = before - outbox.length
+      end
+      advance(current) if changed || suppressed.positive?
+      if changed && !connected
+        cancelled = prune_delegated_queue(edge["parent_key"]) do |payload|
+          payload["child_key"] == key && payload["relationship_id"] == edge["id"]
+        end
       end
       current
     end
-    cancelled = changed ? prune_delegated_queue(record.dig("delegation_edge", "parent_key")) : 0
     edge = record["delegation_edge"]
     { "agent" => agent_with_links(record, projects), "relationship" => {
       "id" => edge["id"], "connected" => edge["connected"], "changed" => changed
-    }, "cancelled_resumes" => cancelled, "suppressed_reports" => cancelled }
+    }, "cancelled_resumes" => cancelled, "suppressed_reports" => suppressed }
   end
 
   def delegated_run_stamp(record)
@@ -119,7 +131,7 @@ module TnextAgentDelegation
     parent["current_run_id"] if parent && parent["phase"] == "running"
   end
 
-  def save_delegated_result(record)
+  def save_delegated_result(record, recovery)
     stamp = record["run_delegation"]
     return unless stamp && record["current_run_id"] && current_report_authority?(record, stamp)
 
@@ -131,6 +143,7 @@ module TnextAgentDelegation
       "run_id" => record["current_run_id"], "run_number" => record["run_count"], "native_session_id" => record["session_id"],
       "status" => record["result"], "summary" => record["summary"], "finished_at" => record["finished_at"]
     }.merge(@attachments.references(record, record["result_details"] || {}, record["finished_at"])).compact
+    report["recovery"] = recovery if recovery
     inquiry = current_inquiry(record)
     report["inquiry"] = visible_inquiry(inquiry) if inquiry
     outbox = Array(record["delegation_outbox"])
@@ -188,7 +201,7 @@ module TnextAgentDelegation
       entries = queue_entries(record).select do |entry|
         payload = entry["structured_payload"]
         entry["source"] == "delegation_callback" && payload.is_a?(Hash) && payload["child_key"] &&
-          queue_visible?(entry) && entry["state"] != "dispatching" &&
+          (!block_given? || yield(payload)) && queue_visible?(entry) && !%w[dispatching in_progress].include?(entry["state"]) &&
           !current_report_authority?(read_record(payload["child_key"]), payload)
       end
       entries.each { |entry| set_queue_disposition(record, entry, "superseded_with_reason", "Delegation changed", "removed") }
@@ -270,11 +283,14 @@ module TnextAgentDelegation
   def delegation_history(record, projects, children)
     events = []
     children.each do |child|
-      reference = delegation_reference(child["key"], child["delegation_edge"], projects)
-      events << delegated_event("agent_created", child["created_at"], reference)
+      edge = child.fetch("delegation_edge")
+      reference = delegation_reference(child["key"], edge, projects)
+      if edge["origin"] == "agent_delegated" && edge["origin_at"]
+        events << delegated_event("agent_delegated", edge["origin_at"], reference)
+      end
       all_runs(child).each do |run|
         stamp = run["run_delegation"]
-        if stamp && stamp["id"] == child.dig("delegation_edge", "id")
+        if stamp && stamp["id"] == edge["id"]
           events << delegated_event("agent_started", run["started_at"], reference)
         end
       end

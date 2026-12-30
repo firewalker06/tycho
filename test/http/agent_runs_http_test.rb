@@ -332,12 +332,70 @@ class AgentRunsHttpTest
     end
     assert(plain_before == plain_after && plain_after.include?('href="https://example.test/callback-plain"'),
            "plain callback retains its one saved link after restart")
+    check_delegation_origin
     puts "PASS callback rows before removal, after restart, and without sections #{counts.inspect}"
   ensure
     stop_host
   end
 
   private
+
+  def check_delegation_origin
+    input = { "project_key" => "atlas", "template_key" => "custom", "agent" => "codex",
+              "sandbox_mode" => "read-only", "model" => "fixture-model", "reasoning_effort" => "low" }
+    create = ->(prompt, options = {}) { request(:post, "/agents", 201, input.merge("prompt" => prompt).merge(options)).fetch("agent") }
+    sent = create.call("Existing send target")
+    started = create.call("Existing start target")
+    parent_launch = launches.length + 1
+    parent = create.call("Hold while delegating", "start" => true)
+    parent_path = "/agents/#{parent.fetch('key')}"
+    wait_for_fixture_launch(parent_launch)
+    actor = { "parent_agent_key" => parent.fetch("key") }
+    created = create.call("Created by parent", actor)
+    send_path = "/agents/#{sent.fetch('key')}/messages"
+    send_body = actor.merge("prompt" => "Work later", "delay" => 3600, "client_request_id" => SecureRandom.uuid)
+    now = -> { Time.now.utc.iso8601(6) }
+    before_send = now.call
+    request(:post, send_path, 202, send_body)
+    before_start = now.call
+    request(:post, "/agents/#{started.fetch('key')}/start", 200, actor)
+    times = { sent.fetch("key") => before_send..before_start, started.fetch("key") => before_start..now.call }
+    history = -> { request(:get, "#{parent_path}/conversation", 200) }
+    origins = lambda do
+      history.call.fetch("conversation").filter_map do |block|
+        event = block.dig("metadata", "event")
+        [block.dig("metadata", "agent_reference", "key"), event, block["created_at"]] if %w[agent_created agent_delegated].include?(event)
+      end
+    end
+    terminal("/agents/#{started.fetch('key')}", launch_count: parent_launch + 1)
+    first = origins.call
+    assert(first.map(&:first).sort == times.keys.sort && first.all? { |key, event, at| event == "agent_delegated" && times.fetch(key).cover?(at) },
+           "Conversation must show each attachment once at acceptance time: #{first.inspect}")
+    request(:post, send_path, 202, send_body)
+    [false, true].each { |value| request(:patch, "/agents/#{sent.fetch('key')}/delegation", 200, { "connected" => value }) }
+    File.write(File.join(@workspace, "release"), "release")
+    terminal(parent_path, launch_count: parent_launch + 2)
+    restart_host
+    request(:post, send_path, 202, send_body.merge("client_request_id" => SecureRandom.uuid))
+    assert(origins.call == first, "retry, reconnect, restart and a later send preserve both attachment events")
+
+    summary = history.call.fetch("run_summaries").find { |block| block.dig("metadata", "run_id") == parent["current_run_id"] }
+    actions = summary.dig("metadata", "delegated_actions").map { |row| [row.dig("agent_reference", "key"), row["action"]] }
+    assert(actions.sort == [[created["key"], "agent_created"], [sent["key"], "agent_message_sent"], [started["key"], "agent_started"]].sort,
+           "Summary attributes each operation to the running parent: #{actions.inspect}")
+    [sent, created].each do |child|
+      legacy = @local.read("agent", child.fetch("key"))
+      legacy.fetch("delegation_edge").delete("origin")
+      legacy.fetch("delegation_edge").delete("origin_at")
+      @local.save_agent(legacy)
+    end
+    restart_host
+    assert(origins.call == first.reject { |key, _, _| key == sent["key"] }, "old edges without attachment time add no event")
+    restored = history.call.fetch("run_summaries").find { |block| block.dig("metadata", "run_id") == parent["current_run_id"] }
+    assert(restored == summary, "old edges preserve the original Summary attribution")
+  ensure
+    File.write(File.join(@workspace, "release"), "release")
+  end
 
   def callback_run(prompt, launch_count, parent = nil)
     input = { "project_key" => "atlas", "template_key" => "custom", "prompt" => prompt, "agent" => "codex",

@@ -28,18 +28,25 @@ module TnextPromptQueue
   end
 
   def dispatch_ready_queues(projects)
+    # A finished worker can leave a report or free a shared workspace during
+    # reconciliation. Settle active runs before selecting any parent's batch.
+    @state.due_agents("").each do |record|
+      next unless TnextAgentRunHistory::ACTIVE_PHASES.include?(record["phase"]) || record["context_pending_at"]
+      next if @recovery_holds.key?(record["key"]) || !project_for(projects, record["project_key"])
+
+      reconcile(record)
+    rescue JSON::ParserError, SystemCallError, IOError
+      next
+    end
+    dispatch_delegated_reports(projects)
     @state.due_agents(timestamp).each do |record|
       next if record["archived"] || record["clone_pending"] || @recovery_holds.key?(record["key"])
       next unless project_for(projects, record["project_key"])
 
       prune_delegated_queue(record["key"]) if queue_entries(record).any? { |entry| entry["source"] == "delegation_callback" && queue_visible?(entry) }
-      next if !record["context_pending_at"] && !TnextAgentRunHistory::ACTIVE_PHASES.include?(record["phase"]) &&
-              queue_entries(record).none? { |entry| queue_visible?(entry) }
+      next if TnextAgentRunHistory::ACTIVE_PHASES.include?(record["phase"]) || queue_entries(record).none? { |entry| queue_visible?(entry) }
 
-      refreshed = reconcile(record)
-      next if TnextAgentRunHistory::ACTIVE_PHASES.include?(refreshed["phase"])
-
-      key = refreshed["key"]
+      key = record["key"]
       # The agent lock commits the choice and the new native run together.
       picked = with_state(key) do |current|
         entries = next_queue_entries(current)
@@ -158,7 +165,7 @@ module TnextPromptQueue
         end
         entry["message_uploads"] = @attachments.store_uploads(record, entry["id"], uploads) if uploads && !uploads.empty?
         entries << entry
-        record["queue_hold"] = false if deferred && record["phase"] == "idle"
+        record["queue_hold"] = false if deferred && record["phase"] == "idle" && !record.key?("queue_hold")
         if retire
           begin_input_with_queue(record, entry)
         elsif can_send

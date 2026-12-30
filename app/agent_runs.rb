@@ -938,7 +938,7 @@ class TnextAgentRuns
       record["run_system_message"] = system_message
     end
     if parent
-      record["delegation_edge"] = new_delegation(parent)
+      record["delegation_edge"] = new_delegation(parent, "agent_created", record.fetch("created_at"))
       record["delegation_creation_run_id"] = delegated_action_run(parent)
       if start
         record["run_delegation"] = delegated_run_stamp(record)
@@ -1630,7 +1630,7 @@ class TnextAgentRuns
     "#{value.byteslice(0, limit).scrub}\n[truncated]"
   end
 
-  def finish(record, result, summary)
+  def finish(record, result, summary, recovery: nil)
     record["phase"] = "finished"
     record.delete("stop_escalated_at")
     record["result"] = result
@@ -1638,7 +1638,7 @@ class TnextAgentRuns
     record["pid"] = nil
     record["finished_at"] = timestamp
     finish_queue_turn(record, result)
-    save_delegated_result(record)
+    save_delegated_result(record, recovery)
     advance(record)
   end
 
@@ -1706,7 +1706,8 @@ class TnextAgentRuns
       offset = @logs.offset(path)
     end
     sources = @state.revisions(projects ? %w[agent removed-attachment] : %w[removed-attachment])
-    version = Digest::SHA256.hexdigest(JSON.generate([record["revision"], projects, sources, offset]))
+    # Rebuild pages stored before Conversation distinguished attachment from creation.
+    version = Digest::SHA256.hexdigest(JSON.generate([2, record["revision"], projects, sources, offset]))
     page = read_conversation_page(record, query, version)
     return page if page
 
