@@ -137,6 +137,7 @@ module TnextConversationDetails
       text = %(<span class="settings-harness"><span class="settings-harness-mark" aria-hidden="true" style="--harness-mark:url('/harness-logos/#{mark}')"></span>#{text}</span>)
     elsif label == "Status" && !text.empty?
       icon, description = TnextCatalogIcons.status(@agent)
+      value = description
       text = %(<span role="img" aria-label="#{escape(description)}" title="#{escape(description)}">#{TnextCatalogIcons.draw(icon)}</span>)
     end
     unavailable = text.empty? || value.to_s.strip.empty? || value == "n/a"

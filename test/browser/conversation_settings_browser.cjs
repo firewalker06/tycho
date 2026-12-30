@@ -52,6 +52,17 @@ async function checkGrid(grid, columns) {
     assert.equal(await grid.locator("dt").count(), labels.length);
     assert(await copy.evaluate(node => document.activeElement === node));
     assert(await region.evaluate(node => node.scrollTop > 0));
+    const unreadKey = await host.create("Unread settings");
+    await host.completed(unreadKey);
+    const response = await host.request("/ui/fragments/agents/" + unreadKey);
+    assert(response.ok);
+    const fragment = await response.text();
+    const unreadSettings = await page.evaluate(html => {
+      const settings = new DOMParser().parseFromString(html, "text/html").querySelector("#task-conversation-settings");
+      const button = settings.querySelector('[aria-label="Copy Status"]');
+      return [button.parentElement.querySelector('[role="img"]').getAttribute("aria-label"), button.dataset.copyText];
+    }, fragment);
+    assert.deepEqual(unreadSettings, ["Unread", "Unread"]);
     console.log("Conversation settings grid, copying and live completion passed");
   } finally {
     await browser?.close();
