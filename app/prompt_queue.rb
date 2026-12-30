@@ -279,14 +279,14 @@ module TnextPromptQueue
     raise TnextAgentRuns::RequestError.new(409, message)
   end
 
-  def next_queue_entries(record)
+  def next_queue_entries(record, cancel_stale_recovery: true)
     return [] if record["archived"] || record["archive_requested_at"] || record["context_pending_at"] ||
                  record["context_replacement_recovery"] || current_inquiry(record) || pending_inquiry_answer(record)
     return [] if TnextAgentRunHistory::ACTIVE_PHASES.include?(record["phase"]) || active_queue_batch(record) ||
                  !queue_workspace_available?(record)
 
     manual = record["queue_only_ids"]
-    recovery = eligible_wait_recovery(record)
+    recovery = eligible_wait_recovery(record, cancel_stale_recovery)
     return recovery if !manual && recovery
     return [] if !manual && queue_paused?(record)
 

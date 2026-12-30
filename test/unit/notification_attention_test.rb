@@ -43,9 +43,22 @@ Dir.mktmpdir do |root|
   equal([], poll.call)
 
   # Finishing the first batch while the next is ready must keep the intermediate turn quiet.
-  agent["queue_entries"] = [{ "id" => "next", "state" => "queued", "prompt" => "Continue" }]
+  agent["current_run_id"] = SecureRandom.uuid
+  agent["run_count"] += 1
+  agent["queue_entries"] = %w[first last].map { |id| { "id" => id, "state" => "queued", "prompt" => "Continue" } }
   runs.send(:finish, agent, "success", "Part one")
   equal(0, notifications.unread_count)
+  equal([], poll.call)
+
+  runs.send(:change_queue_entry, agent, "DELETE", "first", {})
+  state.save_agent(agent)
+  equal(0, notifications.unread_count)
+  equal([], poll.call)
+  runs.send(:change_queue_entry, agent, "DELETE", "last", {})
+  state.save_agent(agent)
+  equal(1, notifications.unread_count)
+  equal([["Done", true, 1]], poll.call.map { |p| p.values_at("title", "silent", "badge_count") })
+  notifications = TnextNotificationRecords.new(root, runs, path)
   equal([], poll.call)
 
   entry = { "id" => "entry", "batch_id" => "batch", "state" => "failed", "prompt" => "Run", "source" => "user" }
