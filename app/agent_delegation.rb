@@ -52,9 +52,9 @@ module TnextAgentDelegation
     raise TnextAgentRuns::RequestError.new(409, "Delegation must stay on the same server")
   end
 
-  def new_delegation(parent_key)
-    { "id" => SecureRandom.uuid, "parent_key" => parent_key, "connected" => true,
-      "owner" => "parent", "ownership_generation" => 1, "connection_generation" => 1 }
+  def new_delegation(parent_key, origin, origin_at)
+    { "id" => SecureRandom.uuid, "parent_key" => parent_key, "origin" => origin, "origin_at" => origin_at,
+      "connected" => true, "owner" => "parent", "ownership_generation" => 1, "connection_generation" => 1 }
   end
 
   def apply_delegation_actor(record, body, projects)
@@ -64,7 +64,7 @@ module TnextAgentDelegation
       raise TnextAgentRuns::RequestError.new(409, "This agent already has a different parent")
     end
     if parent && !edge
-      record["delegation_edge"] = new_delegation(parent)
+      record["delegation_edge"] = new_delegation(parent, "agent_delegated", timestamp)
       return
     end
     return unless edge
@@ -270,11 +270,14 @@ module TnextAgentDelegation
   def delegation_history(record, projects, children)
     events = []
     children.each do |child|
-      reference = delegation_reference(child["key"], child["delegation_edge"], projects)
-      events << delegated_event("agent_created", child["created_at"], reference)
+      edge = child.fetch("delegation_edge")
+      reference = delegation_reference(child["key"], edge, projects)
+      if edge["origin"] == "agent_delegated" && edge["origin_at"]
+        events << delegated_event("agent_delegated", edge["origin_at"], reference)
+      end
       all_runs(child).each do |run|
         stamp = run["run_delegation"]
-        if stamp && stamp["id"] == child.dig("delegation_edge", "id")
+        if stamp && stamp["id"] == edge["id"]
           events << delegated_event("agent_started", run["started_at"], reference)
         end
       end

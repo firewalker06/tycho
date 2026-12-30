@@ -85,7 +85,11 @@ module TnextAgentDelegationViews
       return %(<li class="task-message"><strong>Archived work</strong>#{notice}</li>)
     end
     reference = fields["agent_reference"] || {}
-    label = fields["event"] == "agent_created" ? "Created" : "Started"
+    label = case fields["event"]
+            when "agent_created" then "Created"
+            when "agent_delegated" then "Delegated"
+            when "agent_started" then "Started"
+            end
     body = ""
     if block["kind"] == "delegation_callback"
       label = "Delegated agent"
