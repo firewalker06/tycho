@@ -2,6 +2,38 @@
 
 module TnextConversationBrowser
   STYLE = <<~CSS
+    .delegation-send, .delegation-result { min-width: 0; overflow-wrap: anywhere; }
+    .delegation-send { display: grid; gap: 10px; margin-inline-end: 28px; padding: 5px 8px; border-inline-start: 2px solid color-mix(in srgb, var(--accent) 64%, var(--border)); font-size: 12px; }
+    .delegation-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; min-width: 0; color: var(--muted); font-size: 12px; }
+    .delegation-brand, .delegation-prompt > span { font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+    .delegation-brand { color: var(--accent); }
+    .delegation-heading time { font-size: 11px; }
+    .delegation-card { display: flex; align-items: center; gap: 8px; width: min(100%, 420px); box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--border); border-radius: 7px; color: var(--text); text-decoration: none; }
+    .delegation-card > svg { flex: none; width: 34px; height: 30px; color: var(--accent); }
+    .delegation-card > span, .delegation-prompt { display: grid; gap: 3px; min-width: 0; }
+    .delegation-card strong { color: var(--text); }
+    .delegation-card small { font-size: 11px; }
+    .delegation-card[data-status="succeeded"] > svg { color: var(--result-success, var(--ok)); }
+    .delegation-card[data-status="failed"] > svg { color: var(--danger); }
+    .delegation-card[aria-disabled] { opacity: .72; }
+    .delegation-card small, .delegation-prompt > span { color: var(--muted); }
+    .delegation-prompt pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+    .delegation-result { display: grid; gap: 5px; margin-inline-start: 28px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--accent) 70%, var(--border)); border-radius: 8px; background: color-mix(in srgb, var(--accent) 18%, var(--panel)); }
+    #task-messages > * + .delegation-result { margin-block-start: 24px; }
+    .delegation-result .delegation-heading { align-items: center; flex-wrap: nowrap; }
+    .delegation-heading strong { min-width: 0; }
+    .delegation-heading .delegation-brand { flex: none; }
+    .delegation-open { display: grid; place-items: center; flex: none; width: 24px; height: 24px; margin-inline-start: auto; border-radius: 5px; color: var(--muted); }
+    .delegation-open svg { width: 15px; height: 15px; }
+    .delegation-open[aria-disabled] { opacity: .5; }
+    a:is(.delegation-card,.delegation-open):is(:hover,:focus-visible) { background: var(--panel-soft); color: var(--text); }
+    .delegation-result .task-markdown { min-width: 0; font-size: 14px; line-height: 1.55; }
+    @media (max-width: 640px) {
+      .delegation-send { margin-inline-end: 0; }
+      .delegation-card { width: 100%; }
+    }
+    .delegation-result .task-markdown > :first-child { margin-top: 0; }
+    .delegation-result .task-markdown > :last-child { margin-bottom: 0; }
     .task-context-warning { position: relative; padding: 12px; margin-block-end: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
     [data-context-pressure] { margin: 12px 0; padding: 14px; border-color: var(--theme-warning, #c58d4b);
       background: color-mix(in srgb, var(--theme-warning, #c58d4b) 10%, var(--panel)); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 8px; }

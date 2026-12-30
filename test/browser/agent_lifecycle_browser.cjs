@@ -461,8 +461,8 @@ async function trial(browser, vm, width, height) {
       const blocks = parentHistory.filter(block => block.kind.startsWith("delegation_"));
       check(width, "callback-used-protected-queue-work", parentHistory.some(block => block.kind === "queue_read" &&
         block.metadata.prompt_queue_entries.some(entry => entry.source === "delegation_callback" && entry.protected)));
-      check(width, "callback-started-and-result-order", blocks.map(block => block.metadata.event || block.kind).join(","),
-        "agent_started,delegation_callback");
+      check(width, "callback-creation-and-result-order", blocks.map(block => block.metadata.event || block.kind).join(","),
+        "agent_created,delegation_callback");
       check(width, "callback-report-has-run-and-session-ids", Boolean(blocks.at(-1).metadata.delegation_report.native_session_id &&
         blocks.at(-1).metadata.delegation_report.run_id && blocks.at(-1).metadata.delegation_report.report_id));
       await vm.stop();

@@ -117,6 +117,7 @@ class TnextOriginalPeerViews
     record = record_view(raw, key)
     project = @peers.cached_project(@owner, raw["project_key"])
     blocks = list(read("/agents/#{segment}/conversation", { "limit" => 200 }, "conversation"))
+    blocks = blocks.reject { |block| block["kind"] == "delegation_event" && block.dig("metadata", "event") == "agent_started" }
     blocks = blocks.map { |block| decorate_block(block, record) }
     if params["before"] && params["version"]
       index = params["before"].to_i
@@ -149,6 +150,17 @@ class TnextOriginalPeerViews
   def decorate_block(block, record)
     details = object(block["metadata"])
     files = record["attachments"]
+    if (block["kind"] == "delegation_event" || details["delegation_callback"]) && details["agent_reference"].is_a?(Hash)
+      reference = details["agent_reference"]
+      key = reference["agent_key"]
+      if key && reference["server_id"] == record["inquiry_server_id"]
+        project = @peers.cached_project(@owner, reference["project_key"])
+        reference = reference.merge("key" => scoped(key), "project_name" => project && project["name"])
+      else
+        reference = reference.merge("state" => "offline")
+      end
+      details = details.merge("agent_reference" => reference)
+    end
     if block["kind"] == "run_summary"
       details = details.merge("attachments" => list(details["attachments"]).map { |item| summary_item(item, files) })
       details["summary_sections"] = list(details["summary_sections"]).map do |item|

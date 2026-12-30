@@ -2,6 +2,19 @@
 
 module TnextDisplayTimeBrowser
   SCRIPT = <<~'JS'
+    function relativeTime(seconds) {
+      if (seconds < 60) return seconds + "s";
+      const minutes = Math.round(seconds / 60);
+      if (minutes < 60) return minutes + "m";
+      const hours = Math.round(minutes / 60);
+      if (hours < 24) return hours + "h";
+      const days = Math.round(hours / 24);
+      if (days < 30) return days + "d";
+      const months = Math.round(days / 30);
+      if (months < 12) return months + "mo";
+      return Math.round(months / 12) + "y";
+    }
+
     function mountDisplayTime(request) {
       const device = Intl.DateTimeFormat().resolvedOptions().timeZone;
       const selector = "time[datetime], [data-display-zone]";
@@ -41,6 +54,11 @@ module TnextDisplayTimeBrowser
         const [day, time] = wall(date).split("T");
         node.title = day + " " + time + " " + (selected || device);
         if (node.matches("[data-now-age], [data-agent-age]")) return;
+        if (node.hasAttribute("data-delegation-time")) {
+          const age = relativeTime(Math.max(0, Math.round((Date.now() - date.getTime()) / 1000)));
+          if (node.textContent !== age) node.textContent = age;
+          return;
+        }
         const label = day === today ? "Today" : day === yesterday ? "Yesterday" : day;
         const text = label + " " + time.slice(0, node.closest("[data-task-queue]") ? 8 : 5);
         if (node.textContent !== text) node.textContent = text;
@@ -48,7 +66,10 @@ module TnextDisplayTimeBrowser
 
       function refreshDay(force = false) {
         const day = wall(new Date()).slice(0, 10);
-        if (!force && today === day) return;
+        if (!force && today === day) {
+          document.querySelectorAll("time[data-delegation-time]").forEach(render);
+          return;
+        }
         today = day;
         yesterday = new Date(Date.parse(day + "T00:00:00Z") - 86400000).toISOString().slice(0, 10);
         document.querySelectorAll(selector).forEach(render);

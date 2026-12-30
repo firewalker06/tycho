@@ -1721,8 +1721,8 @@ class TnextAgentRuns
       offset = @logs.offset(path)
     end
     sources = @state.revisions(projects ? %w[agent removed-attachment] : %w[removed-attachment])
-    # Rebuild pages stored before Conversation distinguished attachment from creation.
-    version = Digest::SHA256.hexdigest(JSON.generate([2, record["revision"], projects, sources, offset]))
+    # Rebuild cached pages with the current delegation timeline.
+    version = Digest::SHA256.hexdigest(JSON.generate([4, record["revision"], projects, sources, offset]))
     page = read_conversation_page(record, query, version)
     return page if page
 

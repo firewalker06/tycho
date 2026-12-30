@@ -22,6 +22,7 @@ class TnextResultViews
   GROUP_LABELS = ["Tool activity", "System context", "Agent activity"].freeze
   ICONS = {
     assistant: TnextAgentPanelViews::BOT_MESSAGE_SQUARE,
+    external: "M14 3h7v7m0-7L10 14 M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5",
     user: "M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2",
     summary: "M4 8V4h4m8 0h4v4m0 8v4h-4m-8 0H4v-4m4-8h8m-8 4h8m-8 4h8",
     clip: "m20 11-8 8a5 5 0 0 1-7-7l9-9a3 3 0 0 1 5 5l-9 9a1.5 1.5 0 0 1-2-2l8-8",
@@ -187,6 +188,8 @@ class TnextResultViews
   end
 
   def conversation_grouped?(block, index)
+    return false if metadata(block)["delegation_callback"]
+
     grouped?(block) || (index.positive? && index == @initial_context_end && block["kind"] == "message" && block["role"] == "user")
   end
 
@@ -214,7 +217,7 @@ class TnextResultViews
 
     special = special_notice(block, attrs)
     return special if special
-    return local_delegation_message(block).sub("<li", "<li #{attrs}") if %w[delegation_event delegation_callback archived_work].include?(block["kind"])
+    return local_delegation_message(block).sub("<li", "<li #{attrs}") if metadata(block)["delegation_callback"] || %w[delegation_event delegation_callback archived_work].include?(block["kind"])
 
     result = block["kind"] == "run_summary"
     tool = %w[tool_call tool_result].include?(block["kind"])

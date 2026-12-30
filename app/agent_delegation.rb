@@ -286,29 +286,48 @@ module TnextAgentDelegation
     children.each do |child|
       edge = child.fetch("delegation_edge")
       reference = delegation_reference(child["key"], edge, projects)
-      if edge["origin"] == "agent_delegated" && edge["origin_at"]
-        events << delegated_event("agent_delegated", edge["origin_at"], reference)
+      if %w[agent_created agent_delegated].include?(edge["origin"]) && edge["origin_at"]
+        events << delegated_event(edge["origin"], edge["origin_at"], reference)
       end
-      all_runs(child).each do |run|
-        stamp = run["run_delegation"]
-        if stamp && stamp["id"] == edge["id"]
-          events << delegated_event("agent_started", run["started_at"], reference)
-        end
+      queue_entries(child).each do |entry|
+        request = entry["request_payload"] || {}
+        next unless entry["source"] == "user" && request["parent_agent_key"].to_s.strip == record["key"]
+
+        event = delegated_event("agent_message_sent", entry["accepted_at"], reference)
+        event["metadata"].merge!("message" => request["prompt"] || request["content"] || entry["prompt"],
+                                 "delivery_status" => entry["accepted_queued"] ? "queued" : "accepted")
+        events << event
       end
     end
+    entries = queue_entries(record).select { |entry| entry["source"] == "delegation_callback" }
+    receipts = entries.to_h { |entry| [entry["client_request_id"], entry] }
     reports = Array(record["delegation_reports"])
-    reports.each do |report|
-      child = children.find { |entry| entry["key"] == report["child_key"] }
-      next unless child && project_for(projects, child["project_key"])
+    groups = reports.group_by do |report|
+      entry = receipts[report["report_id"]]
+      entry&.dig("batch_id") || report["report_id"]
+    end
+    groups.each_value do |group|
+      results = group.map do |report|
+        child = children.find { |item| item["key"] == report["child_key"] }
+        reference = delegation_reference(report["child_key"], child&.fetch("delegation_edge") || {}, projects, child)
+        next { "agent_reference" => reference } if reference["state"] == "hidden"
 
-      entry = queue_entries(record).find { |item| item["client_request_id"] == report["report_id"] && item["source"] == "delegation_callback" }
-      archived_pending = record["archived"] && entry && entry["state"] == "discarded"
-      state = archived_pending ? "parent_archived" : report["delivery_state"]
-      state = entry.dig("disposition", "outcome") || state if entry && !archived_pending
-      reference = delegation_reference(child["key"], child["delegation_edge"], projects)
-      events << { "kind" => "delegation_callback", "role" => "user", "created_at" => report["finished_at"],
-                  "content" => report["summary"], "metadata" => { "agent_reference" => reference,
-                    "delegation_report" => @attachments.references(child, report, report["finished_at"]).merge("delivery_state" => state) } }
+        entry = receipts[report["report_id"]]
+        state = if record["archived"] && entry && entry["state"] == "discarded"
+                  "parent_archived"
+                else
+                  entry&.dig("disposition", "outcome") || report["delivery_state"]
+                end
+        result = child ? @attachments.references(child, report, report["finished_at"]) : report
+        result.merge("delivery_state" => state, "agent_reference" => reference)
+      end
+      fields = if results.one?
+                 { "agent_reference" => results.first["agent_reference"], "delegation_report" => results.first }
+               else
+                 { "delegation_reports" => results }
+               end
+      events << { "kind" => "delegation_callback", "role" => "user", "created_at" => group.last["finished_at"],
+                  "content" => results.map { |report| report["summary"] }.compact.join("\n\n"), "metadata" => fields }
     end
     events
   end

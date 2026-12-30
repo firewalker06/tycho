@@ -369,7 +369,9 @@ class AgentRunsHttpTest
     end
     terminal("/agents/#{started.fetch('key')}", launch_count: parent_launch + 1)
     first = origins.call
-    assert(first.map(&:first).sort == times.keys.sort && first.all? { |key, event, at| event == "agent_delegated" && times.fetch(key).cover?(at) },
+    creations, attachments = first.partition { |_, event, _| event == "agent_created" }
+    assert(creations == [[created["key"], "agent_created", created["created_at"]]], "Conversation keeps the original creation")
+    assert(attachments.map(&:first).sort == times.keys.sort && attachments.all? { |key, _, at| times.fetch(key).cover?(at) },
            "Conversation must show each attachment once at acceptance time: #{first.inspect}")
     request(:post, send_path, 202, send_body)
     [false, true].each { |value| request(:patch, "/agents/#{sent.fetch('key')}/delegation", 200, { "connected" => value }) }
@@ -390,7 +392,7 @@ class AgentRunsHttpTest
       @local.save_agent(legacy)
     end
     restart_host
-    assert(origins.call == first.reject { |key, _, _| key == sent["key"] }, "old edges without attachment time add no event")
+    assert(origins.call == first.reject { |key, _, _| [sent["key"], created["key"]].include?(key) }, "old edges without attachment time add no event")
     restored = history.call.fetch("run_summaries").find { |block| block.dig("metadata", "run_id") == parent["current_run_id"] }
     assert(restored == summary, "old edges preserve the original Summary attribution")
   ensure
