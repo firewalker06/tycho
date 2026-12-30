@@ -19,6 +19,14 @@ equal(8, CiPool.workers("8"))
 end
 
 Dir.mktmpdir("ci-pool-") do |root|
+  stamp = Time.utc(2026, 12, 29)
+  first, second = 2.times.map { CiPool.evidence_directory(File.join(root, "ci"), "a" * 40, stamp) }
+  File.write(File.join(first, "ci.txt"), "first")
+  File.write(File.join(second, "ci.txt"), "second")
+  equal("first", File.read(File.join(first, "ci.txt")))
+  equal("elapsed: 299.999 s (target < 300 s met)", CiPool.elapsed_report(299_999))
+  equal("elapsed: 300.000 s (target < 300 s missed)", CiPool.elapsed_report(300_000))
+
   # Both single-slot jobs must start before either can finish. A job that
   # needs both slots must wait even when one of the earlier jobs fails.
   command = <<~'SCRIPT'

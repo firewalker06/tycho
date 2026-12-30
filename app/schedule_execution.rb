@@ -28,7 +28,7 @@ module TnextScheduleExecution
       end
 
       if expired?(record, now)
-        raise TnextScheduleStore::Error.new("Schedule #{key.inspect} ended at #{record["ends_at"]}", 409)
+        raise TnextScheduleStore::Expired.new(record)
       end
 
       case action
@@ -301,7 +301,7 @@ module TnextScheduleExecution
       record.delete("pending_dispatch")
       reconcile_run(record, now)
       persist(data)
-      raise TnextScheduleStore::Error.new("Schedule #{record["key"].inspect} ended at #{record["ends_at"]}", 409)
+      raise TnextScheduleStore::Expired.new(record)
     end
     receipt ||= deliver_dispatch(record, pending, projects)
     agent = receipt.fetch("agent")

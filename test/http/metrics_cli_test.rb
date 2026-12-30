@@ -89,6 +89,14 @@ def check_metrics(command)
     host.start
     env = host.env.merge("TYCHO_PORT" => URI(host.origin).port.to_s)
 
+    state = TnextStateFixture.open(host.state)
+    state.write("settings", "display_time_zone", "America/New_York")
+    boundaries = ["--from", "2026-01-01T18:30:00Z", "--to", "2026-07-01T18:30:00Z"]
+    report, = invoke(command, env, "metrics", "query", *boundaries)
+    assert(report.include?("2026-01-01T13:30:00-05:00 <= start < 2026-07-01T14:30:00-04:00"), report)
+    equal(Time.utc(2026, 1, 1, 18, 30), Time.iso8601(metrics_json(command, env, "query", *boundaries).dig("query", "from")))
+    state.delete("settings", "display_time_zone")
+
     team_b = Pathname(host.env.fetch("HOME")) / "team-b"
     team_b.mkdir(0o700)
     invoke(command, env, "project", "create", "team-b", "--path", team_b.to_s, "--group=Team B")

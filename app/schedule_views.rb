@@ -130,7 +130,7 @@ module TnextScheduleViews
               <span class="schedule-pill" data-status="#{escape(style)}">#{escape(label)}</span>
               <span class="schedule-pill" data-status="#{count_style}" title="Runs in current session">#{count} #{count == 1 ? "run" : "runs"}</span>
             </div>
-            <span>#{escape(row["project_key"] || "unknown project")} / next #{time_markup(row["next_due_at"])}#{row["ends_at"] ? " / ends #{time_markup(row["ends_at"])}" : ""}#{row["last_resume_reason"] == "user_message" ? " / resumed after your reply" : ""} / #{escape(TnextScheduleCron.hint(row["cron"]))}</span>
+            <span>#{escape(row["project_key"] || "unknown project")} / next #{time_markup(row["next_due_at"])}#{row["ends_at"] ? " / ends #{time_markup(row["ends_at"])}" : ""}#{row["last_resume_reason"] == "user_message" ? " / resumed after your reply" : ""} / <span title="Schedule runs in #{row["timezone"] == "UTC" ? "UTC" : "server local time"}">#{escape(TnextScheduleCron.hint(row["cron"]))}</span></span>
             #{warning}
           </div>
           <div class="schedule-row-actions">
@@ -167,17 +167,19 @@ module TnextScheduleViews
     %(<time datetime="#{escape(value)}" data-schedule-local-time>#{escape(short_time(value))}</time>)
   end
 
-  def self.menu_face(label, symbol, sublabel = nil)
+  def self.menu_face(label, symbol, sublabel = nil, next_due: nil)
+    return %(#{icon(symbol)}<strong>#{escape(label)}</strong><span>Next #{time_markup(next_due)}</span>) if next_due
+
     detail = sublabel ? %(<span>#{escape(sublabel)}</span>) : ""
     %(#{icon(symbol)}<strong>#{escape(label)}</strong>#{detail})
   end
 
-  def self.menu_command(path, label, symbol, sublabel: nil, confirmation: nil, method: "POST")
+  def self.menu_command(path, label, symbol, sublabel: nil, next_due: nil, confirmation: nil, method: "POST")
     style = "schedule-menu-item"
-    style += " schedule-menu-detail" if sublabel
+    style += " schedule-menu-detail" if sublabel || next_due
     style += " schedule-danger" if confirmation && confirmation[2] == "danger"
     button(path, label, symbol, style: style, role: ' role="menuitem"', confirmation: confirmation,
-      method: method, content: menu_face(label, symbol, sublabel))
+      method: method, content: menu_face(label, symbol, sublabel, next_due: next_due))
   end
 
   def self.button(path, label, symbol, accessible: label, confirmation: nil, confirm_label: label,
@@ -203,13 +205,12 @@ module TnextScheduleViews
     paused = stopped || row["status"] == "paused"
     path = "/schedules/#{segment(row["key"])}"
     name = row["name"] || row["key"]
-    next_run = row["next_due_at"] ? "Next #{short_time(row["next_due_at"])}" : row["status"]
     <<~HTML
       <details class="schedule-agent-actions" data-local-schedule-control data-status="#{escape(row["status"])}" data-refresh-key="schedule-actions">
         <summary id="task-schedule-actions" aria-label="Schedule actions" title="Schedule actions" aria-haspopup="menu">#{icon(:calendar)}</summary>
         <div class="schedule-menu" role="menu" aria-label="Schedule actions for #{escape(name)}" popover="manual" data-edge-flyout="280">
           #{menu_command("#{path}/#{stopped ? "resume-and-run" : "run"}", stopped ? "Resume and run now" : "Run now", :run, sublabel: name)}
-          #{menu_command("#{path}/#{paused ? "resume" : "pause"}", paused ? "Resume" : "Pause", paused ? :resume : :pause, sublabel: next_run)}
+          #{menu_command("#{path}/#{paused ? "resume" : "pause"}", paused ? "Resume" : "Pause", paused ? :resume : :pause, sublabel: row["status"], next_due: row["next_due_at"])}
           #{SEPARATOR}
           <a class="schedule-menu-item schedule-menu-detail" role="menuitem" aria-label="Edit schedule" href="#schedule/#{segment(row["key"])}/edit">#{menu_face("Edit schedule", :edit, name)}</a>
           #{SEPARATOR}
@@ -245,7 +246,7 @@ module TnextScheduleViews
         <fieldset>
           <legend>Loop timing</legend>
           #{input("interval_minutes", "Run every", settings["interval_minutes"], 'required min="1" max="59" step="1"', "Minutes", "number")}
-          #{input("ends_at", "Stop after", definition["ends_at"], "required", "Server local time", "datetime-local")}
+          #{input("ends_at", "Stop after", definition["ends_at"], %(required data-ends-at="#{Time.parse(definition["ends_at"]).utc.iso8601}"), "Display time zone", "datetime-local")}
         </fieldset>
         <div class="schedule-field">
           <label for="schedule-loop-template">Prompt template</label>

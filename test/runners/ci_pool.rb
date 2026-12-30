@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "fileutils"
+require "tmpdir"
 
 # Each runner owns its children. A suite that starts a nested pool reserves
 # its entire allowance before it starts, including during setup and cleanup.
@@ -15,6 +16,16 @@ module CiPool
     raise ArgumentError, "TEST_WORKERS must be a positive integer" unless value.match?(/\A[1-9][0-9]*\z/)
 
     Integer(value, 10)
+  end
+
+  def self.evidence_directory(parent, sha, time = Time.now)
+    FileUtils.mkdir_p(parent)
+    Dir.mktmpdir("#{time.strftime("%Y%m%d-%H%M%S")}-#{sha[0, 7]}-", parent)
+  end
+
+  def self.elapsed_report(milliseconds)
+    result = milliseconds < 300_000 ? "met" : "missed"
+    format("elapsed: %.3f s (target < 300 s %s)", milliseconds / 1000.0, result)
   end
 
   def self.run(jobs, workers, directory, **spawn_options)

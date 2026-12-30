@@ -90,7 +90,13 @@ separate home and temporary directories. The runtime CLI cases run in four
 groups. The browser runner schedules each parity fixture separately and checks
 the desktop and phone draft scenarios independently.
 
-See `ci.txt` for the worker limit and the suite logs for elapsed times. The
+Each run gets a unique evidence directory, even for the same commit and start
+second. See `ci.txt` for the worker limit and elapsed time. The timer starts
+before checkout checks and includes tool setup and signoff when enabled.
+If the runner switches commits, timing starts again in the new runner.
+The target of less than five minutes does not affect the exit code or signoff.
+
+See the suite logs for individual times. The
 browser evidence directory contains per-job logs and the combined
 `parity.json` for a successful parity run. Failed jobs retain their own logs.
 All three suites must pass for signoff. If more than one suite fails, the

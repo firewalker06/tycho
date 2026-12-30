@@ -5,7 +5,15 @@ require_relative "remote_address"
 require_relative "runtime_config"
 
 class TnextCliClient
-  class Error < StandardError; end
+  class Error < StandardError
+    attr_reader :details
+
+    def initialize(message, details = nil)
+      @details = details if details.is_a?(Hash)
+      super(message)
+    end
+  end
+
   class TimeoutError < Error; end
 
   def initialize(server)
@@ -30,9 +38,10 @@ class TnextCliClient
       raise Error, "HTTP 401: The host requires a valid token."
     end
     unless response.status.between?(200, 299)
-      detail = response.json["error"]
+      payload = response.json
+      detail = payload["error"]
       if detail.is_a?(String) && !detail.empty?
-        raise Error, "HTTP #{response.status}: #{redact(detail)}"
+        raise Error.new("HTTP #{response.status}: #{redact(detail)}", payload["details"])
       end
       raise Error, "The host returned HTTP #{response.status}."
     end

@@ -41,6 +41,7 @@ module TnextAttachmentViews
   def self.metadata_line(item, number)
     kind = label(item).downcase
     target = kind == "link" ? item["url"].to_s.sub(%r{\Ahttps?://}i, "") : item["path"]
+    target = nil if item["source"] == "remote_upload"
     fields = [number && "##{number}", kind, size(item["size_bytes"]), target]
     %(<small>#{escape(fields.compact.join(" / "))}</small>)
   end
@@ -51,30 +52,28 @@ module TnextAttachmentViews
       meta = metadata_line(item, number) if number
       return %(<div class="task-attachment"><span>#{title} (unavailable)</span>#{meta}</div>)
     end
-    scoped = href(item)
     kind = label(item).downcase
-    link = kind == "link"
-    open = if link
-             TnextResultHTML.external_link(title, item["url"])
-           else
-             flag = preview ? %( data-preview-attachment="#{item['id']}") : " data-saved-file"
-             selected = item["id"] == current ? %( aria-current="page") : ""
-             %(<a href="#{scoped}"#{flag}#{selected}>#{title}</a>)
-           end
     actions = +""
-    if number
-      actions << %(<a class="attachment-tool" href="#{scoped}" data-preview-attachment="#{item['id']}" aria-label="Preview #{title}" title="Preview">#{icon("preview")}</a>)
-    elsif link && current.nil?
-      actions << %(<a class="attachment-tool" href="#{scoped}" aria-label="View #{title} link" title="View link">#{icon("preview")}</a>)
+    if kind == "link"
+      open = TnextResultHTML.external_link(title, item["url"])
+    else
+      scoped = href(item)
+      flag = preview ? %( data-preview-attachment="#{item['id']}") : " data-saved-file"
+      selected = item["id"] == current ? %( aria-current="page") : ""
+      open = %(<a href="#{scoped}"#{flag}#{selected}>#{title}</a>)
+      if number
+        actions << %(<a class="attachment-tool" href="#{scoped}" data-preview-attachment="#{item['id']}" aria-label="Preview #{title}" title="Preview">#{icon("preview")}</a>)
+      end
+      actions << download(item, "Download #{title}", compact: true)
     end
-    actions << download(item, "Download #{title}", compact: true) unless link
     if current && !item["read_only"] && !item["archived"]
       actions << %(<button type="button" class="attachment-tool attachment-danger" data-remove-file="#{item['id']}" aria-label="Delete #{title}" title="Delete attachment">#{icon("delete")}</button>)
     end
     description = item["description"].to_s
     description_html = description.empty? ? "" : %(<small>#{escape(description)}</small>)
+    refresh_key = %( data-refresh-key="attachment-#{item['id']}") if item["id"]
     <<~HTML
-      <div class="task-attachment attachment-row" data-refresh-key="attachment-#{item['id']}" data-attachment-kind="#{kind}s">
+      <div class="task-attachment attachment-row"#{refresh_key} data-attachment-kind="#{kind}s">
         #{icon(kind)}
         <div class="attachment-copy">#{open}#{metadata_line(item, number)}#{description_html}</div>
         #{actions}
@@ -223,7 +222,7 @@ module TnextAttachmentViews
       html = interactive_html(source, item["preview_assets"] || {})
       %(<iframe sandbox="allow-popups allow-scripts" referrerpolicy="no-referrer" title="#{escape(item['title'])} preview" srcdoc="#{escape(html)}"></iframe>)
     when "binary"
-      download(item, "Download file")
+      %(<p>This file type cannot be previewed.</p>#{download(item, "Download file")})
     else
       language = File.extname(item["filename"] || item["path"]).delete_prefix(".").downcase
       truncated + TnextAttachmentCode.render(language == "json" && !item["content_truncated"] ? formatted_json(source) : source, language)

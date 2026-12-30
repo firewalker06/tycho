@@ -8,7 +8,7 @@ module TnextScheduleLifecycle
       require_context_cutover_finished(record)
       now = schedule_now
       if action == "refresh-session" && expired?(record, now)
-        raise TnextScheduleStore::Error.new("Schedule #{key.inspect} ended at #{record["ends_at"]}", 409)
+        raise TnextScheduleStore::Expired.new(record)
       end
       validate_message_file(record) if action == "refresh-session" && !record["archiving_target"]
 

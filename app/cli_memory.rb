@@ -41,7 +41,7 @@ module TnextCLI
     runs.each do |run|
       handoff = run["metadata"].is_a?(Hash) ? run["metadata"]["memory_handoff"] : nil
       outcome = handoff.is_a?(Hash) ? handoff["outcome"] : nil
-      lines << [run["run_id"], run["finished_at"], run["project_key"], outcome || "(none)"].join("\t")
+      lines << [run["run_id"], TnextDisplayTime.cli(run["finished_at"]), run["project_key"], outcome || "(none)"].join("\t")
     end
     lines.join("\n")
   end

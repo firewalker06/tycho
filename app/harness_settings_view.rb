@@ -91,7 +91,9 @@ module TnextHarnessSettingsView
       ["Last auth check", snapshot["checked_at"] || "Not checked"],
       ["Capabilities", item.fetch("capabilities").join(", ")]
     ].map do |label, value|
-      "<dt>#{label}</dt><dd>#{escape(value.to_s.empty? ? "Unavailable" : value)}</dd>"
+      text = escape(value.to_s.empty? ? "Unavailable" : value)
+      text = %(<time datetime="#{text}">#{text}</time>) if label == "Last auth check" && snapshot["checked_at"]
+      "<dt>#{label}</dt><dd>#{text}</dd>"
     end.join
     <<~HTML
       <article class="settings-harness-card" data-refresh-key="harness-#{key}">

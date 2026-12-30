@@ -295,14 +295,17 @@ module TnextAgentCLI
       fields = { "Key" => "key", "Name" => "name", "Project" => "project_key", "Harness" => "agent",
                  "Model" => "model", "Sandbox" => "sandbox_mode", "Status" => "status", "Runs" => "run_count", "Workspace" => "workspace",
                  "Started" => "started_at", "Finished" => "finished_at", "Exit" => "last_exit_code" }
-      fields.map { |label, field| "#{label}\t#{agent[field]}" } + ["Archived\t#{agent['archived']}"]
+      fields.map do |label, field|
+        value = field.end_with?("_at") ? TnextDisplayTime.cli(agent[field]) : agent[field]
+        "#{label}\t#{value}"
+      end + ["Archived\t#{agent['archived']}"]
     when "run" then "Start accepted for #{key}."
     when "stop" then "Stop accepted for #{key}."
     when "send"
       return "Message accepted for #{key}." unless result["queued"]
 
       entry = object_field(result, "queue_entry")
-      due = entry["not_before"] ? " for #{entry['not_before']}" : ""
+      due = entry["not_before"] ? " for #{TnextDisplayTime.cli(entry['not_before'])}" : ""
       "Queued message #{entry['id']}#{due}."
     when "archive" then "Archived #{key}."
     when "logs"
