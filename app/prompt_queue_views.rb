@@ -16,7 +16,7 @@ module TnextPromptQueueViews
     recovery = if !@agent["running"] && batch
                  queue_recovery_controls(queue, failure, batch, interrupted)
                else
-                 queue_selection unless @agent["running"]
+                 queue_selection(queue) unless @agent["running"]
                end
     <<~HTML
       <details data-task-queue data-revision="#{queue["revision"]}" data-batch="#{escape(batch && batch["batch_id"])}" data-blocked-by-inquiry="#{queue['blocked_by_inquiry']}">
@@ -27,7 +27,6 @@ module TnextPromptQueueViews
         </summary>
         <div class="task-queue-body">
           #{%(<p>#{escape(queue["pause_reason"])}</p>) if queue["pause_reason"] && queue["pause_reason"] != notice}
-          #{%(<button id="queue-resume" type="button" data-queue-operation="resume">Resume queue</button>) if queue["can_resume"]}
           #{recovery}
           <ol class="task-queue-list" id="queue-entries" tabindex="0" aria-label="Queue entries">#{entries.map { |entry| queue_entry(entry) }.join}</ol>
         </div>
@@ -53,11 +52,11 @@ module TnextPromptQueueViews
     %(#{error}<div class="task-queue-actions">#{process}#{discard}</div>)
   end
 
-  def queue_selection
+  def queue_selection(queue)
     <<~HTML
       <div class="task-queue-actions" data-queue-selection>
-        <label><input id="queue-select-all" type="checkbox"> Select all</label>
-        <small aria-live="polite" data-queue-count>0 selected</small>
+        <label><input id="queue-select-all" type="checkbox" aria-label="Select all"> Select all <small aria-live="polite" data-queue-count>0 selected</small></label>
+        #{%(<button id="queue-resume" type="button" data-queue-operation="resume">Resume queue</button>) if queue["can_resume"]}
         <button id="queue-process-selected" type="button" data-queue-operation="process-selected" disabled>Process selected</button>
         <button id="queue-remove-selected" type="button" data-queue-operation="remove-selected" disabled>Remove selected</button>
         <button id="queue-process-all" type="button" data-queue-operation="process-all" disabled>Process all</button>
