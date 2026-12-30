@@ -119,7 +119,7 @@ module TnextAgentDelegation
     parent["current_run_id"] if parent && parent["phase"] == "running"
   end
 
-  def save_delegated_result(record)
+  def save_delegated_result(record, recovery)
     stamp = record["run_delegation"]
     return unless stamp && record["current_run_id"] && current_report_authority?(record, stamp)
 
@@ -131,6 +131,7 @@ module TnextAgentDelegation
       "run_id" => record["current_run_id"], "run_number" => record["run_count"], "native_session_id" => record["session_id"],
       "status" => record["result"], "summary" => record["summary"], "finished_at" => record["finished_at"]
     }.merge(@attachments.references(record, record["result_details"] || {}, record["finished_at"])).compact
+    report["recovery"] = recovery if recovery
     inquiry = current_inquiry(record)
     report["inquiry"] = visible_inquiry(inquiry) if inquiry
     outbox = Array(record["delegation_outbox"])

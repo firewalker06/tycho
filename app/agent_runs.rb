@@ -1630,7 +1630,7 @@ class TnextAgentRuns
     "#{value.byteslice(0, limit).scrub}\n[truncated]"
   end
 
-  def finish(record, result, summary)
+  def finish(record, result, summary, recovery: nil)
     record["phase"] = "finished"
     record.delete("stop_escalated_at")
     record["result"] = result
@@ -1638,7 +1638,7 @@ class TnextAgentRuns
     record["pid"] = nil
     record["finished_at"] = timestamp
     finish_queue_turn(record, result)
-    save_delegated_result(record)
+    save_delegated_result(record, recovery)
     advance(record)
   end
 
