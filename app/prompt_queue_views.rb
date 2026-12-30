@@ -12,7 +12,9 @@ module TnextPromptQueueViews
     failure = queue["dispatch_error"]
     batch = queue["queue_work"]
     interrupted = processing["interrupted"] && !queue["blocked_by_inquiry"]
-    notice = interrupted ? "Queue paused." : processing["message"]
+    paused = processing["state"] == "stopped"
+    notice = paused ? "Queue paused." : processing["message"]
+    reasons = [queue["pause_reason"], (processing["message"] if paused && !interrupted)].compact.uniq
     recovery = if !@agent["running"] && batch
                  queue_recovery_controls(queue, failure, batch, interrupted)
                else
@@ -26,7 +28,7 @@ module TnextPromptQueueViews
           #{queue_time(processing["not_before"])}
         </summary>
         <div class="task-queue-body">
-          #{%(<p>#{escape(queue["pause_reason"])}</p>) if queue["pause_reason"] && queue["pause_reason"] != notice}
+          #{reasons.reject { |reason| reason == notice }.map { |reason| "<p>#{escape(reason)}</p>" }.join}
           #{recovery}
           <ol class="task-queue-list" id="queue-entries" tabindex="0" aria-label="Queue entries">#{entries.map { |entry| queue_entry(entry) }.join}</ol>
         </div>
