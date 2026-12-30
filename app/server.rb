@@ -139,7 +139,6 @@ module TnextHost
     rescue TnextScheduleStore::Error
       # Existing agent queues remain available while schedule storage recovers.
     end
-    runs.dispatch_delegated_reports(projects)
     runs.dispatch_ready_queues(projects)
   rescue TnextProjectCatalog::InvalidData, JSON::ParserError, SystemCallError, IOError
     # Retain accepted work when private state is temporarily unavailable.
