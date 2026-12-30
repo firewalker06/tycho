@@ -1602,6 +1602,7 @@ module TnextTaskViews
             : busy ? "Agent is running" : templateName || "Template";
           byId("conversation-loop-detail").textContent = busy ? "Stop agent first" : "Run on a short schedule";
           byId("conversation-edit-detail").textContent = busy ? "Stop agent first" : lifecycle;
+          byId("conversation-clone-detail").textContent = title;
           byId("agent-archive-detail").textContent = lifecycle;
         }
 
@@ -1650,12 +1651,13 @@ module TnextTaskViews
           const base = archived === "true" ? "" : agentHash(active.key);
           const peer = active.key.includes("/");
           const projectLink = action => base && projectKey ? projectHref(projectKey, action, "worktree", active.key) : "";
-          headerLink("[data-conversation-project]", projectLink(""));
+          headerLink("[data-conversation-project]", projectKey ? projectHref(projectKey, "", "worktree", active.key) : "");
           headerLink("[data-conversation-new-agent]", projectLink("agent/new"));
           headerLink("[data-conversation-diff]", projectLink("diff"));
           headerLink("[data-review-menu]", base && !peer ? base + "/pr-diffs" : "");
           headerLink("[data-conversation-loop]", base && !peer && !scheduleKey ? base + "/loop" : "", running === "true");
           headerLink("[data-conversation-edit]", base && originalPeer !== "true" ? base + "/edit" : "", running === "true");
+          headerLink("[data-conversation-clone]", base && originalPeer !== "true" && running !== "true" ? base + "/clone" : "");
           headerAction("[data-agent-archive]").hidden = !base;
           updateSettingsLabel();
           updateMenuDetails(result);
@@ -1844,7 +1846,7 @@ module TnextTaskViews
           stop.disabled = disabled || stopping;
           composer.hidden = !agent || readOnly || agent.recovery === "true" || inquiries.blocksComposer();
           const savedFiles = fragment.querySelector("[data-agent-extra-controls]");
-          if (savedFiles) savedFiles.hidden = !composer.hidden || !savedFiles.childElementCount;
+          if (savedFiles) savedFiles.hidden = !composer.hidden || Boolean(selected?.attachment) || !savedFiles.childElementCount;
           if (composer.hidden && editorKey) closeEditor(false);
           send.disabled = disabled || checkingDraft || Boolean(files?.restoring);
           stagedFiles.render(checkingDraft ? undefined : key, send.disabled, submission, files?.id);

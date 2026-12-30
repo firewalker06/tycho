@@ -261,6 +261,7 @@ class TnextUI
       ["conversation-settings", "Conversation settings", SETTINGS],
       ["conversation-loop", "Loop session", refresh],
       ["conversation-edit", "Edit agent", "M4 16 17 3l4 4L8 20l-5 1z M14 6l4 4"],
+      ["conversation-clone", "Clone agent", "M8 8h12v12H8z M4 16V4h12"],
       ["agent-archive", "Archive agent", "#{FOLDER} M12 9v8m-4-4 4 4 4-4"]
     ].map do |action, label, path|
       tag = %w[conversation-refresh conversation-settings agent-archive].include?(action) ? "button" : "a"

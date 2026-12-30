@@ -799,7 +799,7 @@ async function main() {
     for (const [width, height] of viewports) {
       const vm = await fixture(path.join(root, String(width)));
       const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1,
-        isMobile: width === 390, hasTouch: width === 390, colorScheme: "dark",
+        isMobile: width === 390, hasTouch: width === 390, colorScheme: "dark", timezoneId: "UTC",
         reducedMotion: "reduce", serviceWorkers: "block" });
       await context.route("**/*", route => new URL(route.request().url()).origin === vm.base ? route.continue() : route.abort());
       context.setDefaultTimeout(10000);
