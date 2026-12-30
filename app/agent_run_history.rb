@@ -252,6 +252,7 @@ module TnextAgentRunHistory
                   "content" => archived_queue.empty? ? "" : "Pending work was archived without running.",
                   "metadata" => { "entries" => archived_queue, "inquiry" => archived_inquiry }.compact }
     end
+    blocks.reject! { |block| block["kind"] == "delegation_event" && block.dig("metadata", "event") == "agent_started" }
     queue_blocks(record, blocks)
   end
 

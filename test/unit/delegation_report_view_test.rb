@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../../app/result_views"
+require_relative "../../app/agent_runs"
 
 agent = { "key" => "fixture-parent", "name" => "Fixture parent", "project_key" => "fixture" }
 block = {
@@ -34,13 +35,14 @@ end
 
 common = [
   'data-delegation-event="delegation_callback"',
-  'href="#agent/fixture-child">Fixture child</a>',
-  "partial · Run #2",
+  'href="#agent/fixture-child" aria-label="Open subagent Fixture child"',
+  "<strong>Fixture child</strong>",
   "Synthetic callback result",
   'href="https://example.test/saved"'
 ]
 render = -> { TnextResultViews.new(agent, [block], "Fixture project", nil, nil).render }
 html = render.call
+abort "Callback repeated the run status" if html.include?("partial · Run #2")
 expect_callback(html, common + [
   "<h4>Callback details</h4>",
   ">Inline evidence</a>",
@@ -56,3 +58,21 @@ html = render.call
 expect_callback(html, common + [">Saved copy of inline evidence</a>", "Removed saved evidence (unavailable)"])
 abort "Delegation callback rendered a section that was absent" if html.include?("Callback details")
 puts "PASS delegation callback with structured sections, removed links or no sections"
+
+saved = { "child_key" => "gone", "report_id" => "fixture-report", "summary" => "Saved result",
+          "delivery_state" => "parent_archived", "finished_at" => "2026-01-01T00:00:00Z" }
+history = TnextAgentRuns.allocate.send(:delegation_history, agent.merge("delegation_reports" => [saved]), [], [])
+html = TnextResultViews.new(agent, history, "Fixture project", nil, nil).render
+expect_callback(html, ["Saved result", "Parent archived. Tycho kept this report in history.", "Unavailable agent is unavailable"])
+puts "PASS saved result and archive notice for a missing child"
+
+file = { "type" => "file", "title" => "Saved notes", "path" => "/child/notes.txt",
+         "id" => "saved-file", "agent_key" => "gone", "blob_path" => "/attachments/saved-file/blob" }
+saved["attachments"] = [file]
+saved["summary_sections"] = [{ "type" => "attachment", "attachment" => file }]
+history = TnextAgentRuns.allocate.send(:delegation_history, agent.merge("delegation_reports" => [saved]), [], [])
+html = TnextResultViews.new(agent, history, "Fixture project", nil, nil).render
+expect_callback(html, ["Saved result", "Saved notes (unavailable)"])
+abort "Missing owner retained file actions" if html.include?("saved-file") || html.include?("/child/notes.txt")
+abort "Saved file repeated" unless html.scan("Saved notes").length == 1
+puts "PASS missing child keeps one inactive saved file label"

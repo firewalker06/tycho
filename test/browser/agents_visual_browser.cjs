@@ -153,6 +153,7 @@ async function sample(browser, vm, original, size, theme, empty) {
     requestAnimationFrame(sample);
   }, { search: s.search, agent: s.agent });
   await context.addInitScript(({ mode, token }) => {
+    sessionStorage.setItem("hq.remote.agentSort", "relevancy");
     localStorage.setItem("hq.remote.appearance", mode);
     localStorage.setItem("hq.remote.token", token);
   }, { mode: theme, token: vm.token });
@@ -226,7 +227,7 @@ async function sample(browser, vm, original, size, theme, empty) {
     if (!original && !preview) {
       assert.equal(metrics.viewport[0], width);
       assert(metrics.overflow <= 1, "catalog fits the viewport");
-      assert.equal(metrics.nodes.catalog[0].text.includes("2 agents shown"), true);
+      assert.equal(metrics.nodes.catalog[0].text.includes("2 agents in 1 project"), true);
       assert(!metrics.nodes.project.length, "the flat sort displays the agent grid");
       assert.equal(metrics.nodes.agent.length, 2);
       assert.match(metrics.nodes.name[0].text, /Atlas release review/);
@@ -354,7 +355,7 @@ async function sample(browser, vm, original, size, theme, empty) {
       await item.waitFor();
       await artifacts("focus", [...shellMetrics, "focus", "focusHeading", "focusCard"]);
       if (!original && width >= 900 && await locate("summary").isVisible()) {
-        await page.locator('header [aria-label^="View layout:"]').filter({ visible: true }).first().waitFor();
+        assert.equal(await page.locator("[data-panel-layout]").count(), 0);
       }
     });
     if (detailOnly) {
@@ -366,12 +367,12 @@ async function sample(browser, vm, original, size, theme, empty) {
         results[tag + "-conversation"].fixtureRecordsError = error.message;
       }
       if (!original && !preview) {
-        await step("agent-resources", async () => {
+        await step("conversation-actions", async () => {
           if (!(await locate("conversation").isVisible())) {
             await page.locator(s.tabs).getByRole("link", { name: "Conversation", exact: true }).click();
           }
-          await page.getByLabel("Agent resources", { exact: true }).press("Enter");
-          await page.getByRole("link", { name: "Project: Atlas", exact: true }).waitFor();
+          await page.locator("#task-conversation-actions > summary").press("Enter");
+          await page.getByRole("menuitem", { name: "Open project", exact: true }).waitFor();
           await page.keyboard.press("Escape");
         });
         assert.deepEqual(browserErrors, []);

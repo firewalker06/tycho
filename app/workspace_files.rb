@@ -122,6 +122,43 @@ class TnextWorkspaceFiles
     [bytes, observed["size"]]
   end
 
+  def downloadable_size(path, limit, eligibility)
+    relative = clean_path(path, true)
+    file = resolve(relative, false)
+    # Reopen the file on every lookup to enforce path, permission and identity checks.
+    key = [file, limit]
+    check_content = download_digest_required?
+    cached = eligibility[key]
+    if cached
+      bytes, current = read_file(relative, file, 0, true, check_content)
+      if cached.first == current && (!check_content || cached[1] == Digest::SHA256.hexdigest(bytes))
+        return cached.last
+      end
+    end
+
+    prefix, observed = read_file(relative, file, limit, true)
+    size = observed["size"]
+    return size if binary?(prefix)
+
+    reject_secret(prefix.dup.force_encoding(Encoding::UTF_8).scrub)
+    return size if size <= limit
+
+    # Only retain the decision for long text. Blob requests always check the bytes again.
+    bytes, current = read_file(relative, file, 0, false, true)
+    fail_with(409, "stale", "Workspace file changed while reading") unless current == observed
+    begin
+      reject_secret(bytes.force_encoding(Encoding::UTF_8).scrub) unless binary?(bytes)
+    rescue Error => error
+      raise unless error.code == "sensitive"
+
+      size = nil
+    end
+    eligibility.clear if eligibility.size >= 256
+    digest = Digest::SHA256.hexdigest(bytes) if check_content
+    eligibility[key] = [observed, digest, size]
+    size
+  end
+
   def attachment_size(path)
     File.size(resolve(clean_path(path, true), false))
   end
@@ -369,6 +406,11 @@ class TnextWorkspaceFiles
     path["device"] = 0
     path["mode"] &= 0o600
     opened.merge("mode" => opened["mode"] & 0o600) == path
+  end
+
+  # Windows ctime can be creation time, so a same-size edit can keep every timestamp.
+  def download_digest_required?
+    File::ALT_SEPARATOR == "\\"
   end
 
   def file_snapshot(stat)

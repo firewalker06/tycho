@@ -13,10 +13,10 @@ const original = target === "--original";
 
 const desktop = { width: 1440, height: 900 };
 const phone = { width: 390, height: 844 };
-// These bounds are from the pinned entry_browser.cjs comparison in ENTRY_LAYOUT.md.
+// The catalog uses the approved project grid from issue 609.
 const catalogCases = [
-  [desktop, { x: 169, y: 176, width: 1258, height: 159 }],
-  [phone, { x: 12, y: 171, width: 366, height: 159 }],
+  [desktop, { x: 169, y: 176, width: 1258, height: 54 }],
+  [phone, { x: 12, y: 171, width: 366, height: 118 }],
 ];
 const phoneCard = { x: 18, y: 18, width: 354 };
 const tolerance = 2;
@@ -56,7 +56,7 @@ async function openEntry(browser, { base, token }, viewport, hash, check) {
 
 async function checkCatalog(page, sample, expected) {
   const list = page.getByRole("list", { name: "Project list" });
-  const rows = list.getByRole("listitem");
+  const rows = list.locator(".catalog-project-link");
   const names = ["Atlas", "Fixture project 01"];
   await rows.last().waitFor();
   assert.deepEqual(await rows.allTextContents(), names);
@@ -65,7 +65,7 @@ async function checkCatalog(page, sample, expected) {
   await measure(sample, list, expected, true);
 
   await filter.fill("Fixture project");
-  await page.getByText("0 agents match “Fixture project”", { exact: true }).waitFor();
+  await page.getByText("0 agents and 1 project match “Fixture project”", { exact: true }).waitFor();
   assert.deepEqual(await rows.allTextContents(), names.slice(1));
   sample.actions.push("search");
   await filter.fill("");

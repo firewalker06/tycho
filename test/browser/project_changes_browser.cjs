@@ -359,9 +359,16 @@ async function checkConversationMenu(browser, vm, width, height) {
     await page.goto(vm.base + "/ui" + hash);
     const labels = ["Refresh conversation", "Open project", "New agent", "See diff",
       "Conversation settings", "Loop session", "Edit agent", "Archive agent"];
-    if (!reference) labels.splice(4, 0, "Review");
+    if (!reference) {
+      labels.splice(4, 0, "Review");
+      labels.splice(-1, 0, "Clone agent");
+    }
     await sampleMenu("idle", labels);
     if (!reference) {
+      await menuAction("Clone agent");
+      await page.getByRole("heading", { name: "Clone agent", exact: true }).first().waitFor();
+      await page.goBack();
+      await waitForHash(hash);
       const system = page.locator(".task-event-group").filter({ hasText: "System context" });
       const detail = (name, text) => item(name).locator("small").filter({ hasText: text }).waitFor();
       await system.locator(":scope > summary").waitFor();
@@ -371,7 +378,7 @@ async function checkConversationMenu(browser, vm, width, height) {
       await page.reload();
       await system.locator(":scope > summary").waitFor();
       check("one-context", await system.count(), 1);
-      await page.getByRole("button", { name: "Agent resources", exact: true }).waitFor();
+      await page.locator("#task-conversation-actions > summary").waitFor();
       await trigger.press("ArrowDown");
       const { git } = await vm.json(gitRoute + "status");
       await detail("See diff", git.dirty_files + " dirty files");
@@ -382,7 +389,7 @@ async function checkConversationMenu(browser, vm, width, height) {
       await detail("Loop session", "Run on a short schedule");
       await detail("Edit agent", agent.name);
       await detail("Archive agent", agent.name);
-      check("icons", await menu.locator("svg[aria-hidden=true]").count(), 9);
+      check("icons", await menu.locator("svg[aria-hidden=true]").count(), 10);
       check("archive-warning", await item("Archive agent").evaluate(node =>
         getComputedStyle(node).color !== getComputedStyle(node.previousElementSibling).color));
       check("arrow-first-focus", await item("Refresh conversation").evaluate(element => document.activeElement === element));
@@ -463,7 +470,12 @@ async function checkConversationMenu(browser, vm, width, height) {
     }
     await vm.json("/agents/" + agent.key, 200, { method: "DELETE" });
     await page.reload();
-    await sampleMenu("archived", ["Refresh conversation", "Conversation settings"]);
+    await sampleMenu("archived", reference ? ["Refresh conversation", "Conversation settings"] :
+      ["Refresh conversation", "Open project", "Conversation settings"]);
+    if (!reference) {
+      await menuAction("Open project");
+      await page.getByRole("heading", { name: "Atlas", exact: true }).waitFor();
+    }
     console.log(`${width}×${height} passed active and archived Conversation menus and See diff return`);
   } catch (error) {
     console.error(new URL(page.url()).hash, (await page.locator("body").ariaSnapshot()).replaceAll(vm.token, "[redacted]").slice(0, 3800));
@@ -834,8 +846,8 @@ async function checkBrowser(browser, vm, width, height) {
       await link("Conversation").click();
       await waitForHash(agentHash);
       await exists(conversation);
-      await page.getByRole("button", { name: "Agent resources", exact: true }).click();
-      await link("Project: Atlas updated").click();
+      await page.locator("#task-conversation-actions > summary").click();
+      await page.getByRole("menuitem", { name: "Open project" }).click();
       await heading("Atlas updated").waitFor();
       await page.locator("#project-agents").getByRole("link", { name: /Diff fixture agent/ }).waitFor();
       await visible(vm.revision, false).waitFor();

@@ -48,6 +48,20 @@ module TnextAttachmentViews
 
   def self.row(item, preview = false, current: nil, number: nil)
     title = escape(item["title"])
+    if item["outside_workspace"] || item["unavailable"]
+      message = if item["outside_workspace"]
+                  "File is outside this workspace. Save the file inside the workspace and return it again."
+                else
+                  "File is missing or restricted. Tycho excludes folders such as tmp and build. " \
+                    "Save a non-sensitive copy in previews/tycho/ and attach it again."
+                end
+      return <<~HTML
+        <div class="task-attachment" data-attachment-kind="files">
+          <span>#{title} (unavailable)</span>
+          <small>#{message}</small>
+        </div>
+      HTML
+    end
     if item["removed"]
       meta = metadata_line(item, number) if number
       return %(<div class="task-attachment"><span>#{title} (unavailable)</span>#{meta}</div>)
@@ -184,8 +198,7 @@ module TnextAttachmentViews
     actions = %(<details class="attachment-actions"><summary aria-label="Attachment actions" title="Attachment actions">•••</summary><div popover="manual" data-edge-flyout="200">#{copy}#{file_actions}#{remove}</div></details>)
     kind = { "markdown" => "Markdown", "html" => "HTML" }[item["format"]] || label(item)
     affordance = if embedded
-                   %(<a href="#{href(item)}" data-open-attachment>Open attachment</a><button type="button" data-close-preview>Close preview</button>) +
-                     TnextAgentPanelViews.layout_menu("attachment")
+                   %(<a href="#{href(item)}" data-open-attachment>Open attachment</a><button type="button" data-close-preview>Close preview</button>)
                  else
                    ""
                  end

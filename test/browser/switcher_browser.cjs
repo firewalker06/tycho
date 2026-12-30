@@ -170,7 +170,7 @@ async function checkCreateMenu(page, navigate, panel, search) {
     assert.equal(await menu.isVisible(), false);
 
     catalog.resolve();
-    await page.getByText(/\d+ agents shown/).waitFor();
+    await page.getByText(/\d+ agents in/).waitFor();
     await focused(search);
     const expand = panel.getByRole("button", { name: /^Expand delegated agents \(/ });
     await expand.focus();
@@ -477,19 +477,7 @@ async function check(browser, vm, ids, width, height) {
     await panel.waitFor({ state: "hidden" });
     if (!original) await checkConversationMenu(page, panel, search, activate);
 
-    const resources = page.getByRole("button", { name: "Agent resources", exact: true });
-    if (!original && width < 400) {
-      await resources.waitFor();
-      await activate(resources);
-      const popover = page.locator("#task-agent-resource-panel:popover-open");
-      await popover.waitFor();
-      await page.keyboard.press("Meta+k");
-      await focused(search);
-      await popover.waitFor({ state: "hidden" });
-      await page.keyboard.press("Escape");
-      await panel.waitFor({ state: "hidden" });
-      await focused(resources);
-    }
+    assert.equal(await page.locator("#task-dock-resources").count(), 0);
 
     await page.keyboard.press("Control+k");
     await search.fill("Recent report");

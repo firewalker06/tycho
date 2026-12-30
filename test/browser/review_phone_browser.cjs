@@ -208,7 +208,7 @@ async function trial(browser, vm, key, secondId, width, height, theme) {
       });
     }
     composer.afterScroll = await measureControls();
-    const previous = page.locator("#task-dock-resources:visible, #task-skill-button").last();
+    const previous = page.locator("#task-skill-button").last();
     await previous.evaluate(button => {
       button.closest("#task-agent-dock").scrollTop = 0;
       button.focus({ preventScroll: true });

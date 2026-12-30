@@ -82,7 +82,9 @@ HOST_CHECKS = {
   "agents" => [
     offline_http("Worker, result and restart", "http/agent_runs_http_test.rb", :command, ["--"]),
     offline_http("Prompt file cleanup after a stop", "http/prompt_file_stop_test.rb", :command, ["--"]),
+    ["Responsive project grid", "browser/project_grid_browser.cjs", :executable],
     ["Agent catalog and read state", "browser/catalog_browser.cjs", :entry],
+    ["Parent Conversation delegation", "browser/conversation_delegation_browser.cjs", :entry],
     ["Agent lifecycle and delegation", "browser/agent_lifecycle_browser.cjs", :entry],
     ["Saved templates and guarded Edit or Clone", "browser/lifecycle_template_browser.cjs", :entry],
     ["Stop the current run and save on the guarded Edit screen", "browser/lifecycle_template_browser.cjs", :entry, [],
@@ -151,6 +153,7 @@ HOST_CHECKS = {
     ["File previews and diagrams", "browser/attachment_completion_browser.cjs", :entry]
   ],
   "history" => [
+    ["Conversation settings fields", "browser/conversation_settings_browser.cjs", :entry],
     ["Active Conversation parity", "browser/conversation_active_parity.cjs", :entry],
     ["Initial context across pages", "browser/conversation_active_parity.cjs", :entry, [],
       { "TYCHO_SPLIT_CONTEXT" => "1" }],

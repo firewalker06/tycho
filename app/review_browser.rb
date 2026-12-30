@@ -3,13 +3,12 @@
 require_relative "review_queue_browser"
 
 module TnextReviewBrowser
-  def self.shell(layout = "")
+  def self.shell
     <<~HTML
       <div id="agent-review-parking">
         <section id="agent-review" aria-label="Pull request review" hidden>
           <div class="review-panel-header" data-review-panel-header hidden>
             <h2 data-review-panel-title>Review</h2>
-            #{layout}
             <button type="button" data-review-close>Close Review</button>
           </div>
           <div data-review-body></div>

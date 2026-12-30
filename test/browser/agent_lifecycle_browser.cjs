@@ -300,8 +300,7 @@ async function trial(browser, vm, width, height) {
     await page.getByLabel("Remote token", { exact: true }).fill(vm.token);
     await button("Save").click();
 
-    if (!original) await page.getByRole("button", { name: "Agent resources", exact: true }).click();
-    await page.locator(original ? "#header-more-button" : 'summary[aria-label="Agent More"]').click();
+    await page.locator(original ? "#header-more-button" : 'summary[aria-label="Conversation actions"]').click();
     await page.locator(original ? "[data-edit-agent]:visible" : 'a[href$="/edit"]:visible').filter({ hasText: "Edit agent" }).click();
     await settings("name").fill("Discard this name");
     await capture("edit", settings("name"));
@@ -366,7 +365,8 @@ async function trial(browser, vm, width, height) {
       assert.equal(await actions.getByText("Discard draft").count(), 0);
       await prompt.fill("Review the draft.");
       await page.locator("#task-upload-input").setInputFiles({ name: "draft.txt", mimeType: "text/plain", buffer: Buffer.from("Draft") });
-      await page.getByRole("button", { name: "Discard draft", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Remove draft.txt", exact: true }).waitFor();
+      assert.equal(await page.locator("#task-discard-confirmation, #task-discard-draft, #task-dock-resources").count(), 0);
       const send = page.locator("#task-send-prompt");
       const position = await send.boundingBox();
       await linked.press("Enter");
@@ -461,8 +461,8 @@ async function trial(browser, vm, width, height) {
       const blocks = parentHistory.filter(block => block.kind.startsWith("delegation_"));
       check(width, "callback-used-protected-queue-work", parentHistory.some(block => block.kind === "queue_read" &&
         block.metadata.prompt_queue_entries.some(entry => entry.source === "delegation_callback" && entry.protected)));
-      check(width, "callback-started-and-result-order", blocks.map(block => block.metadata.event || block.kind).join(","),
-        "agent_started,delegation_callback");
+      check(width, "callback-creation-and-result-order", blocks.map(block => block.metadata.event || block.kind).join(","),
+        "agent_created,delegation_callback");
       check(width, "callback-report-has-run-and-session-ids", Boolean(blocks.at(-1).metadata.delegation_report.native_session_id &&
         blocks.at(-1).metadata.delegation_report.run_id && blocks.at(-1).metadata.delegation_report.report_id));
       await vm.stop();
@@ -623,6 +623,9 @@ async function trial(browser, vm, width, height) {
     const bulkA = await vm.create("Lifecycle bulk A");
     const bulkB = await vm.create("Lifecycle bulk B");
     await open("#agents");
+    if (!original) {
+      for (const agent of [bulkA, bulkB]) await page.getByRole("link", { name: agent.name, exact: true }).waitFor();
+    }
     const menu = page.locator(original ? (width === 390 ? ".agent-mobile-toolbar-trigger:visible" : ".agent-bulk-select-button:visible") : width === 390 ? ".project-sort summary" : "#agent-catalog-actions > summary");
     await menu.click();
     if (original && width === 390) await page.locator("[data-toggle-bulk-archive]:visible").first().click();

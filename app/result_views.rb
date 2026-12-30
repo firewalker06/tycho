@@ -22,9 +22,11 @@ class TnextResultViews
   GROUP_LABELS = ["Tool activity", "System context", "Agent activity"].freeze
   ICONS = {
     assistant: TnextAgentPanelViews::BOT_MESSAGE_SQUARE,
+    external: "M14 3h7v7m0-7L10 14 M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5",
     user: "M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2",
     summary: "M4 8V4h4m8 0h4v4m0 8v4h-4m-8 0H4v-4m4-8h8m-8 4h8m-8 4h8",
     clip: "m20 11-8 8a5 5 0 0 1-7-7l9-9a3 3 0 0 1 5 5l-9 9a1.5 1.5 0 0 1-2-2l8-8",
+    copy: "M8 10a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2z M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3",
     more: "M5 12h.01 M12 12h.01 M19 12h.01",
     previous: "m6 15 6-6 6 6", next: "m6 9 6 6 6-6",
     success: "M4 12l5 5L20 6", failure: "m6 6 12 12M18 6 6 18", neutral: "M12 7v5m0 5h.01"
@@ -64,11 +66,8 @@ class TnextResultViews
     latest = @summaries.last
     summary_href = escape(summary_hash(metadata(latest)["summary_id"]))
     unread_run = !@agent["archived"] && @agent["unread"] ? @agent["current_run_id"].to_s : ""
-    project_href = "#project/#{segment(@agent['project_key'])}?back_to=#{segment("agent/#{@agent['key']}")}"
-    project_link = %(<a id="task-agent-project-link" href="#{escape(project_href)}" aria-label="Project: #{escape(@project_name)}">#{escape(@project_name)}</a>)
     collection = TnextAttachmentViews.collection(@attachments, @agent["key"], trigger_label: "Browse agent attachments")
-    actions = agent_more(@summary_route) + collection
-    controls = TnextAgentPanelViews.side_controls(escape(agent_hash), summary_href, project_link, actions)
+    controls = TnextAgentPanelViews.side_controls(escape(agent_hash), summary_href, collection)
     panels = TnextAgentPanelViews.workspace(conversation_settings + conversation(known_history_version), summary(latest))
     <<~HTML
       <div data-agent-result data-running="#{@agent["running"] == true}" data-title="#{escape(title)}" data-subtitle="#{escape(subtitle)}"
@@ -92,30 +91,6 @@ class TnextResultViews
     return "" if @agent["archived"] || @agent["original_peer"] || !@schedule
 
     TnextScheduleViews.agent_menu(@schedule)
-  end
-
-  def agent_more(in_summary)
-    return "" if in_summary || @agent["archived"] || @agent["original_peer"]
-
-    base = escape(agent_hash)
-    loop_link = @schedule || @agent["running"] ? "" : %(<a href="#{base}/loop">Loop session</a>)
-    edit = if @agent["running"]
-             %(<button type="button" disabled>Edit agent</button>)
-           else
-             %(<a href="#{base}/edit">Edit agent</a>)
-           end
-    <<~HTML
-      <details class="schedule-agent-actions">
-        <summary aria-label="Agent More">More</summary>
-        <div class="schedule-menu" popover="manual" data-edge-flyout="196">
-          <a href="#{base}/pr-diffs" data-review-menu>Review</a>
-          #{loop_link}
-          #{edit}
-          <a href="#{base}/archive">Archive agent</a>
-          #{@agent["running"] ? "" : %(<a href="#{base}/clone">Clone agent</a>)}
-        </div>
-      </details>
-    HTML
   end
 
   def conversation(known_history_version)
@@ -147,7 +122,7 @@ class TnextResultViews
           <div data-conversation-state>#{state}</div>
           #{context_actions}
         </div>
-        <button type="button" data-catch-up hidden>Go to recent</button>
+        <div class="task-catch-up-slot"><button type="button" data-catch-up hidden>Go to recent</button></div>
         <p data-conversation-feedback role="status"></p>
         #{TnextInquiryViews.new(@agent).render}
       </section>
@@ -187,6 +162,8 @@ class TnextResultViews
   end
 
   def conversation_grouped?(block, index)
+    return false if metadata(block)["delegation_callback"]
+
     grouped?(block) || (index.positive? && index == @initial_context_end && block["kind"] == "message" && block["role"] == "user")
   end
 
@@ -196,11 +173,11 @@ class TnextResultViews
   end
 
   def message(block, index)
+    return "" if block["kind"] == "agent_usage"
+
     run_id = metadata(block)["run_id"] || metadata(block)["summary_id"]
     attrs = %(data-block="#{index}" data-block-end="#{index + 1}"#{run_id ? %( data-run-id="#{escape(run_id)}") : ""})
     return queue_notice(block).sub("<li", "<li #{attrs}") if block["kind"] == "queue_read"
-
-    return usage_message(block, attrs) if block["kind"] == "agent_usage"
 
     if block["kind"] == "turn_completed"
       return <<~HTML
@@ -214,7 +191,7 @@ class TnextResultViews
 
     special = special_notice(block, attrs)
     return special if special
-    return local_delegation_message(block).sub("<li", "<li #{attrs}") if %w[delegation_event delegation_callback archived_work].include?(block["kind"])
+    return local_delegation_message(block).sub("<li", "<li #{attrs}") if metadata(block)["delegation_callback"] || %w[delegation_event delegation_callback archived_work].include?(block["kind"])
 
     result = block["kind"] == "run_summary"
     tool = %w[tool_call tool_result].include?(block["kind"])
@@ -293,7 +270,6 @@ class TnextResultViews
         #{body}
         <div class="agent-summary-actions">
           #{summary_menus(selected)}
-          #{TnextAgentPanelViews.layout_menu("summary")}
         </div>
       </section>
     HTML
@@ -462,6 +438,8 @@ class TnextResultViews
   end
 
   def attachment_target(item)
+    return ["unavailable", item["id"]] if item["outside_workspace"] || item["unavailable"]
+
     case item["type"]
     when "link"
       url = TnextResultHTML.external_url(item["url"])

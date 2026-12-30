@@ -29,6 +29,7 @@ class TnextAttachments
 
   def initialize(state_dir)
     @state = TnextLocalState.new(state_dir)
+    @download_eligibility = {}
     @uploads = File.join(File.expand_path(state_dir), "message-attachments")
   end
 
@@ -134,7 +135,14 @@ class TnextAttachments
     workspace = record["workspace"].to_s
     target = case type
              when "link" then TnextResultHTML.external_url(item["url"])
-             when "file" then local_path(item["path"], workspace, workspace)
+             when "file"
+               path = item["path"]
+               candidate = expanded_path(path, workspace, network: :network)
+               return unavailable_file(record, item, path, outside: true) if candidate == :network
+               return nil if candidate == File.expand_path(workspace)
+               return unavailable_file(record, item, candidate, outside: true) if candidate && !relative_path(candidate, workspace)
+
+               candidate
              end
     return nil unless target
 
@@ -152,7 +160,12 @@ class TnextAttachments
     }
     return entry.merge("url" => target, "format" => "link") if type == "link"
 
-    entry.merge(workspace_file(target)).merge("path" => target, "blob_path" => "/attachments/#{id}/blob")
+    entry.merge!(workspace_file(target))
+    entry["path"] = target
+    size = result_file_size(entry, workspace)
+    return unavailable_file(record, item, target).merge("removed" => removed) unless size
+
+    entry.merge("size_bytes" => size, "blob_path" => "/attachments/#{id}/blob")
   end
 
   def detail(item, workspace, record = nil)
@@ -213,7 +226,7 @@ class TnextAttachments
 
   def add_file_sizes(items, workspace)
     items.each do |item|
-      item["size_bytes"] = file_size(item, workspace) if item["type"] == "file"
+      item["size_bytes"] ||= file_size(item, workspace) if item["type"] == "file" && item["path"]
     end
   end
 
@@ -255,22 +268,31 @@ class TnextAttachments
   end
 
   def local_path(value, base, workspace)
-    return nil unless value.is_a?(String) && !value.empty? && !workspace.to_s.empty?
-    return nil if value.match?(/[\x00-\x1f\x7f]/) || value.start_with?("//", "\\")
+    candidate = expanded_path(value, base)
+    candidate if candidate && !workspace.to_s.empty? && relative_path(candidate, workspace)
+  end
+
+  private def expanded_path(value, base, network: nil)
+    return nil unless value.is_a?(String) && !value.empty?
+    return network if value.start_with?("//", "\\")
+    return nil if base.to_s.empty? || value.match?(/[\x00-\x1f\x7f]/)
 
     if value.match?(/\Afile:/i)
       uri = URI.parse(value)
-      return nil unless ["", "localhost"].include?(uri.host.to_s) && !uri.query && !uri.fragment
+      return network unless ["", "localhost"].include?(uri.host.to_s)
+      return nil if uri.query || uri.fragment
 
       value = self.class.decode_path(uri.path.to_s)
       return nil unless value && value.valid_encoding?
-    elsif value.match?(/\A[a-z][a-z0-9+.-]*:/i) && !(File::ALT_SEPARATOR == "\\" && value.match?(/\A[A-Za-z]:[\\\/]/))
+      return network if value.start_with?("//", "\\")
+    elsif value.match?(/\A[A-Za-z]:[\\\/]/)
+      return network unless File::ALT_SEPARATOR == "\\"
+    elsif value.match?(/\A[a-z][a-z0-9+.-]*:/i)
       return nil
     end
     return nil if value.empty? || value.match?(/[\x00-\x1f\x7f]/)
 
-    candidate = File.expand_path(value, base)
-    candidate if relative_path(candidate, workspace)
+    File.expand_path(value, base)
   rescue URI::InvalidURIError, ArgumentError
     nil
   end
@@ -288,6 +310,25 @@ class TnextAttachments
   end
 
   private
+
+  def result_file_size(item, workspace)
+    limit = item["format"] == "html" ? HTML_LIMIT : PREVIEW_LIMIT
+    relative = relative_path(item["path"], workspace)
+    TnextWorkspaceFiles.new(workspace).downloadable_size(relative, limit, @download_eligibility)
+  rescue TnextWorkspaceFiles::Error, SystemCallError, IOError
+    nil
+  end
+
+  def unavailable_file(record, item, candidate, outside: false)
+    # The prefix keeps display-only entries out of attachment resource routes.
+    digest = Digest::SHA256.hexdigest(JSON.generate([record["key"], candidate]))[0, 32]
+    title = item["title"].to_s.strip
+    title = "Result file" if title.empty? || title.match?(%r{[/\\:%\x00-\x1f\x7f]})
+    title = "Result file" if !outside && title.downcase.include?(File.basename(candidate).downcase)
+    prefix = outside ? "outside" : "unavailable"
+    flag = outside ? "outside_workspace" : "unavailable"
+    { "type" => "file", "title" => title, "id" => "#{prefix}-#{digest}", flag => true }
+  end
 
   def inquiry_attachment_id(key, entry_id, index)
     Digest::SHA256.hexdigest(JSON.generate([key, "inquiry-upload", entry_id, index]))[0, 32]
@@ -383,6 +424,15 @@ class TnextAttachments
 
   def result_reference(record, item, finished_at)
     return nil unless item.is_a?(Hash)
+
+    # Delegated reports can already contain the display-only entry.
+    if item["outside_workspace"] && item["id"].to_s.match?(/\Aoutside-[0-9a-f]{32}\z/)
+      return item.slice("type", "title", "id", "outside_workspace")
+    end
+
+    if item["unavailable"] && item["id"].to_s.match?(/\Aunavailable-[0-9a-f]{32}\z/)
+      return item.slice("type", "title", "id", "unavailable")
+    end
 
     # Keep legacy labels in run history. Only the registry assigns IDs and owners.
     reference(record, item, finished_at) || item.slice("type", "title", "path", "url", "description", "mime_type")

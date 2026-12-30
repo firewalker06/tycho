@@ -181,7 +181,7 @@ async function checkCatalog(browser, vm, width, height) {
       await page.locator(`[data-agent-sort-choice="${value}"]:visible`).click();
     } else {
       await page.locator(".project-sort summary").click();
-      await page.locator(`input[name="agent-sort"][value="${value}"]`).check();
+      await page.locator(`input[name="agent-sort"][value="${value}"]`).click();
     }
   }
   function unreadMark(page, key) {
@@ -354,8 +354,8 @@ async function checkCatalog(browser, vm, width, height) {
       check(width, "A12-open-project:unread-marker-count", await unreadMark(projectObserver, run.key).count(), 0);
       const retained = [[newNow, "#now"], [newLedger, "#agents"], [projectObserver, "#project/atlas"]];
       check(width, "A12-after-poll:retained-routes", retained.filter(([page, hash]) => page.url() === where(hash)).length, 3);
-      await newDetail.getByRole("button", { name: "Agent resources", exact: true }).click();
-      await newDetail.getByRole("link", { name: "Project: Atlas" }).click();
+      await newDetail.locator("#task-conversation-actions > summary").click();
+      await newDetail.getByRole("menuitem", { name: "Open project" }).click();
       await newDetail.waitForURL(url => url.hash.startsWith("#project/atlas?back_to="));
       await agent(newDetail, run.key).waitFor();
       await unreadMark(newDetail, run.key).waitFor({ state: "hidden" });

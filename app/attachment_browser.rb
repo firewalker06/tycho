@@ -65,7 +65,6 @@ module TnextAttachmentBrowser
     #task-attachment-preview { min-width: 0; }
     #task-attachment-preview > p:empty { display: none; }
     #task-agent-view[data-panel-workspace] .task-result-layout { display: contents; }
-    #task-agent-view:not([data-panel-workspace]) [data-panel-layout="attachment"] { display: none; }
     #task-editor-preview {
       inset: var(--top) var(--right) var(--bottom) var(--left);
       width: min(700px, calc(100vw - max(12px, var(--left)) - max(12px, var(--right))));
@@ -594,6 +593,11 @@ module TnextAttachmentBrowser
                 "copyContent" in data ? viewer.querySelector("[data-copy-source]").textContent :
                   viewer.querySelector("[data-attachment-target]").textContent;
               await navigator.clipboard.writeText(value);
+              if ("copyTarget" in data && viewer.matches('[data-embedded="true"][data-link-attachment]')) {
+                const menu = control.closest(".attachment-actions");
+                menu.open = false;
+                if (menu.contains(document.activeElement)) menu.querySelector("summary").focus({ preventScroll: true });
+              }
               showStatus(status, "Copied.");
             } else if ("chartToggle" in data) {
               toggleChart(control);

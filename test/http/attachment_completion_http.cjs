@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const { createHash, randomUUID } = require("node:crypto");
 const path = require("node:path");
-const { fixture } = require("../support/attachment_fixture.cjs");
+const { fixture, png } = require("../support/attachment_fixture.cjs");
 const [target, source] = process.argv.slice(2);
 assert(["--reference", "--ruby", "--binary"].includes(target) && source);
 (async () => {
@@ -21,6 +21,95 @@ assert(["--reference", "--ruby", "--binary"].includes(target) && source);
       const script = Buffer.from(await asset.arrayBuffer());
       assert.equal(createHash("sha256").update(script).digest("hex"),
         "a8a6a6f805b074a8261a2825c86f99c8054acb3b35f50bb7e24a4f9f2c3c3b9f");
+    }
+    if (!original) {
+      for (const directory of ["tmp", ".ssh", "previews/tycho"]) {
+        fs.mkdirSync(path.join(vm.workspace, directory), { recursive: true });
+      }
+      vm.write("tmp/example.png", png);
+      vm.write(".ssh/private.png", png);
+      vm.write(".env", "fixture");
+      vm.write("restricted.txt", "password=synthetic-fixture-value");
+      vm.write("previews/tycho/example.png", png);
+      const imageKey = await vm.create("Image eligibility", { prompt: "Collect the attachment examples. Check workspace eligibility." });
+      const images = await vm.completed(imageKey, 1, 6);
+      const rejected = images.attachments.filter(item => item.unavailable);
+      assert.deepEqual(rejected.map(item => item.title), ["Excluded image", "Missing image", "Restricted text", "Result file", "Result file"]);
+      for (const item of rejected) {
+        assert(!item.path && !item.blob_path && !item.description);
+        assert.equal((await vm.request("/attachments/" + item.id + "/blob")).status, 404);
+      }
+      const allowed = images.attachments.find(item => item.title === "Allowed image");
+      const image = await vm.request(allowed.blob_path);
+      assert.equal(image.status, 200);
+      assert.deepEqual(Buffer.from(await image.arrayBuffer()), png);
+      const history = "/agents/" + imageKey + "/conversation";
+      const summary = (await vm.json(history)).run_summaries[0].metadata.summary_id;
+      const route = "/ui/fragments/agents/" + imageKey + "?summary=" + summary;
+      for (const offset of [524287, 524288, 524289]) {
+        vm.write("restricted.txt", "x".repeat(offset - 1) + "\npassword=synthetic-fixture-value");
+        const html = await (await vm.request(route)).text();
+        assert(html.includes("Restricted text (unavailable)"), "secret at byte offset " + offset);
+        assert(!html.includes("Download Restricted text"));
+      }
+      for (const run of [1, 2]) {
+        if (run === 2) {
+          await vm.request("/agents/" + imageKey + "/messages", { method: "POST",
+            data: { prompt: "Collect the later attachment.", start: true, client_request_id: randomUUID() } });
+          await vm.completed(imageKey, 2, 7);
+        }
+        const metadata = (await vm.json(history)).run_summaries.find(row => row.metadata.summary_id === summary).metadata;
+        assert.doesNotMatch(JSON.stringify(metadata), /tmp\/example|missing\.png|\.ssh|\.env/);
+        const fragment = await (await vm.request(route)).text();
+        const html = fragment.split('id="task-summary"')[1].split('class="agent-summary-actions"')[0];
+        assert.equal(html.split("(unavailable)").length - 1, 5);
+        assert.doesNotMatch(html, /\.env|\.ssh|restricted\.txt|synthetic-fixture-value/);
+        assert(html.includes("Tycho excludes folders") && html.includes("previews/tycho/"));
+        assert(html.includes('data-attachment-download="' + allowed.id + '"'));
+        for (const item of rejected) assert(!html.includes(item.id));
+      }
+      if (process.platform !== "win32" && process.getuid() !== 0) {
+        const pathName = path.join(vm.workspace, "previews/tycho/example.png");
+        fs.chmodSync(pathName, 0);
+        try {
+          assert.equal((await vm.request(allowed.blob_path)).status, 404);
+          assert(!(await (await vm.request(route)).text()).includes(allowed.id));
+        } finally {
+          fs.chmodSync(pathName, 0o600);
+        }
+      }
+      vm.write("missing.png", png);
+      assert((await (await vm.request(route)).text()).includes("Preview Missing image"));
+
+      for (const mode of [
+        "rejected only with drive paths", "mixed", "rejected only", "rejected only with path in title",
+        "rejected only with network paths", "rejected only with remote file URIs",
+      ]) {
+        const key = await vm.create("Image check", { prompt: "Collect the attachment examples. Check outside workspace, " + mode });
+        const agent = await vm.completed(key, 1, 0);
+        const rejected = agent.attachments.filter(item => item.outside_workspace);
+        const phoneTitle = mode.includes("path in title") ? "Result file" : "Phone preview";
+        assert.deepEqual(rejected.map(item => item.title), ["Wide preview", phoneTitle]);
+        assert.equal(agent.attachments.length, mode === "mixed" ? 3 : 2);
+        for (const file of rejected) {
+          assert(!file.path && !file.blob_path);
+          assert.equal((await vm.request("/attachments/" + file.id + "/blob")).status, 404);
+        }
+        const conversation = await vm.json("/agents/" + key + "/conversation");
+        const metadata = conversation.run_summaries[0].metadata;
+        assert.deepEqual(metadata.attachments.filter(item => item.outside_workspace), rejected);
+        assert.doesNotMatch(JSON.stringify(metadata), /outside[\\/]/);
+        const fragment = await vm.request("/ui/fragments/agents/" + key + "?summary=" + metadata.summary_id);
+        assert.equal(fragment.status, 200);
+        const html = await fragment.text();
+        for (const file of rejected) {
+          assert(html.includes(file.title + " (unavailable)"));
+          assert(!html.includes("/attachment/" + file.id));
+          assert(!html.includes("/attachments/" + file.id));
+        }
+        assert(html.includes("File is outside this workspace."));
+        assert.doesNotMatch(html, /outside[\\/]/);
+      }
     }
     const key = await vm.create();
     const first = await vm.completed(key);

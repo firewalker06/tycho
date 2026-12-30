@@ -128,8 +128,7 @@ def exercise(host, original)
     equal({"input_tokens" => 1000, "cached_input_tokens" => 120, "cache_creation_input_tokens" => 40,
       "output_tokens" => 70, "reasoning_output_tokens" => 0}, live["tokens"])
     convo = host.request("/ui/fragments/agents/#{mixed['key']}", html: true)
-    %w[claude-sonnet-4-5 claude-haiku-4-5 ~$0.0000].each { |value| assert(convo.include?(value), value) }
-    assert(host.request("/ui/fragments/agents/#{unfunded['key']}", html: true).include?("Unpriced"))
+    assert(!convo.include?("data-usage-run"))
     rows.each do |agent, expected|
       id = agent.fetch("current_run_id")
       html = host.request("/ui/fragments/agents/#{agent['key']}?summary=#{id}", html: true)

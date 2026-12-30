@@ -2,6 +2,38 @@
 
 module TnextConversationBrowser
   STYLE = <<~CSS
+    .delegation-send, .delegation-result { min-width: 0; overflow-wrap: anywhere; }
+    .delegation-send { display: grid; gap: 10px; margin-inline-end: 28px; padding: 5px 8px; border-inline-start: 2px solid color-mix(in srgb, var(--accent) 64%, var(--border)); font-size: 12px; }
+    .delegation-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; min-width: 0; color: var(--muted); font-size: 12px; }
+    .delegation-brand, .delegation-prompt > span { font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+    .delegation-brand { color: var(--accent); }
+    .delegation-heading time { font-size: 11px; }
+    .delegation-card { display: flex; align-items: center; gap: 8px; width: min(100%, 420px); box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--border); border-radius: 7px; color: var(--text); text-decoration: none; }
+    .delegation-card > svg { flex: none; width: 34px; height: 30px; color: var(--accent); }
+    .delegation-card > span, .delegation-prompt { display: grid; gap: 3px; min-width: 0; }
+    .delegation-card strong { color: var(--text); }
+    .delegation-card small { font-size: 11px; }
+    .delegation-card[data-status="succeeded"] > svg { color: var(--result-success, var(--ok)); }
+    .delegation-card[data-status="failed"] > svg { color: var(--danger); }
+    .delegation-card[aria-disabled] { opacity: .72; }
+    .delegation-card small, .delegation-prompt > span { color: var(--muted); }
+    .delegation-prompt pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+    .delegation-result { display: grid; gap: 5px; margin-inline-start: 28px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--accent) 70%, var(--border)); border-radius: 8px; background: color-mix(in srgb, var(--accent) 18%, var(--panel)); }
+    #task-messages > * + .delegation-result { margin-block-start: 24px; }
+    .delegation-result .delegation-heading { align-items: center; flex-wrap: nowrap; }
+    .delegation-heading strong { min-width: 0; }
+    .delegation-heading .delegation-brand { flex: none; }
+    .delegation-open { display: grid; place-items: center; flex: none; width: 24px; height: 24px; margin-inline-start: auto; border-radius: 5px; color: var(--muted); }
+    .delegation-open svg { width: 15px; height: 15px; }
+    .delegation-open[aria-disabled] { opacity: .5; }
+    a:is(.delegation-card,.delegation-open):is(:hover,:focus-visible) { background: var(--panel-soft); color: var(--text); }
+    .delegation-result .task-markdown { min-width: 0; font-size: 14px; line-height: 1.55; }
+    @media (max-width: 640px) {
+      .delegation-send { margin-inline-end: 0; }
+      .delegation-card { width: 100%; }
+    }
+    .delegation-result .task-markdown > :first-child { margin-top: 0; }
+    .delegation-result .task-markdown > :last-child { margin-bottom: 0; }
     .task-context-warning { position: relative; padding: 12px; margin-block-end: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
     [data-context-pressure] { margin: 12px 0; padding: 14px; border-color: var(--theme-warning, #c58d4b);
       background: color-mix(in srgb, var(--theme-warning, #c58d4b) 10%, var(--panel)); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 8px; }
@@ -23,14 +55,43 @@ module TnextConversationBrowser
     #task-conversation:has([data-inquiry-editor]:not([hidden])) > .task-conversation-scroll { min-height: 0; }
     .task-conversation-scroll:focus-visible { outline-offset: -2px; }
     [data-older-messages] { display: block; margin: 0 auto 12px; }
-    [data-catch-up] { display: block; align-self: end; flex: none; max-width: 100%; margin: 8px 0 0 auto; }
+    /* Keep the message viewport stable when the button crosses the 80 px boundary. */
+    .task-catch-up-slot {
+      position: sticky; bottom: 0; flex: none; height: 50px; display: grid; place-items: center; pointer-events: none;
+    }
+    #task-conversation [data-catch-up] {
+      pointer-events: auto;
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      min-height: 38px; max-width: 100%; padding: 0 12px; border-radius: 999px;
+      border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+      background: var(--panel); color: var(--accent); box-shadow: 0 8px 24px rgb(0 0 0 / 26%);
+      font-size: 13px; font-weight: 700; white-space: nowrap;
+    }
+    @media (max-width: 640px) {
+      #task-conversation [data-catch-up] { min-height: 44px; }
+    }
+    [data-catch-up]:not([data-pending])::before {
+      content: ""; box-sizing: border-box; width: 8px; height: 8px; margin: -3px 4px 0;
+      border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+    }
     [data-conversation-feedback] { margin: 4px 0; color: var(--muted); }
     [data-conversation-feedback]:empty { margin: 0; }
     .task-message { position: relative; }
-    .task-settings-grid, .task-usage-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 10px; }
-    .task-settings-grid dt, .task-usage-grid dt { color: var(--muted); font-size: 13px; }
-    .task-settings-grid dd, .task-usage-grid dd { margin: 0; }
-    .task-settings-grid button { margin-inline-start: 4px; }
+    .task-settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+    .task-setting { position: relative; display: grid; align-content: center; gap: 3px; min-height: 64px; box-sizing: border-box;
+      padding: 8px 62px 8px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-soft, color-mix(in srgb, var(--panel), var(--muted) 19%)); overflow-wrap: anywhere; }
+    .task-setting dt { font-size: 13px; color: var(--muted); }
+    .task-setting dd { margin: 0; font-weight: 700; }
+    .task-setting button { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); display: grid; place-items: center;
+      width: 44px; height: 44px; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--canvas); color: inherit; cursor: pointer; }
+    .task-setting button:disabled { opacity: .45; cursor: default; }
+    .task-setting button:enabled:hover { border-color: var(--accent); }
+    .task-setting button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .task-setting svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .task-setting [role="img"] { display: inline-block; vertical-align: middle; color: var(--accent); }
+    .task-setting .settings-harness { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 13px; }
+    .settings-harness-mark { width: 14px; height: 14px; background: currentColor; mask: var(--harness-mark) center / contain no-repeat; }
+    @media (max-width: 380px) { .task-settings-grid { grid-template-columns: minmax(0, 1fr); } }
     #task-conversation-settings { margin-block-end: 12px; }
     #task-conversation-actions .workspace-menu {
       z-index: 6; overflow: auto; width: min(308px, calc(100vw - 32px - var(--left) - var(--right)));
@@ -181,7 +242,15 @@ module TnextConversationBrowser
         const messages = scope => scope.querySelector("#task-messages");
         const section = () => fragment.querySelector("#task-conversation");
         const children = scope => Array.from(scope.children);
-        const atRecent = pane => pane.scrollHeight - pane.clientHeight - pane.scrollTop <= 80;
+        function scrollRoot(pane) {
+          if (pane.scrollHeight > pane.clientHeight + 1) return pane;
+          const port = pane.closest("[data-panel-scroll]");
+          return port && port.scrollHeight > port.clientHeight + 1 ? port : document.scrollingElement;
+        }
+        const atRecent = pane => {
+          const root = scrollRoot(pane);
+          return root.scrollHeight - root.clientHeight - root.scrollTop <= 80;
+        };
         const readingMessage = pane => messages(pane).contains(document.activeElement) ||
           Boolean(pane.querySelector(".task-message-actions[open]"));
         const canFollow = pane => !pending && !older && !readingMessage(pane);
@@ -202,8 +271,8 @@ module TnextConversationBrowser
           catchUp.disabled = Boolean(catching || older);
           const count = pending ? Number(pending.dataset.end) - Number(list.dataset.end) : 0;
           catchUp.textContent = count > 0 ? `Load ${count} new message${count === 1 ? "" : "s"}` : pending ? "Load conversation update" : "Go to recent";
-          // Removing the control expands the pane and can clamp the scroll position.
-          catchUp.hidden = !pending && atRecent(pane) && (catchUp.hidden || !readingMessage(pane));
+          catchUp.toggleAttribute("data-pending", Boolean(pending));
+          catchUp.hidden = !pending && atRecent(pane);
         }
 
         function reset(nextPath) {
@@ -235,7 +304,8 @@ module TnextConversationBrowser
           const pane = data();
           if (!pane || !path) return;
           followingSizeChanges = true;
-          pane.scrollTop = pane.scrollHeight;
+          const root = scrollRoot(pane);
+          root.scrollTop = root.scrollHeight;
           scrollTop = pane.scrollTop;
           syncButtons();
         }
@@ -376,7 +446,11 @@ module TnextConversationBrowser
           if (settings && newSettings && settings.innerHTML !== newSettings.innerHTML) {
             newSettings.hidden = settings.hidden;
             const focused = settings.contains(document.activeElement) ? document.activeElement.getAttribute("aria-label") : null;
+            const position = settings.scrollTop;
+            const titleFocused = document.activeElement?.id === "task-settings-title";
             settings.replaceWith(newSettings);
+            newSettings.scrollTop = position;
+            if (titleFocused) newSettings.querySelector("h2").focus({ preventScroll: true });
             if (focused) Array.from(newSettings.querySelectorAll("button")).find(button => button.getAttribute("aria-label") === focused)?.focus({ preventScroll: true });
           }
           const state = pane.querySelector("[data-conversation-state]");
@@ -543,9 +617,17 @@ module TnextConversationBrowser
           if (control.hasAttribute("data-copy-text") || control.hasAttribute("data-copy-block")) void copy(control);
           if (control.hasAttribute("data-show-full")) void expand(control);
         });
-        fragment.addEventListener("scroll", event => {
+        document.addEventListener("scroll", event => {
           const pane = data();
-          if (!pane || event.target !== pane) return;
+          if (!pane) return;
+          const root = scrollRoot(pane);
+          if ((event.target === document ? document.scrollingElement : event.target) !== root) return;
+          if (root !== pane) {
+            followingSizeChanges = atRecent(pane);
+            syncButtons(pane);
+            readingChanged();
+            return;
+          }
           if (pane.scrollTop !== scrollTop) followingSizeChanges = atRecent(pane);
           const approachingTop = pane.scrollTop < scrollTop && pane.scrollTop <= 240;
           scrollTop = pane.scrollTop;

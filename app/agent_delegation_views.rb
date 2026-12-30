@@ -98,37 +98,95 @@ module TnextAgentDelegationViews
       return %(<li class="task-message"><strong>Archived work</strong>#{notice}</li>)
     end
     reference = fields["agent_reference"] || {}
-    label = case fields["event"]
-            when "agent_created" then "Created"
-            when "agent_delegated" then "Delegated"
-            when "agent_started" then "Started"
-            end
-    body = ""
-    if block["kind"] == "delegation_callback"
-      label = "Delegated agent"
-      report = fields["delegation_report"]
-      state = report["delivery_state"]
-      attachments = summary_attachments(report)
-      rendered_targets = []
-      body = %(<p>#{escape(report['status'])} · Run ##{report['run_number'].to_i}</p><div class="task-markdown">#{markdown(report['summary'])}</div>)
-      list(report["summary_sections"]).each do |section|
-        html, target = summary_section(section, attachments)
-        body += html
-        rendered_targets << target if target
-      end
-      attachments.each do |attachment|
-        html, target = attachment_row(attachment)
-        body += html if target && !rendered_targets.include?(target)
-      end
-      body += "<p>Parent archived. Tycho kept this report in history.</p>" if state == "parent_archived"
-      body += "<p>Tycho cancelled this callback after delegation changed.</p>" if state == "superseded_with_reason"
+    time = timestamp(block["created_at"]).sub("<time ", "<time data-delegation-time ")
+    return delegation_result(fields, time) if block["kind"] == "delegation_callback" || fields["delegation_callback"]
+
+    if fields["event"] == "agent_message_sent"
+      label = fields["delivery_status"] == "queued" ? "Queued" : "Sent"
+      project = reference["project_name"] || reference["project_key"]
+      status = (reference["status"] || reference["state"]).to_s.tr("-_", "  ").capitalize
+      subtitle = [status, project].compact.join(" · ")
+      card = %(#{result_icon(:assistant)}<span><strong>#{escape(delegation_name(reference))}</strong><small>#{escape(subtitle)}</small></span>)
+      return <<~HTML
+        <li class="delegation-send" data-delegation-event="delegation_event">
+          <div class="delegation-heading"><span class="delegation-brand">#{label}</span>#{time}</div>
+          #{delegation_link(reference, "delegation-card", card)}
+          <div class="delegation-prompt"><span>Message</span><pre>#{escape(fields["message"])}</pre></div>
+        </li>
+      HTML
     end
+    label = fields["event"] == "agent_created" ? "Created" : "Delegated"
+    %(<li class="task-message" data-delegation-event="delegation_event"><p><strong>#{label}</strong> #{timestamp(block["created_at"])}</p>#{linked_reference(reference)}</li>)
+  end
+
+  def delegation_name(reference)
+    reference["name"] || (reference["state"] == "hidden" ? "Hidden agent" : "Unavailable agent")
+  end
+
+  def delegation_link(reference, css, content)
+    name = escape(delegation_name(reference))
+    status = %( data-status="#{escape(reference["status"])}") if css == "delegation-card"
+    if %w[active archived].include?(reference["state"]) && present?(reference["key"])
+      %(<a class="#{css}"#{status} href="#agent/#{segment(reference["key"])}" aria-label="Open subagent #{name}">#{content}</a>)
+    else
+      %(<span class="#{css}"#{status} role="link" aria-disabled="true" aria-label="#{name} is unavailable" title="#{name} is unavailable">#{content}</span>)
+    end
+  end
+
+  def delegation_result(fields, time)
+    reports = list(fields["delegation_reports"])
+    reports = [fields["delegation_report"] || {}] if reports.empty?
+    grouped = reports.length > 1
+    reference = fields["agent_reference"] || reports.first["agent_reference"] || reports.first["child"] || {}
+    name = grouped ? "#{reports.length} delegated agents" : delegation_name(reference)
+    open = delegation_link(reference, "delegation-open", result_icon(:external)) unless grouped
+    body = reports.map do |report|
+      child = report["agent_reference"] || report["child"] || report["agent"] || {}
+      heading = "<h3>#{escape(delegation_name(child))}</h3>" if grouped
+      "#{heading}#{delegation_report_body(report)}"
+    end.join
     <<~HTML
-      <li class="task-message" data-delegation-event="#{escape(block['kind'])}">
-        <p><strong>#{label}</strong> #{timestamp(block['created_at'])}</p>
-        #{linked_reference(reference)}
+      <li class="delegation-result" data-delegation-event="delegation_callback">
+        <div class="delegation-heading"><span class="delegation-brand">Delegated agent</span>#{time}<strong>#{escape(name)}</strong>#{open}</div>
         #{body}
       </li>
     HTML
+  end
+
+  def delegation_report_body(report)
+    summary = report["summary"].to_s
+    body = %(<div class="task-markdown">#{markdown(summary)}</div>)
+    attachments = summary_attachments(report)
+    rendered_targets = []
+    list(report["summary_sections"]).each do |section|
+      next if section["type"] == "text" && section["text"] == summary
+
+      html, target = summary_section(section, attachments)
+      body += html
+      rendered_targets << target if target
+    end
+    attachments.each do |attachment|
+      html, target = attachment_row(attachment)
+      body += html if target && !rendered_targets.include?(target)
+    end
+    inquiry = report["inquiry"]
+    if inquiry.is_a?(Hash)
+      body += "<aside><strong>Input requested</strong><p>#{escape(inquiry['message'])}</p>"
+      list(inquiry["fields"]).each do |field|
+        details = [field["label"] || field["key"], field["input_type"], field["description"], *Array(field["options"])].compact
+        body += "<p>#{escape(details.join(' · '))}</p>"
+      end
+      body += "</aside>"
+    end
+    recovery = report["recovery"]
+    if recovery.is_a?(Hash) && recovery["type"] == "sleep_circuit_breaker"
+      rows = { "State" => recovery["state"], "Parent action" => recovery["parent_action"], "Not before" => recovery["not_before"],
+               "Delay (seconds)" => recovery["delay_seconds"], "Reason" => recovery["reason"], "Incident" => recovery["incident_id"] }
+      details = rows.compact.map { |label, value| "<dt>#{label}</dt><dd>#{escape(value)}</dd>" }.join
+      body += "<aside><strong>Expected safety recovery</strong><dl>#{details}</dl><p>A manual prompt or ownership change cancels automatic recovery.</p></aside>"
+    end
+    body += "<p>Parent archived. Tycho kept this report in history.</p>" if report["delivery_state"] == "parent_archived"
+    body += "<p>Tycho cancelled this callback after delegation changed.</p>" if report["delivery_state"] == "superseded_with_reason"
+    body
   end
 end
