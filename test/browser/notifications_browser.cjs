@@ -1289,7 +1289,7 @@ async function retirement() {
     const b = await enabledFirefox(contexts[1], app.base, token);
     assert.notEqual(a.channel, b.channel);
     const panel = a.page.locator("#settings-push-notifications");
-    const warning = panel.getByText("Push notifications no longer work in this browser. Select Enable notifications to reconnect.");
+    const warning = panel.locator("[data-push-retired]");
     assert(!(await warning.isVisible()));
     const endpoint = provider.origin + "/push/" + a.channel;
     for (const code of [429, 503]) {
@@ -1307,8 +1307,13 @@ async function retirement() {
     await b.page.reload();
     const healthy = await settings(b.page, app.base);
     await healthy.getByText("This browser is subscribed", { exact: false }).waitFor();
-    assert(!(await healthy.getByText("Push notifications no longer work", { exact: false }).isVisible()));
+    assert(!(await healthy.locator("[data-push-retired]").isVisible()));
     await warning.waitFor();
+    assert.equal(await warning.getAttribute("role"), "status");
+    assert.equal(await warning.locator(".ui-alert__title").innerText(), "Push notifications expired");
+    assert.equal(await warning.locator(".ui-alert__icon[aria-hidden=true]").innerText(), "!");
+    assert((await warning.innerText()).includes("Select Enable notifications to reconnect this browser."));
+    assert.equal(await warning.evaluate(node => getComputedStyle(node).display), "grid");
     const status = await app.api("/push/status", "POST", { endpoint });
     assert(status.disabled_at && status.last_failed_at && status.last_attempted_at);
     assert.equal(status.subscription_count, 1);

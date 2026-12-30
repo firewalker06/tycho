@@ -18,7 +18,10 @@ module TnextPushBrowser
         </div>
       </div>
       <p class="ui-alert" data-intent="warning" data-push-warning hidden></p>
-      <p class="ui-alert" data-intent="warning" data-push-retired hidden>Push notifications no longer work in this browser. Select Enable notifications to reconnect.</p>
+      <div class="ui-alert settings-state-message" data-intent="warning" data-push-retired role="status" hidden>
+        <span class="ui-alert__icon" aria-hidden="true">!</span>
+        <div><strong class="ui-alert__title">Push notifications expired</strong>Select Enable notifications to reconnect this browser.</div>
+      </div>
       <p data-push-feedback role="status"></p>
       #{TnextNotificationBrowser::DEBUGGER}
     </div>
