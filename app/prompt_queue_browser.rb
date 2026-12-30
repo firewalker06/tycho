@@ -44,8 +44,6 @@ module TnextPromptQueueBrowser
         const panel = fullQueue();
         if (!key || !panel) return;
         view.open = panel.open;
-        const tools = panel.querySelector("[data-queue-tools]");
-        if (tools) view.tools = tools.open;
         view.expanded = Object.fromEntries(rows().map(entry =>
           [id(entry), entry.querySelector("[data-queue-row]").open]));
         store("view", view);
@@ -74,16 +72,20 @@ module TnextPromptQueueBrowser
         const blocked = fullQueue()?.dataset.blockedByInquiry === "true";
         const availability = {
           "process-selected": !blocked && selected.length > 0,
-          "process-all": !blocked && inputs.length > 0,
           "remove-selected": selected.length > 0 && selected.every(input => row(input).dataset.protected !== "true"),
           "remove-all": inputs.length > 0 && inputs.every(input => row(input).dataset.protected !== "true")
         };
-        const selectAll = target.querySelector("#queue-select-all");
-        if (selectAll) {
-          selectAll.checked = inputs.length > 0 && selected.length === inputs.length;
-          selectAll.indeterminate = selected.length > 0 && selected.length < inputs.length;
-          selectAll.disabled = !inputs.length || locked;
-          target.querySelector("[data-queue-count]").textContent = `${selected.length} selected`;
+        const toggle = target.querySelector("#queue-tools");
+        if (toggle) {
+          const selecting = Boolean(view.tools);
+          toggle.disabled = locked;
+          toggle.setAttribute("aria-pressed", String(selecting));
+          const count = target.querySelector("[data-queue-count]");
+          count.hidden = !selecting;
+          count.textContent = `${selected.length} selected`;
+          for (const button of target.querySelectorAll("[data-queue-selection] [data-queue-operation]")) {
+            button.hidden = button.dataset.queueOperation.endsWith("-selected") !== selecting;
+          }
         }
         inputs.forEach(input => { input.disabled = locked; });
         for (const button of target.querySelectorAll("[data-queue-operation], [data-queue-edit-form] button[type=submit]")) {
@@ -131,8 +133,6 @@ module TnextPromptQueueBrowser
           view.selected = view.selected.filter(value => knownIds.includes(value));
           view.expanded = Object.fromEntries(knownIds.map((entryId, index) =>
             [entryId, view.expanded?.[entryId] ?? (index === 0 || Boolean(view.edits[entryId]))]));
-          const tools = node.querySelector("[data-queue-tools]");
-          if (tools) tools.open = Boolean(view.tools);
           for (const entry of rows()) {
             const entryId = id(entry);
             entry.querySelector("[data-queue-row]").open = view.expanded[entryId];
@@ -171,9 +171,6 @@ module TnextPromptQueueBrowser
         if (detail.matches("[data-task-queue]")) {
           view.open = detail.open;
           store("view", view);
-        } else if (detail.matches("[data-queue-tools]")) {
-          view.tools = detail.open;
-          store("view", view);
         } else if (detail.matches("[data-queue-row]")) {
           view.expanded[id(row(detail))] = detail.open;
           store("view", view);
@@ -202,9 +199,8 @@ module TnextPromptQueueBrowser
 
       target.addEventListener("change", event => {
         const input = event.target;
-        if (actionsLocked() || !input.matches("#queue-select-all, [data-queue-select]")) return;
+        if (actionsLocked() || !input.matches("[data-queue-select]")) return;
         const inputs = [...target.querySelectorAll("[data-queue-select]")];
-        if (input.id === "queue-select-all") inputs.forEach(item => { item.checked = input.checked; });
         view.selected = inputs.filter(item => item.checked).map(item => id(row(item)));
         store("view", view);
         controls();
@@ -238,7 +234,9 @@ module TnextPromptQueueBrowser
           base.entry_ids = scope === "all" ? rows().map(id) : [...view.selected];
         }
         if (action === "remove-selected" || action === "remove-all" || action === "delete") {
-          if (!window.confirm("Remove the selected queued messages?")) return;
+          const scope = action === "delete" ? "this queued message" :
+            action === "remove-all" ? "all queued messages" : "the selected queued messages";
+          if (!window.confirm(`Delete ${scope}?`)) return;
         }
         if (action === "discard") {
           if (!window.confirm("Discard this queue batch?")) return;
@@ -320,7 +318,12 @@ module TnextPromptQueueBrowser
         }
         const button = event.target.closest("button");
         if (!button) return;
-        if (button.matches("[data-queue-cancel-edit]")) {
+        if (button.id === "queue-tools") {
+          view.tools = !view.tools;
+          if (!view.tools) clearSelection(key);
+          store("view", view);
+          controls();
+        } else if (button.matches("[data-queue-cancel-edit]")) {
           const edit = button.closest("[data-queue-edit]");
           const input = edit.querySelector("textarea");
           input.value = input.defaultValue;

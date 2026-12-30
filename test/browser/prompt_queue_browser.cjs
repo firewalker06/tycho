@@ -383,7 +383,8 @@ async function run(browser, label, options) {
     page.setDefaultTimeout(9000);
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
-    page.on("dialog", dialog => void dialog.accept());
+    let cancelDelete = false;
+    page.on("dialog", dialog => void (cancelDelete ? dialog.dismiss() : dialog.accept()));
     let accepted;
     let firstBody;
     let retryBody;
@@ -497,10 +498,35 @@ async function run(browser, label, options) {
       const highlight = await box(first.locator(":scope > summary"));
       const edit = await box(first.locator("[data-queue-edit] > summary"));
       const remove = await box(first.getByRole("button", { name: "Delete" }));
-      const resume = await box(pane.locator("#queue-resume"));
+      const toolbarEnd = await box(pane.locator("#queue-remove-all"));
       assert(Math.abs(edit.y - highlight.y - highlight.height - 12) < 1);
       assert(Math.abs(remove.x - edit.x - edit.width - 8) < 1 && Math.abs(remove.y - edit.y) < 1);
-      assert(Math.abs(resume.x + resume.width - remove.x - remove.width) < 1);
+      assert(Math.abs(toolbarEnd.x + toolbarEnd.width - remove.x - remove.width) < 1);
+      const toggle = pane.locator("#queue-tools");
+      const icons = () => pane.locator("[data-queue-selection] button:visible svg").evaluateAll(
+        nodes => nodes.map(node => node.dataset.icon));
+      assert.deepEqual(await icons(), ["play", "list-todo", "trash"]);
+      assert(await pane.locator("#queue-remove-all").isDisabled());
+      const checks = pane.locator("[data-queue-select]");
+      assert(await checks.first().isHidden());
+      if (options.hasTouch) await toggle.tap();
+      else await toggle.press("Enter");
+      assert.deepEqual(await icons(), ["list-todo", "list-check", "list-x-corner"]);
+      assert.equal(await toggle.getAttribute("aria-pressed"), "true");
+      const processSelection = pane.locator("#queue-process-selected");
+      const deleteSelection = pane.locator("#queue-remove-selected");
+      assert(await processSelection.isDisabled() && await deleteSelection.isDisabled());
+      await checks.first().check();
+      assert(await processSelection.isEnabled() && await deleteSelection.isEnabled());
+      if (capture) await pane.screenshot({ path: join(capture, label + "-selection.png") });
+      await page.reload();
+      assert(await checks.first().isChecked());
+      await checks.last().check();
+      assert(await deleteSelection.isDisabled());
+      await toggle.click();
+      await toggle.click();
+      assert.equal(await pane.locator("[data-queue-select]:checked").count(), 0);
+      await toggle.click();
       // Replace the rows in the same browser task, before native toggle events run.
       const keptOpen = await pane.evaluate(panel => {
         const target = panel.parentElement.cloneNode(true);
@@ -870,7 +896,11 @@ async function run(browser, label, options) {
     await panel.click();
     await list.locator("#queue-tools").click();
     await page.getByRole("checkbox", { name: "Select entry 2", exact: true }).check();
-    await button("Remove selected").click();
+    cancelDelete = true;
+    await button("Delete selected").click();
+    assert.equal((await api(idlePath)).prompt_queue.pending_count, 2);
+    cancelDelete = false;
+    await button("Delete selected").click();
     await until("selected removed", async () => (await api(idlePath)).prompt_queue.pending_count === 1);
     assert.equal((await api(idlePath)).prompt_queue.entries[0].id, manual.id);
     const read = await api(idlePath + "/read", 200, {});
@@ -895,14 +925,14 @@ async function run(browser, label, options) {
     await panel.click();
     await list.locator("#queue-tools").click();
     await page.getByRole("checkbox", { name: "Select entry 1", exact: true }).check();
-    await button("Process selected").click();
+    await button("Resume selected").click();
     await until("only selected work settles", async () => {
       const current = (await api(selectionPath)).agent;
       return current.summary === "Result for Manual first" && current.prompt_queue.pending_count === 1 &&
         current.prompt_queue.processing.state === "stopped";
     });
-    await page.getByRole("checkbox", { name: "Select all", exact: true }).check();
-    await button("Process all").click();
+    await page.getByRole("checkbox", { name: "Select entry 1", exact: true }).check();
+    await button("Resume selected").click();
     await until("all selected work settles", async () => (await api(selectionPath + "/prompt-queue")).prompt_queue.pending_count === 0);
     observe(label, "manual:selection-and-all-ordered", (await launches(workspace)).slice(-2).map(entry => entry.prompt).join(","),
       "Manual first,Manual second");
@@ -912,11 +942,11 @@ async function run(browser, label, options) {
     const queued = await api(pausedPath + "/messages", 202, { prompt: "Wait until due", start: false, delay: 600 });
     await page.goto(origin + "/ui#agent/" + paused.key);
     await panel.click();
-    await button("Resume queue").waitFor();
+    await button("Resume").waitFor();
     await page.reload();
     await list.waitFor();
     if (!(await list.evaluate(detail => detail.open))) await panel.click();
-    await button("Resume queue").waitFor();
+    await button("Resume").waitFor();
     if (capture) await page.screenshot({ path: join(capture, `${label}-queue-paused.png`) });
     const resumePath = pausedPath + "/prompt-queue/resume";
     let releaseResume;
@@ -928,7 +958,7 @@ async function run(browser, label, options) {
     });
     const confirmed = page.waitForResponse(response => response.url() === origin + resumePath &&
       response.request().method() === "POST");
-    await button("Resume queue").click();
+    await button("Resume").click();
     await until("resumed queue keeps its due time", async () =>
       (await api(pausedPath + "/prompt-queue")).prompt_queue.processing.state === "delayed");
     const attemptKey = "tycho-next.queue.attempt:" + paused.key;
@@ -940,7 +970,7 @@ async function run(browser, label, options) {
     await page.waitForFunction(key => sessionStorage.getItem(key) === null, attemptKey);
     await page.reload();
     await page.getByText("Waiting for the scheduled queue time", { exact: true }).first().waitFor();
-    assert.equal(await button("Resume queue").count(), 0);
+    assert(await list.locator("#queue-resume").isDisabled());
     if (!(await list.evaluate(detail => detail.open))) await panel.click();
     assert.deepEqual(await list.locator("[data-queue-entry]").evaluateAll(rows => rows.map(row => row.dataset.queueEntry)),
       [queued.queue_entry.id]);
@@ -964,9 +994,12 @@ async function run(browser, label, options) {
     assert.equal((await api(cancellationPath + "/prompt-queue")).prompt_queue.entries[0].prompt, "Delete one");
     await single.getByRole("button", { name: "Delete", exact: true }).click();
     await single.waitFor({ state: "detached" });
-    await list.locator("#queue-tools").click();
+    cancelDelete = true;
+    await button("Delete all").click();
+    assert.equal((await api(cancellationPath + "/prompt-queue")).prompt_queue.pending_count, 2);
+    cancelDelete = false;
     holdRemove = true;
-    await button("Remove all").click();
+    await button("Delete all").click();
     const resumeReply = await until("older remove reply held", () => releaseRemove);
     try {
       await stageCancellation("Accepted after remove");
@@ -974,7 +1007,7 @@ async function run(browser, label, options) {
     } finally {
       resumeReply();
     }
-    await until("controls refreshed after old remove reply", () => button("Remove all").isEnabled());
+    await until("controls refreshed after old remove reply", () => button("Delete all").isEnabled());
     const remaining = (await api(cancellationPath + "/prompt-queue")).prompt_queue.entries;
     observe(label, "stale-reply:newer-queue-unchanged", remaining.map(entry => entry.prompt).join(","), "Accepted after remove");
     observe(label, "layout:overflow-css-px", await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);

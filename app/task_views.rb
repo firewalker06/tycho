@@ -291,7 +291,6 @@ module TnextTaskViews
     [data-task-queue] input { margin: 0; accent-color: var(--accent); }
     .task-queue-body { container-type: inline-size; }
     .task-queue-body p { margin: 4px 16px; }
-    .queue-resume { display: flex; justify-content: flex-end; padding: 0 16px 12px; }
     .task-queue-list { max-height: min(36dvh, 280px); overflow-y: auto; overscroll-behavior-y: contain;
       list-style: none; margin: 0; padding: 0; scroll-padding-block: 4px; }
     .task-queue-list :focus-visible { outline-offset: -2px; }
@@ -308,19 +307,17 @@ module TnextTaskViews
     .queue-row-actions { padding: 12px 16px; justify-content: flex-end; }
     .queue-row-actions > button { color: var(--danger, #ff929e); }
     [data-appearance="light"] .queue-row-actions > button { color: var(--danger, #a73747); }
-    [data-queue-tools] { border-top: 1px solid var(--border); }
-    [data-queue-selection] { padding: 4px 16px 12px; }
+    [data-queue-selection] { justify-content: flex-end; padding: 0 16px 12px; }
+    [data-queue-selection] button:not([hidden]) { display: inline-flex; align-items: center; gap: 6px; padding: 8px; min-height: 38px; }
+    [data-queue-selection] button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
+    [data-queue-selection] button[data-queue-operation^="remove"] { color: var(--danger, #df5265); }
     [data-queue-entry] > label { margin-inline: 16px; }
-    .task-queue-body:not(:has([data-queue-tools][open])) [data-queue-entry] > label { display: none; }
+    .task-queue-body:not(:has(#queue-tools[aria-pressed="true"])) [data-queue-entry] > label { display: none; }
     [data-queue-edit] { min-width: 0; max-width: 100%; }
     [data-queue-edit][open] { flex-basis: 100%; }
     [data-queue-edit-form] { display: grid; gap: 4px; }
     [data-queue-edit] textarea { display: block; width: 100%; max-height: 116px; resize: vertical;
       background: var(--canvas); color: var(--ink); border: 1px solid var(--border); font: inherit; }
-    @container (max-width: 760px) {
-      [data-queue-selection] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      [data-queue-selection] button { padding-inline: 4px; }
-    }
     #task-create { position: absolute; right: 12px; top: calc(10px + var(--top, 0px)); z-index: 3; }
     header:has(#task-create:not([hidden])) .header-row { padding-right: 68px; }
     #task-create > button {

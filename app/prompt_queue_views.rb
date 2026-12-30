@@ -27,10 +27,9 @@ module TnextPromptQueueViews
         </summary>
         <div class="task-queue-body">
           #{reasons.map { |reason| %(<p class="queue-reason">#{escape(reason)}</p>) }.join}
-          #{%(<div class="queue-resume"><button id="queue-resume" type="button" data-queue-operation="resume">Resume queue</button></div>) if queue["can_resume"] && !@agent["running"]}
+          #{queue_selection(queue["can_resume"]) unless batch || @agent["running"]}
           #{recovery}
           <ol class="task-queue-list" id="queue-entries" tabindex="0" aria-label="Queue entries">#{entries.map { |entry| queue_entry(entry) }.join}</ol>
-          #{queue_selection unless batch || @agent["running"]}
         </div>
       </details>
     HTML
@@ -54,18 +53,26 @@ module TnextPromptQueueViews
     %(#{error}<div class="task-queue-actions">#{process}#{discard}</div>)
   end
 
-  def queue_selection
+  def queue_selection(can_resume)
     <<~HTML
-      <details data-queue-tools>
-        <summary class="conversation-disclosure" id="queue-tools">Select and process entries</summary>
-        <div class="task-queue-actions" data-queue-selection>
-          <label><input id="queue-select-all" type="checkbox" aria-label="Select all"> Select all <small aria-live="polite" data-queue-count>0 selected</small></label>
-          <button id="queue-process-selected" type="button" data-queue-operation="process-selected" disabled>Process selected</button>
-          <button id="queue-remove-selected" type="button" data-queue-operation="remove-selected" disabled>Remove selected</button>
-          <button id="queue-process-all" type="button" data-queue-operation="process-all" disabled>Process all</button>
-          <button id="queue-remove-all" type="button" data-queue-operation="remove-all" disabled>Remove all</button>
-        </div>
-      </details>
+      <div class="task-queue-actions" data-queue-selection>
+        <small aria-live="polite" data-queue-count hidden></small>
+        <button type="button" id="queue-resume" data-queue-operation="resume" #{"disabled" unless can_resume}>
+          <svg data-icon="play" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4 20 12 6 20Z"/></svg> Resume
+        </button>
+        <button type="button" id="queue-tools" aria-pressed="false" title="Select queue entries" aria-label="Select queue entries">
+          <svg data-icon="list-todo" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h5v5H3zM12 6h9M3 15h5v5H3zM12 17h9"/></svg>
+        </button>
+        <button type="button" id="queue-remove-all" data-queue-operation="remove-all" title="Delete all" aria-label="Delete all">
+          <svg data-icon="trash" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>
+        </button>
+        <button type="button" id="queue-process-selected" data-queue-operation="process-selected" title="Resume selected" aria-label="Resume selected" hidden disabled>
+          <svg data-icon="list-check" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18M3 12h10M3 19h6M14 17l3 3 5-6"/></svg>
+        </button>
+        <button type="button" id="queue-remove-selected" data-queue-operation="remove-selected" title="Delete selected" aria-label="Delete selected" hidden disabled>
+          <svg data-icon="list-x-corner" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18M3 12h8M3 19h6M15 14l6 6M21 14l-6 6"/></svg>
+        </button>
+      </div>
     HTML
   end
 

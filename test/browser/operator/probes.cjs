@@ -529,7 +529,7 @@ async function queueActions({ check, candidate, api, create, page, open, url, bu
   await page.locator("#queue-tools").click();
   const selected = page.getByRole("checkbox", { name: "Select entry 1", exact: true });
   await selected.check();
-  const process = button(page, "Process selected");
+  const process = button(page, "Resume selected");
   assert(await process.isEnabled());
   const revision = (await queueState()).revision;
   let added;
@@ -599,15 +599,15 @@ async function staleQueueRefresh({ check, api, create, page, url, button, until,
   const panel = page.locator("#task-queue-panel");
   await panel.locator("#queue-tools").click();
   const row = panel.getByRole("checkbox", { name: "Select entry 1", exact: true });
-  const selectAll = panel.getByRole("checkbox", { name: "Select all", exact: true });
-  const process = button(panel, "Process selected");
-  const processAll = button(panel, "Process all");
+  const toggle = panel.locator("#queue-tools");
+  const process = button(panel, "Resume selected");
+  const remove = button(panel, "Delete selected");
   const prompt = panel.locator(".task-queue-prompt");
   const retry = page.locator("#task-agent-retry");
   const state = async () => ({
     prompt: await prompt.textContent(), checked: await row.isChecked(), rowDisabled: await row.isDisabled(),
-    selectAllDisabled: await selectAll.isDisabled(), processDisabled: await process.isDisabled(),
-    processAllDisabled: await processAll.isDisabled()
+    toggleDisabled: await toggle.isDisabled(), processDisabled: await process.isDisabled(),
+    removeDisabled: await remove.isDisabled()
   });
   await row.check();
 
@@ -672,9 +672,9 @@ async function staleQueueRefresh({ check, api, create, page, url, button, until,
     recovery.resolve();
     await prompt.filter({ hasText: currentPrompt }).waitFor();
     const rendered = await state();
-    const locked = { prompt: originalPrompt, checked: false, rowDisabled: true, selectAllDisabled: true,
-      processDisabled: true, processAllDisabled: true };
-    const current = { ...locked, prompt: currentPrompt, rowDisabled: false, selectAllDisabled: false, processAllDisabled: false };
+    const locked = { prompt: originalPrompt, checked: false, rowDisabled: true, toggleDisabled: true,
+      processDisabled: true, removeDisabled: true };
+    const current = { ...locked, prompt: currentPrompt, rowDisabled: false, toggleDisabled: false };
     check("stale-queue-refresh-lock", { pending, failed, retryPending, rendered },
       { pending: locked, failed: locked, retryPending: locked, rendered: current },
       { pending: { ...locked, checked: true, rowDisabled: false, processDisabled: false },

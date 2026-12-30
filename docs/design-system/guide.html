@@ -2332,6 +2332,10 @@ textarea {line-height:1.4}
   .guide-queue details[open] > summary .guide-queue-text { white-space: pre-wrap; overflow-wrap: anywhere; }
   .guide-queue-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; }
   .guide-queue > .guide-queue-actions { padding-top: 0; }
+  #guide-queue-bar [hidden] { display: none; }
+  #guide-queue-bar [aria-pressed="true"] { color: var(--panel); background: var(--text); }
+  #guide-queue-bar [data-queue-operation^="remove"] { color: var(--danger, #df5265); }
+  .guide-queue li > label { margin-inline: 16px; }
   .guide-queue form, .guide-queue p { margin: 12px 16px; }
     .delegation-send, .delegation-result { min-width: 0; overflow-wrap: anywhere; }
     .delegation-send { display: grid; gap: 10px; margin-inline-end: 28px; padding: 5px 8px; border-inline-start: 2px solid color-mix(in srgb, var(--accent) 64%, var(--border)); font-size: 12px; }
@@ -3081,7 +3085,23 @@ textarea {line-height:1.4}
         <h2 id="preview-prompt-queue" class="ui-heading" data-level="2" tabindex="-1">Prompt Queue</h2>
         <details open class="guide-queue" id="guide-queue">
           <summary><strong id="guide-queue-count">2 queued</strong> <small id="guide-queue-state">● Queue paused</small></summary>
-          <div class="guide-queue-actions"><button class="ui-button" id="guide-queue-resume">Resume queue</button></div>
+          <div class="guide-queue-actions" id="guide-queue-bar">
+            <button type="button" class="ui-button" id="guide-queue-resume" data-queue-operation="resume">
+              <svg data-icon="play" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4 20 12 6 20Z"/></svg> Resume
+            </button>
+            <button type="button" class="ui-button" id="guide-queue-tools" aria-pressed="false" title="Select queue entries" aria-label="Select queue entries">
+              <svg data-icon="list-todo" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h5v5H3zM12 6h9M3 15h5v5H3zM12 17h9"/></svg>
+            </button>
+            <button type="button" class="ui-button" id="guide-queue-remove-all" data-queue-operation="remove-all" title="Delete all" aria-label="Delete all">
+              <svg data-icon="trash" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>
+            </button>
+            <button type="button" class="ui-button" id="guide-queue-process-selected" data-queue-operation="process-selected" title="Resume selected" aria-label="Resume selected" hidden disabled>
+              <svg data-icon="list-check" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18M3 12h10M3 19h6M14 17l3 3 5-6"/></svg>
+            </button>
+            <button type="button" class="ui-button" id="guide-queue-remove-selected" data-queue-operation="remove-selected" title="Delete selected" aria-label="Delete selected" hidden disabled>
+              <svg data-icon="list-x-corner" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18M3 12h8M3 19h6M15 14l6 6M21 14l-6 6"/></svg>
+            </button>
+          </div>
           <ol>
             <li><details open>
               <summary><span class="guide-queue-text">Continue the release review. Verify the integration and both CI checks before opening the combined PR.</span></summary>
@@ -3341,18 +3361,53 @@ Check the error rate before you resume traffic.</textarea>
     if (input.value.trim()) { text.textContent = input.value; closeEditor(); }
   };
   queue.querySelector("#guide-queue-cancel").onclick = closeEditor;
-  queue.querySelector("#guide-queue-delete").onclick = () => {
-    if (!confirm("Remove the selected queued messages?")) return;
-    edit.closest("li").remove();
-    queue.querySelector("#guide-queue-count").textContent = "1 queued";
-    queue.querySelector("li summary").focus();
+  const bar = queue.querySelector("#guide-queue-bar");
+  const toggle = bar.querySelector("#guide-queue-tools");
+  const items = () => [...queue.querySelectorAll("li")];
+  const selected = () => items().filter(item => item.querySelector("input").checked);
+  const protectedItem = item => !item.contains(edit);
+  for (const [index, item] of items().entries()) {
+    const label = document.createElement("label");
+    label.innerHTML = `<input type="checkbox"> Select entry ${index + 1}`;
+    item.prepend(label);
+  }
+  function updateQueue() {
+    const selecting = toggle.getAttribute("aria-pressed") === "true";
+    for (const item of items()) {
+      item.querySelector("label").hidden = !selecting;
+      if (!selecting) item.querySelector("input").checked = false;
+    }
+    for (const button of bar.querySelectorAll("[data-queue-operation]")) {
+      const action = button.dataset.queueOperation;
+      const partial = action.endsWith("-selected");
+      button.hidden = partial !== selecting;
+      const scope = partial ? selected() : items();
+      button.disabled = !scope.length || (action.startsWith("remove") && scope.some(protectedItem));
+    }
+  }
+  toggle.onclick = () => {
+    toggle.setAttribute("aria-pressed", String(toggle.getAttribute("aria-pressed") !== "true"));
+    updateQueue();
   };
-  queue.querySelector("#guide-queue-resume").onclick = event => {
-    event.target.parentElement.hidden = true;
-    event.target.remove();
-    queue.querySelector("#guide-queue-state").textContent = "● Ready to process";
+  queue.onchange = updateQueue;
+  function applyQueue(scope, message) {
+    if (message && (scope.some(protectedItem) || !confirm(message))) return;
+    scope.forEach(item => item.remove());
+    queue.querySelector("#guide-queue-count").textContent = items().length + " queued";
+    if (!items().length) {
+      bar.hidden = true;
+      queue.querySelector("#guide-queue-state").textContent = "● Ready to process";
+    }
+    updateQueue();
     queue.querySelector("summary").focus();
-  };
+  }
+  queue.querySelector("#guide-queue-delete").onclick = () => applyQueue([edit.closest("li")], "Delete this queued message?");
+  bar.querySelector("#guide-queue-remove-all").onclick = () => applyQueue(items(), "Delete all queued messages?");
+  bar.querySelector("#guide-queue-remove-selected").onclick = () => applyQueue(selected(), "Delete the selected queued messages?");
+  bar.querySelector("#guide-queue-process-selected").onclick = () => applyQueue(selected());
+  bar.querySelector("#guide-queue-resume").onclick = () => applyQueue(items());
+  updateQueue();
+
 }
 </script>
 </body>
