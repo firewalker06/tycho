@@ -127,10 +127,13 @@ class TnextWorkspaceFiles
     file = resolve(relative, false)
     # Reopen the file on every lookup to enforce path, permission and identity checks.
     key = [file, limit]
+    check_content = download_digest_required?
     cached = eligibility[key]
     if cached
-      _, current = read_file(relative, file, 0, true)
-      return cached.last if cached.first == current
+      bytes, current = read_file(relative, file, 0, true, check_content)
+      if cached.first == current && (!check_content || cached[1] == Digest::SHA256.hexdigest(bytes))
+        return cached.last
+      end
     end
 
     prefix, observed = read_file(relative, file, limit, true)
@@ -151,7 +154,8 @@ class TnextWorkspaceFiles
       size = nil
     end
     eligibility.clear if eligibility.size >= 256
-    eligibility[key] = [observed, size]
+    digest = Digest::SHA256.hexdigest(bytes) if check_content
+    eligibility[key] = [observed, digest, size]
     size
   end
 
@@ -402,6 +406,11 @@ class TnextWorkspaceFiles
     path["device"] = 0
     path["mode"] &= 0o600
     opened.merge("mode" => opened["mode"] & 0o600) == path
+  end
+
+  # Windows ctime can be creation time, so a same-size edit can keep every timestamp.
+  def download_digest_required?
+    File::ALT_SEPARATOR == "\\"
   end
 
   def file_snapshot(stat)
