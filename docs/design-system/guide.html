@@ -2332,7 +2332,7 @@ textarea {line-height:1.4}
   .guide-queue details[open] > summary .guide-queue-text { white-space: pre-wrap; overflow-wrap: anywhere; }
   .guide-queue-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; }
   .guide-queue > .guide-queue-actions { padding-top: 0; }
-  #guide-queue-bar [hidden] { display: none; }
+  #guide-queue-bar[hidden], #guide-queue-bar [hidden] { display: none; }
   #guide-queue-bar [aria-pressed="true"] { color: var(--panel); background: var(--text); }
   #guide-queue-bar [data-queue-operation^="remove"] { color: var(--danger, #df5265); }
   .guide-queue li > label { margin-inline: 16px; }
@@ -3366,14 +3366,15 @@ Check the error rate before you resume traffic.</textarea>
   const items = () => [...queue.querySelectorAll("li")];
   const selected = () => items().filter(item => item.querySelector("input").checked);
   const protectedItem = item => !item.contains(edit);
-  for (const [index, item] of items().entries()) {
+  for (const item of items()) {
     const label = document.createElement("label");
-    label.innerHTML = `<input type="checkbox"> Select entry ${index + 1}`;
+    label.innerHTML = '<input type="checkbox"><span></span>';
     item.prepend(label);
   }
   function updateQueue() {
     const selecting = toggle.getAttribute("aria-pressed") === "true";
-    for (const item of items()) {
+    for (const [index, item] of items().entries()) {
+      item.querySelector("label span").textContent = ` Select entry ${index + 1}`;
       item.querySelector("label").hidden = !selecting;
       if (!selecting) item.querySelector("input").checked = false;
     }
@@ -3395,6 +3396,7 @@ Check the error rate before you resume traffic.</textarea>
     scope.forEach(item => item.remove());
     queue.querySelector("#guide-queue-count").textContent = items().length + " queued";
     if (!items().length) {
+      toggle.setAttribute("aria-pressed", "false");
       bar.hidden = true;
       queue.querySelector("#guide-queue-state").textContent = "● Ready to process";
     }
