@@ -343,7 +343,7 @@ module TnextAgentLifecycleViews
     .linked-avatar .icon, .linked-tools .icon { width: 18px; height: 18px; margin: 0; }
     .linked-copy { min-width: 0; display: grid; gap: 2px; color: var(--muted); font-size: 11px; }
     .linked-copy > * { line-height: 21px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .agent-linked-actions .linked-copy a { color: var(--muted); text-decoration: none; font-weight: 700; }
+    #task-linked-picker .linked-copy a[href], .agent-linked-actions .linked-copy a { color: var(--muted); text-decoration: none; font-weight: 700; }
     .linked-copy a::after { content: ""; position: absolute; inset: 0; }
     .linked-tools { position: relative; }
     .linked-copy .icon { display: inline-block; width: 14px; height: 14px; margin: 0; vertical-align: middle; }

@@ -371,6 +371,8 @@ async function trial(browser, vm, width, height) {
       const position = await send.boundingBox();
       await linked.press("Enter");
       await flyout.getByText("1 agent", { exact: true }).waitFor();
+      assert(await flyout.getByRole("link").first().evaluate(link =>
+        getComputedStyle(link).color === getComputedStyle(link.closest(".linked-copy")).color));
       assert.equal(await linked.locator("[data-link-count]").innerText(), "1");
       await skill.click();
       await picker.waitFor();
