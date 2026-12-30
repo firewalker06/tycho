@@ -254,7 +254,7 @@ class TnextAgentRuns
     records.reject { |record| record["clone_pending"] }.map do |saved|
       record = reconcile(saved)
       phase = record["phase"]
-      unread = phase == "finished" && record["result"] != "no_action_needed" && !@reads.read?(record["key"], record["current_run_id"])
+      unread = operator_unread?(record)
       { "key" => record["key"], "project_key" => record["project_key"], "archived" => record["archived"],
         "running" => ACTIVE_PHASES.include?(phase), "unread" => unread }
     end
@@ -309,14 +309,16 @@ class TnextAgentRuns
     records.select { |record| visible[record["project_key"]] && !record["project_hidden_at_archive"] }.map do |record|
       agent = public_agent(record)
       queue = agent.fetch("prompt_queue")
-      failure = queue["queue_work"]&.slice("id", "unresolved_entry_ids")
-      failure = failure.merge("message" => queue["dispatch_error"]["message"]) if failure && queue["dispatch_error"]
+      failure = if queue["dispatch_error"] && !parent_owned_run?(record)
+                  queue.fetch("queue_work").slice("id", "unresolved_entry_ids").merge(
+                    "message" => queue["dispatch_error"]["message"], "run_id" => record["current_run_id"],
+                    "failed_at" => record["finished_at"])
+                end
       agent.slice("key", "name", "project_key", "session_id", "status", "summary", "result",
                   "run_count", "current_run_id", "unread").merge(
         "sessions" => all_runs(record).map { |run| run["session_id"] }.compact.uniq,
         "harness" => record["agent"], "target_state" => agent["archived"] ? "archived" : "active",
-        "queue_run" => !record["run_queue_batch_id"].nil?,
-        "queue_failure" => queue["dispatch_error"] ? failure : nil
+        "queue_failure" => failure
       )
     end
   end
@@ -324,8 +326,7 @@ class TnextAgentRuns
   def notification_unread_count(projects)
     visible = projects.to_h { |project| [project["key"], true] }
     records.count do |record|
-      visible[record["project_key"]] && !record["archived"] && record["phase"] == "finished" &&
-        record["result"] != "no_action_needed" && !@reads.read?(record["key"], record["current_run_id"])
+      visible[record["project_key"]] && !record["archived"] && operator_unread?(record)
     end
   end
 
@@ -1638,6 +1639,7 @@ class TnextAgentRuns
     record["pid"] = nil
     record["finished_at"] = timestamp
     finish_queue_turn(record, result)
+    record["queue_resume_pending"] = record["run_queue_batch_id"] && !next_queue_entries(record).empty?
     save_delegated_result(record, recovery)
     advance(record)
   end
@@ -1659,6 +1661,18 @@ class TnextAgentRuns
 
   def active_inquiry(record)
     current_inquiry(record) unless record["archived"] || record["archive_requested_at"]
+  end
+
+  def parent_owned_run?(record)
+    stamp = record["run_delegation"]
+    edge = record["delegation_edge"]
+    stamp && edge && stamp["owner"] == "parent" && edge["owner"] == "parent" &&
+      stamp["ownership_generation"].is_a?(Integer) && stamp["ownership_generation"] == edge["ownership_generation"]
+  end
+
+  def operator_unread?(record)
+    record["phase"] == "finished" && record["result"] != "no_action_needed" && !parent_owned_run?(record) &&
+      !record["queue_resume_pending"] && !record["pending_inquiry_answer_id"] && !@reads.read?(record["key"], record["current_run_id"])
   end
 
   def public_agent(record, events = nil)
@@ -1691,7 +1705,7 @@ class TnextAgentRuns
       "suspended_inquiry" => inquiry && !waiting ? visible_inquiry(inquiry) : nil,
       "inquiry_receipt_version" => 1, "inquiry_server_id" => inquiry || record["inquiry_receipts"] ||
         queue_entries(record).any? { |entry| entry["source"] == "inquiry_answer" } ? inquiry_server_id : nil,
-      "unread" => phase == "finished" && result != "no_action_needed" && !@reads.read?(record["key"], record["current_run_id"]),
+      "unread" => operator_unread?(record),
       "archive_work_token" => archive_work_token(record),
       "state_revision" => record["revision"], "prompt_queue" => queue_projection(record),
       "attachments" => @attachments.index(record, all_runs(record))

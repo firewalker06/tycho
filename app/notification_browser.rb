@@ -82,7 +82,7 @@ module TnextNotificationBrowser
   JS
 
   DEBUGGER_SCRIPT = <<~'JS'
-    function mountNotificationDebugger(panel, post, current, eligibility) {
+    function mountNotificationDebugger(panel, post, current, eligibility, refresh) {
       const form = panel.querySelector("#notification-debugger-form");
       const identity = form.querySelector("#notification-session-id");
       const type = form.querySelector("#notification-event-type");
@@ -156,6 +156,7 @@ module TnextNotificationBrowser
             args.endpoint = subscription.endpoint;
           }
           selection = await post(shouldSend ? "/push/agent-test" : "/push/agent-preview", args);
+          if (shouldSend) await refresh();
           if (selection.choices) {
             chooseLabel.hidden = choice.hidden = false;
             choice.replaceChildren(new Option("Choose an agent", ""), ...selection.choices.map(agent =>

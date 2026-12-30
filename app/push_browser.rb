@@ -18,6 +18,7 @@ module TnextPushBrowser
         </div>
       </div>
       <p class="ui-alert" data-intent="warning" data-push-warning hidden></p>
+      <p class="ui-alert" data-intent="warning" data-push-retired hidden>Push notifications no longer work in this browser. Select Enable notifications to reconnect.</p>
       <p data-push-feedback role="status"></p>
       #{TnextNotificationBrowser::DEBUGGER}
     </div>
@@ -76,10 +77,28 @@ module TnextPushBrowser
       }
       let config = {};
       let status = {};
+      // Keep the opaque server ID across a failed renewal, even after the browser drops its subscription.
+      const storageKey = "tycho.push.subscriptionId";
+      let rememberedId;
+      try {
+        const saved = JSON.parse(localStorage.getItem(storageKey));
+        rememberedId = saved?.id;
+        if (saved?.retired) status = { subscription_id: rememberedId, ...saved.retired };
+      } catch {}
+      function remember(id, providerStatus = {}) {
+        rememberedId = id;
+        const retired = providerStatus.disabled_at && {
+          disabled_at: providerStatus.disabled_at, last_response_code: providerStatus.last_response_code
+        };
+        try {
+          if (id) localStorage.setItem(storageKey, JSON.stringify({ id, retired }));
+          else localStorage.removeItem(storageKey);
+        } catch {}
+      }
       let busy = false;
       let reading = false;
       const debuggerState = mountNotificationDebugger(panel, post, current,
-        () => supported && status.subscribed === true && Notification.permission === "granted");
+        () => supported && status.subscribed === true && Notification.permission === "granted", refresh);
 
       function render() {
         const denied = "Notification" in window && Notification.permission === "denied";
@@ -98,7 +117,10 @@ module TnextPushBrowser
             "; " + count + " total subscription" + (count === 1 ? "" : "s")
           : "VAPID keys are unavailable";
         enable.hidden = subscribed;
-        test.hidden = disable.hidden = !subscribed;
+        const retired = Boolean(status.disabled_at) && [404, 410].includes(status.last_response_code);
+        field("retired").hidden = !retired;
+        test.hidden = !subscribed;
+        disable.hidden = !subscribed && !retired;
         enable.disabled = test.disabled = busy || reading || !configured || !supported || denied;
         disable.disabled = busy || reading || !supported;
         debuggerState(config);
@@ -120,7 +142,13 @@ module TnextPushBrowser
       async function read() {
         config = await request("/push/config");
         const subscription = await current();
-        status = subscription ? await post("/push/status", { endpoint: subscription.endpoint }) : {};
+        let next = subscription ? await post("/push/status", { endpoint: subscription.endpoint }) : {};
+        if (!next.subscription_id && rememberedId) {
+          const previous = await post("/push/status", { subscription_id: rememberedId });
+          if (previous.disabled_at) next = previous;
+        }
+        remember(next.subscription_id, next);
+        status = next;
         if (status.subscribed && config.public_key && !usesCurrentKey(subscription)) status.subscribed = false;
       }
 
@@ -156,7 +184,8 @@ module TnextPushBrowser
         if (subscription) {
           const known = await post("/push/status", { endpoint: subscription.endpoint });
           if (!known.subscribed || !usesCurrentKey(subscription)) {
-            await post("/push/subscriptions", { endpoint: subscription.endpoint }, "DELETE");
+            if (known.disabled_at) remember(known.subscription_id, known);
+            else if (known.subscribed) await post("/push/subscriptions", { endpoint: subscription.endpoint }, "DELETE");
             await subscription.unsubscribe();
             subscription = null;
           }
@@ -164,17 +193,20 @@ module TnextPushBrowser
         subscription ||= await registration.pushManager.subscribe({
           userVisibleOnly: true, applicationServerKey: applicationKey(config.public_key)
         });
-        try { await post("/push/subscriptions", subscription.toJSON()); }
+        try { remember((await post("/push/subscriptions", subscription.toJSON())).subscription_id); }
         catch (error) { await subscription.unsubscribe(); throw error; }
         return "Notifications enabled";
       }));
 
       disable.addEventListener("click", () => action(async () => {
         const subscription = await current();
-        if (subscription) {
+        if (status.disabled_at && status.subscription_id) {
+          await post("/push/subscriptions", { subscription_id: status.subscription_id }, "DELETE");
+        } else if (subscription) {
           await post("/push/subscriptions", { endpoint: subscription.endpoint }, "DELETE");
-          await subscription.unsubscribe();
         }
+        if (subscription) await subscription.unsubscribe();
+        remember(null);
         return "Notifications disabled";
       }));
 

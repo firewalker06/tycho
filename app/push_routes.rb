@@ -30,7 +30,7 @@ class TnextPush
 
   def config
     { "configured" => @keys.key?("public_key"), "public_key" => @keys["public_key"],
-      "subscription_count" => subscriptions.length, "secure_context_required" => true,
+      "subscription_count" => enabled_count(subscriptions), "secure_context_required" => true,
       "localhost_allowed" => true, "magic_dns_https_required" => true,
       "notification_types" => TnextNotificationRecords::TYPE_CHOICES }
   end
@@ -47,7 +47,7 @@ class TnextPush
     return if rows.empty?
 
     messages.each do |payload, urgency, ttl|
-      rows.delete_if { |_, row| deliver(row, payload, urgency, ttl)["disabled"] > 0 }
+      rows.each_value { |row| deliver(row, payload, urgency, ttl) unless row["disabled_at"] }
     end
     write_subscriptions(rows)
   rescue JSON::ParserError, SystemCallError, IOError, TnextProjectCatalog::InvalidData
@@ -85,12 +85,12 @@ class TnextPush
   def push_action(request, data)
     endpoint = data["endpoint"]
     case request.path
-    when "/push/status" then status(endpoint)
+    when "/push/status" then status(endpoint, data["subscription_id"])
     when "/push/test" then send_one(endpoint, TEST, "normal", 120)
     when "/push/agent-preview" then @records.preview(data)
     when "/push/agent-test" then send_agent(data)
     else
-      return disable(endpoint) if request.method == "DELETE"
+      return disable(endpoint, data["subscription_id"]) if request.method == "DELETE"
 
       subscribe(data)
     end
@@ -110,12 +110,14 @@ class TnextPush
     preview.merge("record_id" => id, "payload" => payload, "delivery" => delivery, "subscription" => status(endpoint))
   end
 
-  def status(endpoint)
+  def status(endpoint, remembered_id = nil)
     rows = subscriptions
-    row = rows[subscription_id(endpoint)]
-    info = { "subscribed" => !row.nil?, "subscription_count" => rows.length }
+    id = lookup_id(endpoint, remembered_id)
+    row = rows[id]
+    info = { "subscribed" => !!(row && !row["disabled_at"]), "subscription_count" => enabled_count(rows) }
     if row
-      %w[last_response_code last_accepted_at last_error_class failure_count].each do |key|
+      info["subscription_id"] = id
+      %w[last_response_code last_accepted_at last_attempted_at last_failed_at last_error_class failure_count disabled_at].each do |key|
         info[key] = row[key] if row.key?(key)
       end
     end
@@ -126,13 +128,10 @@ class TnextPush
     rows = subscriptions
     id = subscription_id(endpoint)
     row = rows[id]
-    raise Error.new("This browser has no enabled subscription", 409) unless row
+    raise Error.new("This browser has no enabled subscription", 409) unless row && !row["disabled_at"]
     raise Error.new("Push notifications are not configured", 503) unless @keys.key?("private_key")
 
     result = deliver(row, payload, urgency, ttl)
-    if result["disabled"] > 0
-      rows.delete(id)
-    end
     write_subscriptions(rows)
     result
   end
@@ -172,6 +171,16 @@ class TnextPush
     Digest::SHA256.hexdigest(endpoint)
   end
 
+  def lookup_id(endpoint, remembered_id)
+    return remembered_id if endpoint.nil? && remembered_id.is_a?(String) && remembered_id.match?(/\A[a-f0-9]{64}\z/)
+
+    subscription_id(endpoint)
+  end
+
+  def enabled_count(rows)
+    rows.count { |_, row| !row["disabled_at"] }
+  end
+
   def subscriptions
     @state.read("settings", "push-subscriptions") || {}
   end
@@ -191,9 +200,9 @@ class TnextPush
     auth = checked_key(keys["auth"], 16)
     rows = subscriptions
     id = subscription_id(endpoint)
-    rows[id] = { "endpoint" => endpoint, "p256dh" => public_key, "auth" => auth, "failure_count" => 0 }
+    rows[id] = (rows[id] || {}).merge("endpoint" => endpoint, "p256dh" => public_key, "auth" => auth, "failure_count" => 0, "disabled_at" => nil)
     write_subscriptions(rows)
-    { "subscribed" => true, "subscription_id" => id, "subscription_count" => rows.length }
+    { "subscribed" => true, "subscription_id" => id, "subscription_count" => enabled_count(rows) }
   end
 
   def checked_key(value, size)
@@ -205,25 +214,29 @@ class TnextPush
     raise Error.new("Invalid push subscription keys")
   end
 
-  def disable(endpoint)
+  def disable(endpoint, remembered_id = nil)
     rows = subscriptions
-    id = subscription_id(endpoint)
+    id = lookup_id(endpoint, remembered_id)
     removed = rows.delete(id)
     write_subscriptions(rows) if removed
-    { "subscribed" => false, "subscription_id" => removed ? id : nil, "subscription_count" => rows.length }
+    { "subscribed" => false, "subscription_id" => removed ? id : nil, "subscription_count" => enabled_count(rows) }
   end
 
   def deliver(row, payload, urgency, ttl)
+    now = Time.now.utc.iso8601
+    row["last_attempted_at"] = now
     uri = TnextWebPush.endpoint(row["endpoint"], @relay)
     code = TnextWebPush.deliver(uri, @keys, @subject, row, payload, urgency, ttl) if uri
     accepted = code && code.between?(200, 299)
     row["last_response_code"] = code
-    row["last_accepted_at"] = Time.now.utc.iso8601 if accepted
+    row[accepted ? "last_accepted_at" : "last_failed_at"] = now
+    row["disabled_at"] = now if [404, 410].include?(code)
     row["last_error_class"] = accepted ? nil : "ProviderRejected"
     row["failure_count"] = accepted ? 0 : row["failure_count"].to_i + 1
     { "sent" => accepted ? 1 : 0, "failed" => accepted ? 0 : 1, "attempted" => 1,
       "disabled" => [404, 410].include?(code) ? 1 : 0 }
   rescue StandardError
+    row["last_failed_at"] = now
     row["last_response_code"] = nil
     row["last_error_class"] = "ProviderUnavailable"
     row["failure_count"] = row["failure_count"].to_i + 1
