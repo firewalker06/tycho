@@ -29,6 +29,7 @@ class TnextAttachments
 
   def initialize(state_dir)
     @state = TnextLocalState.new(state_dir)
+    @download_eligibility = {}
     @uploads = File.join(File.expand_path(state_dir), "message-attachments")
   end
 
@@ -313,7 +314,7 @@ class TnextAttachments
   def result_file_size(item, workspace)
     limit = item["format"] == "html" ? HTML_LIMIT : PREVIEW_LIMIT
     relative = relative_path(item["path"], workspace)
-    TnextWorkspaceFiles.new(workspace).downloadable_size(relative, limit)
+    TnextWorkspaceFiles.new(workspace).downloadable_size(relative, limit, @download_eligibility)
   rescue TnextWorkspaceFiles::Error, SystemCallError, IOError
     nil
   end

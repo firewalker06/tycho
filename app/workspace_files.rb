@@ -122,12 +122,37 @@ class TnextWorkspaceFiles
     [bytes, observed["size"]]
   end
 
-  def downloadable_size(path, limit)
-    prefix, size = attachment(path, limit, true)
-    # Binary content stays binary. Longer text can contain credentials beyond the preview.
-    return size if size <= limit || binary?(prefix)
+  def downloadable_size(path, limit, eligibility)
+    relative = clean_path(path, true)
+    file = resolve(relative, false)
+    # Reopen the file on every lookup to enforce path, permission and identity checks.
+    key = [file, limit]
+    cached = eligibility[key]
+    if cached
+      _, current = read_file(relative, file, 0, true)
+      return cached.last if cached.first == current
+    end
 
-    attachment(path, 0, false, true).last
+    prefix, observed = read_file(relative, file, limit, true)
+    size = observed["size"]
+    return size if binary?(prefix)
+
+    reject_secret(prefix.dup.force_encoding(Encoding::UTF_8).scrub)
+    return size if size <= limit
+
+    # Only retain the decision for long text. Blob requests always check the bytes again.
+    bytes, current = read_file(relative, file, 0, false, true)
+    fail_with(409, "stale", "Workspace file changed while reading") unless current == observed
+    begin
+      reject_secret(bytes.force_encoding(Encoding::UTF_8).scrub) unless binary?(bytes)
+    rescue Error => error
+      raise unless error.code == "sensitive"
+
+      size = nil
+    end
+    eligibility.clear if eligibility.size >= 256
+    eligibility[key] = [observed, size]
+    size
   end
 
   def attachment_size(path)
