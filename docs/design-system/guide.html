@@ -2319,13 +2319,15 @@ textarea {line-height:1.4}
 .guide-expanded #prompt-input {height:280px;max-height:280px;field-sizing:fixed}
 @media(max-width:640px) {button,summary {min-height:44px}.composer-action-menu > summary {min-height:44px}}
 }
-  .guide-queue { max-width: 652px; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+  [aria-labelledby="preview-prompt-queue"] { container-type: inline-size; }
+  .guide-queue { position: relative; max-width: 652px; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
   .guide-queue summary { display: flex; align-items: baseline; gap: 8px; padding: 14px 16px; cursor: pointer; list-style: none; }
   .guide-queue summary::-webkit-details-marker { display: none; }
   .guide-queue summary::after { content: ""; flex: none; width: 8px; height: 8px; margin-left: auto; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
   .guide-queue details[open] > summary::after, .guide-queue[open] > summary::after { transform: rotate(225deg); }
   .guide-queue ol { list-style: none; counter-reset: entry; margin: 0; padding: 0; }
   .guide-queue li { counter-increment: entry; border-top: 1px solid var(--border); }
+  .guide-queue li summary { font-size: 14px; font-weight: 550; min-height: 46px; padding: 12px 16px; }
   .guide-queue li summary::before { content: counter(entry) "."; text-align: right; min-width: 2ch; }
   .guide-queue li details[open] > summary { background: var(--ds-background-surface-raised); }
   .guide-queue-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2333,9 +2335,37 @@ textarea {line-height:1.4}
   .guide-queue-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; }
   .guide-queue > .guide-queue-actions { padding-top: 0; }
   #guide-queue-bar[hidden], #guide-queue-bar [hidden] { display: none; }
-  #guide-queue-bar [aria-pressed="true"] { color: var(--panel); background: var(--text); }
-  #guide-queue-bar [data-queue-operation^="remove"] { color: var(--danger, #df5265); }
-  .guide-queue li > label { margin-inline: 16px; }
+  #guide-queue-bar { display: flex; align-items: center; gap: 4px; justify-content: flex-end; padding: 0 16px 10px; }
+  #guide-queue-bar small { margin-right: auto; color: var(--accent); font-size: 13px; font-weight: 700; }
+  #guide-queue-bar button:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    border: 0; border-radius: 9px; background: transparent; padding: 0 10px; min-height: 42px; min-width: 42px; -webkit-tap-highlight-color: transparent; color: var(--text); }
+  #guide-queue-bar button:enabled:hover { background: color-mix(in srgb, var(--text) 9%, transparent); }
+  #guide-queue-bar button:is([aria-pressed="true"], [data-queue-operation="resume"]):not(:disabled) { background: var(--accent); color: var(--panel); }
+  #guide-queue-bar button[data-queue-operation^="remove"] { color: var(--danger, #df5265); margin-left: 6px; position: relative; }
+  #guide-queue-bar button[data-queue-operation^="remove"]::before { content: ""; position: absolute; left: -5px; height: 20px; width: 1px; background: var(--border); }
+  .guide-queue li { position: relative; }
+  .guide-queue li > label { display: none; }
+  .guide-queue li > label input { appearance: none; width: 18px; height: 18px; padding: 0; margin: 0; border: 1.5px solid var(--muted);
+    border-radius: 5px; display: grid; place-items: center; cursor: pointer; background: transparent; }
+  .guide-queue li > label input:checked { background: var(--accent); border-color: var(--accent); }
+  .guide-queue li > label input:checked::after { content: ""; width: 8px; height: 4px; border: solid var(--panel);
+    border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); }
+  .guide-queue li > label input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .guide-queue li:has(> label input:checked) { background: color-mix(in srgb, var(--accent) 17%, var(--panel)); }
+  .guide-queue li:has(> label input:checked) > details[open] > summary { background: transparent; }
+  .guide-queue:has(#guide-queue-tools[aria-pressed=true]) li > label { position: absolute; inset: 0 44px auto 0; height: 46px; display: flex; align-items: center; padding-left: 14px;
+    cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .guide-queue:has(#guide-queue-tools[aria-pressed=true]) li > details > summary { padding-left: 44px; }
+  @media (forced-colors: active) { .guide-queue li > label input { appearance: auto; } }
+  .guide-queue > summary::after { order: -1; margin: 0 4px 0 0; }
+  @container (min-width: 540px) {
+    .guide-queue[open]:has(#guide-queue-bar:not([hidden])) > summary { margin-right: 275px; min-height: 64px; }
+    #guide-queue-bar { position: absolute; top: 11px; right: 16px; padding: 0; gap: 6px; }
+    #guide-queue-bar small { margin-right: 6px; }
+  }
+  .guide-queue:has(#guide-queue-tools[aria-pressed=true]) li summary::before { display: none; }
+  .guide-queue .queue-lock { flex: none; margin-left: auto; align-self: center; }
+  .guide-queue li summary:has(.queue-lock)::after { margin-left: 4px; }
   .guide-queue form, .guide-queue p { margin: 12px 16px; }
     .delegation-send, .delegation-result { min-width: 0; overflow-wrap: anywhere; }
     .delegation-send { display: grid; gap: 10px; margin-inline-end: 28px; padding: 5px 8px; border-inline-start: 2px solid color-mix(in srgb, var(--accent) 64%, var(--border)); font-size: 12px; }
@@ -3086,6 +3116,7 @@ textarea {line-height:1.4}
         <details open class="guide-queue" id="guide-queue">
           <summary><strong id="guide-queue-count">2 queued</strong> <small id="guide-queue-state">● Queue paused</small></summary>
           <div class="guide-queue-actions" id="guide-queue-bar">
+            <small aria-live="polite" hidden></small>
             <button type="button" class="ui-button" id="guide-queue-resume" data-queue-operation="resume">
               <svg data-icon="play" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4 20 12 6 20Z"/></svg> Resume
             </button>
@@ -3109,7 +3140,7 @@ textarea {line-height:1.4}
               <form hidden><label>Edit queued prompt <textarea class="ui-input" required></textarea></label>
                 <button class="ui-button">Save</button><button type="button" class="ui-button" id="guide-queue-cancel">Cancel</button></form>
             </details></li>
-            <li><details><summary><span class="guide-queue-text">Delegated report</span></summary><p>Protected delegated report</p></details></li>
+            <li><details><summary><span class="guide-queue-text">Delegated report</span><svg class="queue-lock" role="img" aria-label="Protected report" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 15v2"/></svg></summary><p>Protected delegated report</p></details></li>
           </ol>
         </details>
       </section>
@@ -3368,16 +3399,19 @@ Check the error rate before you resume traffic.</textarea>
   const protectedItem = item => !item.contains(edit);
   for (const item of items()) {
     const label = document.createElement("label");
-    label.innerHTML = '<input type="checkbox"><span></span>';
+    label.innerHTML = '<input type="checkbox">';
     item.prepend(label);
   }
   function updateQueue() {
     const selecting = toggle.getAttribute("aria-pressed") === "true";
     for (const [index, item] of items().entries()) {
-      item.querySelector("label span").textContent = ` Select entry ${index + 1}`;
+      item.querySelector("input").setAttribute("aria-label", `Select entry ${index + 1}`);
       item.querySelector("label").hidden = !selecting;
       if (!selecting) item.querySelector("input").checked = false;
     }
+    const count = bar.querySelector("small");
+    count.hidden = !selecting;
+    count.textContent = `${selected().length} selected`;
     for (const button of bar.querySelectorAll("[data-queue-operation]")) {
       const action = button.dataset.queueOperation;
       const partial = action.endsWith("-selected");
@@ -3387,7 +3421,9 @@ Check the error rate before you resume traffic.</textarea>
     }
   }
   toggle.onclick = () => {
-    toggle.setAttribute("aria-pressed", String(toggle.getAttribute("aria-pressed") !== "true"));
+    const entering = toggle.getAttribute("aria-pressed") !== "true";
+    toggle.setAttribute("aria-pressed", String(entering));
+    if (entering && form.hidden) items().forEach(item => { item.querySelector("details").open = false; });
     updateQueue();
   };
   queue.onchange = updateQueue;

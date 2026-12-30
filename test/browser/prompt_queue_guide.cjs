@@ -16,9 +16,15 @@ const { chromium } = require(process.env.TASK_PLAYWRIGHT || "playwright");
       const toggle = queue.locator("#guide-queue-tools");
       const checks = queue.getByRole("checkbox");
       await toggle.click();
-      await checks.first().check();
+      const row = queue.locator("li").first();
+      const tint = () => row.evaluate(item => getComputedStyle(item).backgroundColor);
+      const initial = await tint();
+      if (width === 390) await row.locator(":scope > label").tap();
+      else await checks.first().press("Space");
+      assert.notEqual(await tint(), initial);
+      assert.equal(await queue.locator("#guide-queue-bar small").textContent(), "1 selected");
       await queue.locator("#guide-queue-remove-selected").click();
-      const label = await checks.evaluate(input => input.labels[0].textContent.trim());
+      const label = await checks.evaluate(input => input.getAttribute("aria-label"));
       const capture = async state => {
         if (process.env.TASK_SCREENSHOTS) {
           await queue.screenshot({ path: process.env.TASK_SCREENSHOTS + "/guide-" + state + "-" + width + ".png" });

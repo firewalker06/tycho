@@ -87,7 +87,7 @@ module TnextPromptQueueViews
     state = entry["state"].tr("_", " ")
     editable = entry["state"] == "queued" && !entry["protected"] && entry["source"] != "sleep_circuit_breaker_recovery"
     selection = if entry["state"] == "queued" && !@agent["running"] && !@agent["prompt_queue"]["queue_work"]
-                  %(<label><input id="queue-select-#{id}" type="checkbox" data-queue-select> Select entry #{entry["position"]}</label>)
+                  %(<label><input id="queue-select-#{id}" type="checkbox" data-queue-select aria-label="Select entry #{entry["position"]}"></label>)
                 end
     controls = if editable
                  <<~HTML
@@ -114,6 +114,7 @@ module TnextPromptQueueViews
           <summary class="conversation-disclosure" id="queue-row-#{id}">
             <span class="queue-position" aria-hidden="true">#{entry["position"]}.</span>
             <span class="task-queue-prompt">#{escape(queue_display_prompt(entry))}</span>
+            #{%(<span class="queue-lock-icon"><svg class="queue-lock" role="img" aria-label="Protected report" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 15v2"/></svg></span>) if entry["protected"]}
             #{%(<small>#{escape(state)}</small>) unless entry["state"] == "queued"}
           </summary>
           #{%(<p>Protected delegated report</p>) if entry["protected"]}

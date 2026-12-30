@@ -320,7 +320,12 @@ module TnextPromptQueueBrowser
         if (!button) return;
         if (button.id === "queue-tools") {
           view.tools = !view.tools;
-          if (!view.tools) clearSelection(key);
+          if (view.tools) {
+            for (const entry of rows()) {
+              if (!entry.querySelector("[data-queue-edit][open]")) entry.querySelector("[data-queue-row]").open = false;
+            }
+            saveDisclosures();
+          } else clearSelection(key);
           store("view", view);
           controls();
         } else if (button.matches("[data-queue-cancel-edit]")) {

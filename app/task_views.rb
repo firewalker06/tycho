@@ -281,23 +281,24 @@ module TnextTaskViews
     .conversation-status::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
     .conversation-status[data-connected="false"]::before { background: transparent; border: 1px solid currentColor; }
     .queue-summary-reason { flex-basis: 100%; order: 1; color: var(--muted); font-size: 13px; font-weight: 400; }
-    #task-queue-panel { margin-block: 8px; }
-    [data-task-queue] { border: 1px solid var(--border); border-radius: 12px; background: var(--panel); font-size: 14px; }
+    #task-queue-panel { container-type: inline-size; margin-block: 8px; }
+    [data-task-queue] { position: relative; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); font-size: 14px; }
     [data-task-queue] time, [data-queue-count], .queue-reason { color: var(--muted); font-size: 13px; }
     [data-task-queue] button, [data-queue-edit] > summary { min-height: 40px; padding: 6px 12px; font-size: 14px; }
     [data-queue-edit] > summary { width: fit-content; border: 1px solid var(--border); border-radius: 8px; }
     [data-queue-edit] > summary::after { display: none; }
     [data-task-queue] label { display: flex; align-items: center; gap: 6px; min-height: 28px; }
     [data-task-queue] input { margin: 0; accent-color: var(--accent); }
-    .task-queue-body { container-type: inline-size; }
     .task-queue-body p { margin: 4px 16px; }
     .task-queue-list { max-height: min(36dvh, 280px); overflow-y: auto; overscroll-behavior-y: contain;
       list-style: none; margin: 0; padding: 0; scroll-padding-block: 4px; }
     .task-queue-list :focus-visible { outline-offset: -2px; }
     .task-queue-list li { margin: 0; padding: 0; overflow-wrap: anywhere; border-top: 1px solid var(--border); }
     [data-queue-row] > summary { display: grid; grid-template-columns: minmax(2ch, max-content) minmax(0, 1fr) auto;
-      align-items: baseline; gap: 8px; padding: 14px 16px; font-size: 16px; font-weight: 400; }
-    [data-queue-row] > summary:has(small) { grid-template-columns: minmax(2ch, max-content) minmax(0, 1fr) auto auto; }
+      align-items: baseline; gap: 10px; padding: 12px 16px; min-height: 46px; font-size: 14px; font-weight: 550; }
+    [data-queue-row] > summary:has(small, .queue-lock) { grid-template-columns: minmax(2ch, max-content) minmax(0, 1fr) auto auto; }
+    [data-queue-row] > summary:has(small):has(.queue-lock) { grid-template-columns: minmax(2ch, max-content) minmax(0, 1fr) auto auto auto; }
+    .queue-lock-icon { color: var(--muted); align-self: center; display: flex; }
     .queue-position { text-align: right; color: var(--muted); }
     .task-queue-prompt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     [data-queue-row][open] > summary { background: color-mix(in srgb, var(--ink) 9%, var(--panel)); }
@@ -307,12 +308,37 @@ module TnextTaskViews
     .queue-row-actions { padding: 12px 16px; justify-content: flex-end; }
     .queue-row-actions > button { color: var(--danger, #ff929e); }
     [data-appearance="light"] .queue-row-actions > button { color: var(--danger, #a73747); }
-    [data-queue-selection] { justify-content: flex-end; padding: 0 16px 12px; }
-    [data-queue-selection] button:not([hidden]) { display: inline-flex; align-items: center; gap: 6px; padding: 8px; min-height: 38px; }
-    [data-queue-selection] button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
-    [data-queue-selection] button[data-queue-operation^="remove"] { color: var(--danger, #df5265); }
-    [data-queue-entry] > label { margin-inline: 16px; }
-    .task-queue-body:not(:has(#queue-tools[aria-pressed="true"])) [data-queue-entry] > label { display: none; }
+    [data-queue-selection] { display: flex; align-items: center; gap: 4px; justify-content: flex-end; padding: 0 16px 10px; }
+    [data-queue-selection] small { margin-right: auto; color: var(--accent); font-size: 13px; font-weight: 700; }
+    [data-queue-selection] button:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      border: 0; border-radius: 9px; background: transparent; padding: 0 10px; min-height: 42px; min-width: 42px; -webkit-tap-highlight-color: transparent; color: var(--ink); }
+    [data-queue-selection] button:enabled:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+    [data-queue-selection] button:is([aria-pressed="true"], [data-queue-operation="resume"]):not(:disabled) { background: var(--accent); color: var(--panel); }
+    [data-queue-selection] button[data-queue-operation^="remove"] { color: var(--danger, #df5265); margin-left: 6px; position: relative; }
+    [data-queue-selection] button[data-queue-operation^="remove"]::before { content: ""; position: absolute; left: -5px; height: 20px; width: 1px; background: var(--border); }
+    [data-queue-entry] { position: relative; }
+    [data-queue-entry] > label { display: none; }
+    [data-queue-entry] > label input { appearance: none; width: 18px; height: 18px; padding: 0; margin: 0; border: 1.5px solid var(--muted);
+      border-radius: 5px; display: grid; place-items: center; cursor: pointer; background: transparent; }
+    [data-queue-entry] > label input:checked { background: var(--accent); border-color: var(--accent); }
+    [data-queue-entry] > label input:checked::after { content: ""; width: 8px; height: 4px; border: solid var(--panel);
+      border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); }
+    [data-queue-entry] > label input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    [data-queue-entry]:has(> label input:checked) { background: color-mix(in srgb, var(--accent) 17%, var(--panel)); }
+    [data-queue-entry]:has(> label input:checked) > details[open] > summary { background: transparent; }
+    .task-queue-body:has(#queue-tools[aria-pressed=true]) [data-queue-entry] > label { position: absolute; inset: 0 44px auto 0; height: 46px; display: flex; align-items: center; padding-left: 14px;
+      cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .task-queue-body:has(#queue-tools[aria-pressed=true]) [data-queue-entry] > details > summary { padding-left: 44px; }
+    @media (forced-colors: active) { [data-queue-entry] > label input { appearance: auto; } }
+    #queue-summary::after { order: -1; margin: 0 4px 0 0; }
+    @container (min-width: 540px) {
+      [data-task-queue][open]:has([data-queue-selection]:not([hidden])) > summary { margin-right: 275px; min-height: 64px; }
+      [data-queue-selection] { position: absolute; top: 11px; right: 16px; padding: 0; gap: 6px; }
+      [data-queue-selection] small { margin-right: 6px; }
+    }
+    .task-queue-body:has(#queue-tools[aria-pressed=true]) .queue-position { display: none; }
+    .task-queue-body:has(#queue-tools[aria-pressed=true]) [data-queue-row] > summary { grid-template-columns: minmax(0, 1fr) auto; }
+    .task-queue-body:has(#queue-tools[aria-pressed=true]) [data-queue-row] > summary:has(.queue-lock) { grid-template-columns: minmax(0, 1fr) auto auto; }
     [data-queue-edit] { min-width: 0; max-width: 100%; }
     [data-queue-edit][open] { flex-basis: 100%; }
     [data-queue-edit-form] { display: grid; gap: 4px; }
