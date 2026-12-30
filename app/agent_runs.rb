@@ -1672,7 +1672,8 @@ class TnextAgentRuns
 
   def operator_unread?(record)
     record["phase"] == "finished" && record["result"] != "no_action_needed" && !parent_owned_run?(record) &&
-      !record["queue_resume_pending"] && !record["pending_inquiry_answer_id"] && !@reads.read?(record["key"], record["current_run_id"])
+      (!record["queue_resume_pending"] || next_queue_entries(record, cancel_stale_recovery: false).empty?) &&
+      !record["pending_inquiry_answer_id"] && !@reads.read?(record["key"], record["current_run_id"])
   end
 
   def public_agent(record, events = nil)

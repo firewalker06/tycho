@@ -43,24 +43,52 @@ Dir.mktmpdir do |root|
   equal([], poll.call)
 
   # Finishing the first batch while the next is ready must keep the intermediate turn quiet.
-  agent["queue_entries"] = [{ "id" => "next", "state" => "queued", "prompt" => "Continue" }]
+  agent["current_run_id"] = SecureRandom.uuid
+  agent["run_count"] += 1
+  agent["queue_entries"] = %w[first last].map { |id| { "id" => id, "state" => "queued", "prompt" => "Continue" } }
   runs.send(:finish, agent, "success", "Part one")
   equal(0, notifications.unread_count)
+  equal([], poll.call)
+
+  runs.send(:change_queue_entry, agent, "DELETE", "first", {})
+  state.save_agent(agent)
+  equal(0, notifications.unread_count)
+  equal([], poll.call)
+  runs.send(:change_queue_entry, agent, "DELETE", "last", {})
+  state.save_agent(agent)
+  equal(1, notifications.unread_count)
+  equal([["Done", true, 1]], poll.call.map { |p| p.values_at("title", "silent", "badge_count") })
+  notifications = TnextNotificationRecords.new(root, runs, path)
   equal([], poll.call)
 
   entry = { "id" => "entry", "batch_id" => "batch", "state" => "failed", "prompt" => "Run", "source" => "user" }
   agent.merge!("result" => "failed", "queue_entries" => [entry], "queue_batches" => [{ "id" => "batch", "entry_ids" => ["entry"] }])
   agent.delete("queue_resume_pending")
-  2.times do
+  second = entry.merge("id" => "second")
+  agent["queue_entries"] << second
+  agent["queue_batches"].first["entry_ids"] << second["id"]
+  2.times do |attempt|
     agent["run_count"] += 1
     entry["run_id"] = agent["current_run_id"] = SecureRandom.uuid
     state.save_agent(agent)
     equal(["Queue processing failed"], poll.call.map { |p| p["title"] })
+    if attempt.zero?
+      # A host upgrade must preserve the destination from the older ID format.
+      rows = notifications.rows
+      saved = rows.values.find { |row| row["kind"] == "queue_process_failed" }
+      legacy_id = Digest::SHA256.hexdigest(["queue-failure", agent["key"], "batch", "entry", "second", entry["run_id"]].join(":"))
+      rows.delete(saved.fetch("id"))
+      saved.merge!("id" => legacy_id, "url" => "/#notification/#{legacy_id}")
+      notifications.write(rows.merge(legacy_id => saved))
+      runs.send(:set_queue_disposition, agent, second, "completed")
+      state.save_agent(agent)
+    end
     notifications = TnextNotificationRecords.new(root, runs, path)
     equal([], poll.call)
   end
   retained = notifications.list.select { |row| row["kind"] == "queue_process_failed" }
   equal(2, retained.size)
+  assert(retained.any? { |row| row["queue_entry_ids"].sort == %w[entry second] })
   equal(1, retained.count { |row| row["resolved_at"] })
   runs.send(:recover_queue_entry, agent, "discard", { "reason" => "Handled" })
   state.save_agent(agent)

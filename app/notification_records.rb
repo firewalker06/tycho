@@ -152,14 +152,13 @@ class TnextNotificationRecords
   def queue_message(agent, count, records)
     failure = agent.fetch("queue_failure")
     entries = failure.fetch("unresolved_entry_ids")
-    identity = ["queue-failure", agent["key"], failure["id"], *entries.sort]
-    old_id = Digest::SHA256.hexdigest(identity.join(":"))
-    # Keep the existing click destination when upgrading during the same failed run.
-    id = if records[old_id] && records[old_id]["run_count"] == agent["run_count"]
-           old_id
-         else
-           Digest::SHA256.hexdigest((identity + [failure["run_id"]]).join(":"))
-         end
+    # Earlier versions included the unresolved entries in the ID. Reuse the retained
+    # destination even if a partial completion has since changed those entries.
+    existing = records.each_value.find do |row|
+      row["kind"] == "queue_process_failed" && row["agent_key"] == agent["key"] &&
+        row["run_count"] == agent["run_count"] && row["queue_work_batch_id"] == failure["id"] && !row["resolved_at"]
+    end
+    id = existing ? existing.fetch("id") : Digest::SHA256.hexdigest(["queue-failure", agent["key"], failure["id"], failure["run_id"]].join(":"))
     detail = failure.fetch("message")
     payload = { "title" => "Queue processing failed", "body" => "#{agent["name"]}: #{text_preview(detail)}",
       "tag" => "hq:queue-failure:#{id}", "renotify" => false, "silent" => false,
