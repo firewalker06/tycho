@@ -8,6 +8,8 @@ require_relative "../support/local_state"
 include Assertions
 
 Dir.mktmpdir("tnext-disconnect-") do |root|
+  ENV.update("HOME" => root, "TYCHO_CONFIG_PATH" => File.join(root, "hq.yml"),
+             "TYCHO_HOOKS_PATH" => File.join(root, "hooks.yml"))
   state = TnextStateFixture.open(root)
   runs = TnextAgentRuns.new(root, "", [])
   projects = [{ "key" => "fixture", "name" => "Fixture", "path" => root }]
