@@ -23,19 +23,20 @@ module TnextConversationBrowser
     #task-conversation:has([data-inquiry-editor]:not([hidden])) > .task-conversation-scroll { min-height: 0; }
     .task-conversation-scroll:focus-visible { outline-offset: -2px; }
     [data-older-messages] { display: block; margin: 0 auto 12px; }
-    .task-catch-up-slot { position: sticky; bottom: 0; z-index: 1; flex: none; }
-    /* The overlay does not resize the scrollport when it crosses the 80 px threshold. */
-    .task-conversation-scroll:has(+ .task-catch-up-slot button:not([hidden])) { scroll-padding-bottom: 50px; }
-    .task-catch-up-slot:has(button:not([hidden]))::before {
-      content: ""; position: absolute; inset: auto 0 0; height: 50px; background: var(--canvas); pointer-events: none;
+    /* Keep the message viewport stable when the button crosses the 80 px boundary. */
+    .task-catch-up-slot {
+      position: sticky; bottom: 0; flex: none; height: 50px; display: grid; place-items: center; pointer-events: none;
     }
     #task-conversation [data-catch-up] {
-      position: absolute; z-index: 1; bottom: 6px; left: 50%; transform: translateX(-50%);
+      pointer-events: auto;
       display: inline-flex; align-items: center; justify-content: center; gap: 7px;
       min-height: 38px; max-width: 100%; padding: 0 12px; border-radius: 999px;
       border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
       background: var(--panel); color: var(--accent); box-shadow: 0 8px 24px rgb(0 0 0 / 26%);
       font-size: 13px; font-weight: 700; white-space: nowrap;
+    }
+    @media (max-width: 640px) {
+      #task-conversation [data-catch-up] { min-height: 44px; }
     }
     [data-catch-up]:not([data-pending])::before {
       content: ""; box-sizing: border-box; width: 8px; height: 8px; margin: -3px 4px 0;

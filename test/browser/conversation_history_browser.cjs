@@ -492,6 +492,7 @@ async function run(browser, width, contextOnly = false) {
           "button visibility preserves the distance from the end");
       }
       const bounds = await button.boundingBox();
+      if (width <= 640) assert(bounds.height >= 44, "the phone button has a 44 px touch target");
       const port = await pane.boundingBox();
       assert(Math.abs(bounds.x + bounds.width / 2 - port.x - port.width / 2) <= 1, "button centers on the Conversation");
       await button.press("Enter");
@@ -556,6 +557,11 @@ async function run(browser, width, contextOnly = false) {
     await loadNew.waitFor({ timeout: 30000 });
     assert.equal(await pane.evaluate(node => node.scrollTop), scrollTop);
     assert.equal(await pane.getByText("Latest live output").count(), 0);
+    await pane.evaluate(node => { node.scrollTop = node.scrollHeight; });
+    assert(await loadNew.isVisible(), "pending output keeps priority at the bottom");
+    const loadedPane = await pane.boundingBox();
+    const pendingButton = await loadNew.boundingBox();
+    assert(loadedPane.y + loadedPane.height <= pendingButton.y + 1, "pending control clears the full message viewport");
     if (newCount === 51) {
       const beforeFailure = await messages.innerHTML();
       await page.route("**/*?before=**", async route => {
