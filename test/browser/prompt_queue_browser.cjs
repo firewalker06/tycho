@@ -479,7 +479,7 @@ async function run(browser, label, options) {
       });
       await page.goto(origin + "/ui#agent/" + agent.key);
       const tokenField = page.getByLabel("Remote token");
-      if (await tokenField.isVisible()) {
+      if (process.env.TASK_QUEUE_LAYOUT) {
         await tokenField.fill(token);
         await page.getByRole("button", { name: "Save", exact: true }).click();
       }
