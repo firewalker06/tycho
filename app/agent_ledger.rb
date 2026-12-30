@@ -50,7 +50,7 @@ class TnextAgentLedger
     ordered = matching_agents(@agents)
     count = ordered.length
     ordered = ordered.first(@limit) if @archived
-    html, first_href = @sort.start_with?("project_") ? grouped_results(ordered) : flat_results(ordered)
+    html, first_href, empty_projects = @sort.start_with?("project_") ? grouped_results(ordered) : flat_results(ordered)
     if html.empty?
       html = if @archived && @selected_server && @selected_server["archive_error"]
                empty("Server archive unavailable", escape(@selected_server["archive_error"]))
@@ -71,6 +71,12 @@ class TnextAgentLedger
     end
     count_label = "#{count} #{count == 1 ? 'agent' : 'agents'}"
     result_label = @query.empty? ? "#{count_label} shown" : "#{count_label} match “#{@query_text}”"
+    unless @archived
+      populated = ordered.map { |agent| agent["project_key"] }.uniq.length
+      result_label = "#{count_label} in #{populated} #{populated == 1 ? 'project' : 'projects'}"
+      result_label += " · #{empty_projects} empty" if empty_projects.to_i.positive?
+      result_label += " match “#{@query_text}”" unless @query.empty?
+    end
     {
       "html" => html, "first_href" => first_href, "results" => result_label, "selectable" => !@agents.empty? && !@archived,
       "title" => "Agents", "subtitle" => "#{total('agent_count')} managed / #{@projects.length} projects / #{total('unread_agent_count')} unread"
@@ -102,7 +108,7 @@ class TnextAgentLedger
     _, _, first_project, first_agents = groups.first
     first_href = first_agents.empty? ? project_href(first_project) : agent_href(first_agents.first)
     html = project_list(groups.map { |_, _, project, agents| project_group(project, agents) })
-    [html, first_href]
+    [html, first_href, groups.count { |_, _, _, agents| agents.empty? }]
   end
 
   def flat_results(ordered)
@@ -124,9 +130,9 @@ class TnextAgentLedger
     projects = project_list(matches.map { |_, _, project| project_group(project, []) })
     rank, _, first_project = matches.first
     if first_agent && agent_match(first_agent) <= rank
-      [agents + projects, agent_link]
+      [agents + projects, agent_link, matches.length]
     else
-      [projects + agents, project_href(first_project)]
+      [projects + agents, project_href(first_project), matches.length]
     end
   end
 
@@ -229,14 +235,15 @@ class TnextAgentLedger
   def project_group(project, agents)
     href = escape(project_href(project))
     name = project["name"]
-    owner = @server_count > 1 ? owner_mark(project) : ""
+    owner = owner_mark(project)
+    count = %(<span class="catalog-project-count" aria-label="#{agents.size} #{agents.size == 1 ? 'agent' : 'agents'}">#{agents.size}</span>) unless agents.empty?
     create = unless @archived || (project["server_status"] && project["server_status"] != "online")
                %(<a class="catalog-project-create" href="#{href}/agent/new" aria-label="New agent for #{escape(name)}" title="New agent">#{TnextCatalogIcons.draw(:plus)}</a>)
              end
     <<~HTML
       <li class="catalog-project#{agents.empty? ? ' catalog-project-empty' : ''}" data-refresh-key="#{href}">
         <div class="catalog-project-heading">
-          <a class="catalog-project-link" href="#{href}">#{TnextCatalogIcons.draw(:folder)}<span>#{highlight(name)}</span>#{owner}</a>#{create}
+          <a class="catalog-project-link" href="#{href}" aria-label="#{escape(name)}">#{TnextCatalogIcons.draw(:folder)}<span>#{highlight(name)}</span></a>#{owner}#{count}#{create}
         </div>
         #{agent_list(agents, "Agents in #{name}", :grid)}
       </li>

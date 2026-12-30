@@ -219,26 +219,27 @@ module TnextCatalogViews
     #catalog [data-catalog-mobile-actions] .icon { width: 18px; height: 18px; color: var(--muted); }
     #catalog #results { margin: -4px 0 0; color: var(--muted); font-size: 12px; line-height: 18px; }
     #catalog #agent-bulk-result:empty { display: none; }
-    #catalog #projects { margin: 0; padding: 0; list-style: none; border: 1px solid var(--subtle-border); border-radius: 12px; }
+    #catalog #projects { margin: 0; padding: 0; list-style: none; display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 305px), 1fr)); gap: 10px; align-items: start; }
+    @media (max-width: 640px) { #catalog #projects { grid-template-columns: minmax(0, 1fr); } }
     #catalog .catalog-agent-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
     #catalog-results > .catalog-agent-grid { padding: 12px; border: 1px solid var(--border); border-radius: 8px;
       background: var(--panel); box-shadow: 0 14px 42px rgb(0 0 0 / 14%); }
-    #catalog .catalog-project { padding: 12px; }
-    #catalog .catalog-project + .catalog-project { border-top: 1px solid var(--border); }
-    #catalog .catalog-project-heading { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 8px;
-      padding: 0 0 10px; border-bottom: 1px solid var(--border);
-      background: color-mix(in srgb, var(--catalog-raised) 42%, var(--panel)); }
-    #catalog .catalog-project-empty .catalog-project-heading { border: 0; background: transparent; }
-    #catalog .catalog-project-link { display: flex; align-items: center; gap: .45em; min-height: 44px;
+    #catalog .catalog-project { min-width: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
+    #catalog .catalog-project-heading { display: flex; align-items: center; gap: 6px; padding: 3px 3px 3px 12px; min-height: 52px; }
+    #catalog .catalog-project-heading .catalog-owner { display: inline-flex; flex-wrap: nowrap; max-width: 35%; overflow: hidden; }
+    #catalog .catalog-project-count { font-size: 12px; color: var(--muted); }
+    #catalog .catalog-project-link { display: flex; align-items: center; gap: .45em; min-width: 0; flex: 1; min-height: 44px;
       color: var(--ink); font-size: 13px; font-weight: 700; text-decoration: none; overflow-wrap: anywhere; }
-    #catalog .catalog-project-empty .catalog-project-link { color: var(--muted); font-weight: 600; }
+    #catalog .catalog-project-link > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     #catalog .catalog-project-link .icon { width: 13px; height: 13px; flex: none; }
     #catalog .catalog-project-link:hover { text-decoration: underline; }
-    #catalog .catalog-project-create { display: grid; place-items: center; width: 44px; min-height: 44px;
+    #catalog .catalog-project-create { display: grid; place-items: center; width: 44px; flex: none; min-height: 44px;
       border-radius: 8px; color: var(--accent); }
     #catalog .catalog-project-create .icon { width: 16px; height: 16px; }
     #catalog .catalog-project-create:hover { background: var(--selected); }
-    #catalog .catalog-project > .catalog-agent-list { margin: 12px 0 0; }
+    #catalog .catalog-project > .catalog-agent-list { margin: 0; grid-template-columns: minmax(0, 1fr); gap: 0; }
+    #catalog .catalog-project .catalog-agent { border: 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent; }
     :is(#catalog, #project-details) .catalog-agent { margin: 0; border-color: var(--border); min-width: 0; }
     :is(#catalog, #project-details) .catalog-agent > a {
       display: grid; grid-template-columns: 42px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 58px;
@@ -404,7 +405,7 @@ module TnextCatalogViews
       try { saved = sessionStorage.getItem(storageKey) || ""; } catch {}
       const aliases = { alphabetical: "agent_name_asc", updated_desc: "agent_updated_desc", updated_asc: "agent_updated_asc" };
       const options = Array.from(sort.querySelectorAll("input"));
-      (options.find(option => option.value === (aliases[saved] || saved)) || options[0]).checked = true;
+      (options.find(option => option.value === (aliases[saved] || saved)) || options.find(option => option.value === "project_asc")).checked = true;
 
       let view = "";
       let key = "";

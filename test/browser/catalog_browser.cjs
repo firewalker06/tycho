@@ -181,7 +181,7 @@ async function checkCatalog(browser, vm, width, height) {
       await page.locator(`[data-agent-sort-choice="${value}"]:visible`).click();
     } else {
       await page.locator(".project-sort summary").click();
-      await page.locator(`input[name="agent-sort"][value="${value}"]`).check();
+      await page.locator(`input[name="agent-sort"][value="${value}"]`).click();
     }
   }
   function unreadMark(page, key) {
