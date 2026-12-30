@@ -52,7 +52,26 @@ items = [
     "path" => nil, "description" => nil, "mime_type" => nil }
 ]
 summary = "Collected the attachment examples."
-if later
+if initial && prompt.include?("outside workspace")
+  items = [
+    file("Wide preview", "../outside/wide.png", "image/png"),
+    file("Phone preview", "../outside/phone.png", "image/png")
+  ]
+  if prompt.include?("network paths")
+    items.first["path"] = "//outside/share/wide.png"
+    items.last["path"] = '\\\\outside\share\phone.png'
+  end
+  if prompt.include?("remote file URIs")
+    items.first["path"] = "file://outside/share/wide.png"
+    items.last["path"] = "FILE://outside/share/phone.png"
+  end
+  if prompt.include?("path in title")
+    items.last["title"] = items.last["path"]
+    items.last["description"] = items.last["path"]
+  end
+  items.unshift(file("Checklist.png", "pixel.png", "image/png")) unless prompt.include?("rejected only")
+  summary = "Completed the image check."
+elsif later
   items = [file("Later notes", "later.md", "text/markdown")]
   summary = "Collected the later attachment."
 elsif archive

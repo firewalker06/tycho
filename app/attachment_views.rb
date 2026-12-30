@@ -48,6 +48,14 @@ module TnextAttachmentViews
 
   def self.row(item, preview = false, current: nil, number: nil)
     title = escape(item["title"])
+    if item["outside_workspace"]
+      return <<~HTML
+        <div class="task-attachment" data-attachment-kind="files">
+          <span>#{title} (unavailable)</span>
+          <small>File is outside this workspace. Save the file inside the workspace and return it again.</small>
+        </div>
+      HTML
+    end
     if item["removed"]
       meta = metadata_line(item, number) if number
       return %(<div class="task-attachment"><span>#{title} (unavailable)</span>#{meta}</div>)

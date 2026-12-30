@@ -134,7 +134,14 @@ class TnextAttachments
     workspace = record["workspace"].to_s
     target = case type
              when "link" then TnextResultHTML.external_url(item["url"])
-             when "file" then local_path(item["path"], workspace, workspace)
+             when "file"
+               path = item["path"]
+               candidate = expanded_path(path, workspace, network: :network)
+               return outside_workspace(record, item, path) if candidate == :network
+               return nil if candidate == File.expand_path(workspace)
+               return outside_workspace(record, item, candidate) if candidate && !relative_path(candidate, workspace)
+
+               candidate
              end
     return nil unless target
 
@@ -213,7 +220,7 @@ class TnextAttachments
 
   def add_file_sizes(items, workspace)
     items.each do |item|
-      item["size_bytes"] = file_size(item, workspace) if item["type"] == "file"
+      item["size_bytes"] = file_size(item, workspace) if item["type"] == "file" && !item["outside_workspace"]
     end
   end
 
@@ -255,22 +262,29 @@ class TnextAttachments
   end
 
   def local_path(value, base, workspace)
-    return nil unless value.is_a?(String) && !value.empty? && !workspace.to_s.empty?
-    return nil if value.match?(/[\x00-\x1f\x7f]/) || value.start_with?("//", "\\")
+    candidate = expanded_path(value, base)
+    candidate if candidate && !workspace.to_s.empty? && relative_path(candidate, workspace)
+  end
+
+  private def expanded_path(value, base, network: nil)
+    return nil unless value.is_a?(String) && !value.empty?
+    return network if value.start_with?("//", "\\")
+    return nil if base.to_s.empty? || value.match?(/[\x00-\x1f\x7f]/)
 
     if value.match?(/\Afile:/i)
       uri = URI.parse(value)
-      return nil unless ["", "localhost"].include?(uri.host.to_s) && !uri.query && !uri.fragment
+      return network unless ["", "localhost"].include?(uri.host.to_s)
+      return nil if uri.query || uri.fragment
 
       value = self.class.decode_path(uri.path.to_s)
       return nil unless value && value.valid_encoding?
+      return network if value.start_with?("//", "\\")
     elsif value.match?(/\A[a-z][a-z0-9+.-]*:/i) && !(File::ALT_SEPARATOR == "\\" && value.match?(/\A[A-Za-z]:[\\\/]/))
       return nil
     end
     return nil if value.empty? || value.match?(/[\x00-\x1f\x7f]/)
 
-    candidate = File.expand_path(value, base)
-    candidate if relative_path(candidate, workspace)
+    File.expand_path(value, base)
   rescue URI::InvalidURIError, ArgumentError
     nil
   end
@@ -288,6 +302,14 @@ class TnextAttachments
   end
 
   private
+
+  def outside_workspace(record, item, candidate)
+    # The prefix keeps display-only entries out of attachment resource routes.
+    digest = Digest::SHA256.hexdigest(JSON.generate([record["key"], candidate]))[0, 32]
+    title = item["title"].to_s.strip
+    title = "Result file" if title.empty? || title.match?(%r{[/\\:%\x00-\x1f\x7f]})
+    { "type" => "file", "title" => title, "id" => "outside-#{digest}", "outside_workspace" => true }
+  end
 
   def inquiry_attachment_id(key, entry_id, index)
     Digest::SHA256.hexdigest(JSON.generate([key, "inquiry-upload", entry_id, index]))[0, 32]
@@ -383,6 +405,11 @@ class TnextAttachments
 
   def result_reference(record, item, finished_at)
     return nil unless item.is_a?(Hash)
+
+    # Delegated reports can already contain the display-only entry.
+    if item["outside_workspace"] && item["id"].to_s.match?(/\Aoutside-[0-9a-f]{32}\z/)
+      return item.slice("type", "title", "id", "outside_workspace")
+    end
 
     # Keep legacy labels in run history. Only the registry assigns IDs and owners.
     reference(record, item, finished_at) || item.slice("type", "title", "path", "url", "description", "mime_type")
