@@ -315,9 +315,20 @@ class AgentRunsHttpTest
     assert(structured_before.scan(%(href="#{removed_url}")).length == 1 &&
            structured_after.scan("<h4>Callback details</h4>").length == 1,
            "the original inline link and structured text render once")
-    [distinct_link, distinct_file].each do |id|
-      assert(structured_after.scan(%(href="#agent/#{child_key}/attachment/#{id}")).length == 1,
-             "distinct saved asset keeps its child attachment route")
+    [structured_before, structured_after].each do |card|
+      rows = card.split('<div class="task-attachment attachment-row"')
+      link = rows.find { |row| row.include?(%(data-refresh-key="attachment-#{distinct_link}")) }
+      assert(link && link.include?('data-attachment-kind="links"') &&
+             link.scan(/<(?:a|button)\b/).length == 1 &&
+             link.include?(%(<div class="attachment-copy"><a href="#{saved_url}")) &&
+             link.include?(">Distinct saved evidence</a>"),
+             "the saved link row has one full-block action for its original destination")
+      assert(!card.include?("#agent/#{child_key}/attachment/#{distinct_link}"),
+             "the saved link has no child preview route")
+      file_route = "#agent/#{child_key}/attachment/#{distinct_file}"
+      assert(card.scan(%(href="#{file_route}")).length == 1 &&
+             card.include?(%(<a href="#{file_route}" data-saved-file>Distinct saved file</a>)),
+             "the saved file opens its own child viewer once")
     end
     assert(plain_before == plain_after && plain_after.include?('href="https://example.test/callback-plain"'),
            "plain callback retains its one saved link after restart")
