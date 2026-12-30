@@ -3,6 +3,7 @@
 require "time"
 require "uri"
 require_relative "agent_roles"
+require_relative "catalog_icons"
 require_relative "result_markdown"
 require_relative "server_views"
 
@@ -11,7 +12,7 @@ class TnextNowView
 
   STATUS = {
     "Answer required" => ["warning", '<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3 M12 17h.01"/>'],
-    "Running" => ["active", '<path d="m15 10.42 4.8-5.07 M19 18h3 M9.5 22 21.414 9.415A2 2 0 0 0 21.2 6.4l-5.61-4.208A1 1 0 0 0 14 3v2a2 2 0 0 1-1.394 1.906L8.677 8.053A1 1 0 0 0 8 9c-.155 6.393-2.082 9-4 9a2 2 0 0 0 0 4h14"/>'],
+    "Running" => ["active", %(<path d="#{TnextCatalogIcons::PATHS.fetch(:running)}"/>)],
     "Blocked" => ["danger", '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>'],
     "Unread" => ["warning", '<path d="M12.7 3H4a2 2 0 0 0-2 2v16.286a.71.71 0 0 0 1.212.502l2.202-2.202A2 2 0 0 1 6.828 19H20a2 2 0 0 0 2-2v-4.7"/><circle cx="19" cy="6" r="3"/>'],
   }.freeze

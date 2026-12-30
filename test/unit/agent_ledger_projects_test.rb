@@ -3,6 +3,7 @@
 require_relative "../../app/agent_catalog"
 require_relative "../../app/agent_ledger"
 require_relative "../../app/agent_switcher_view"
+require_relative "../../app/now_view"
 
 def project(key, name, group = nil)
   { "key" => key, "name" => name, "group" => group }
@@ -37,6 +38,19 @@ check("filtered to the peer", [local, peer], %w[#project/east%2Fatlas-work], own
 
 older = { "key" => "older", "name" => "Earlier note", "project_key" => "zeta", "created_at" => "2026-01-01T00:00:00Z" }
 newer = older.merge("key" => "newer", "name" => "Atlas note", "created_at" => "2026-01-02T00:00:00Z")
+running = older.merge("running" => true, "status" => "running")
+running_catalog = TnextOwnedCatalog.new("servers" => [server("local", [zeta], [running])])
+sport_shoe = 'm15 10.42 4.8-5.07 M19 18h3 M9.5 22 21.414 9.415A2 2 0 0 0 21.2 6.4l-5.61-4.208A1 1 0 0 0 14 3v2a2 2 0 0 1-1.394 1.906L8.677 8.053A1 1 0 0 0 8 9c-.155 6.393-2.082 9-4 9a2 2 0 0 0 0 4h14'
+[
+  TnextAgentLedger.new(running_catalog, "", "").agents_view,
+  TnextNowView.new(running_catalog, []).render
+].each do |view|
+  raise "Running status must show the sport-shoe" unless view.fetch("html").match?(
+    /role="img" aria-label="Running"[^>]*><svg[^>]*><path d="#{Regexp.escape(sport_shoe)}"/
+  )
+end
+puts "PASS Running sport-shoe in Agents and Now"
+
 retained = older.merge("key" => "retained", "archived" => true)
 populated = server("local", [atlas, zeta], [older, newer], [retained])
 [
