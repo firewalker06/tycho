@@ -840,7 +840,7 @@ async function run(browser, label, options) {
 
     const paused = await create("Resume queue", false);
     const pausedPath = "/agents/" + paused.key;
-    await api(pausedPath + "/messages", 202, { prompt: "Wait until due", start: false, delay: 600 });
+    const queued = await api(pausedPath + "/messages", 202, { prompt: "Wait until due", start: false, delay: 600 });
     await page.goto(origin + "/ui#agent/" + paused.key);
     await panel.click();
     await button("Resume queue").waitFor();
@@ -849,12 +849,35 @@ async function run(browser, label, options) {
     if (!(await list.evaluate(detail => detail.open))) await panel.click();
     await button("Resume queue").waitFor();
     if (capture) await page.screenshot({ path: join(capture, `${label}-queue-paused.png`) });
+    const resumePath = pausedPath + "/prompt-queue/resume";
+    let releaseResume;
+    const gate = new Promise(resolve => { releaseResume = resolve; });
+    await page.route(origin + resumePath, async route => {
+      const response = await route.fetch();
+      await gate;
+      await route.fulfill({ response });
+    });
+    const confirmed = page.waitForResponse(response => response.url() === origin + resumePath &&
+      response.request().method() === "POST");
     await button("Resume queue").click();
     await until("resumed queue keeps its due time", async () =>
       (await api(pausedPath + "/prompt-queue")).prompt_queue.processing.state === "delayed");
+    const attemptKey = "tycho-next.queue.attempt:" + paused.key;
+    assert(await page.evaluate(key => sessionStorage.getItem(key), attemptKey));
+    releaseResume();
+    const response = await confirmed;
+    assert.equal(response.status(), 200);
+    assert.equal((await response.json()).resumed, true);
+    await page.waitForFunction(key => sessionStorage.getItem(key) === null, attemptKey);
     await page.reload();
     await page.getByText("Waiting for the scheduled queue time", { exact: true }).first().waitFor();
     assert.equal(await button("Resume queue").count(), 0);
+    if (!(await list.evaluate(detail => detail.open))) await panel.click();
+    assert.deepEqual(await list.locator("[data-queue-entry]").evaluateAll(rows => rows.map(row => row.dataset.queueEntry)),
+      [queued.queue_entry.id]);
+    assert.equal(await page.locator("[data-queue-error]").textContent(), "");
+    assert(await button("Retry queue action").isHidden());
+    assert(await button("Dismiss queue action").isHidden());
     if (capture) await page.screenshot({ path: join(capture, `${label}-queue-resumed.png`) });
 
     const cancellation = await create("Cancel controls", false);
