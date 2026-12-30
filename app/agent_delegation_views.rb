@@ -14,17 +14,21 @@ module TnextAgentDelegationViews
     groups = ([parent].compact + children).partition { |item| item["connected"] && item["state"] != "archived" }
     current = groups.first
     older = groups.last
+    total = current.length + older.length
     past = if !older.empty?
-             %(<details id="agent-linked-history"><summary class="conversation-disclosure">Archived or disconnected (#{older.length})</summary>#{link_groups(older, parent)}</details>)
+             %(<details class="agent-linked-history"><summary class="conversation-disclosure">Archived or disconnected (#{older.length})</summary>#{link_groups(older, parent)}</details>)
            else
              ""
            end
     <<~HTML
       <details id="agent-linked-agents" class="agent-linked-actions">
         <summary class="conversation-disclosure">Linked agents <span>#{current.length}</span></summary>
-        #{link_groups(current, parent)}
-        #{past}
-        <p data-delegation-error role="alert"></p>
+        <div data-linked-rows data-current="#{current.length}">
+          <header><strong>Linked agents</strong><span>#{total} #{total == 1 ? "agent" : "agents"}</span></header>
+          #{link_groups(current, parent)}
+          #{past}
+          <p data-delegation-error role="alert"></p>
+        </div>
       </details>
     HTML
   end

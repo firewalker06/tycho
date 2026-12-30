@@ -355,18 +355,44 @@ async function trial(browser, vm, width, height) {
     }
     await open(routeFor(parent));
     if (original) await page.reload();
-    const linked = page.locator(original ? "[data-toggle-linked-agents]" : "#agent-linked-agents > summary");
-    if (original) await linked.click();
-    else {
-      const shortcut = page.getByRole("button", { name: "Show linked agents" });
-      await shortcut.press("Enter");
-      assert(await linked.evaluate(node => node.parentElement.open && node === document.activeElement));
+    const linked = page.locator(original ? "[data-toggle-linked-agents]" : "#task-linked-agents");
+    const flyout = page.locator(original ? "#agent-linked-agents-flyout" : "#task-linked-picker");
+    if (!original) {
+      const prompt = page.locator("#task-turn-prompt");
+      const skill = page.locator("#task-skill-button");
+      const picker = page.locator("#task-skill-picker");
+      const actions = page.getByRole("group", { name: "Prompt actions", exact: true });
+      assert.equal(await actions.getByLabel("Agent resources").count(), 0);
+      assert.equal(await actions.getByText("Discard draft").count(), 0);
+      await prompt.fill("Review the draft.");
+      await page.locator("#task-upload-input").setInputFiles({ name: "draft.txt", mimeType: "text/plain", buffer: Buffer.from("Draft") });
+      await page.getByRole("button", { name: "Discard draft", exact: true }).waitFor();
+      const send = page.locator("#task-send-prompt");
+      const position = await send.boundingBox();
       await linked.press("Enter");
+      await flyout.getByText("1 agent", { exact: true }).waitFor();
+      assert.equal(await linked.locator("[data-link-count]").innerText(), "1");
+      await skill.click();
+      await picker.waitFor();
+      assert.equal(await linked.getAttribute("aria-expanded"), "false");
+      await linked.click();
+      assert.equal(await picker.isVisible(), false);
+      assert.deepEqual(await send.boundingBox(), position);
+      const bounds = await flyout.boundingBox();
+      assert(bounds.y >= 0 && bounds.y + bounds.height <= position.y);
+      await linked.click();
+      assert.equal(await flyout.isVisible(), false);
       await linked.press("Enter");
-      await page.locator("#agent-linked-agents[open]").getByText("Connected", { exact: true }).waitFor();
-      assert(await linked.evaluate(node => node.matches(":focus-visible")));
+      await page.keyboard.press("Escape");
+      assert.equal(await linked.getAttribute("aria-expanded"), "false");
+      assert(await linked.evaluate(node => node === document.activeElement));
+      await skill.click();
+      await page.locator("#title").click();
+      assert.equal(await picker.isVisible(), false);
+      assert.equal(await prompt.inputValue(), "Review the draft.");
+      assert.match(await page.locator("#task-upload-list").innerText(), /draft.txt/);
     }
-    const flyout = page.locator(original ? "#agent-linked-agents-flyout" : "#agent-linked-agents");
+    await linked.click();
     await flyout.getByRole("link", { name: /Lifecycle child/ }).click();
     await page.waitForURL(where(routeFor(child)));
     if (original) await linked.click();
@@ -391,7 +417,11 @@ async function trial(browser, vm, width, height) {
       await linked.click();
     }
     const history = flyout.getByText(/Archived or disconnected/);
-    if (!original && !await flyout.evaluate(node => node.open)) await linked.click();
+    if (!original && !await flyout.isVisible()) await linked.click();
+    if (!original) {
+      assert.equal(await linked.locator("[data-link-count]").innerText(), "0");
+      assert.equal(await flyout.getByRole("button", { name: "Reconnect delegation reports" }).isVisible(), false);
+    }
     await history.click();
     const reconnect = flyout.getByRole("button", { name: "Reconnect delegation reports" });
     await reconnect.waitFor();
@@ -676,6 +706,12 @@ async function trial(browser, vm, width, height) {
       check(width, "archived-parent-keeps-callback-without-a-native-resume",
         vm.traces("parent").filter(run => run.session === beforeArchive.session_id).length, 1);
       check(width, "archive-delegate-exclusion-keeps-child-active", await active(late.key));
+      await open(routeFor(late));
+      await linked.click();
+      assert.equal(await linked.locator("[data-link-count]").innerText(), "0");
+      await flyout.getByText("Archived or disconnected (1)", { exact: true }).click();
+      await flyout.getByRole("link", { name: archiveParent.name }).waitFor();
+      await flyout.getByText(/Archived \/ /).waitFor();
       for (let index = 0; index < 23; index++) {
         const saved = await vm.create("Archive page fixture " + index);
         await vm.api("/agents/" + saved.key + "/archive", {});

@@ -2,8 +2,7 @@
 
 module TnextComposerSkillsBrowser
   STYLE = <<~CSS
-    #task-composer #task-skill-picker { display: grid; gap: 6px; flex-shrink: 0; min-width: 0; padding: 8px;
-      border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+    #task-skill-picker:popover-open { display: grid; gap: 6px; }
     #task-skill-picker input { width: 100%; background: var(--canvas); padding: 6px; }
     #task-skill-options { display: grid; max-height: min(24dvh, 200px); overflow: auto; gap: 4px; }
     #task-skill-options [aria-selected="true"] { background: var(--selected); }
@@ -25,7 +24,7 @@ module TnextComposerSkillsBrowser
         if (restore) (mode === "picker" ? trigger : input).focus({ preventScroll: true });
         mode = "";
         generation++;
-        panel.hidden = true;
+        panel.hidePopover();
         trigger.setAttribute("aria-expanded", "false");
         input.removeAttribute("aria-activedescendant");
         filter.removeAttribute("aria-activedescendant");
@@ -96,7 +95,7 @@ module TnextComposerSkillsBrowser
         const id = ++generation;
         mode = next;
         index = 0;
-        panel.hidden = false;
+        panel.showPopover();
         trigger.setAttribute("aria-expanded", String(next === "picker"));
         filter.hidden = next !== "picker";
         if (next === "picker") {
@@ -169,7 +168,13 @@ module TnextComposerSkillsBrowser
         }
       }, true);
       document.addEventListener("pointerdown", event => {
-        if (mode && !panel.contains(event.target) && event.target !== trigger && event.target !== input) close();
+        if (mode && !panel.contains(event.target) && !trigger.contains(event.target) && (mode === "picker" || event.target !== input)) close();
+      });
+      document.addEventListener("keydown", event => {
+        if (mode && event.key === "Escape" && !event.defaultPrevented && !form.contains(event.target)) {
+          event.preventDefault();
+          close(true);
+        }
       });
       input.addEventListener("pointerup", () => { if (mode === "token") typed(); });
       return { close, controls(disabled) {
