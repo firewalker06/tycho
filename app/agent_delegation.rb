@@ -84,6 +84,8 @@ module TnextAgentDelegation
       raise TnextAgentRuns::RequestError.new(422, "connected must be true or false")
     end
     changed = false
+    suppressed = 0
+    cancelled = 0
     record = with_state(key) do |current|
       require_writable_session(current)
       edge = current["delegation_edge"]
@@ -94,15 +96,25 @@ module TnextAgentDelegation
         edge["connection_generation"] += 1
         edge["connection_changed_at"] = timestamp
         changed = true
-        advance(current)
+      end
+      unless connected
+        outbox = Array(current["delegation_outbox"])
+        before = outbox.length
+        outbox.delete_if { |report| report["relationship_id"] == edge["id"] }
+        suppressed = before - outbox.length
+      end
+      advance(current) if changed || suppressed.positive?
+      if changed && !connected
+        cancelled = prune_delegated_queue(edge["parent_key"]) do |payload|
+          payload["child_key"] == key && payload["relationship_id"] == edge["id"]
+        end
       end
       current
     end
-    cancelled = changed ? prune_delegated_queue(record.dig("delegation_edge", "parent_key")) : 0
     edge = record["delegation_edge"]
     { "agent" => agent_with_links(record, projects), "relationship" => {
       "id" => edge["id"], "connected" => edge["connected"], "changed" => changed
-    }, "cancelled_resumes" => cancelled, "suppressed_reports" => cancelled }
+    }, "cancelled_resumes" => cancelled, "suppressed_reports" => suppressed }
   end
 
   def delegated_run_stamp(record)
@@ -188,7 +200,7 @@ module TnextAgentDelegation
       entries = queue_entries(record).select do |entry|
         payload = entry["structured_payload"]
         entry["source"] == "delegation_callback" && payload.is_a?(Hash) && payload["child_key"] &&
-          queue_visible?(entry) && entry["state"] != "dispatching" &&
+          (!block_given? || yield(payload)) && queue_visible?(entry) && !%w[dispatching in_progress].include?(entry["state"]) &&
           !current_report_authority?(read_record(payload["child_key"]), payload)
       end
       entries.each { |entry| set_queue_disposition(record, entry, "superseded_with_reason", "Delegation changed", "removed") }
