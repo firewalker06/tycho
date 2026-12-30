@@ -70,8 +70,8 @@ async function check(browser, { base }, width, height) {
     const agent = encodeURIComponent((await created.json()).agent.key);
     await go("agent/" + agent);
     await title("Project entry fixture").waitFor();
-    await page.getByRole("button", { name: "Agent resources", exact: true }).click();
-    await open(page.getByRole("link", { name: "Project: Atlas" }));
+    await page.locator("#task-conversation-actions > summary").click();
+    await open(page.getByRole("menuitem", { name: "Open project" }));
     await page.waitForURL(url => url.hash.startsWith("#project/atlas?back_to="));
     await title("Atlas").waitFor();
     await open(page.getByRole("link", { name: "Back", exact: true }));

@@ -80,18 +80,14 @@ async function trial(browser, vm, agent, pr, width, height) {
       }
       const origin = page.url();
       const entry = source === "conversation" ? "more" : "side-control";
-      const agentMore = entry === "more" ? page.locator("#task-agent-resource-panel")
-        .locator('details:has(> summary[aria-label="Agent More"])') : null;
-      if (agentMore) {
-        await page.getByRole("button", { name: "Agent resources", exact: true }).click();
-        await openReviewFromMenu(agentMore, "Agent More");
-      }
+      const agentMore = entry === "more" ? page.locator("#task-conversation-actions") : null;
+      if (agentMore) await openReviewFromMenu(agentMore, "Conversation actions");
       else await toggle("review").click();
       await review.getByRole("heading", { name: "Review fixture", exact: true }).waitFor();
       assert.equal(page.url(), origin);
       assert.equal(await page.locator("#agent-review").count(), 1);
       assert.equal(await review.getByRole("heading", { name: "Review", exact: true }).count(), 1);
-      assert.equal(await review.locator('[data-panel-layout="review"]').count(), 1);
+      assert.equal(await review.locator('[data-panel-layout="review"]').count(), 0);
       assert.match(await review.getByRole("heading", { name: "Review fixture", exact: true }).innerText(), /Review fixture/);
       const rows = review.locator("[data-review-queue][data-pr='" + pr + "'] [data-review-row]");
       await rows.first().waitFor();
@@ -104,15 +100,6 @@ async function trial(browser, vm, agent, pr, width, height) {
       });
       assert(bounds.width > 0 && bounds.width <= bounds.port + 1 && bounds.overflow <= 1, JSON.stringify(bounds));
 
-      if (width >= 1440 && source === "summary") {
-        const layout = review.locator('[data-panel-layout="review"]');
-        await layout.locator("summary").click();
-        await layout.getByRole("menuitemradio", { name: "Full view" }).click();
-        assert.equal(await pane("conversation").isVisible(), false);
-        await layout.locator("summary").click();
-        await layout.getByRole("menuitemradio", { name: "Balanced" }).click();
-        await pane("conversation").waitFor();
-      }
       if (source === "focus") {
         await review.getByRole("combobox", { name: "Changed file" }).selectOption("large.txt");
         await review.getByRole("link", { name: "Open full diff" }).click();

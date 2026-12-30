@@ -636,9 +636,8 @@ async function exercise(width) {
         await open("#agent/" + loopKey);
         await result("Fixture result 9 (success).");
         const loop = async () => {
-          await page.getByRole("button", { name: "Agent resources", exact: true }).click();
-          await menu(page, "Agent More").click();
-          await page.getByRole("link", { name: "Loop session", exact: true }).click();
+          await page.locator("#task-conversation-actions > summary").click();
+          await page.getByRole("menuitem", { name: "Loop session", exact: true }).click();
           await page.getByRole("heading", { name: "Loop session", exact: true }).waitFor();
         };
         await loop();

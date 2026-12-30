@@ -16,9 +16,8 @@ module TnextAgentPanelBrowser
     .task-side-controls > :is(button, a) .icon { width: 16px; height: 16px; }
     :root[data-appearance="light"] #app .task-side-controls > :is([aria-pressed="true"], [aria-current="page"]) {
       background: var(--canvas); }
-    #agent-header-views:empty, #agent-header-layout:empty, #agent-header-schedule:empty { display: none; }
+    #agent-header-views:empty, #agent-header-schedule:empty { display: none; }
     #agent-header-views:has(> *) { flex: 0 1 auto; min-width: 0; margin-inline-start: auto; }
-    #agent-header-layout { flex: none; }
     #agent-header-schedule { flex: none; }
     #agent-header-schedule summary { display: grid; width: 42px; height: 42px; place-items: center;
       border: 0; border-radius: 8px; color: var(--accent); background: transparent; list-style: none; }
@@ -27,7 +26,6 @@ module TnextAgentPanelBrowser
     #agent-header-schedule summary:is(:hover, :focus-visible), #agent-header-schedule details[open] summary { background: var(--selected); }
     #agent-header-schedule [data-status="paused"] summary { color: var(--theme-warning, var(--accent)); }
     #agent-header-schedule [data-status="stopped"] summary { color: var(--danger); }
-    #agent-header-layout .agent-panel-menu > summary { border: 1px solid var(--border); border-radius: 8px; }
     [data-agent-extra-controls] { margin: 4px 0; }
     .agent-panel-grid { min-width: 0; }
     .agent-pane, [data-panel-scroll] { min-width: 0; min-height: 0; }
@@ -84,19 +82,6 @@ module TnextAgentPanelBrowser
     .agent-panel-popover [aria-checked="true"] { background: var(--selected); }
     .agent-panel-popover .task-attachment { margin: 0; }
     #task-agent-dock { min-width: 0; }
-    #task-dock-resources {
-      display: grid; flex: none; place-items: center; width: 36px; height: 44px;
-      padding: 0; border: 0; background: transparent; color: var(--muted);
-    }
-    #task-dock-resources .icon { width: 19px; height: 19px; }
-    #task-dock-resources:hover { background: var(--selected); }
-    #task-agent-resource-panel {
-      position: fixed; inset: auto auto var(--agent-resource-bottom, 56px) var(--agent-resource-left, 12px);
-      width: min(320px, calc(100vw - 24px)); margin: 0; padding: 8px; border-radius: 8px;
-      border: 1px solid var(--border); background: var(--panel); color: var(--ink); box-shadow: var(--shadow); }
-    #task-agent-resource-panel [data-agent-extra-controls] { flex-direction: column; align-items: stretch; }
-    #task-agent-view:has(#task-composer:not([hidden]) #task-editor-attachments:not([hidden]))
-      #task-agent-resource-panel .attachment-collection, #task-editor #task-dock-resources { display: none; }
     #task-agent-view[data-panel-workspace] { height: 100%; min-height: 0; display: flex; flex-direction: column; }
     #task-agent-view[data-panel-workspace] #task-agent-fragment,
     #task-agent-view[data-panel-workspace] [data-agent-result] { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -206,34 +191,13 @@ module TnextAgentPanelBrowser
       mount({ view, fragment, focusBoard }) {
         const dock = document.getElementById("task-agent-dock");
         const headerViews = document.getElementById("agent-header-views");
-        const headerLayout = document.getElementById("agent-header-layout");
         const headerSchedule = document.getElementById("agent-header-schedule");
-        const resources = document.getElementById("task-dock-resources");
-        const resourceSlot = document.getElementById("task-agent-resource-panel");
         const narrow = matchMedia("(max-width: 899px)");
         const wide = matchMedia("(min-width: 1440px)");
         const states = new Map();
         const peers = new Map();
         const payloads = new Map();
-        const modes = ["balanced", "wide", "full"];
-        let state, route, managed = false, root, strip, nav, extras, layoutHome, mobileSelection;
-
-        resourceSlot.addEventListener("beforetoggle", event => {
-          if (event.newState !== "open") return;
-          const anchor = resources.getBoundingClientRect();
-          const style = getComputedStyle(document.documentElement);
-          const viewport = window.visualViewport;
-          const edge = name => Math.max(12, parseFloat(style.getPropertyValue(name)) || 0);
-          const origin = viewport?.offsetLeft || 0;
-          const left = origin + edge("--left");
-          const right = origin + (viewport?.width || innerWidth) - edge("--right");
-          const width = Math.min(right - left, 320);
-          resourceSlot.style.width = width + "px";
-          resourceSlot.style.setProperty("--agent-resource-left", Math.max(left, Math.min(anchor.x, right - width)) + "px");
-          const above = anchor.top >= innerHeight / 2;
-          resourceSlot.style.top = above ? "auto" : anchor.bottom + 6 + "px";
-          resourceSlot.style.bottom = above ? innerHeight - anchor.top + 6 + "px" : "auto";
-        });
+        let state, route, managed = false, root, strip, nav, extras, mobileSelection;
 
         function restoreState(key) {
           if (!states.has(key)) states.set(key, { open: [], conversation: true, mobileChat: false, scroll: new Map(), focusConsidered: false });
@@ -265,19 +229,14 @@ module TnextAgentPanelBrowser
 
         function detach() {
           recordScroll();
-          dock.prepend(resources);
           nav?.remove();
           headerViews.replaceChildren();
-          headerLayout.replaceChildren();
           headerSchedule.replaceChildren();
-          if (resourceSlot.matches(":popover-open")) resourceSlot.hidePopover();
-          resources.hidden = true;
-          resourceSlot.replaceChildren();
           view.append(dock);
           focusBoard.park();
           payloads.clear();
           root = null;
-          strip = nav = extras = layoutHome = mobileSelection = null;
+          strip = nav = extras = mobileSelection = null;
         }
 
         function select(next, inWorkspace) {
@@ -328,7 +287,6 @@ module TnextAgentPanelBrowser
             else if (state.open.length) {
               const showedChat = visible("conversation");
               state.conversation = !showedChat;
-              if (!showedChat) restoreBalanced();
             }
             update();
             return;
@@ -370,70 +328,12 @@ module TnextAgentPanelBrowser
           else if (target.right > box.right) strip.scrollLeft += target.right - box.right;
         }
 
-        function prepareSummaryRefresh(incoming) {
-          if (!layoutHome) return;
-          // The desktop header owns the live menu. Keep its return point in the refreshed pane.
-          const menu = incoming.querySelector('[data-panel-layout="summary"]');
-          if (menu) menu.replaceWith(layoutHome.cloneNode());
-        }
-
-        function restoreLayoutMenu() {
-          if (!layoutHome) return;
-          const menu = headerLayout.firstElementChild;
-          if (menu && layoutHome.parentNode) layoutHome.replaceWith(menu);
-          headerLayout.replaceChildren();
-          layoutHome = null;
-        }
-
         function focusArrived(hasItems) {
           if (!state || state.focusConsidered || !managed) return;
           state.focusConsidered = true;
           if (hasItems && !narrow.matches && kindFor(route) === "conversation" && !state.open.length) {
             open("focus");
             update();
-          }
-        }
-
-        function modeFor(kind) {
-          try {
-            const value = localStorage.getItem("tycho-next.detail-layout:" + route.key + ":" + kind);
-            if (modes.includes(value)) return value;
-          } catch {}
-          return "balanced";
-        }
-
-        function displayMode(menu, mode) {
-          const active = menu.querySelector('[data-panel-mode="' + mode + '"]');
-          if (!active) return;
-          for (const item of menu.querySelectorAll("[data-panel-mode]")) item.setAttribute("aria-checked", String(item === active));
-          const control = menu.querySelector("summary");
-          const icon = active.querySelector("svg");
-          const label = active.querySelector("span").textContent;
-          control.replaceChildren(icon.cloneNode(true));
-          control.setAttribute("aria-label", "View layout: " + label);
-          control.title = "View layout: " + label;
-        }
-
-        function setMode(kind, mode) {
-          if (!state || !modes.includes(mode)) return;
-          recordScroll();
-          try { localStorage.setItem("tycho-next.detail-layout:" + route.key + ":" + kind, mode); }
-          catch {}
-          if (kind !== "attachment" && state.open.includes("attachment")) {
-            peers.get("attachment")?.close?.();
-            remove("attachment");
-          }
-          if (mode !== "full") state.conversation = true;
-          open(kind);
-          update();
-        }
-
-        function restoreBalanced() {
-          for (const kind of state.open) {
-            if (modeFor(kind) === "full") {
-              try { localStorage.setItem("tycho-next.detail-layout:" + route.key + ":" + kind, "balanced"); }
-              catch {}
-            }
           }
         }
 
@@ -447,11 +347,10 @@ module TnextAgentPanelBrowser
           if (strip && tabHost && strip.parentElement !== tabHost) tabHost.prepend(strip);
           const count = managed ? slots() : 1;
           const active = state.open.at(-1);
-          const full = state.open.some(kind => modeFor(kind) === "full");
           let kinds;
           if (!managed || !state.open.length || narrow.matches && state.mobileChat) kinds = ["conversation"];
           else if (narrow.matches) kinds = [active];
-          else if (!state.conversation || full) kinds = state.open.slice(-count);
+          else if (!state.conversation) kinds = state.open.slice(-count);
           else kinds = ["conversation", ...state.open.slice(-(count - 1))];
 
           grid.dataset.panelSlots = count;
@@ -474,20 +373,6 @@ module TnextAgentPanelBrowser
           dock.hidden = managed && !narrow.matches && !kinds.includes("conversation");
           view.dataset.agentSelected = kindFor(route);
           if (nav) nav.hidden = tabHost !== nav;
-          if (extras && managed && extras.parentElement !== resourceSlot) resourceSlot.append(extras);
-          if (managed && strip && resources.parentElement !== strip) strip.append(resources);
-          resources.hidden = !managed || !extras?.childElementCount;
-          if (narrow.matches || !managed || !kinds.includes("summary")) restoreLayoutMenu();
-          else if (!layoutHome) {
-            const menu = root.querySelector('[data-panel-layout="summary"]');
-            if (menu) {
-              layoutHome = document.createElement("span");
-              layoutHome.hidden = true;
-              layoutHome.dataset.refreshKey = "summary-layout-home";
-              menu.replaceWith(layoutHome);
-              headerLayout.replaceChildren(menu);
-            }
-          }
           for (const control of strip?.querySelectorAll("[data-panel-toggle]") || []) {
             const kind = control.dataset.panelToggle;
             if (control.matches("a")) {
@@ -499,9 +384,6 @@ module TnextAgentPanelBrowser
               control.hidden = !peers.has(kind);
               control.disabled = !document.documentElement.hasAttribute("data-github-review");
             }
-          }
-          for (const host of [root, headerLayout]) {
-            for (const menu of host.querySelectorAll("[data-panel-layout]")) displayMode(menu, modeFor(menu.dataset.panelLayout));
           }
           if (narrow.matches && mobileSelection !== kinds[0]) revealActiveButton(kinds[0]);
           mobileSelection = narrow.matches ? kinds[0] : null;
@@ -541,7 +423,7 @@ module TnextAgentPanelBrowser
             root = result;
             nav = root.querySelector('nav[aria-label="Agent views"]');
             strip = nav?.querySelector("[data-agent-panel-controls]");
-            extras = nav?.querySelector("[data-agent-extra-controls]");
+            extras = root.querySelector("[data-agent-extra-controls]");
             fragment.replaceChildren(root);
             root.querySelector("[data-agent-dock-slot]")?.append(dock);
             for (const kind of ["conversation", "summary"]) {
@@ -563,10 +445,6 @@ module TnextAgentPanelBrowser
             for (const kind of ["conversation", "summary"]) {
               const incoming = result.querySelector('[data-agent-pane="' + kind + '"] [data-panel-scroll]');
               if (!incoming) continue;
-              if (kind === "summary") {
-                if (headerLayout.querySelector("details[open]")) continue;
-                restoreLayoutMenu();
-              }
               const scroll = port(kind);
               const position = [scroll.scrollLeft, scroll.scrollTop];
               const payload = payloads.get(kind);
@@ -625,17 +503,11 @@ module TnextAgentPanelBrowser
             event.preventDefault();
             toggle(control.dataset.panelToggle, control);
           }
-          const choice = event.target.closest("[data-panel-mode]");
-          if (!choice || !(view.contains(choice) || headerLayout.contains(choice))) return;
-          const menu = choice.closest("[data-panel-layout]");
-          setMode(menu.dataset.panelLayout, choice.dataset.panelMode);
-          menu.open = false;
-          menu.querySelector("summary").focus({ preventScroll: true });
         });
 
         document.addEventListener("keydown", event => {
           const menu = event.target.closest("[data-panel-menu]");
-          if (!menu || !(view.contains(menu) || headerLayout.contains(menu))) return;
+          if (!menu || !view.contains(menu)) return;
           const trigger = menu.querySelector("summary");
           if (event.key === "Escape" && menu.open) {
             event.preventDefault();
@@ -655,7 +527,7 @@ module TnextAgentPanelBrowser
         });
 
         document.addEventListener("click", event => {
-          for (const menu of [...view.querySelectorAll("[data-panel-menu][open]"), ...headerLayout.querySelectorAll("[data-panel-menu][open]")]) {
+          for (const menu of view.querySelectorAll("[data-panel-menu][open]")) {
             if (!menu.contains(event.target)) menu.open = false;
           }
         });
@@ -666,7 +538,7 @@ module TnextAgentPanelBrowser
 
         narrow.addEventListener("change", resize);
         wide.addEventListener("change", resize);
-        return { select, detach, render, summaryId, register, showPeer, closePeer, prepareSummaryRefresh, syncLayout: update,
+        return { select, detach, render, summaryId, register, showPeer, closePeer, syncLayout: update,
           showConversation() { if (!visible("conversation")) toggle("conversation"); } };
       }
     };

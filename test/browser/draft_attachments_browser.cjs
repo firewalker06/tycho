@@ -198,22 +198,12 @@ async function delayedRestore(vm, page) {
   await page.evaluate(() => sessionStorage.setItem("hold-draft-read", "1"));
   await page.reload();
   await page.waitForFunction(() => window.draftReadHeld);
-  await button(page, "Discard draft").click();
-  const confirmation = page.getByRole("dialog", { name: "Discard draft?" });
-  await confirmation.getByRole("button", { name: "Cancel" }).click();
-  await button(page, "Discard draft").click();
-  await confirmation.getByRole("button", { name: "Discard draft" }).click();
   await page.evaluate(() => {
     window.releaseDraftRead();
     sessionStorage.removeItem("hold-draft-read");
   });
+  await button(page, "Remove slow.bin").click();
   await untilRecord(page, key, record => !record);
-  assert.equal(await box(page).inputValue(), "");
-  assert.deepEqual(await list(page), []);
-  await page.reload();
-  await box(page).waitFor();
-  assert.equal(await box(page).inputValue(), "");
-  assert.deepEqual(await list(page), []);
 
   await select(page, "expired-before-edit.bin");
   const expiring = await untilRecord(page, key, record => record?.files.length === 1);
@@ -1227,14 +1217,7 @@ async function fullSessionAtStartup(vm, context) {
     assert.equal(await draftRecord(page, key, "read", owner), null);
     assert.equal((await vm.json("/agents/" + key)).agent.run_count, 0);
 
-    await button(page, "Discard draft").click();
-    await page.getByRole("dialog", { name: "Discard draft?" }).getByRole("button", { name: "Discard draft" }).click();
-    await page.waitForFunction(async key => !(await window.TnextDraftAttachments.readMetadata(key)), key);
-    await page.reload();
-    await box(page).waitFor();
-    await page.waitForFunction(() => !document.querySelector("#task-turn-prompt").readOnly);
-    assert.equal(await box(page).inputValue(), "");
-    assert.deepEqual(await list(page), []);
+    assert.equal(await button(page, "Discard draft").count(), 0);
   } finally {
     await page.close();
   }
@@ -1317,52 +1300,8 @@ async function denyDraftWrites(page) {
   }, database);
 }
 
-async function discardAfterFailedDelete(vm, context, throughReload = false) {
-  const key = await vm.create("Discard during a temporary storage failure", { start: false });
-  const page = await context.newPage();
-  try {
-    await openDraft(vm, page, key);
-    await denyDraftDeletes(page, throughReload);
-    if (throughReload) await fillWebStorage(page, ["sessionStorage"]);
-    await box(page).fill("Discard this draft and file.");
-    await select(page, "discarded.bin");
-    const before = await untilRecord(page, key, record => record?.files.length === 1);
-    await button(page, "Discard draft").press("Enter");
-    await page.getByRole("dialog", { name: "Discard draft?" }).getByRole("button", { name: "Discard draft" }).press("Enter");
-    await page.waitForFunction(() => window.fixtureDeleteFailed && !document.querySelector("#task-turn-prompt").value);
-    assert.deepEqual(await list(page), []);
-    assert.deepEqual((await draftRecord(page, key)).files, before.files);
-
-    await page.reload();
-    await box(page).waitFor();
-    await page.waitForFunction(() => !document.querySelector("#task-turn-prompt").readOnly &&
-      !document.querySelector("#task-send-prompt").disabled);
-    if (throughReload) {
-      await page.waitForFunction(() => window.fixtureDeleteFailed);
-      assert.deepEqual((await draftRecord(page, key)).files, before.files);
-      await page.evaluate(() => sessionStorage.removeItem("fixture-actual-quota"));
-    } else await untilRecord(page, key, record => !record);
-    assert.deepEqual(await list(page), []);
-    assert.equal(await box(page).inputValue(), "");
-    assert.equal(await page.locator("#task-missing-files").textContent(), "");
-    const prompt = "Keep this new prompt and file.";
-    await box(page).fill(prompt);
-    await select(page, "new-draft.bin");
-    const replacement = await untilRecord(page, key, record => record?.files[0]?.name === "new-draft.bin");
-    await page.evaluate(() => sessionStorage.removeItem("fixture-deny-draft-delete"));
-    await page.reload();
-    await file(page, "new-draft.bin").waitFor();
-    assert.deepEqual(await list(page), ["new-draft.bin"]);
-    assert.equal(await box(page).inputValue(), prompt);
-    assert.deepEqual((await draftRecord(page, key)).files, replacement.files);
-    assert.equal((await vm.json("/agents/" + key)).agent.run_count, 0);
-  } finally {
-    await page.close();
-  }
-}
-
 async function keepNewTextAfterAcceptedSend(vm, context, cleanup = "normal") {
-  const key = await vm.create("Keep new text after a send with a discard record", { start: false });
+  const key = await vm.create("Keep new text after a send", { start: false });
   const route = "/agents/" + key + "/messages";
   const page = await context.newPage();
   const posts = [];
@@ -1375,15 +1314,6 @@ async function keepNewTextAfterAcceptedSend(vm, context, cleanup = "normal") {
   const accepted = new Promise(resolve => { confirm = resolve; });
   try {
     await openDraft(vm, page, key);
-    await box(page).fill("Discard this draft and file.");
-    await select(page, "discarded.bin");
-    await untilRecord(page, key, record => record?.files.length === 1);
-    await denyDraftDeletes(page);
-    await button(page, "Discard draft").press("Enter");
-    await page.getByRole("dialog", { name: "Discard draft?" }).getByRole("button", { name: "Discard draft" }).press("Enter");
-    await page.waitForFunction(() => window.fixtureDeleteFailed && !document.querySelector("#task-turn-prompt").value);
-    await page.evaluate(() => sessionStorage.removeItem("fixture-deny-draft-delete"));
-
     await box(page).fill("Please send this draft and attachment.");
     await select(page, ...(sharedFile ? ["send-me.bin", "also-sent.bin"] : ["send-me.bin"]));
     const submitted = await untilRecord(page, key, record => record?.files.length === (sharedFile ? 2 : 1) &&
@@ -1622,234 +1552,6 @@ async function sendWhileDraftCleanupPending(vm, context, fault = "draft-only") {
       return tab && !(await window.TnextPromptOutbox.draftCleanups(key, tab)).length;
     }, key);
     assert.equal(posts.length, stall ? 3 : 2);
-  } finally {
-    await page.close();
-  }
-}
-
-async function discardWithPendingCleanup(vm, context, { timeout = false, expiry = false, full = true } = {}) {
-  const key = await vm.create("Discard a draft while storage is busy", { start: false });
-  const page = await context.newPage();
-  try {
-    await openDraft(vm, page, key);
-    if (full) await fillWebStorage(page, ["sessionStorage"]);
-    await box(page).fill("Discard this prompt and file.");
-    await select(page, "discarded.bin");
-    const stored = await untilRecord(page, key, record => record?.files.length === 1);
-    if (full) await page.waitForFunction(async key => {
-      const draft = await window.TnextDraftAttachments.readMetadata(key);
-      return draft?.text === "Discard this prompt and file." && draft.file_count === 1;
-    }, key);
-    await page.evaluate(async ({ database, timeout }) => {
-      const db = await new Promise((resolve, reject) => {
-        const request = indexedDB.open(database);
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-      const tx = db.transaction("drafts", "readwrite");
-      const store = tx.objectStore("drafts");
-      const deadline = performance.now() + (timeout ? 4000 : 1000);
-      const keepBusy = () => {
-        if (performance.now() < deadline) store.get("spare").onsuccess = keepBusy;
-      };
-      tx.oncomplete = () => { window.storageReady = true; };
-      keepBusy();
-      db.close();
-    }, { database, timeout });
-    await button(page, "Discard draft").press("Enter");
-    if (expiry) await page.clock.setFixedTime(stored.expiresAt - 450);
-    await page.getByRole("dialog", { name: "Discard draft?" }).getByRole("button", { name: "Discard draft" }).press("Enter");
-    await page.locator("#task-send-prompt:disabled").waitFor();
-    if (expiry) await page.clock.setFixedTime(stored.expiresAt + 1);
-    assert.equal(await box(page).inputValue(), "Discard this prompt and file.");
-    assert.deepEqual(await list(page), ["discarded.bin"]);
-    assert.equal(await button(page, "Send prompt").isDisabled(), true);
-    if (timeout) {
-      await page.locator("#task-send-prompt:enabled").waitFor();
-      await page.locator("#task-upload-error").getByText("The browser could not discard this draft. Try again.").waitFor();
-      assert.equal(await box(page).inputValue(), "Discard this prompt and file.");
-      await page.waitForFunction(() => window.storageReady);
-      if (expiry) {
-        await warning(page, 1).waitFor();
-        assert.deepEqual(await list(page), []);
-      } else {
-        assert.deepEqual(await list(page), ["discarded.bin"]);
-        assert.equal((await draftRecord(page, key)).files[0].name, "discarded.bin");
-        assert.equal((await page.evaluate(key => window.TnextDraftAttachments.readMetadata(key), key)).text,
-          "Discard this prompt and file.");
-      }
-      await button(page, "Discard draft").click();
-      await page.getByRole("dialog", { name: "Discard draft?" }).getByRole("button", { name: "Discard draft" }).click();
-    }
-    await page.waitForFunction(() => !document.querySelector("#task-turn-prompt").value);
-    assert.equal(await button(page, "Send prompt").isEnabled(), true);
-    assert.deepEqual(await list(page), []);
-    assert.equal(await page.locator("#task-missing-files").textContent(), "");
-    await page.reload();
-    await page.locator("#task-send-prompt:enabled").waitFor();
-    assert.equal(await box(page).inputValue(), "");
-    assert.deepEqual(await list(page), []);
-    assert.equal(await page.locator("#task-missing-files").textContent(), "");
-  } finally {
-    await page.close();
-  }
-}
-
-async function discardWithFullLegacySession(vm, context) {
-  const key = await vm.create("Discard an older draft with full session storage", { start: false });
-  const page = await context.newPage();
-  try {
-    await openDraft(vm, page, key);
-    await box(page).fill("Hi");
-    await select(page, "legacy.bin");
-    await untilRecord(page, key, record => record?.files.length === 1);
-    await page.evaluate(async ({ key, database }) => {
-      const owner = await window.TnextDraftAttachments.tab();
-      const storageKey = window.TnextDraftAttachments.metadataKey("tycho-next.prompt-draft:", key);
-      sessionStorage.setItem(storageKey, JSON.stringify({ text: "Hi", start: 2, end: 2, direction: "none",
-        open: false, stamp: crypto.randomUUID(), file_count: 1, skills: null, review_context: [], focus: "" }));
-      const db = await new Promise((resolve, reject) => {
-        const open = indexedDB.open(database);
-        open.onsuccess = () => resolve(open.result);
-        open.onerror = () => reject(open.error);
-      });
-      try {
-        await new Promise((resolve, reject) => {
-          const transaction = db.transaction("drafts", "readwrite");
-          const store = transaction.objectStore("drafts");
-          store.delete([owner, key]);
-          store.delete([owner, key, "manifest"]);
-          transaction.oncomplete = resolve;
-          transaction.onabort = () => reject(transaction.error);
-        });
-      } finally { db.close(); }
-    }, { key, database });
-    await fillWebStorage(page, ["sessionStorage"]);
-    await page.reload();
-    await warning(page, 1).waitFor();
-    assert.equal(await box(page).inputValue(), "Hi");
-    await button(page, "Discard draft").press("Enter");
-    await page.getByRole("dialog", { name: "Discard draft?" }).getByRole("button", { name: "Discard draft" }).press("Enter");
-    await page.waitForFunction(() => !document.querySelector("#task-turn-prompt").value);
-    await page.reload();
-    await button(page, "Send prompt").waitFor();
-    await page.waitForFunction(() => document.querySelector("#task-send-prompt")?.disabled === false);
-    assert.equal(await box(page).inputValue(), "");
-    assert.equal(await page.locator("#task-missing-files").textContent(), "");
-    assert.equal((await vm.json("/agents/" + key)).agent.run_count, 0);
-  } finally {
-    await page.close();
-  }
-}
-
-async function discardWithRejectedSession(vm, context) {
-  for (const rejectRemove of [false, true]) {
-    const key = await vm.create("Discard when the session write fails", { start: false });
-    const page = await context.newPage();
-    try {
-      await openDraft(vm, page, key);
-      await box(page).fill("Discard this prompt and file.");
-      await select(page, "discarded.bin");
-      await untilRecord(page, key, record => record?.files.length === 1);
-      await page.evaluate(({ key, rejectRemove }) => {
-        const storageKey = window.TnextDraftAttachments.metadataKey("tycho-next.prompt-draft:", key);
-        const set = Storage.prototype.setItem;
-        const remove = Storage.prototype.removeItem;
-        Storage.prototype.setItem = function (name, value) {
-          if (name === storageKey) throw new DOMException("Temporary session write failure", "QuotaExceededError");
-          return set.call(this, name, value);
-        };
-        Storage.prototype.removeItem = function (name) {
-          if (rejectRemove && name === storageKey) throw new DOMException("Temporary session delete failure", "SecurityError");
-          return remove.call(this, name);
-        };
-      }, { key, rejectRemove });
-      await button(page, "Discard draft").press("Enter");
-      await page.getByRole("dialog", { name: "Discard draft?" }).getByRole("button", { name: "Discard draft" }).press("Enter");
-      await untilRecord(page, key, record => !record);
-      if (rejectRemove) {
-        await page.addInitScript(() => {
-          if (!sessionStorage.getItem("fixture-unreadable-draft")) return;
-          const get = Storage.prototype.getItem;
-          Storage.prototype.getItem = function (key) {
-            if (this === sessionStorage && key.startsWith("tycho-next.prompt-draft:")) {
-              throw new DOMException("Temporary session read failure", "SecurityError");
-            }
-            return get.call(this, key);
-          };
-        });
-        await page.evaluate(() => sessionStorage.setItem("fixture-unreadable-draft", "1"));
-        await page.reload();
-        await button(page, "Send prompt").waitFor();
-        await page.waitForFunction(() => document.querySelector("#task-send-prompt")?.disabled === false);
-        assert.equal(await box(page).inputValue(), "");
-        assert.equal(await page.locator("#task-missing-files").textContent(), "");
-        await page.evaluate(() => sessionStorage.removeItem("fixture-unreadable-draft"));
-      }
-      await page.reload();
-      await button(page, "Send prompt").waitFor();
-      await page.waitForFunction(() => document.querySelector("#task-send-prompt")?.disabled === false);
-      assert.equal(await box(page).inputValue(), "");
-      assert.deepEqual(await list(page), []);
-      assert.equal(await page.locator("#task-missing-files").textContent(), "");
-      await page.waitForFunction(async key => !(await window.TnextDraftAttachments.readMetadata(key)), key);
-      const cleared = await page.evaluate(key => JSON.parse(sessionStorage.getItem(
-        window.TnextDraftAttachments.metadataKey("tycho-next.prompt-draft:", key)
-      )), key);
-      assert.equal(cleared?.text ?? "", "");
-      assert.equal(cleared?.file_count ?? 0, 0);
-      await select(page, "new-draft.bin");
-      await untilRecord(page, key, record => record?.files[0]?.name === "new-draft.bin");
-      await page.reload();
-      await file(page, "new-draft.bin").waitFor();
-      assert.deepEqual(await list(page), ["new-draft.bin"]);
-      assert.equal((await vm.json("/agents/" + key)).agent.run_count, 0);
-    } finally {
-      await page.close();
-    }
-  }
-}
-
-async function replaceAfterFailedDiscard(vm, context) {
-  const key = await vm.create("Replace a discarded draft under quota", { start: false });
-  const page = await context.newPage();
-  try {
-    await openDraft(vm, page, key);
-    await fillWebStorage(page, ["sessionStorage"]);
-    await box(page).fill("This old prompt is discarded.");
-    await select(page, "discarded.bin");
-    await page.waitForFunction(async key => {
-      const draft = await window.TnextDraftAttachments.readMetadata(key);
-      return draft?.file_count === 1 && draft.text === "This old prompt is discarded.";
-    }, key);
-    await page.evaluate(database => {
-      const remove = IDBObjectStore.prototype.delete;
-      IDBObjectStore.prototype.delete = function (id) {
-        if (this.transaction.db.name === database) throw new DOMException("Temporary delete failure", "UnknownError");
-        return remove.call(this, id);
-      };
-      const put = IDBObjectStore.prototype.put;
-      IDBObjectStore.prototype.put = function (value, id) {
-        if (this.transaction.db.name === database && value.draft?.text?.length >= 120 * 1024) {
-          throw new DOMException("The new prompt exceeds the available space", "QuotaExceededError");
-        }
-        return put.call(this, value, id);
-      };
-    }, database);
-    await button(page, "Discard draft").press("Enter");
-    await page.getByRole("dialog", { name: "Discard draft?" }).getByRole("button", { name: "Discard draft" }).press("Enter");
-    await page.waitForFunction(async key => (await window.TnextDraftAttachments.readMetadata(key))?.file_count === 0, key);
-    await box(page).fill("x".repeat(120 * 1024));
-    await select(page, "replacement.bin");
-    await composer(page).getByText("The browser could not save the full draft for reload.", { exact: false }).waitFor();
-    const replacement = await untilRecord(page, key, record => record?.files[0]?.name === "replacement.bin");
-    await page.reload();
-    await file(page, "replacement.bin").waitFor();
-    assert.equal(await box(page).inputValue(), "");
-    assert.deepEqual(await list(page), ["replacement.bin"]);
-    assert.deepEqual((await draftRecord(page, key)).files, replacement.files);
-    assert.equal(await page.locator("#task-missing-files").textContent(), "");
-    assert.equal((await vm.json("/agents/" + key)).agent.run_count, 0);
   } finally {
     await page.close();
   }
@@ -2164,8 +1866,6 @@ async function queue(vm, page) {
         // Use the browser's real navigation timing before the shared clock is installed.
         await fullSessionAtStartup(vm, context);
         await rejectedDraftMetadata(vm, context);
-        await discardAfterFailedDelete(vm, context);
-        await discardAfterFailedDelete(vm, context, true);
         await keepNewTextAfterAcceptedSend(vm, context);
         await keepNewTextAfterAcceptedSend(vm, context, "retry");
         await keepNewTextAfterAcceptedSend(vm, context, "replace");
@@ -2176,14 +1876,6 @@ async function queue(vm, page) {
         await sendWhileDraftCleanupPending(vm, context, "outbox-second");
         await sendWhileDraftCleanupPending(vm, context, "outbox-first");
         await sendWhileDraftCleanupPending(vm, context, "stalled-read");
-        await discardWithPendingCleanup(vm, context);
-        await discardWithPendingCleanup(vm, context, { timeout: true });
-        await discardWithPendingCleanup(vm, context, { expiry: true });
-        await discardWithPendingCleanup(vm, context, { expiry: true, full: false });
-        await discardWithPendingCleanup(vm, context, { expiry: true, timeout: true });
-        await discardWithFullLegacySession(vm, context);
-        await discardWithRejectedSession(vm, context);
-        await replaceAfterFailedDiscard(vm, context);
         await removeLastVisibleWithFullMetadata(vm, context);
         await delayedRestore(vm, page);
         await storageFailures(vm, page);
@@ -2224,7 +1916,7 @@ async function queue(vm, page) {
         await queue(vm, page);
         assert.deepEqual(errors, []);
         console.log(JSON.stringify({ width, height, browser: "Chrome " + browser.version(),
-          fileOnly: true, isolation: true, lateRestore: true, discard: true, expiry: true,
+          fileOnly: true, isolation: true, lateRestore: true, individualRemoval: true, expiry: true,
           partial: true, evicted: true, quota: true, denied: true, rejection: true,
           retryRequests: 2, acceptedRuns: 1, queueCleanup: true,
           quotaReplacement: true, delayedCopy: true, closedOpener: true, cachedExpiry: true, crossTabReceipt: true,

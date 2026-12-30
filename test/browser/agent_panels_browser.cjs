@@ -236,21 +236,9 @@ async function sample(browser, fixture, original) {
           await latest.waitFor();
         } else {
           if (await pane("focus").isVisible()) await focus.click();
-          const choices = ["Balanced", "Widen detail", "Full view"];
-          let mode = "Balanced";
-          const layout = page.locator("#agent-header-layout").or(pane("summary"));
-          for (const choice of choices) {
-            const menu = layout.getByLabel("View layout: " + mode, { exact: true });
-            await menu.click();
-            await layout.getByRole("menuitemradio", { name: choice, exact: true }).click();
-            mode = choice;
-            await layout.getByLabel("View layout: " + mode, { exact: true }).waitFor();
-            await latest.waitFor();
-            const kinds = width >= 900 && mode !== "Full view" ? ["conversation", "summary"] : ["summary"];
-            if (mode === "Full view" && await pane("focus").isVisible()) kinds.unshift("focus");
-            await assertGeometry(kinds, slots);
-            if (mode === "Full view") assert.equal(await pane("conversation").isVisible(), false);
-          }
+          await page.evaluate(key => localStorage.setItem("tycho-next.detail-layout:" + key + ":summary", "full"), key);
+          const expected = width >= 900 ? ["conversation", "summary"] : ["summary"];
+          await assertGeometry(expected, slots);
           assert.equal(await pane("summary").getByLabel("Choose summary attachment").count(), 0);
           await pane("summary").getByRole("link", { name: "Shipping checklist", exact: true }).waitFor();
           const ref = pane("summary").getByLabel("Choose summary reference", { exact: true });
@@ -261,25 +249,8 @@ async function sample(browser, fixture, original) {
           await refs.waitFor({ state: "hidden" });
           await page.reload();
           await latest.waitFor();
-          await layout.getByLabel("View layout: Full view", { exact: true }).waitFor();
-          await assertGeometry(["summary"], slots);
-          if (width === 1440) {
-            const path = "**/ui/fragments/agents/**";
-            await page.route(path, async route => {
-              const response = await route.fetch();
-              const html = await response.text();
-              await route.fulfill({ response, body: html.replaceAll("Atlas delivery report", "Refreshed delivery report") });
-            });
-            const trigger = layout.getByLabel("View layout: Full view", { exact: true });
-            await trigger.click();
-            await page.locator("[data-conversation-refresh]").evaluate(button => button.dispatchEvent(new MouseEvent("click")));
-
-            await pane("summary").getByText("Refreshed delivery report", { exact: true }).first().waitFor();
-            assert.equal(await page.locator('[data-panel-layout="summary"]').count(), 1);
-            assert.equal(await trigger.evaluate(node => node.parentElement.open), true);
-            await page.unroute(path);
-            await page.keyboard.press("Escape");
-          }
+          assert.equal(await page.locator("[data-panel-layout]").count(), 0);
+          await assertGeometry(expected, slots);
         }
 
         if (peerCases && [1440, 900, 390].includes(width)) {
@@ -313,12 +284,6 @@ async function sample(browser, fixture, original) {
           assert.equal(await viewer.locator("[data-attachment-viewer]").getAttribute("data-attachment-viewer"), file.id);
           assert.equal(page.url(), conversationRoute(key));
           await assertGeometry(previewPanes, slots);
-          await viewer.getByLabel("View layout: Balanced", { exact: true }).click();
-          await viewer.getByRole("menuitemradio", { name: "Widen detail", exact: true }).click();
-          await viewer.getByLabel("View layout: Widen detail", { exact: true }).waitFor();
-          await assertGeometry(previewPanes, slots);
-          await viewer.getByLabel("View layout: Widen detail", { exact: true }).click();
-          await viewer.getByRole("menuitemradio", { name: "Balanced", exact: true }).click();
           const source = await pane("focus").boundingBox();
           const detail = await peer.boundingBox();
           if (width === 1440) assert(detail.x >= source.x + source.width);
@@ -352,13 +317,9 @@ async function sample(browser, fixture, original) {
           await previewText(directPeer).waitFor();
           const directConversation = direct.locator('[data-agent-pane="conversation"]');
           assert.equal(await directConversation.isVisible(), width >= 900);
-          await directPeer.getByLabel("View layout: Balanced", { exact: true }).click();
-          await directPeer.getByRole("menuitemradio", { name: "Full view", exact: true }).click();
-          await directConversation.waitFor({ state: "hidden" });
           await direct.reload();
           await previewText(directPeer).waitFor();
-          assert.equal(await directPeer.getByLabel("View layout: Full view", { exact: true }).isVisible(), true);
-          assert.equal(await directConversation.isVisible(), false);
+          assert.equal(await directConversation.isVisible(), width >= 900);
           assert.equal(new URL(direct.url()).hash, storedHref);
           await button(directPeer, "Close preview").click();
           await direct.waitForURL(conversationRoute(key));
@@ -377,7 +338,7 @@ async function sample(browser, fixture, original) {
             sourceBeside: source !== null, returnFocus: true, reopened: true, downloadBytes: Buffer.byteLength(body),
             direct: true, directReload: true, attachmentModes: true, summaryBack: width === 390 ? true : null }));
         }
-        console.log(JSON.stringify({ width, slots, summaryModes: original ? "pinned public control" : "balanced, wide, full and reload", peerCases, measurements }));
+        console.log(JSON.stringify({ width, slots, summaryModes: original ? "pinned public control" : "responsive default after reload", peerCases, measurements }));
       } finally { await context.close(); }
     }
 

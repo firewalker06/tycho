@@ -192,8 +192,7 @@ module TnextAttachmentViews
     actions = %(<details class="attachment-actions"><summary aria-label="Attachment actions" title="Attachment actions">•••</summary><div popover="manual" data-edge-flyout="200">#{copy}#{file_actions}#{remove}</div></details>)
     kind = { "markdown" => "Markdown", "html" => "HTML" }[item["format"]] || label(item)
     affordance = if embedded
-                   %(<a href="#{href(item)}" data-open-attachment>Open attachment</a><button type="button" data-close-preview>Close preview</button>) +
-                     TnextAgentPanelViews.layout_menu("attachment")
+                   %(<a href="#{href(item)}" data-open-attachment>Open attachment</a><button type="button" data-close-preview>Close preview</button>)
                  else
                    ""
                  end

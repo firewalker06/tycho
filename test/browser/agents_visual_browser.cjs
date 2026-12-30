@@ -355,7 +355,7 @@ async function sample(browser, vm, original, size, theme, empty) {
       await item.waitFor();
       await artifacts("focus", [...shellMetrics, "focus", "focusHeading", "focusCard"]);
       if (!original && width >= 900 && await locate("summary").isVisible()) {
-        await page.locator('header [aria-label^="View layout:"]').filter({ visible: true }).first().waitFor();
+        assert.equal(await page.locator("[data-panel-layout]").count(), 0);
       }
     });
     if (detailOnly) {
@@ -367,12 +367,12 @@ async function sample(browser, vm, original, size, theme, empty) {
         results[tag + "-conversation"].fixtureRecordsError = error.message;
       }
       if (!original && !preview) {
-        await step("agent-resources", async () => {
+        await step("conversation-actions", async () => {
           if (!(await locate("conversation").isVisible())) {
             await page.locator(s.tabs).getByRole("link", { name: "Conversation", exact: true }).click();
           }
-          await page.getByLabel("Agent resources", { exact: true }).press("Enter");
-          await page.getByRole("link", { name: "Project: Atlas", exact: true }).waitFor();
+          await page.locator("#task-conversation-actions > summary").press("Enter");
+          await page.getByRole("menuitem", { name: "Open project", exact: true }).waitFor();
           await page.keyboard.press("Escape");
         });
         assert.deepEqual(browserErrors, []);

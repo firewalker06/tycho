@@ -93,11 +93,6 @@ module TnextTaskViews
         </div>
         #{TnextFocusViews.shell}
         <div id="task-agent-dock">
-          <button type="button" id="task-dock-resources" popovertarget="task-agent-resource-panel"
-                  aria-label="Agent resources" title="Agent resources" hidden>
-            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h7l2 3h9v12H3z"></path></svg>
-          </button>
-          <div id="task-agent-resource-panel" popover="auto"></div>
           <div class="task-turn-actions">
             <button id="task-stop" type="button" hidden>Stop</button>
           </div>
@@ -138,7 +133,6 @@ module TnextTaskViews
                   </summary>
                   <ul id="task-upload-list" aria-label="Attached files"></ul>
                 </details>
-                <button id="task-discard-draft" type="button" hidden>Discard draft</button>
                 <ul id="task-upload-status" aria-label="Upload status" aria-live="polite"></ul>
                 <div class="task-queue-actions" data-action-strip role="group" aria-label="Prompt actions">
                   <input id="task-upload-input" type="file" multiple hidden>
@@ -185,19 +179,6 @@ module TnextTaskViews
           </form>
         </dialog>
         <dialog id="task-editor-preview" aria-label="Attachment preview"></dialog>
-        <dialog id="task-discard-confirmation" aria-labelledby="task-discard-title" aria-describedby="task-discard-description">
-          <form method="dialog">
-            <span aria-hidden="true">!</span>
-            <div>
-              <h2 id="task-discard-title">Discard draft?</h2>
-              <p id="task-discard-description">This removes the draft text and its unsent files.</p>
-            </div>
-            <div class="task-queue-actions">
-              <button value="cancel" autofocus>Cancel</button>
-              <button value="discard">Discard draft</button>
-            </div>
-          </form>
-        </dialog>
       </section>
     HTML
   end
@@ -222,7 +203,6 @@ module TnextTaskViews
       background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
     #task-linked-agents [data-link-count] { position: absolute; inset: 0 0 auto auto; background: var(--accent); color: var(--canvas);
       border-radius: 9px; min-width: 16px; font-size: 10px; }
-    #task-discard-draft { justify-self: start; }
     #task-agent-view:has(#task-composer:not([hidden])) [data-conversation-links] { display: none; }
     #task-running-indicator { display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; margin-left: auto; color: var(--accent); }
     #task-running-indicator .icon { width: 17px; height: 17px; animation: task-running-spin .9s linear infinite; }
@@ -359,20 +339,6 @@ module TnextTaskViews
     .task-project-action { display: inline-flex; align-items: center; justify-self: start; padding: 0 12px; min-height: 44px; border: 1px solid var(--border); border-radius: 8px; color: var(--accent); }
     #task-dialog { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: 12px; color: var(--ink); background: var(--panel); box-shadow: var(--shadow); }
     #task-dialog::backdrop { background: rgb(0 0 0 / 75%); }
-    #task-discard-confirmation {
-      width: min(420px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--border);
-      border-radius: 12px; background: var(--panel); color: var(--ink); box-shadow: var(--shadow);
-    }
-    #task-discard-confirmation::backdrop { background: rgb(0 0 0 / .58); }
-    #task-discard-confirmation form { display: grid; grid-template-columns: auto 1fr; gap: 14px; padding: 18px; }
-    #task-discard-confirmation form > span {
-      display: grid; place-items: center; width: 32px; height: 32px;
-      border: 1px solid var(--border); border-radius: 8px; font-weight: 700; color: var(--danger);
-    }
-    #task-discard-title { margin: 0 0 4px; font-size: 18px; }
-    #task-discard-description { margin: 0; color: var(--muted); }
-    #task-discard-confirmation .task-queue-actions { grid-column: 1 / -1; justify-content: flex-end; }
-    #task-discard-confirmation [value="discard"] { color: var(--danger); }
     #task-form { display: flex; flex-direction: column; max-height: inherit; margin: 0; }
     .task-form-heading, .task-form-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 16px; }
     .task-form-heading { padding-top: 16px; }
@@ -583,12 +549,8 @@ module TnextTaskViews
         const draftBackups = new Map();
         const readingDraftBackups = new Map();
         const draftSaveWarning = "The browser could not save the full draft for reload. Keep this page open to keep your draft.";
-        const discardWarning = "The browser could not discard this draft. Try again.";
         let draftExpiryTimer;
         const draftStorage = window.TnextDraftAttachments;
-        const discardDraft = byId("task-discard-draft");
-        const discardConfirmation = byId("task-discard-confirmation");
-        let discardKey;
         const currentAgentKey = () => agentRoute(current)?.key;
         const missingFilesStatus = byId("task-missing-files");
         const stagedFiles = window.mountComposerFiles({
@@ -1058,7 +1020,6 @@ module TnextTaskViews
           const keepHeaderActions = previous?.summary && oldKey === selected?.key && pageHash === agentHash(oldKey) &&
             headerActions.open && headerActionsHash === pageHash;
           speech.route();
-          if (discardConfirmation.open) discardConfirmation.close("cancel");
           if (editorKey) closeEditor(false);
           linkedPicker.hidePopover();
           if (oldKey !== selected?.key) linkedPicker.replaceChildren();
@@ -1269,7 +1230,7 @@ module TnextTaskViews
         function expireDraftFiles(key) {
           const state = draftFiles.get(key);
           const cutoff = Date.now();
-          if (state?.discarding || state?.restoring || !state?.expiresAt || state.expiresAt > cutoff) return false;
+          if (state?.restoring || !state?.expiresAt || state.expiresAt > cutoff) return false;
           stagedFiles.clear(key);
           const expired = { id: state.id, ids: [], count: state.count, revision: state.revision,
             missing: { id: state.missing?.id || crypto.randomUUID(), count: state.count } };
@@ -1340,7 +1301,7 @@ module TnextTaskViews
         }
 
         function saveDraft(key = currentAgentKey(), open = Boolean(editorKey)) {
-          if (!key || readingDraftBackups.has(key) || draftFiles.get(key)?.discarding) return;
+          if (!key || readingDraftBackups.has(key)) return;
           try {
             const preview = speech.draft();
             const [start, end, direction] = preview?.selection || promptSelection();
@@ -1349,7 +1310,6 @@ module TnextTaskViews
               skills: skills.snapshot(), review_context: reviewContext, focus: composer.contains(document.activeElement) ? document.activeElement.id : "" };
             void Promise.resolve(writeDraftMetadata(key, value)).then(saved => {
               if (currentAgentKey() !== key || draftStamp !== value.stamp) return;
-              if (byId("task-upload-error").textContent === discardWarning) return;
               if (!saved && value.file_count) stagedFiles.showError(draftSaveWarning);
               else if (saved && byId("task-upload-error").textContent === draftSaveWarning) stagedFiles.showError("");
             });
@@ -1420,7 +1380,6 @@ module TnextTaskViews
         }
 
         function changeDraft(touchFiles = true) {
-          if (byId("task-upload-error").textContent === discardWarning) stagedFiles.showError("");
           draftStamp = crypto.randomUUID();
           const key = currentAgentKey();
           const state = draftFiles.get(key);
@@ -1440,45 +1399,6 @@ module TnextTaskViews
           saveDraft();
           showControls();
         }
-
-        discardDraft.addEventListener("click", () => {
-          discardKey = currentAgentKey();
-          discardConfirmation.returnValue = "";
-          if (discardKey) discardConfirmation.showModal();
-        });
-        discardConfirmation.addEventListener("close", async () => {
-          const key = discardKey;
-          discardKey = null;
-          if (!key || currentAgentKey() !== key || discardConfirmation.returnValue !== "discard") return;
-          speech.finish({ focus: false });
-          const previous = draftFiles.get(key);
-          if (!previous?.count || previous.discarding) return;
-          previous.discarding = true;
-          const state = { count: 0, revision: (previous.revision || 0) + 1 };
-          showControls();
-          // A reload can interrupt the queued delete and restore the old backup.
-          const confirmed = await draftStorage.remove(key, draftFileFields(state), {
-            discarded: true, clearSession: () => draftFiles.get(key) === previous && clearDraftSession(key)
-          });
-          previous.discarding = false;
-          if (draftFiles.get(key) !== previous) return;
-          if (!confirmed) {
-            if (currentAgentKey() === key) {
-              showControls();
-              stagedFiles.showError(discardWarning);
-            }
-            return;
-          }
-          draftFiles.set(key, state);
-          draftBackups.set(key, null);
-          stagedFiles.clear(key);
-          if (currentAgentKey() !== key) return;
-          turnPrompt.value = "";
-          reviewContext = [];
-          showReviewContext();
-          changeDraft(false);
-          focusPrompt();
-        });
 
         function promptSelection() {
           return [turnPrompt.selectionStart, turnPrompt.selectionEnd, turnPrompt.selectionDirection];
@@ -1682,6 +1602,7 @@ module TnextTaskViews
             : busy ? "Agent is running" : templateName || "Template";
           byId("conversation-loop-detail").textContent = busy ? "Stop agent first" : "Run on a short schedule";
           byId("conversation-edit-detail").textContent = busy ? "Stop agent first" : lifecycle;
+          byId("conversation-clone-detail").textContent = title;
           byId("agent-archive-detail").textContent = lifecycle;
         }
 
@@ -1730,12 +1651,13 @@ module TnextTaskViews
           const base = archived === "true" ? "" : agentHash(active.key);
           const peer = active.key.includes("/");
           const projectLink = action => base && projectKey ? projectHref(projectKey, action, "worktree", active.key) : "";
-          headerLink("[data-conversation-project]", projectLink(""));
+          headerLink("[data-conversation-project]", projectKey ? projectHref(projectKey, "", "worktree", active.key) : "");
           headerLink("[data-conversation-new-agent]", projectLink("agent/new"));
           headerLink("[data-conversation-diff]", projectLink("diff"));
           headerLink("[data-review-menu]", base && !peer ? base + "/pr-diffs" : "");
           headerLink("[data-conversation-loop]", base && !peer && !scheduleKey ? base + "/loop" : "", running === "true");
           headerLink("[data-conversation-edit]", base && originalPeer !== "true" ? base + "/edit" : "", running === "true");
+          headerLink("[data-conversation-clone]", base && originalPeer !== "true" && running !== "true" ? base + "/clone" : "");
           headerAction("[data-agent-archive]").hidden = !base;
           updateSettingsLabel();
           updateMenuDetails(result);
@@ -1908,16 +1830,14 @@ module TnextTaskViews
           const sending = messageRequests.has(selected?.key);
           const submitted = outbox.draftSubmission(selected?.key);
           const key = selected?.key;
-          const discarding = draftFiles.get(key)?.discarding;
-          const disabled = pending || Boolean(turnAttempt) || Boolean(shared || submitted) || sending || preparingFiles.has(key) || discarding;
+          const disabled = pending || Boolean(turnAttempt) || Boolean(shared || submitted) || sending || preparingFiles.has(key);
           const readingBackup = readingDraftBackups.has(key);
           const checkingDraft = checkingDrafts.has(key) || readingBackup;
-          turnPrompt.readOnly = readingBackup || discarding;
+          turnPrompt.readOnly = readingBackup;
           expireDraftFiles(key);
           const files = draftFiles.get(key);
           clearTimeout(draftExpiryTimer);
-          // Discard completion refreshes the controls and checks expiry again on failure.
-          if (files?.expiresAt && !files.restoring && !discarding) {
+          if (files?.expiresAt && !files.restoring) {
             draftExpiryTimer = setTimeout(showControls, Math.max(0, files.expiresAt - Date.now()));
           }
           const readOnly = Boolean(selected?.attachment || agent?.archived === "true");
@@ -1925,11 +1845,11 @@ module TnextTaskViews
           stop.textContent = stopping ? "Stopping…" : "Stop";
           stop.disabled = disabled || stopping;
           composer.hidden = !agent || readOnly || agent.recovery === "true" || inquiries.blocksComposer();
+          const savedFiles = fragment.querySelector("[data-agent-extra-controls]");
+          if (savedFiles) savedFiles.hidden = !composer.hidden || Boolean(selected?.attachment) || !savedFiles.childElementCount;
           if (composer.hidden && editorKey) closeEditor(false);
           send.disabled = disabled || checkingDraft || Boolean(files?.restoring);
           stagedFiles.render(checkingDraft ? undefined : key, send.disabled, submission, files?.id);
-          discardDraft.hidden = !files?.count;
-          discardDraft.disabled = disabled || checkingDraft;
           const missingCount = files?.missing?.count;
           const warning = files?.restoring ? "Restoring attached files…" : missingCount
             ? "Reload cleared " + missingCount + " unsent " + (missingCount === 1 ? "file." : "files.") +
@@ -2294,7 +2214,6 @@ module TnextTaskViews
             const current = panelPayload(kind);
             const incoming = source.querySelector(panelScroll(kind));
             if (!current || !incoming) continue;
-            if (kind === "summary") panels.prepareSummaryRefresh(incoming);
             const { scroll, body } = current;
             const position = [scroll.scrollLeft, scroll.scrollTop];
             const updated = kind === "conversation" && conversation.update(body, incoming);
