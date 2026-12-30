@@ -167,7 +167,7 @@ module TnextAgentInquiries
 
   def hold_inquiry_answer(record, entry)
     record["pending_inquiry_answer_id"] = entry["id"]
-    record["queue_hold"] = true
+    hold_queue(record, "Waiting for the saved inquiry answer")
     entry["state"] = "saved"
     batch = input_queue_batch(record, entry)
     return unless batch

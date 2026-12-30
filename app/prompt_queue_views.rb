@@ -26,6 +26,8 @@ module TnextPromptQueueViews
           #{queue_time(processing["not_before"])}
         </summary>
         <div class="task-queue-body">
+          #{%(<p>#{escape(queue["pause_reason"])}</p>) if queue["pause_reason"] && queue["pause_reason"] != notice}
+          #{%(<button id="queue-resume" type="button" data-queue-operation="resume">Resume queue</button>) if queue["can_resume"]}
           #{recovery}
           <ol class="task-queue-list" id="queue-entries" tabindex="0" aria-label="Queue entries">#{entries.map { |entry| queue_entry(entry) }.join}</ol>
         </div>

@@ -12,7 +12,7 @@ module TnextAgentRunHistory
     context_schedule_prompt context_schedule_result context_handoff_prompt
     run_prompt run_request_id run_adapter session_adapter auto_name_default
     run_request_fingerprint stop_requested_at result_details summary_sections
-    stop_escalated_at queue_entries queue_batches queue_operations queue_only_ids queue_hold run_queue_id run_queue_batch_id run_system_message run_minimal archive_requested_at archive_receipt archive_intent archive_replacement
+    stop_escalated_at queue_entries queue_batches queue_operations queue_only_ids queue_hold_reason queue_hold_incident queue_hold run_queue_id run_queue_batch_id run_system_message run_minimal archive_requested_at archive_receipt archive_intent archive_replacement
     clone_pending clone_source clone_request_id clone_fingerprint clone_work_token project_hidden_at_archive
     delegation_edge delegation_outbox delegation_reports run_delegation delegation_creation_run_id delegation_start_run_id archived_queue
     inquiry inquiry_response inquiry_receipts pending_inquiry_answer_id

@@ -838,6 +838,25 @@ async function run(browser, label, options) {
     observe(label, "manual:selection-and-all-ordered", (await launches(workspace)).slice(-2).map(entry => entry.prompt).join(","),
       "Manual first,Manual second");
 
+    const paused = await create("Resume queue", false);
+    const pausedPath = "/agents/" + paused.key;
+    await api(pausedPath + "/messages", 202, { prompt: "Wait until due", start: false, delay: 600 });
+    await page.goto(origin + "/ui#agent/" + paused.key);
+    await panel.click();
+    await button("Resume queue").waitFor();
+    await page.reload();
+    await list.waitFor();
+    if (!(await list.evaluate(detail => detail.open))) await panel.click();
+    await button("Resume queue").waitFor();
+    if (capture) await page.screenshot({ path: join(capture, `${label}-queue-paused.png`) });
+    await button("Resume queue").click();
+    await until("resumed queue keeps its due time", async () =>
+      (await api(pausedPath + "/prompt-queue")).prompt_queue.processing.state === "delayed");
+    await page.reload();
+    await page.getByText("Waiting for the scheduled queue time", { exact: true }).first().waitFor();
+    assert.equal(await button("Resume queue").count(), 0);
+    if (capture) await page.screenshot({ path: join(capture, `${label}-queue-resumed.png`) });
+
     const cancellation = await create("Cancel controls", false);
     const cancellationPath = "/agents/" + cancellation.key;
     const stageCancellation = prompt => api(cancellationPath + "/messages", 202, { prompt, start: false });

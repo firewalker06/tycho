@@ -110,6 +110,79 @@ class DelegatedQueueDispatch
     equal("parent_archived", current.fetch("delegation_reports").first.fetch("delivery_state")) if state == :archive
   end
 
+  def recovery_clock(offset)
+    now = (@recovery_time + offset).utc.iso8601(6)
+    @runs.define_singleton_method(:timestamp) { now }
+  end
+
+  def wait_recovery(scenario)
+    @parent.merge!("phase" => "running", "current_run_id" => SecureRandom.uuid, "run_count" => 1,
+                   "session_id" => "fixture")
+    @parent["queue_hold"] = true if scenario == :previous_pause
+    @runs.send(:record_wait_incident, @parent, {})
+    @runs.send(:settle_wait_incident, @parent, false)
+    recovery = @parent.fetch("queue_entries").first
+    @recovery_time = Time.iso8601(recovery.fetch("not_before"))
+    7.times { |index| finish(child("report-#{index}")) }
+    current = @state.read("agent", @parent.fetch("key"))
+    followups = [0, 10].map do |offset|
+      { "id" => SecureRandom.uuid, "source" => "internal_continuation", "state" => "queued",
+        "accepted_queued" => true, "prompt" => "Follow up", "not_before" => (@recovery_time + offset).utc.iso8601(6) }
+    end
+    current.fetch("queue_entries").concat(followups)
+    @state.save_agent(current)
+    @runs = TnextAgentRuns.new(@root, "", @launched)
+    recovery_clock(-1)
+    tick
+    equal([], @launched)
+    recovery_clock(0)
+    current = tick
+    equal(recovery.fetch("id"), current.fetch("run_queue_id"))
+    case scenario
+    when :new_pause
+      entry = current.fetch("queue_entries").find { |item| item["source"] == "internal_continuation" }
+      @runs.send(:record_queue_disposition, current, entry, { "outcome" => "needs_input" })
+    when :ownership
+      current["delegation_edge"] = { "ownership_generation" => 2 }
+    end
+    result = scenario == :failure ? "failed" : "success"
+    @runs.send(:finish, current, result, "Recovery finished")
+    if [:legacy, :uncertain].include?(scenario)
+      current["queue_hold"] = true
+      current.delete("queue_hold_reason")
+      current.delete("history") if scenario == :uncertain
+      @state.save_agent(current)
+    end
+    if [:new_pause, :failure, :ownership, :uncertain, :previous_pause].include?(scenario)
+      current = tick
+      equal(1, @launched.size)
+      equal(true, current.fetch("queue_hold"))
+      return
+    end
+
+    eligible = current.fetch("queue_entries").select { |item| item["state"] == "queued" && item["id"] != followups.last["id"] }
+    equal(8, eligible.size)
+    if scenario == :selected
+      selection = { "entry_ids" => eligible.map { |entry| entry["id"] },
+                    "expected_entry_ids" => @runs.send(:queue_projection, current)["entries"].map { |entry| entry["id"] } }
+      @runs.send(:queue_operation, current, "POST", %w[prompt-queue process], selection)
+    end
+    current = tick
+    equal(2, @launched.size)
+    equal(eligible.map { |entry| entry["id"] }, current.fetch("queue_batches").last.fetch("entry_ids"))
+    finish(current)
+    recovery_clock(9)
+    tick
+    equal(2, @launched.size)
+    recovery_clock(10)
+    current = tick
+    equal(followups.last.fetch("id"), current.fetch("run_queue_id"))
+    finish(current)
+    tick
+    equal(3, @launched.size)
+    puts "#{scenario}: recovery and eight entries at #{@recovery_time.iso8601(6)} in two launches, final entry at #{(@recovery_time + 10).iso8601(6)} in one launch"
+  end
+
   def available(hold)
     @parent["queue_hold"] = true if hold
     @state.save_agent(@parent)
@@ -122,6 +195,9 @@ end
 
 Dir.mktmpdir { |root| DelegatedQueueDispatch.new(root).around_completion }
 Dir.mktmpdir { |root| DelegatedQueueDispatch.new(root).pending_peer }
+%i[automatic selected legacy new_pause previous_pause failure ownership uncertain].each do |scenario|
+  Dir.mktmpdir { |root| DelegatedQueueDispatch.new(root).wait_recovery(scenario) }
+end
 %i[archive inquiry takeover].each { |state| Dir.mktmpdir { |root| DelegatedQueueDispatch.new(root).protected_parent(state) } }
 [false, true].each { |hold| Dir.mktmpdir { |root| DelegatedQueueDispatch.new(root).available(hold) } }
 puts "PASS delegated reports wait while busy, batch once on release, and respect the idle queue hold"

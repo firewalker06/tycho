@@ -75,7 +75,7 @@ module TnextAgentDelegation
     edge["owner"] = owner
     edge["ownership_generation"] += 1
     edge["ownership_changed_at"] = timestamp
-    record["queue_hold"] = false if parent && record["result"] == "input_required"
+    release_queue_hold(record) if parent && record["result"] == "input_required"
   end
 
   def change_delegation(key, body, projects)

@@ -265,6 +265,7 @@ module TnextPromptQueueBrowser
       }
 
       function confirmed(value, result) {
+        if (value.action === "resume") return result.resumed === true;
         if (value.action === "edit") return result.queue_entry?.id === value.entryId;
         if (value.action === "delete") return result.deleted?.id === value.entryId;
         const ids = result.processed_entry_ids || result.removed_entry_ids;
