@@ -501,6 +501,21 @@ async function run(browser, label, options) {
       assert(Math.abs(edit.y - highlight.y - highlight.height - 12) < 1);
       assert(Math.abs(remove.x - edit.x - edit.width - 8) < 1 && Math.abs(remove.y - edit.y) < 1);
       assert(Math.abs(resume.x + resume.width - remove.x - remove.width) < 1);
+      // Replace the rows in the same browser task, before native toggle events run.
+      const keptOpen = await pane.evaluate(panel => {
+        const target = panel.parentElement.cloneNode(true);
+        const snapshot = target.querySelector("[data-task-queue]");
+        snapshot.remove();
+        const queue = window.mountPromptQueue({ target, fallbackFocus() {} });
+        queue.setKey("layout-refresh-fixture");
+        queue.render(snapshot);
+        const next = snapshot.cloneNode(true);
+        next.dataset.revision = String(Number(next.dataset.revision) + 1);
+        snapshot.querySelector("[data-queue-entry]:last-child summary").click();
+        queue.render(next);
+        return next.querySelector("[data-queue-entry]:last-child details").open;
+      });
+      assert(keptOpen, "synchronous refresh preserves the last row toggle");
       const report = rows.last().locator(":scope > summary");
       if (options.hasTouch) await report.tap();
       else await report.press("Enter");
