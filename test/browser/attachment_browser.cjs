@@ -760,10 +760,13 @@ async function checkWidth(browser, width, height) {
     fs.unlinkSync(path.join(vm.workspace, "transient.txt"));
     if (!original) {
       await page.goto(vm.base + "/ui" + agentHash);
+      await page.reload();
       await page.getByLabel("Choose summary attachment", { exact: true }).press("Enter");
-      await page.getByRole("link", { name: "Removed source", exact: true }).press("Enter");
-      await page.locator("#task-attachment-preview").getByText("Attachment file is not readable.").waitFor();
-      await page.getByRole("button", { name: "Close preview" }).click();
+      const menu = page.getByRole("region", { name: "Summary attachments", exact: true });
+      const unavailable = menu.locator(".task-attachment").filter({ hasText: "Removed source (unavailable)" });
+      await unavailable.waitFor();
+      assert.equal(await unavailable.locator("a, button").count(), 0);
+      assert.equal(await menu.getByRole("link", { name: "Removed source", exact: true }).count(), 0);
     }
     await page.goto(vm.base + "/ui#attachment/" + items["Field notes"].id);
     const missingResponse = await vm.request(missing);

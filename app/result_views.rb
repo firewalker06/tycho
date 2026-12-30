@@ -438,7 +438,7 @@ class TnextResultViews
   end
 
   def attachment_target(item)
-    return ["outside", item["id"]] if item["outside_workspace"]
+    return ["unavailable", item["id"]] if item["outside_workspace"] || item["unavailable"]
 
     case item["type"]
     when "link"

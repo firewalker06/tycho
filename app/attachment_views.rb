@@ -48,11 +48,17 @@ module TnextAttachmentViews
 
   def self.row(item, preview = false, current: nil, number: nil)
     title = escape(item["title"])
-    if item["outside_workspace"]
+    if item["outside_workspace"] || item["unavailable"]
+      message = if item["outside_workspace"]
+                  "File is outside this workspace. Save the file inside the workspace and return it again."
+                else
+                  "File is missing or restricted. Tycho excludes folders such as tmp and build. " \
+                    "Save a non-sensitive copy in previews/tycho/ and attach it again."
+                end
       return <<~HTML
         <div class="task-attachment" data-attachment-kind="files">
           <span>#{title} (unavailable)</span>
-          <small>File is outside this workspace. Save the file inside the workspace and return it again.</small>
+          <small>#{message}</small>
         </div>
       HTML
     end
