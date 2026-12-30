@@ -153,7 +153,7 @@ class TnextAgentSwitcherView < TnextAgentLedger
     children = delegation(agent)["children"]
     orchestrator = @children.key?(agent["key"]) || (children.is_a?(Array) && children.any? { |child| reference_key(agent, child) })
     identity = roles(agent, orchestrator)
-    icon, label = row_status(agent)
+    icon, label = TnextCatalogIcons.status(agent)
     status = status_text(agent, icon, label)
     linked = unless links(agent).empty?
                %(<button type="button" data-switcher-link="#{key}" aria-label="Show linked agents for #{name}" title="Show linked agents (Alt+Right)">#{LINK_ICON}</button>)

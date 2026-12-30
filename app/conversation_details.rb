@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "catalog_icons"
+
 module TnextConversationDetails
   USAGE_LABELS = {
     "input_tokens" => "Input tokens", "cached_input_tokens" => "Cached input tokens",
@@ -119,14 +121,27 @@ module TnextConversationDetails
       "Prompt template" => @agent["template_key"], "Workspace" => @agent["workspace"]
     }
     rows = values.sort_by { |label, _| label }.map do |label, value|
-      text = ["Started", "Finished"].include?(label) ? timestamp(value) : escape(value)
-      button = text.empty? ? "" : %(<button type="button" aria-label="Copy #{escape(label)}" data-copy-text="#{escape(value)}">⧉</button>)
-      %(<div><dt>#{escape(label)}</dt><dd><span>#{text.empty? ? 'n/a' : text}</span>#{button}</dd></div>)
+      setting_field(label, value)
     end
     %(<section id="task-conversation-settings" aria-labelledby="task-settings-title" hidden>
         <h2 id="task-settings-title" tabindex="-1">Conversation settings</h2>
         <dl class="task-settings-grid">#{rows.join}</dl>
       </section>)
+  end
+
+  def setting_field(label, value)
+    text = escape(value)
+    if ["Started", "Finished"].include?(label)
+      text = timestamp(value)
+    elsif label == "Harness" && (mark = TnextCatalogIcons::HARNESS_LOGOS[value])
+      text = %(<span class="settings-harness"><span class="settings-harness-mark" aria-hidden="true" style="--harness-mark:url('/harness-logos/#{mark}')"></span>#{text}</span>)
+    elsif label == "Status" && !text.empty?
+      icon, description = TnextCatalogIcons.status(@agent)
+      text = %(<span role="img" aria-label="#{escape(description)}" title="#{escape(description)}">#{TnextCatalogIcons.draw(icon)}</span>)
+    end
+    unavailable = text.empty? || value.to_s.strip.empty? || value == "n/a"
+    control = unavailable ? "disabled" : %(data-copy-text="#{escape(value)}")
+    %(<div class="task-setting"><dt>#{escape(label)}</dt><dd>#{unavailable ? 'n/a' : text}<button type="button" aria-label="Copy #{escape(label)}" #{control}>#{result_icon(:copy)}</button></dd></div>)
   end
 
   def usage_message(block, attrs)

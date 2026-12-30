@@ -151,6 +151,7 @@ HOST_CHECKS = {
     ["File previews and diagrams", "browser/attachment_completion_browser.cjs", :entry]
   ],
   "history" => [
+    ["Conversation settings fields", "browser/conversation_settings_browser.cjs", :entry],
     ["Active Conversation parity", "browser/conversation_active_parity.cjs", :entry],
     ["Initial context across pages", "browser/conversation_active_parity.cjs", :entry, [],
       { "TYCHO_SPLIT_CONTEXT" => "1" }],
