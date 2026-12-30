@@ -23,7 +23,7 @@ assert(["--reference", "--ruby", "--binary"].includes(target) && source);
         "a8a6a6f805b074a8261a2825c86f99c8054acb3b35f50bb7e24a4f9f2c3c3b9f");
     }
     if (!original) {
-      for (const mode of ["mixed", "rejected only", "rejected only with path in title"]) {
+      for (const mode of ["mixed", "rejected only", "rejected only with path in title", "rejected only with network paths"]) {
         const key = await vm.create("Image check", { prompt: "Collect the attachment examples. Check outside workspace, " + mode });
         const agent = await vm.completed(key, 1, 0);
         const rejected = agent.attachments.filter(item => item.outside_workspace);
@@ -37,7 +37,7 @@ assert(["--reference", "--ruby", "--binary"].includes(target) && source);
         const conversation = await vm.json("/agents/" + key + "/conversation");
         const metadata = conversation.run_summaries[0].metadata;
         assert.deepEqual(metadata.attachments.filter(item => item.outside_workspace), rejected);
-        assert(!JSON.stringify(metadata).includes("/outside/"));
+        assert.doesNotMatch(JSON.stringify(metadata), /outside[\\/]/);
         const fragment = await vm.request("/ui/fragments/agents/" + key + "?summary=" + metadata.summary_id);
         assert.equal(fragment.status, 200);
         const html = await fragment.text();
@@ -47,7 +47,7 @@ assert(["--reference", "--ruby", "--binary"].includes(target) && source);
           assert(!html.includes("/attachments/" + file.id));
         }
         assert(html.includes("File is outside this workspace."));
-        assert(!html.includes("/outside/"));
+        assert.doesNotMatch(html, /outside[\\/]/);
       }
     }
     const key = await vm.create();

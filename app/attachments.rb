@@ -135,7 +135,11 @@ class TnextAttachments
     target = case type
              when "link" then TnextResultHTML.external_url(item["url"])
              when "file"
-               candidate = expanded_path(item["path"], workspace)
+               path = item["path"]
+               if path.is_a?(String) && path.start_with?("//", "\\")
+                 return outside_workspace(record, item, path)
+               end
+               candidate = expanded_path(path, workspace)
                return nil if candidate == File.expand_path(workspace)
                return outside_workspace(record, item, candidate) if candidate && !relative_path(candidate, workspace)
 
