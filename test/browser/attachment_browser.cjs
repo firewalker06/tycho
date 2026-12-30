@@ -448,7 +448,7 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
   await actions.press("Enter");
   await page.getByRole("button", { name: "Copy link", exact: true }).click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "https://example.invalid/reference");
-  if (await actions.evaluate(trigger => trigger.parentElement.open)) await actions.click();
+  await page.getByRole("button", { name: "Copy link", exact: true }).waitFor({ state: "hidden" });
   const link = document.getByRole("link", { name: "Open link" });
   assert.equal(await link.getAttribute("target"), "_blank");
   assert.equal(await link.getAttribute("href"), "https://example.invalid/reference");

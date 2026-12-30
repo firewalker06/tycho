@@ -593,6 +593,11 @@ module TnextAttachmentBrowser
                 "copyContent" in data ? viewer.querySelector("[data-copy-source]").textContent :
                   viewer.querySelector("[data-attachment-target]").textContent;
               await navigator.clipboard.writeText(value);
+              if ("copyTarget" in data && viewer.matches('[data-embedded="true"][data-link-attachment]')) {
+                const menu = control.closest(".attachment-actions");
+                menu.open = false;
+                if (menu.contains(document.activeElement)) menu.querySelector("summary").focus({ preventScroll: true });
+              }
               showStatus(status, "Copied.");
             } else if ("chartToggle" in data) {
               toggleChart(control);
