@@ -198,6 +198,14 @@ async function check(browser) {
       const position = await send.boundingBox();
       await button("Insert skill").click();
       const options = picker.getByRole("listbox");
+      await options.getByRole("option").first().waitFor();
+      await button("Insert skill").press("ArrowDown");
+      assert(await options.getByRole("option").first().evaluate(node => node === document.activeElement));
+      await page.keyboard.press("Enter");
+      assert.equal(await prompt.inputValue(), "Check $skill-00  report");
+      await prompt.fill("Check this report");
+      await prompt.evaluate(input => input.setSelectionRange(6, 10));
+      await button("Insert skill").click();
       await options.getByRole("option").last().scrollIntoViewIfNeeded();
       assert(await options.evaluate(list => list.scrollTop > 0));
       assert.deepEqual(await send.boundingBox(), position);

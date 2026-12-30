@@ -146,7 +146,8 @@ module TnextComposerSkillsBrowser
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
             const step = event.key === "ArrowDown" ? 1 : -1;
-            if (list.contains(event.target)) index = Array.from(list.children).indexOf(event.target);
+            if (event.target === trigger) index = step > 0 ? -1 : 0;
+            else if (list.contains(event.target)) index = Array.from(list.children).indexOf(event.target);
             index = (index + step + list.children.length) % list.children.length;
             highlight(true);
             if (mode === "picker") list.children[index].focus();
