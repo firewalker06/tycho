@@ -210,8 +210,12 @@ class TnextAgentLedger
     NO_MATCH
   end
 
+  def agent_name(agent)
+    agent["name"] || agent["key"]
+  end
+
   def agent_match(agent)
-    return 0 if @query.empty? || includes_query?(agent["name"])
+    return 0 if @query.empty? || includes_query?(agent_name(agent))
 
     project_match(@project_by_key.fetch(agent["project_key"], {}))
   end
@@ -247,7 +251,7 @@ class TnextAgentLedger
   end
 
   def search_fields(project, agent = nil)
-    fields = [agent && agent["name"], project["name"], project["group"], project["key"]]
+    fields = [agent && agent_name(agent), project["name"], project["group"], project["key"]]
     order = agent && @search_order ? @search_order[agent["key"]] : 0
     %(data-search-fields="#{escape(fields.to_json)}" data-search-order="#{order}")
   end
@@ -316,7 +320,7 @@ class TnextAgentLedger
 
   def agent_row(agent, layout, tree = "", running = 0)
     project = @project_by_key.fetch(agent["project_key"])
-    name = agent["name"] || agent["key"]
+    name = agent_name(agent)
     unread = agent["unread"] ? '<span class="catalog-unread">Unread</span>' : ""
     status = agent["archived"] ? "Archived" : agent["last_result"].to_s
     check = if layout == :grid && !agent["archived"]

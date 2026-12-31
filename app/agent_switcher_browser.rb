@@ -153,6 +153,7 @@ module TnextAgentSwitcherBrowser
       let expanded = false;
       let owner = "";
       let selected = "";
+      let navigated = false;
       let origin;
       let flight;
       let timer;
@@ -203,10 +204,18 @@ module TnextAgentSwitcherBrowser
         } else {
           const matches = new Set();
           let group;
+          let first;
+          let bestRank = Infinity;
           for (const row of loaded.values()) {
             if (!Number(row.style.getPropertyValue("--switcher-depth"))) group = row;
             const fields = JSON.parse(row.dataset.searchFields);
-            if (fields.some(field => field?.toLowerCase().includes(query))) matches.add(group);
+            const rank = fields.findIndex(field => field?.toLowerCase().includes(query));
+            if (rank < 0) continue;
+            matches.add(group);
+            if (rank < bestRank || (rank === bestRank && Number(row.dataset.searchOrder) < Number(first.dataset.searchOrder))) {
+              first = row;
+              bestRank = rank;
+            }
           }
           const output = document.createElement("div");
           let visible = false;
@@ -220,7 +229,7 @@ module TnextAgentSwitcherBrowser
             }
           }
           list.innerHTML = rendered = output.innerHTML;
-          select(rows()[0]?.dataset.switcherAgent || "");
+          select(first?.querySelector("a").dataset.switcherAgent || "");
         }
         status.textContent = "Searching…";
         timer = setTimeout(load, 120);
@@ -257,6 +266,7 @@ module TnextAgentSwitcherBrowser
 
       function select(key, announce = false) {
         selected = key;
+        if (announce) navigated = true;
         for (const row of rows()) {
           if (row.dataset.switcherAgent === key) {
             row.setAttribute("aria-current", "true");
@@ -294,7 +304,8 @@ module TnextAgentSwitcherBrowser
         }
         const visible = rows();
         const current = visible.find(row => row.dataset.switcherAgent === selected);
-        select(current?.dataset.switcherAgent || reply.first_key || visible[0]?.dataset.switcherAgent || "");
+        if (!current) navigated = false;
+        select((navigated && selected) || reply.first_key || current?.dataset.switcherAgent || visible[0]?.dataset.switcherAgent || "");
       }
 
       function load() {
@@ -345,6 +356,7 @@ module TnextAgentSwitcherBrowser
         input.setAttribute("aria-label", owner ? "Search linked agents" : "Search agents");
         input.placeholder = input.getAttribute("aria-label");
         selected = "";
+        navigated = false;
         settledPath = "";
         list.innerHTML = rendered = "";
         live.textContent = "";
@@ -402,6 +414,7 @@ module TnextAgentSwitcherBrowser
       retry.addEventListener("click", () => { input.focus({ preventScroll: true }); void load(); });
       input.addEventListener("input", () => {
         selected = "";
+        navigated = false;
         clear.hidden = !input.value;
         localSearch();
       });

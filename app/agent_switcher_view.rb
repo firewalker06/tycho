@@ -14,6 +14,7 @@ class TnextAgentSwitcherView < TnextAgentLedger
     index_schedules(schedules)
     @params = params
     @ordered = sorted_agents(@agents)
+    @search_order = @ordered.map { |agent| agent["key"] }.each_with_index.to_h
     @agents_by_key = @ordered.to_h { |agent| [agent["key"], agent] }
     @children = {}
     @parents = {}
@@ -130,10 +131,6 @@ class TnextAgentSwitcherView < TnextAgentLedger
       rows << row(agent, depth, count, expanded)
     end
     rows
-  end
-
-  def agent_name(agent)
-    agent["name"] || agent["key"]
   end
 
   def render_rows(rows, owner)
