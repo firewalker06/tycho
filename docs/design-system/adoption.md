@@ -9,17 +9,17 @@ Chrome 159 on macOS. Each result covers the state shown in [PR 633](https://gith
 | [Foundations](guide.html#preview-foundations) | `/ui#agents` | Create | Pass. The canvas, raised surface and brand action remain distinct in both themes. |
 | [Actions](guide.html#preview-actions) | `/ui#agent/<key>` | Draft | Dark passes. Nord uses a dark fill for Send prompt instead of the guide’s teal brand fill [#635](https://github.com/firewalker06/tycho/issues/635). The pending upload disables submission. |
 | [Product status](guide.html#preview-status) | `/ui#agent/<key>` | Settings | Pass. Running uses the status icon and label in both themes. |
-| [Metadata badges](guide.html#preview-metadata-badges) | `/ui#agent/<key>` | Settings | Pass. Run details use neutral labels. The running status has a separate indicator. |
+| [Metadata badges](guide.html#preview-metadata-badges) | `/ui#settings` | Nord metadata | Pass for neutral styling. At 1440 × 900 and 390 × 844, the Prompt templates count in `/ui#settings` uses a neutral pill separate from the Ready status. The fill is slightly darker than the guide (#d4d8df versus #d8dee9). Conversation settings show labels, not badges. |
 | [Menu overlay](guide.html#preview-overlays) | `/ui#agents` | Menu | Pass. The menu stays inside the screen. Escape restores focus. |
 | [Confirmation flow](guide.html#preview-confirmation) | `/ui#project/<key>/edit` | Delete | Pass for project deletion. Cancel receives focus. Queue deletion still uses a browser prompt [#622](https://github.com/firewalker06/tycho/issues/622). |
 | [Detail header](guide.html#preview-detail-header) | `/ui#agents` | Create, Panels | Pass on the Agents header and long agent names. The phone shortens the title and keeps the actions visible. |
-| [Dropdown Toggle](guide.html#layout-choices) | `/ui#agents` | Sort | Pass. The sort menu marks the current choice and accepts a new selection. |
+| [Dropdown Toggle](guide.html#layout-choices) | `/ui#agents` | Sort | Pass. At 1440 × 1000 and 390 × 844, Enter opened Sort, Tab focused Projects ascending and Down Arrow selected Projects descending. Focus returned to Sort. A pointer click selected Projects ascending again. |
 | [Responsive Panels](guide.html#guide-panels) | `/ui#agent/<key>` | Panels | Pass. Summary opens beside Conversation on desktop and replaces it on the phone. |
 | [Attachments](guide.html#guide-attachment-count) | `/ui#agent/<key>` | Files | Pass. The count opens the collection. Saved rows show file details. The preview survives refresh [#621](https://github.com/firewalker06/tycho/issues/621). |
 | [Delegated Agents](guide.html#guide-conversation-delegation) | `/ui#agent/<key>` | Report | Pass. The parent displays the child report. |
 | [Agent Block](guide.html#guide-tree) | `/ui#agents` | Tree | Pass. The badge counts running descendants. The arrow expands and collapses the nested rows. |
 | [Create menu](guide.html#guide-create) | `/ui#agents` | Create | Pass. Arrow Down highlights New agent. Escape restores focus [#618](https://github.com/firewalker06/tycho/issues/618). |
-| [Review diff](guide.html#guide-review-diff) | `/ui#agent/<key>` | Diff | Pass. The full diff shows line numbers and the selected line. The fixture checked 301 lines and return navigation. |
+| [Review diff](guide.html#guide-review-diff) | `/ui#agent/<key>` | Diff | Pass. In Full diff, line 200 of large.txt includes a 240-character unbroken value. It stays on one line. At 1440 × 900 and 390 × 844 the diff scrolls horizontally without widening the page. See Long diff value in the PR for the start and end of the line. |
 | [Section navigation](guide.html#preview-section-navigation) | `/ui#agent/<key>` | Panels | Pass. The selected tab remains visible when the panel changes. The header fixture also checked keyboard navigation. |
 | [Searchable collection](guide.html#preview-searchable-collection) | `/ui#agents` | Grid | Pass. The grouped layout keeps the empty project and separate create actions. The project plus uses the guide size [#619](https://github.com/firewalker06/tycho/issues/619). |
 | [Conversation settings](guide.html#guide-settings) | `/ui#agent/<key>` | Settings | Pass. Long keys wrap. The copy control stays with its value. The grid switches to one column at 380 px. |
@@ -29,7 +29,7 @@ Chrome 159 on macOS. Each result covers the state shown in [PR 633](https://gith
 | [Queue](guide.html#preview-prompt-queue) | `/ui#agent/<key>` | Queue | Pass. Paused and selected rows show their state. The protected report stays open after reload and has no edit or delete action. |
 | [Inquiry](guide.html#preview-inquiry) | `/ui#agent/<key>` | Inquiry | Pass. Regions share one outline. Missing answers disable Send answer. Refresh retained the draft [#620](https://github.com/firewalker06/tycho/issues/620). |
 
-The app adds attachment previews and protects delegated reports. The Inquiry editor uses Required badges and separate panels around fields. The guide uses plain labels. The Create menu aligns to the right edge of the trigger near the screen edge.
+The app adds attachment previews and protects delegated reports. The Inquiry editor intentionally separates fields into panels and marks each Required or Optional. This keeps the answer requirement visible with its control and error. The guide uses plain labels. #620 covers only checkbox grouping. The Create menu aligns to the right edge of the trigger near the screen edge.
 
 The first pass used `7abed87c`. This pass includes the standalone saved file changes in `c60abe4c`. The queue confirmation remains open under #622. Agent archive now uses a named action in a dialog.
 
