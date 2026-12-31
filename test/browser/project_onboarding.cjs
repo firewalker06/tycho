@@ -190,6 +190,7 @@ async function checkBrowser(browser, vm, width, height) {
       await reopened.goto(vm.base + "/ui#project/" + expected.key);
       await reopened.getByRole("heading", { name: expected.name, exact: true }).first().waitFor();
       await reopened.goto(vm.base + "/ui#agents");
+      await reopened.locator('[data-catalog-tab="projects"]').click();
       await reopened.locator('a[href="#project/' + expected.key + '"]').filter({ hasText: expected.name, visible: true }).click();
       await reopened.waitForURL(url => url.hash === "#project/" + expected.key);
       await reopened.getByRole("heading", { name: expected.name, exact: true }).first().waitFor();

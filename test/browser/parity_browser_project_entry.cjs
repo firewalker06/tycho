@@ -24,7 +24,7 @@ async function check(browser, { base }, width, height) {
       }
     };
     const go = hash => page.goto(base + "/ui#" + hash);
-    const filter = page.getByRole("searchbox", { name: "Filter agents and projects" });
+    const filter = page.locator("#filter");
     const project = page.locator("a.catalog-project-link").filter({ hasText: "Atlas" });
     const neighbor = page.locator("a.catalog-project-link").filter({ hasText: "Fixture project 01" });
     const open = width < 400 ? item => item.tap() : item => item.click();
@@ -43,8 +43,7 @@ async function check(browser, { base }, width, height) {
     }
 
     await go("agents");
-    await open(page.locator(".project-sort summary"));
-    await open(page.getByRole("radio", { name: "Projects ascending", exact: false }));
+    await page.locator('[data-catalog-tab="projects"]').click();
     await page.locator(".project-sort[open]").waitFor({ state: "hidden" });
     await neighbor.waitFor();
     await filter.fill("Atlas");

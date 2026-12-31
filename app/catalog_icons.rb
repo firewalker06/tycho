@@ -8,6 +8,7 @@ module TnextCatalogIcons
   }.freeze
 
   PATHS = {
+    more: "M5 12h.01 M12 12h.01 M19 12h.01",
     folder: "M3 7V5a1 1 0 0 1 1-1h5l3 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z",
     project_create: "M12 3v18M3 12h18",
     plus: "M12 5v14 M5 12h14",

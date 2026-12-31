@@ -226,6 +226,7 @@ async function checkNavigation(browser, { base }, original, width, height) {
     }
 
     await page.goto(base + "/ui#agents");
+    if (!original) await page.locator('[data-catalog-tab="projects"]').click();
     const lastLink = page.getByText("Fixture project 17", { exact: true }).first();
     await lastLink.waitFor();
     if (narrow) {

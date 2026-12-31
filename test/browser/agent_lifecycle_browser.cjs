@@ -327,8 +327,7 @@ async function trial(browser, vm, width, height) {
       await caret.waitFor();
       const row = tree.getByRole("link", { name: child.name, exact: true });
       check(width, "delegated-catalog-child-collapsed", await row.isVisible(), false);
-      await page.locator(width === 390 ? ".project-sort summary" : "#agent-catalog-actions > summary").click();
-      await button("Select agents").click();
+
       const parentBox = page.getByRole("checkbox", { name: "Select " + edited.name, exact: true });
       const childBox = tree.getByRole("checkbox", { name: "Select " + child.name, exact: true });
       await parentBox.press("Space");
@@ -626,21 +625,19 @@ async function trial(browser, vm, width, height) {
     if (!original) {
       for (const agent of [bulkA, bulkB]) await page.getByRole("link", { name: agent.name, exact: true }).waitFor();
     }
-    const menu = page.locator(original ? (width === 390 ? ".agent-mobile-toolbar-trigger:visible" : ".agent-bulk-select-button:visible") : width === 390 ? ".project-sort summary" : "#agent-catalog-actions > summary");
-    await menu.click();
+    const menu = page.locator(original ? (width === 390 ? ".agent-mobile-toolbar-trigger:visible" : ".agent-bulk-select-button:visible") : "[data-agent-select]:visible");
+    if (original) await menu.click();
     if (original && width === 390) await page.locator("[data-toggle-bulk-archive]:visible").first().click();
     const openBulk = async () => {
-      await menu.click();
-      if (!original && width === 390) await button("Bulk agent actions").click();
+      if (original) await menu.click();
     };
     if (!original) {
-      await button("Select agents").click();
-      await openBulk();
-      await button("Select all visible agents").click();
+      await menu.first().check();
+      await button("Select all visible").click();
       check(width, "bulk-select-visible", await page.locator("[data-agent-select]:checked:visible").count(),
         await page.locator("[data-agent-select]:visible").count());
       await openBulk();
-      await button("Clear selection").click();
+      await button("Deselect all").click();
       check(width, "bulk-clear-selection", await page.locator("[data-agent-select]:checked:visible").count(), 0);
     }
     for (const agent of [bulkA, bulkB]) {
@@ -665,7 +662,7 @@ async function trial(browser, vm, width, height) {
     if (!original) {
       await page.keyboard.press("Escape");
       await confirm().waitFor({ state: "hidden" });
-      check(width, "bulk-archive-escape-restores-menu-focus", await menu.evaluate(el => el === document.activeElement));
+      check(width, "bulk-archive-escape-restores-menu-focus", await menu.first().evaluate(el => el === document.activeElement));
       await openBulk();
       await archiveSelection.click();
       await confirm().waitFor();
@@ -673,9 +670,6 @@ async function trial(browser, vm, width, height) {
       await confirm().click();
       await page.getByText(/Archived 1.*Lifecycle bulk B/).waitFor();
       check(width, "bulk-partial-keeps-failed-selection", await active(bulkB.key) && await archived(bulkA.key));
-      const archiveMenu = page.locator("#agent-catalog-actions > summary").filter({ visible: true });
-      if (await archiveMenu.count()) await archiveMenu.click();
-      else await page.locator(".project-sort summary").click();
       const showArchived = button("Archived agents").filter({ visible: true });
       if (await showArchived.count()) await showArchived.click();
       await page.getByRole("link", { name: bulkA.name, exact: true }).waitFor();
@@ -723,11 +717,10 @@ async function trial(browser, vm, width, height) {
       }
       await open("#agents");
       if (!await page.locator('[name="agent-catalog-state"][value="archived"]').isChecked()) {
-        await menu.click();
         await button("Archived agents").filter({ visible: true }).click();
       }
       await button("Load more archived agents").waitFor();
-      const archivedRows = page.locator(".catalog-agent a");
+      const archivedRows = page.locator(".catalog-agent > a");
       check(width, "archive-first-page-length", await archivedRows.count(), 25);
       await button("Load more archived agents").click();
       await until("second archive page", async () => await archivedRows.count() > 25);

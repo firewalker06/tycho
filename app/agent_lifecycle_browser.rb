@@ -87,8 +87,8 @@ module TnextAgentLifecycleBrowser
       const routePattern = /^#agent\/([^/]+)\/(edit|clone|archive)$/;
       const labels = { edit: "Edit agent", clone: "Clone agent", archive: "Archive agent" };
       const inputs = () => [...catalog.querySelectorAll("[data-agent-select]")];
-      const visibleInputs = () => inputs().filter(input => !input.disabled && input.getClientRects().length);
-      const bulkTrigger = () => menu.getClientRects().length ? menu.querySelector("summary") : catalog.querySelector(".project-sort summary");
+      const visibleInputs = () => inputs().filter(input => !input.disabled && !input.closest("details:not([open])") && input.getClientRects().length);
+      const bulkTrigger = () => visibleInputs()[0] || catalog.querySelector(".project-sort summary");
 
       function syncDisclosure(tree) {
         const toggle = tree.querySelector(":scope > summary");
@@ -103,21 +103,20 @@ module TnextAgentLifecycleBrowser
       function syncSelection() {
         catalog.querySelectorAll(".catalog-delegates[open]").forEach(syncDisclosure);
         for (const input of inputs()) {
-          input.hidden = !selecting;
           input.checked = selection.has(input.value);
         }
-        for (const control of menu.querySelectorAll("[data-lifecycle]")) {
-          control.hidden = (control.dataset.lifecycle === "select") === selecting;
-        }
-        const active = catalog.querySelector('[value="active"]').checked;
-        const selectable = active && catalog.hasAttribute("data-catalog-selectable");
-        menu.hidden = !selectable;
-        catalog.querySelector("[data-catalog-select-mobile]").hidden = !selectable || selecting;
-        catalog.querySelector("[data-catalog-bulk-mobile]").hidden = !selectable || !selecting;
+        menu.hidden = !selecting || !catalog.hasAttribute("data-catalog-selectable");
         menu.querySelector('[data-lifecycle="preview"]').disabled = selection.size === 0;
-        selectionLabel.hidden = !selecting || !active;
+        selectionLabel.hidden = !selecting;
         selectionLabel.textContent = selection.size + " selected";
       }
+
+      catalog.addEventListener("click", event => {
+        if (!event.target.closest('[data-catalog-tab="projects"]')) return;
+        selection.clear();
+        selecting = false;
+        syncSelection();
+      });
 
       catalog.addEventListener("change", event => {
         const input = event.target;
@@ -127,6 +126,7 @@ module TnextAgentLifecycleBrowser
           result.textContent = "";
           syncSelection();
         } else if (input.matches("[data-agent-select]")) {
+          selecting = true;
           if (input.checked) selection.add(input.value);
           else selection.delete(input.value);
           syncSelection();
@@ -136,13 +136,7 @@ module TnextAgentLifecycleBrowser
       menu.addEventListener("click", event => {
         const action = event.target.closest("button")?.dataset.lifecycle;
         if (!action) return;
-        menu.open = false;
-        if (action === "select") {
-          selecting = true;
-          result.textContent = "";
-          syncSelection();
-          visibleInputs()[0]?.focus();
-        } else if (action === "visible") {
+        if (action === "visible") {
           for (const input of visibleInputs()) selection.add(input.value);
           syncSelection();
         } else if (action === "end" || action === "clear") {

@@ -531,8 +531,7 @@ async function checkBrowser(browser, vm, width, height) {
     await page.getByLabel("Remote token", { exact: true }).fill(vm.token);
     await button("Save").click();
     if (!reference) {
-      await page.locator(".project-sort summary").click();
-      await page.getByRole("radio", { name: /Projects ascending/ }).check();
+      await page.locator('[data-catalog-tab="projects"]').click();
       await visible("Atlas").click();
     }
     await heading("Atlas").waitFor();

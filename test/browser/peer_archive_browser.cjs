@@ -59,9 +59,8 @@ async function checkPeerArchive({ page, base, api, peers, local, file, original,
   async function startSelection() {
     if (originalPhone) {
       await phoneAction(page.locator("[data-toggle-bulk-archive]:visible").first());
-    } else {
+    } else if (original) {
       await menu.click();
-      if (!original) await button("Select agents").click();
     }
   }
 
@@ -75,9 +74,7 @@ async function checkPeerArchive({ page, base, api, peers, local, file, original,
 
   async function openArchive() {
     if (originalPhone) return phoneAction(archiveAction);
-    if (phone && !original && !await archiveAction.isVisible()) {
-      await phoneAction(button("Bulk agent actions"));
-    }
+
     for (let attempt = 0; attempt < 3 && !await archiveAction.isVisible(); attempt++) await menu.click();
     await archiveAction.click();
   }
@@ -93,9 +90,8 @@ async function checkPeerArchive({ page, base, api, peers, local, file, original,
     assert.ok([...first.agents, ...second.agents].every(row => row.name.startsWith("North ")));
     report("original broker archive pages returned 25 and 2 North records");
   } else {
-    await menu.click();
     await button("Archived agents").filter({ visible: true }).click();
-    const archivedRows = page.locator("#catalog-results .catalog-agent a");
+    const archivedRows = page.locator("#catalog-results .catalog-agent > a");
     await button("Load more archived agents").waitFor();
     assert.equal(await archivedRows.count(), 25);
     await button("Load more archived agents").click();

@@ -58,7 +58,7 @@ async function exercise(browser, product, width, height) {
   const quick = original ? page.locator("dialog#quick-agent-dialog") : page.getByRole("dialog", { name: "New agent" });
   const quickPrompt = quick.locator("textarea[name=prompt]");
   const catalogCreate = original ? page.locator("#quick-agent-fab") : page.locator("#task-create > button");
-  const catalogFilter = page.getByRole("searchbox", { name: "Filter agents and projects" });
+  const catalogFilter = !original ? page.locator("#filter") : page.getByRole("searchbox", { name: "Filter agents and projects" });
   const count = async () => (await vm.json("/agents")).agents.length;
   const openOptions = async () => {
     const options = original ? form.locator(".agent-options > summary") : form.getByRole("button", { name: "Options", exact: true });

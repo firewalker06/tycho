@@ -224,30 +224,21 @@ async function checkConversationMenu(page, panel, search, activate) {
 }
 
 async function checkMobileBulkMenu(page, panel, search, activate) {
-  const trigger = page.getByLabel("Agent list actions", { exact: true });
-  const menu = page.locator("#agent-catalog-actions .lifecycle-menu");
-  const bulk = page.getByRole("button", { name: "Bulk agent actions", exact: true });
-  const select = page.getByRole("button", { name: "Select agents", exact: true }).filter({ visible: true });
+  const menu = page.locator("#agent-catalog-actions");
   const row = page.getByRole("checkbox", { name: "Select Coordinator", exact: true });
   for (const openWithPointer of [false, true]) {
-    const open = openWithPointer ? activate : control => control.press("Enter");
-    await open(trigger);
-    await open(select);
     if (openWithPointer) await activate(row);
     else await row.press("Space");
     assert(await row.isChecked());
-    await open(trigger);
-    await open(bulk);
-    await focused(menu.getByRole("button", { name: "Select all visible agents", exact: true }));
-    assert.equal(await page.locator("#agent-catalog-actions > summary").isVisible(), false);
-    await dismissOverMenu(page, panel, search, menu, trigger);
+    await menu.getByText("1 selected", { exact: true }).waitFor();
+    await page.keyboard.press("Meta+k");
+    await focused(search);
+    await page.keyboard.press("Escape");
+    await panel.waitFor({ state: "hidden" });
+    await focused(row);
     assert(await row.isChecked());
-    await page.getByText("1 selected", { exact: true }).waitFor();
-    await page.keyboard.press("Enter");
-    await bulk.waitFor();
-    await open(bulk);
-    await open(menu.getByRole("button", { name: "Cancel selection", exact: true }));
-    await row.waitFor({ state: "hidden" });
+    await menu.getByRole("button", { name: "Done" }).click();
+    assert(!await row.isChecked());
   }
 }
 

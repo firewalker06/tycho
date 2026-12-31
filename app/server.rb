@@ -365,7 +365,7 @@ module TnextHost
         schedule_rows = []
       end
       TnextNowView.new(catalog, schedule_rows).render
-    when "agents" then ledger.agents_view
+    when "agents" then query["tab"] == "projects" ? ledger.directory_view : ledger.agents_view
     when "project" then ledger.project_view(query["key"])
     else raise RequestError.new(400)
     end

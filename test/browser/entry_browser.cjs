@@ -193,28 +193,25 @@ async function proofCandidate(browser, origin, name) {
 
     await page.getByRole("link", { name: "Agents", exact: true }).click();
     await visibleText(page.locator("#connection-text"), "0 managed / 2 projects / 0 unread");
-    const rows = page.getByRole("list", { name: "Project list" }).getByRole("listitem");
+    await page.locator('[data-catalog-tab="projects"]').click();
+    const rows = page.locator(".catalog-project-link");
     await rows.first().waitFor();
     assert.deepEqual(await rows.allTextContents(), catalogNames);
-    const filter = page.getByRole("searchbox", { name: "Filter agents and projects" });
+    const filter = page.locator("#filter");
     assert.equal(await filter.inputValue(), "");
-    const active = page.getByRole("radio", { name: "Active", exact: true });
-    const archived = page.getByRole("radio", { name: "Archived", exact: true });
-    assert.equal(await active.isChecked(), true);
-    await archived.waitFor({ state: "visible" });
     const listGeometry = await settledGeometry(page, "#projects");
     observe(`candidate:${name}:project-list-clearance-css-px`, listGeometry.clearance, "ge", 0);
     observe(`candidate:${name}:project-list-horizontal-overflow-css-px`, listGeometry.overflow, "eq", 0);
     await capture(page, `candidate-${name}-projects`);
 
     await filter.fill("Fixtures");
-    await visibleText(page.locator("#results"), "1 project shown");
+    await visibleText(page.locator("#results"), "1 project match “Fixtures”");
     assert.deepEqual(await rows.allTextContents(), [catalogNames[0]]);
     await filter.fill("no matching project");
     await visibleText(page.locator("#no-matches strong"), "No matches");
     assert.equal(await rows.count(), 0);
     await filter.fill("");
-    await page.getByLabel("Sort agents", { exact: true }).click();
+    await page.locator(".project-sort summary").click();
     await page.getByRole("radio", { name: "Projects descending" }).check();
     await rows.first().filter({ hasText: catalogNames[1] }).waitFor();
     assert.deepEqual(await rows.allTextContents(), [...catalogNames].reverse());
@@ -222,16 +219,19 @@ async function proofCandidate(browser, origin, name) {
     response = nextResponse();
     await page.reload();
     assert.equal((await response).status(), 200);
+    await page.locator('[data-catalog-tab="projects"]').click();
     await rows.first().waitFor();
-    assert.deepEqual(await rows.allTextContents(), [...catalogNames].reverse());
+    assert.deepEqual(await rows.allTextContents(), catalogNames);
     assert.equal(await login.input.isVisible(), false);
 
-    await archived.check();
+    await page.locator('[data-catalog-tab="agents"]').click();
+    await page.locator('[data-catalog-state="archived"]').click();
     await visibleText(page.locator("#catalog-empty strong"), "No archived agents");
     assert.equal(await rows.count(), 0);
-    await active.check();
+    await page.locator('[data-catalog-state="active"]').click();
+    await page.locator('[data-catalog-tab="projects"]').click();
     await rows.first().waitFor();
-    assert.deepEqual(await rows.allTextContents(), [...catalogNames].reverse());
+    assert.deepEqual(await rows.allTextContents(), catalogNames);
 
     assert.deepEqual(requests, [401, 401, 401, 200, 200]);
     assert.deepEqual(errors, []);

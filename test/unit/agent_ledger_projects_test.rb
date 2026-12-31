@@ -14,11 +14,12 @@ def server(key, projects, agents = [], archived = [], status: "online")
     "projects" => projects, "agents" => agents, "archived_agents" => archived }
 end
 
-def check(label, servers, links, sort: "", query: "", owner: nil, archived: false, message: nil)
+def check(label, servers, links, sort: "", query: "", owner: nil, archived: false, message: nil, directory: false)
   catalog = TnextOwnedCatalog.new("servers" => servers)
-  result = TnextAgentLedger.new(catalog, sort, query, archived, nil, owner).agents_view
+  ledger = TnextAgentLedger.new(catalog, sort, query, archived, nil, owner)
+  result = directory ? ledger.directory_view : ledger.agents_view
   html = result.fetch("html")
-  primary_links = html.scan(%r{<a (?:class="catalog-project-link" )?href="(#(?:agent|project)/[^"]+)"}).flatten
+  primary_links = html.scan(%r{<a (?:class="catalog-project-link" )?href="(#(?:agent|project)/[^"]+)" aria-label=}).flatten
   first = links.first
   if primary_links != links || result["first_href"] != first || (message && !html.include?(message))
     raise "#{label}: expected #{links.inspect} with first #{first.inspect}, got #{primary_links.inspect} with first #{result['first_href'].inspect}; missing message #{message.inspect}"
@@ -30,11 +31,11 @@ atlas = project("atlas-work", "Atlas Research", "Field Notes")
 zeta = project("zeta", "Zeta Notes")
 local = server("local", [zeta, atlas])
 peer = server("east", [atlas])
-check("default empty agent list", [local], %w[#project/atlas-work #project/zeta])
-check("explicit ascending", [local], %w[#project/atlas-work #project/zeta], sort: "project_asc")
-check("explicit descending", [local], %w[#project/zeta #project/atlas-work], sort: "project_desc")
-check("same name and scoped key", [local, peer], %w[#project/atlas-work #project/east%2Fatlas-work], query: " Atlas ")
-check("filtered to the peer", [local, peer], %w[#project/east%2Fatlas-work], owner: "east", query: "atlas")
+check("default empty agent list", [local], [], message: "No agents")
+check("explicit ascending", [local], %w[#project/atlas-work #project/zeta], sort: "project_asc", directory: true)
+check("explicit descending", [local], %w[#project/zeta #project/atlas-work], sort: "project_desc", directory: true)
+check("same name and scoped key", [local, peer], %w[#project/atlas-work #project/east%2Fatlas-work], query: " Atlas ", directory: true)
+check("filtered to the peer", [local, peer], %w[#project/east%2Fatlas-work], owner: "east", query: "atlas", directory: true)
 
 older = { "key" => "older", "name" => "Earlier note", "project_key" => "zeta", "created_at" => "2026-01-01T00:00:00Z" }
 newer = older.merge("key" => "newer", "name" => "Atlas note", "created_at" => "2026-01-02T00:00:00Z")
@@ -63,17 +64,17 @@ populated = server("local", [atlas, zeta], [older, newer], [retained])
   check("status color for #{label}", [server("local", [zeta], [entry])], ["#agent/older"],
         message: %(data-tone="#{tone}" role="img" aria-label="#{label}"))
 end
-check("flat populated order includes empty projects", [populated], %w[#agent/newer #agent/older #project/atlas-work])
-check("matching agent precedes empty project", [populated], %w[#agent/newer #project/atlas-work], query: "atlas")
-check("empty project group match", [populated], %w[#project/atlas-work], query: "FIELD NOTES")
-check("empty project key match", [populated], %w[#project/atlas-work], query: "atlas-work")
+check("agents omit empty projects", [populated], %w[#agent/newer #agent/older])
+check("agent search omits empty projects", [populated], %w[#agent/newer], query: "atlas")
+check("empty project group match", [populated], %w[#project/atlas-work], query: "FIELD NOTES", directory: true)
+check("empty project key match", [populated], %w[#project/atlas-work], query: "atlas-work", directory: true)
 check("unrelated projects excluded", [populated], %w[#agent/older], query: "Earlier")
 check("no matches", [populated], [], query: "missing", message: "No matches")
 check("archived results", [populated], %w[#agent/retained], archived: true)
 check("archive search excludes active projects", [populated], [], archived: true, query: "atlas", message: "No matches")
-check("preferred project match precedes agent", [
+check("agent matches project group", [
   server("local", [project("empty", "Atlas", "Unused"), project("zeta", "Zeta Notes", "Atlas")], [older])
-], %w[#project/empty #agent/older], query: "atlas")
+], %w[#agent/older], query: "atlas")
 check("onboarding", [server("local", [])], [], message: "No projects configured")
 check("unavailable server", [local, server("east", [], status: "offline")], [], owner: "east",
       message: "Server data unavailable")
