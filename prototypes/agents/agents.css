@@ -1,0 +1,70 @@
+:root {
+  color-scheme: dark;
+  --canvas: #282a36;
+  --sunken: #1f2029;
+  --border: #44475a;
+  --brand: #bd93f9;
+  --muted: #bdc2db;
+  font: 16px system-ui;
+  background: var(--canvas);
+  color: #f8f8f2;
+}
+body { margin: auto; max-width: 1080px; padding: 16px 14px 100px }
+h1 { font-size: 26px; margin: 8px 0 18px }
+header, section, article, footer, form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+main button, input, select, summary {
+  font: inherit;
+  color: inherit;
+  min-height: 44px;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--sunken);
+  padding: 8px 12px;
+}
+button, summary, select { cursor: pointer }
+main button:hover, summary:hover { border-color: var(--brand) }
+:focus-visible { outline: 2px solid #8be9fd; outline-offset: 2px }
+button[aria-pressed=true], .primary { background: var(--brand); color: var(--canvas) }
+input { flex: 1; min-width: 170px }
+section { margin: 12px 0 }
+article {
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: nowrap;
+}
+article > div { flex: 1; overflow-wrap: anywhere }
+small { display: block; color: var(--muted); margin-top: 4px }
+strong { font-size: 14px; color: #8be9fd }
+article button { min-width: 44px }
+article button:first-child { border-radius: 50% }
+footer {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--sunken);
+  padding: 10px;
+  border-radius: 12px;
+}
+dialog { background: var(--canvas); border: 1px solid var(--border); border-radius: 14px; max-width: 85vw }
+dialog::backdrop { background: #0009 }
+dialog button { margin: 4px }
+summary { flex: 1; font-weight: 600 }
+details { margin: 12px 0 }
+aside { max-height: 65vh; overflow: auto; background: var(--sunken); padding: 10px; border-radius: 12px }
+aside article { padding: 4px }
+aside article button:first-child { border-radius: 8px; flex: 1; text-align: left }
+.split { display: grid; grid-template-columns: 260px 1fr; gap: 24px }
+.phone { display: none }
+@media (max-width: 740px) {
+  .split { display: block }
+  .phone { display: inline-block }
+  aside { display: none }
+  header input { flex-basis: 100% }
+  footer { font-size: 14px }
+}
