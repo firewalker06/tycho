@@ -7,7 +7,7 @@ Chrome 159 on macOS. Each result covers the state shown in [PR 633](https://gith
 | Guide | Route | Evidence | Result |
 | --- | --- | --- | --- |
 | [Foundations](guide.html#preview-foundations) | `/ui#agents` | Create | Pass. The canvas, raised surface and brand action remain distinct in both themes. |
-| [Actions](guide.html#preview-actions) | `/ui#agent/<key>` | Draft | Pass. Send prompt uses the brand action. The pending upload disables submission. |
+| [Actions](guide.html#preview-actions) | `/ui#agent/<key>` | Draft | Dark passes. Nord uses a dark fill for Send prompt instead of the guide’s teal brand fill [#635](https://github.com/firewalker06/tycho/issues/635). The pending upload disables submission. |
 | [Product status](guide.html#preview-status) | `/ui#agent/<key>` | Settings | Pass. Running uses the status icon and label in both themes. |
 | [Metadata badges](guide.html#preview-metadata-badges) | `/ui#agent/<key>` | Settings | Pass. Run details use neutral labels. The running status has a separate indicator. |
 | [Menu overlay](guide.html#preview-overlays) | `/ui#agents` | Menu | Pass. The menu stays inside the screen. Escape restores focus. |
@@ -25,10 +25,18 @@ Chrome 159 on macOS. Each result covers the state shown in [PR 633](https://gith
 | [Conversation settings](guide.html#guide-settings) | `/ui#agent/<key>` | Settings | Pass. Long keys wrap. The copy control stays with its value. The grid switches to one column at 380 px. |
 | [Fields](guide.html#preview-fields) | `/ui#project/<key>/edit` | Fields | Pass. The empty field has a label. The error appears beside the field and submission disables the action. |
 | [Information States](guide.html#preview-feedback) | `/ui#project/<key>/edit` | Fields | Pass. The form shows validation and submission messages. The empty Conversation shows a quiet end state. |
-| [Conversation form](guide.html#preview-conversation-form) | `/ui#agent/<key>` | Draft | Pass. Empty, rejected and pending drafts keep the editor available. Refresh retained the draft. |
+| [Conversation form](guide.html#preview-conversation-form) | `/ui#agent/<key>` | Draft | See [#635](https://github.com/firewalker06/tycho/issues/635) for the Nord fill. Empty, rejected and pending drafts keep the editor available. Refresh retained the draft. |
 | [Queue](guide.html#preview-prompt-queue) | `/ui#agent/<key>` | Queue | Pass. Paused and selected rows show their state. The protected report stays open after reload and has no edit or delete action. |
 | [Inquiry](guide.html#preview-inquiry) | `/ui#agent/<key>` | Inquiry | Pass. Regions share one outline. Missing answers disable Send answer. Refresh retained the draft [#620](https://github.com/firewalker06/tycho/issues/620). |
 
 The app adds attachment previews and protects delegated reports. The Inquiry editor uses Required badges and separate panels around fields. The guide uses plain labels. The Create menu aligns to the right edge of the trigger near the screen edge.
 
 The first pass used `7abed87c`. This pass includes the standalone saved file changes in `c60abe4c`. The queue confirmation remains open under #622. Agent archive now uses a named action in a dialog.
+
+## Light (Nord) comparison
+
+The guide and application use the same revision above. The PR shows the guide samples beside the application evidence at desktop and phone widths.
+
+- At 1100 and 320 px, the canvas, raised surfaces, teal Create button and focus outline match. The menu opens toward the available space.
+- At 1280 and 375 px, the running icon and label remain distinct from neutral metadata. The settings grid keeps copy controls beside values and stacks the fields on the phone.
+- At 1440 and 390 px, the field labels, validation text and busy feedback remain visible. The composer retains the draft and tools. The enabled Send prompt fill is #2e3440 at both widths. The guide brand token is #88c0d0. See [#635](https://github.com/firewalker06/tycho/issues/635).
