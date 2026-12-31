@@ -32,6 +32,8 @@ class QueueCliFixture
 
         verify_claim_and_complete
         verify_selection
+        verify_recovery("block", "blocked")
+        verify_recovery("ask", "awaiting-input")
         verify_discard
         verify_minimal_requests
       end
@@ -335,6 +337,41 @@ class QueueCliFixture
   def check_output_guidance(input, minimal:)
     assert(input.include?("agent_title_suggestion"), input)
     assert(input.include?("Keep the reply brief.") == minimal, input)
+  end
+
+  def verify_recovery(trigger, status)
+    new_agent
+    first = enqueue("[#{trigger}-operator]")
+    later = enqueue("Hold fixture")
+    keep = enqueue("Keep queued")
+    ids = [first, later, keep]
+    select("process", [first], ids)
+    @host.wait_for(status) { request(@agent).dig("agent", "status") == status }
+    batch = snapshot.dig("queue_work", "batch_id")
+    options = ["--continue-batch", batch]
+    if trigger == "ask"
+      inquiry = request(@agent).dig("agent", "latest_inquiry", "id")
+      options += ["--continue-inquiry", inquiry]
+    end
+    assert(select("process", [later], ids, status: 1)["error"].include?("HTTP 409"))
+    stale = options.dup
+    stale[-1] = SecureRandom.uuid
+    assert(select("process", [later], ids, *stale, status: 1)["error"].include?("HTTP 409"))
+    result = select("process", [later], ids, *options)
+    equal([first, later], result["processed_entry_ids"])
+    @host.wait_for("active recovery") do
+      JSON.parse((@workspace / "schedule-prompts.jsonl").read.lines.last).include?(later)
+    end
+    assert(select("process", [keep], ids, *options, status: 1)["error"].include?("HTTP 409"))
+    prompt = JSON.parse((@workspace / "schedule-prompts.jsonl").read.lines.last)
+    assert(prompt.include?("Which fixture option?")) if trigger == "ask"
+    assert(prompt.index(first) < prompt.index(later))
+    (@workspace / "release-all").write("")
+    @host.wait_for("recovery") { request(@agent).dig("agent", "status") == "succeeded" }
+    equal([keep], visible_ids)
+    equal(true, select("process", [later], ids, *options)["replayed"])
+    equal(2, request(@agent).dig("agent", "run_count"))
+    (@workspace / "release-all").delete
   end
 
   def verify_discard
