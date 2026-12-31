@@ -236,7 +236,7 @@ module TnextCatalogViews
     #catalog .catalog-project-link:hover { text-decoration: underline; }
     #catalog .catalog-project-create { display: grid; place-items: center; width: 44px; flex: none; min-height: 44px;
       border-radius: 8px; color: var(--accent); }
-    #catalog .catalog-project-create .icon { width: 16px; height: 16px; }
+    #catalog .catalog-project-create .icon { width: 20px; height: 20px; }
     #catalog .catalog-project-create:hover { background: var(--selected); }
     #catalog .catalog-project > .catalog-agent-list { margin: 0; grid-template-columns: minmax(0, 1fr); gap: 0; }
     #catalog .catalog-project .catalog-agent { border: 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent; }
