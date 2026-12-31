@@ -183,7 +183,9 @@ dd { margin: 0; font-weight: 700; }
 .current .cards { margin-bottom: 12px; }
 .compact { margin: 8px 0; padding: 4px 8px; display: flex; font-size: 13px; border-radius: 8px; }
 .compact::before { content: none; }
+.compact { flex-wrap: wrap; }
 .compact div { flex: 1; }
+.compact:has([data-update="latest"]):has([data-update="finish"]) div { flex-basis: 100%; }
 .compact strong { margin: 0; color: #ffb86c; }
 .compact button { padding: 0 6px; color: var(--accent); }
 .totals { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 12px; }
@@ -260,7 +262,8 @@ function render(variant) {
       <div role="status"><strong>${run < latest ? "Newer summary available" : "Summary may be outdated"}</strong>
         ${baseline ? (run < latest ? "The conversation continued after this summary." : "A newer run is in progress.") : ""}
       </div>
-      <button data-update="${run < latest ? "latest" : "finish"}">${run < latest ? "View latest summary" : "Update summary"}</button>
+      ${run < latest ? '<button data-update="latest">View latest summary</button>' : ""}
+      ${active ? '<button data-update="finish">Update summary</button>' : ""}
     </div>` : "";
   const metrics = [
     ["Total Runs", 3], ["Est. total cost", "$0.42"], ["Attachments", 2]
