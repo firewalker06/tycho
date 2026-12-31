@@ -97,6 +97,7 @@ module TnextShellSurfaces
       }, true);
 
       document.addEventListener("pointerdown", event => {
+        if (event.target.closest("dialog:modal")) return;
         if (!openDisclosure?.contains(event.target)) closeFlyout(openDisclosure);
       }, true);
 

@@ -1004,6 +1004,18 @@ async function probeContext(context, origin, workspace, token, api) {
   });
   const confirmation = page.getByRole("dialog", { name: "Archive this agent?" });
   const cancel = confirmation.getByRole("button", { name: "Cancel" });
+  for (const reload of [false, true]) {
+    if (reload) {
+      await page.reload();
+      await openMore();
+    }
+    await action("Archive").click();
+    await cancel.click();
+    await confirmation.waitFor({ state: "hidden" });
+    assert(await action("Archive").isVisible());
+    assert(await action("Archive").evaluate(button => button === document.activeElement));
+    assert.equal(archiveRequests, 0);
+  }
   await action("Archive").click();
   await cancel.waitFor({ timeout: 3000 });
   assert(await cancel.evaluate(button => button === document.activeElement));
