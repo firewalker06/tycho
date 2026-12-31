@@ -333,8 +333,6 @@ module TnextAgentDelegation
   end
 
   def child_report(child, report)
-    # Older callbacks only saved a display label for blocked files. Recover
-    # the original reference from the owning run, never from a later run.
     if report["run_id"]
       run = all_runs(child).find { |entry| entry["current_run_id"] == report["run_id"] }
       details = run && (run["result_details"] || run)

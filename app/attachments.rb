@@ -112,8 +112,6 @@ class TnextAttachments
     end
   end
 
-  # Keep the original reference in private history so a missing source can
-  # return. Bind the result to the target observed before publishing the run.
   def register_files(record, details)
     workspace = record["workspace"].to_s
     checks = {}
@@ -127,8 +125,6 @@ class TnextAttachments
     failures
   end
 
-  # Match the registered path and resolved target across both attachment lists.
-  # A correction may omit unavailable files or change the order of the rest.
   def working_file_references(record, details)
     references = []
     each_result_file(details) do |item, _field|
@@ -180,7 +176,6 @@ class TnextAttachments
     id, removed = registration(id, finished_at)
     if type == "file"
       checked = check_file(target, workspace, expected)
-      # Honor existing removals before assigning a target-specific URL to a link.
       digest = checked["target_digest"]
       if !removed && digest != Digest::SHA256.hexdigest(target)
         id = Digest::SHA256.hexdigest(JSON.generate([id, digest]))[0, 32]
@@ -346,8 +341,6 @@ class TnextAttachments
 
   private
 
-  # Old results have no recorded target. Bind each publication once, before
-  # deriving its link ID, so a retarget cannot bypass a previous removal.
   def recovered_target(id, finished_at, path)
     key = Digest::SHA256.hexdigest(JSON.generate([id, finished_at]))
     saved = @state.read("attachment-target", key)
@@ -378,8 +371,6 @@ class TnextAttachments
     { "target_digest" => digest, "file_error" => file_error(error, path) }
   end
 
-  # Bind the existing directory, including links such as /tmp on macOS.
-  # A missing file may return at its own name but cannot point elsewhere.
   def unresolved_target(path)
     File.join(File.realpath(File.dirname(path)), File.basename(path))
   rescue SystemCallError
@@ -523,7 +514,6 @@ class TnextAttachments
     reference(record, item, finished_at) || item.slice("type", "title", "path", "url", "description", "mime_type")
   end
 
-  # Keep the original indexes, including nullable entries, for correction feedback.
   def each_result_file(details)
     Array(details["attachments"]).each_with_index do |item, index|
       yield item, "$.attachments[#{index}].path" if item.is_a?(Hash) && item["type"] == "file"

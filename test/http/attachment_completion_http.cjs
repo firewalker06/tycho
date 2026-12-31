@@ -73,7 +73,6 @@ async function checkFileCorrection(vm) {
       const notices = archived.conversation.filter(row => row.kind === "validation_retry");
       assert.deepEqual(notices.map(row => row.metadata.will_retry), [...Array(attempts).fill(true), false]);
     }
-    // These corrections all exit normally. Only the last can replace the original.
     for (const mode of ["report failure, empty result", "report failure", "drop notes", "drop inline",
       "replace notes", "omit missing"]) {
       vm.write("corrections.jsonl", "");
@@ -119,7 +118,6 @@ async function checkRecoveredFiles(vm) {
   vm.write("../outside/second.txt", "Second file");
   retarget("first.txt");
   const file = { type: "file", title: "Recovered", path: link };
-  // Results saved before target validation have no digest in either location.
   record.result_details = {
     attachments: [file],
     summary_sections: [{ type: "attachment", attachment: file }],

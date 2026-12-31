@@ -159,8 +159,6 @@ class TnextWorkspaceFiles
     size
   end
 
-  # Only the same document resolved under workspace rules can include
-  # neighboring assets. A workspace link alone does not grant access.
   def attachment_target?(path, digest)
     file = resolve(clean_path(path, true), false)
     Digest::SHA256.hexdigest(file) == digest
@@ -511,8 +509,6 @@ class TnextWorkspaceFiles
   end
 end
 
-# Only for explicit result files. Workspace routes and implicit preview assets
-# keep the normal workspace resolver. read_file calls resolve again at open.
 class TnextResultFile < TnextWorkspaceFiles
   attr_reader :target_digest
 
@@ -541,8 +537,6 @@ class TnextResultFile < TnextWorkspaceFiles
     if !workspace.empty? && path.start_with?(prefix)
       allowed = visible_path?(path.delete_prefix(prefix))
     else
-      # System temp directories can contain generated files. Continue to
-      # exclude private names in every component, including symlink targets.
       allowed = path.split("/").all? do |part|
         name = part.downcase
         !%w[.git .hg .svn].include?(name) && (EXAMPLES.include?(name) || !private_name?(name))

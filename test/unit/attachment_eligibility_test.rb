@@ -144,7 +144,6 @@ Dir.mktmpdir("attachment-registration") do |root|
   abort "Did not check both sources at creation" unless items.first["size_bytes"] == 6 && embedded["size_bytes"] == 6
   next if File::ALT_SEPARATOR
 
-  # A temporary folder may be a link, as with /tmp on macOS.
   File.symlink(workspace, File.join(root, "alias"))
   restored = file.call(File.join(root, "alias", "restored.txt"))
   errors = catalog.register_files(record, { "attachments" => [nil, restored] })

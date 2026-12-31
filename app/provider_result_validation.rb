@@ -215,8 +215,6 @@ module TnextProviderResultValidation
     (working - @attachments.working_file_references(record, corrected)).empty?
   end
 
-  # These errors also appear in Conversation. Identify fields without copying
-  # private paths, file contents or operating system messages into the notice.
   def attachment_feedback(reason)
     case reason
     when "missing" then "File not found. Create the file or correct its path on this host."

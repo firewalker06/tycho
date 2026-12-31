@@ -1310,7 +1310,6 @@ class TnextAgentRuns
         acknowledge_queue_reports(record, events)
         save_retry_usage(record, events)
         record["retry_transcript"] = Array(record["retry_transcript"]) + attempt_transcript(record, events)
-        # Keep a schema-valid result private until correction succeeds or ends.
         record["attachment_fallback"] ||= validation if attachment_errors?(errors)
         add_validation_notice(record, errors, limit, true)
         record["run_attempt"] = attempt + 1
@@ -1746,7 +1745,6 @@ class TnextAgentRuns
       offset = @logs.offset(path)
     end
     sources = @state.revisions(projects ? %w[agent removed-attachment] : %w[removed-attachment])
-    # Rebuild cached pages that still have display-only external file labels.
     version = Digest::SHA256.hexdigest(JSON.generate([5, record["revision"], projects, sources, offset]))
     page = read_conversation_page(record, query, version)
     return page if page
