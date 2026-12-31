@@ -34,9 +34,15 @@ module TnextInquiryBrowser
     .inquiry-field-error, .inquiry-help, #inquiry-validation { margin: 0; font-size: .83em; }
     .inquiry-help, #inquiry-validation { color: var(--muted); }
     #inquiry-validation:empty { display: none; }
-    .inquiry-choices { display: grid; gap: 5px; }
-    .inquiry-choices label { min-height: 42px; display: flex; align-items: center; gap: 8px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 7px; }
-    .inquiry-choices input { flex: none; width: 18px; height: 18px; }
+    .inquiry-choices {
+      display: flex; flex-wrap: wrap; gap: 0 8px; padding: 2px 4px;
+      border: 1px solid var(--border); border-radius: 8px; background: var(--bg);
+    }
+    .inquiry-choices label {
+      display: flex; align-items: center; gap: 8px; min-height: 44px;
+      min-width: 0; max-width: 100%; padding-inline: 10px; overflow-wrap: anywhere; cursor: pointer;
+    }
+    .inquiry-choices input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
     .inquiry-footer { border-top: 1px solid var(--border); padding-top: 7px; }
     .inquiry-actions { min-height: 42px; justify-content: space-between; flex-wrap: wrap; }
     .inquiry-icon { min-width: 44px; min-height: 44px; padding: 3px; background: transparent; border: 0; color: var(--ink); cursor: pointer; }
