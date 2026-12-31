@@ -161,9 +161,12 @@ class TnextAttachments
 
     key = record["key"]
     id = Digest::SHA256.hexdigest(JSON.generate([key, type, target]))[0, 32]
+    if type == "file"
+      expected = item["target_digest"] || recovered_target(id, finished_at, target)
+    end
     id, removed = registration(id, finished_at)
     if type == "file"
-      checked = check_file(target, workspace, item["target_digest"])
+      checked = check_file(target, workspace, expected)
       # Honor existing removals before assigning a target-specific URL to a link.
       digest = checked["target_digest"]
       if !removed && digest != Digest::SHA256.hexdigest(target)
@@ -219,7 +222,7 @@ class TnextAttachments
 
     result = item.merge("content" => text.scrub, "size_bytes" => size, "content_truncated" => size > limit)
     if item["format"] == "html" && size <= limit
-      result["preview_assets"] = html_assets(result["content"], item["path"], workspace)
+      result["preview_assets"] = html_assets(result["content"], item, workspace)
     end
     result
   rescue Errno::ENOENT, Errno::ENOTDIR
@@ -330,6 +333,27 @@ class TnextAttachments
 
   private
 
+  # Old results have no recorded target. Bind each publication once, before
+  # deriving its link ID, so a retarget cannot bypass a previous removal.
+  def recovered_target(id, finished_at, path)
+    key = Digest::SHA256.hexdigest(JSON.generate([id, finished_at]))
+    saved = @state.read("attachment-target", key)
+    return saved if saved
+
+    target = begin
+      File.realpath(path)
+    rescue SystemCallError
+      path
+    end
+    transaction = @state.begin_write
+    saved = @state.read("attachment-target", key)
+    saved ||= @state.write("attachment-target", key, Digest::SHA256.hexdigest(target))
+    @state.commit_write(transaction)
+    saved
+  ensure
+    @state.finish_write(transaction)
+  end
+
   def check_file(path, workspace, expected)
     files = TnextResultFile.new(path, workspace, expected)
     limit = workspace_file(path)["format"] == "html" ? HTML_LIMIT : PREVIEW_LIMIT
@@ -439,10 +463,14 @@ class TnextAttachments
     [id, !marker.nil?]
   end
 
-  def html_assets(text, document, workspace)
-    return {} unless relative_path(document, workspace)
+  def html_assets(text, item, workspace)
+    document = item["path"]
+    relative = relative_path(document, workspace)
+    return {} unless relative && item["target_digest"]
 
     files = TnextWorkspaceFiles.new(workspace)
+    return {} unless files.attachment_target?(relative, item["target_digest"])
+
     remaining = HTML_ASSET_LIMIT
     assets = {}
     text.scan(HTML_ASSET_PATTERN).map(&:last).uniq.each do |ref|

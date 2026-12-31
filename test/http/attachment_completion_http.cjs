@@ -4,9 +4,83 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const { createHash, randomUUID } = require("node:crypto");
 const path = require("node:path");
+const { readAgent, writeAgent } = require("../support/local_state.cjs");
 const { fixture, png } = require("../support/attachment_fixture.cjs");
 const [target, source] = process.argv.slice(2);
 assert(["--reference", "--ruby", "--binary"].includes(target) && source);
+
+async function checkRecoveredFiles(vm) {
+  const key = await vm.create("Old result");
+  await vm.completed(key);
+  await vm.stop();
+  const saved = path.join(vm.root, "state", "agent-runs", key + ".json");
+  const record = JSON.parse(readAgent(saved));
+  const link = path.join(vm.root, "outside/legacy.txt");
+  const retarget = name => {
+    fs.rmSync(link, { force: true });
+    fs.symlinkSync(path.join(vm.root, "outside", name), link);
+  };
+  vm.write("../outside/first.txt", "First file");
+  vm.write("../outside/second.txt", "Second file");
+  retarget("first.txt");
+  const file = { type: "file", title: "Recovered", path: link };
+  // Results saved before target validation have no digest in either location.
+  record.result_details = {
+    attachments: [file],
+    summary_sections: [{ type: "attachment", attachment: file }],
+  };
+  writeAgent(saved, JSON.stringify(record));
+  await vm.start();
+  const agent = "/agents/" + key;
+  const summary = "/ui/fragments/agents/" + key + "?summary=" + record.current_run_id;
+  const entries = async () => (await vm.json(agent)).agent.attachments;
+  const [first] = await entries();
+  assert.equal(await (await vm.request(first.blob_path)).text(), "First file");
+  assert((await (await vm.request(summary)).text()).includes(first.id));
+
+  retarget("second.txt");
+  await vm.stop();
+  await vm.start();
+  assert.equal((await vm.request(first.blob_path)).status, 404);
+  const changed = await entries();
+  assert.equal(changed.length, 1);
+  assert.equal(changed[0].file_error, "changed");
+  assert(!changed[0].blob_path);
+  const html = await (await vm.request(summary)).text();
+  assert(html.includes("Recovered (unavailable)") && !html.includes("Download Recovered"));
+
+  retarget("first.txt");
+  assert.equal((await entries())[0].id, first.id);
+  await vm.json("/attachments/" + first.id, 200, { method: "DELETE" });
+  retarget("second.txt");
+  await vm.stop();
+  await vm.start();
+  assert.deepEqual(await entries(), []);
+  assert.equal((await vm.request(first.blob_path)).status, 404);
+  assert(!(await (await vm.request(summary)).text()).includes("Download Recovered"));
+}
+
+async function checkLinkedHTML(vm) {
+  const card = path.join(vm.workspace, "card.html");
+  const original = fs.readFileSync(card);
+  fs.unlinkSync(card);
+  vm.write("../outside/page.html", '<h1>External page</h1><script src="report.js"></script>');
+  fs.symlinkSync("../outside/page.html", card);
+  try {
+    const key = await vm.create("Linked HTML");
+    const agent = await vm.completed(key);
+    const item = agent.attachments.find(file => file.title === "HTML card");
+    const detail = (await vm.json("/attachments/" + item.id)).attachment;
+    assert(detail.content.includes("External page"));
+    assert.deepEqual(detail.preview_assets, {});
+    const preview = await (await vm.request("/ui/fragments/attachments/" + item.id)).text();
+    assert(preview.includes("External page") && !preview.includes("data:application/javascript;base64,"));
+  } finally {
+    fs.unlinkSync(card);
+    fs.writeFileSync(card, original);
+  }
+}
+
 (async () => {
   const original = target === "--reference";
   const vm = await fixture(target, path.resolve(source), { requestTimeout: 45000 });
@@ -151,6 +225,8 @@ assert(["--reference", "--ruby", "--binary"].includes(target) && source);
         await vm.start();
         assert.equal((await vm.request(blob)).status, 404);
         assert.equal((await vm.json("/agents/" + linkKey)).agent.attachments[1].file_error, "changed");
+        await checkRecoveredFiles(vm);
+        await checkLinkedHTML(vm);
       }
     }
     const key = await vm.create();

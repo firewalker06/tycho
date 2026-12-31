@@ -159,6 +159,15 @@ class TnextWorkspaceFiles
     size
   end
 
+  # Only the same document resolved under workspace rules can include
+  # neighboring assets. A workspace link alone does not grant access.
+  def attachment_target?(path, digest)
+    file = resolve(clean_path(path, true), false)
+    Digest::SHA256.hexdigest(file) == digest
+  rescue Error, SystemCallError
+    false
+  end
+
   def attachment_size(path)
     relative = clean_path(path, true)
     _, observed = read_file(relative, resolve(relative, false), 0, true)
