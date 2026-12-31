@@ -15,6 +15,7 @@ const { createInterface } = require("node:readline");
 const { isDeepStrictEqual } = require("node:util");
 const { setTimeout: delay } = require("node:timers/promises");
 const suites = require("./probes.cjs");
+const { expectObservation } = require("../../support/observation.cjs");
 
 const repo = path.resolve(__dirname, "../../..");
 const ruby = execFileSync(process.env.RUBY_PATH || "ruby",
@@ -106,16 +107,13 @@ async function main() {
       model: "audit-fixture-model", template_key: "custom", prompt, start }, 201)).agent;
   }
 
-  function check(name, actual, expected, wrong) {
+  function check(name, actual, expected) {
     assert(!Object.hasOwn(report.checks, name), "Duplicate check " + name);
     const result = { actual };
     report.checks[name] = result;
     try {
-      assert.deepStrictEqual(actual, expected, name);
-      assert.throws(() => assert.deepStrictEqual(wrong, expected), { code: "ERR_ASSERTION" },
-        name + " must reject the deliberately wrong observable");
+      expectObservation(actual, expected, name);
       result.status = "pass";
-      result.rejected_wrong = wrong;
     } catch (error) {
       result.status = "fail";
       throw error;

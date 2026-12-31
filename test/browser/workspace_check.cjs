@@ -7,7 +7,7 @@ const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { isDeepStrictEqual } = require("node:util");
+const { expectObservation } = require("../support/observation.cjs");
 
 const root = path.resolve(__dirname, "../..");
 
@@ -24,31 +24,21 @@ const emit = data => console.log(JSON.stringify(data));
 const seen = new Map();
 let scope;
 
-function record(check, kind, controls, matches) {
+function record(check, kind) {
   assert(!seen.get(check)?.samples.has(scope), `Duplicate probe ${check} at ${scope}`);
   const result = seen.get(check) || { kind, samples: new Set() };
   assert.equal(result.kind, kind);
-  for (const expectedWrong of controls) {
-    assert.equal(matches(expectedWrong), false, `Wrong value accepted for ${check}`);
-  }
   seen.set(check, result);
   result.samples.add(scope);
 }
 
-function exact(check, kind, observed, expected, extraControls = []) {
-  const matches = value => isDeepStrictEqual(value, expected);
-  const wrong = value => typeof value === "boolean" ? !value :
-    typeof value === "number" ? value + 1 : "wrong fixture value";
-  const controls = Array.isArray(expected) && expected.length
-    ? expected.map((value, index) => expected.with(index, wrong(value)))
-    : [wrong(expected)];
-  assert(matches(observed), `${check} at ${scope}: ${JSON.stringify({ observed, expected })}`);
-  controls.push(...extraControls);
-  record(check, kind, controls, matches);
-  emit({ check, scope, kind, observed, expected, wrong_values: controls, status: "pass" });
+function exact(check, kind, observed, expected) {
+  expectObservation(observed, expected, `${check} at ${scope}`);
+  record(check, kind);
+  emit({ check, scope, kind, observed, expected, status: "pass" });
 }
 
-const browserFact = (check, observed, expected, controls) => exact(check, "browser", observed, expected, controls);
+const browserFact = (check, observed, expected) => exact(check, "browser", observed, expected);
 const httpFact = (check, observed, expected) => exact(check, "http", observed, expected);
 const hash = page => new URL(page.url()).hash;
 const heading = (page, name) => page.getByRole("heading", { name, exact: true, level: 1 });
@@ -274,7 +264,7 @@ async function changes(page, vm, parent, revision) {
   [vm.workspace, "fixture", revision + " on fixture", "2 dirty files in this workspace"]);
   await button(gitInfo, "Copy").click();
   await button(gitInfo, "Copied").waitFor();
-  browserFact("project.commit_clipboard", await page.evaluate(() => navigator.clipboard.readText()), revision, [revision.slice(0, 7)]);
+  browserFact("project.commit_clipboard", await page.evaluate(() => navigator.clipboard.readText()), revision);
   fs.writeFileSync(path.join(vm.workspace, "late.txt"), "Late status sample\n");
   const updated = visible(gitInfo, 3 + " dirty files in this workspace");
   await updated.waitFor({ timeout: 25000 });

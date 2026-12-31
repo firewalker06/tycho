@@ -7,7 +7,9 @@ const { setTimeout: delay } = require("node:timers/promises");
 const { chromium } = require(process.env.ENTRY_PLAYWRIGHT || "playwright");
 const { fixture } = require("../support/attachment_fixture.cjs");
 
-const [target, source, screen] = process.argv.slice(2);
+const [target, source, screen, ...options] = process.argv.slice(2);
+assert(options.length === 0 || options.length === 1 && options[0] === "--smoke", "Unknown draft option");
+const smoke = options.includes("--smoke");
 const screens = { desktop: [1440, 900], phone: [390, 844] };
 assert(screen === undefined || Object.hasOwn(screens, screen), "Unknown draft screen");
 assert(["--ruby", "--binary"].includes(target) && source);
@@ -73,6 +75,40 @@ async function untilRecord(page, key, match) {
     await delay(25);
   }
   assert.fail("Draft storage did not reach the expected state for " + key);
+}
+
+async function sendDraft(vm, page) {
+  const key = await vm.create("Send a restored draft", { start: false });
+  await openDraft(vm, page, key);
+  await box(page).fill("Read these composer files.");
+  await select(page, "draft.bin", "remove.bin");
+  await page.reload();
+  await file(page, "draft.bin").waitFor();
+  assert.equal(await box(page).inputValue(), "Read these composer files.");
+  assert.deepEqual(await list(page), ["draft.bin", "remove.bin"]);
+  await button(page, "Remove remove.bin").click();
+  await untilRecord(page, key, record => record?.files.length === 1);
+  await page.reload();
+  await file(page, "draft.bin").waitFor();
+  assert.deepEqual(await list(page), ["draft.bin"]);
+  const response = page.waitForResponse(reply => new URL(reply.url()).pathname === "/agents/" + key + "/messages");
+  await button(page, "Send prompt").click();
+  assert((await response).ok());
+  const done = await vm.completed(key, 1, 0);
+  assert.equal(done.run_count, 1);
+  const received = JSON.parse(fs.readFileSync(path.join(vm.workspace, "fixture-composer-files.json"), "utf8"));
+  assert.deepEqual(Object.keys(received), ["draft.bin"]);
+  assert.deepEqual(received["draft.bin"].bytes, [...bytes]);
+  const attachment = done.attachments.find(item => item.title === "draft.bin");
+  assert(attachment, "The sent file must be available from the result");
+  const download = await vm.request(attachment.blob_path);
+  assert(download.ok);
+  assert.deepEqual(Buffer.from(await download.arrayBuffer()), bytes);
+  await untilRecord(page, key, record => !record);
+  await page.reload();
+  await box(page).waitFor();
+  assert.equal(await box(page).inputValue(), "");
+  assert.deepEqual(await list(page), []);
 }
 
 async function isolation(vm, context, page) {
@@ -1861,6 +1897,17 @@ async function queue(vm, page) {
         page.setDefaultTimeout(10000);
         const errors = [];
         page.on("pageerror", error => errors.push(error.message));
+        await sendDraft(vm, page);
+        if (smoke) {
+          await isolation(vm, context, page);
+          await keepNewTextAfterAcceptedSend(vm, context);
+          await retry(vm, page);
+          await queue(vm, page);
+          assert.deepEqual(errors, []);
+          console.log(JSON.stringify({ width, height, browser: "Chrome " + browser.version(), profile: "smoke",
+            cases: ["sendDraft", "isolation", "keepNewTextAfterAcceptedSend:normal", "retry", "queue"] }));
+          continue;
+        }
         await uploadStorage(vm, page, width, height);
         await isolation(vm, context, page);
         // Use the browser's real navigation timing before the shared clock is installed.
@@ -1915,7 +1962,7 @@ async function queue(vm, page) {
         }
         await queue(vm, page);
         assert.deepEqual(errors, []);
-        console.log(JSON.stringify({ width, height, browser: "Chrome " + browser.version(),
+        console.log(JSON.stringify({ width, height, browser: "Chrome " + browser.version(), profile: "extended",
           fileOnly: true, isolation: true, lateRestore: true, individualRemoval: true, expiry: true,
           partial: true, evicted: true, quota: true, denied: true, rejection: true,
           retryRequests: 2, acceptedRuns: 1, queueCleanup: true,

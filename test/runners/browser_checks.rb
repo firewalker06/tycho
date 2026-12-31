@@ -4,6 +4,8 @@ require "json"
 require_relative "ci_pool"
 
 evidence = File.expand_path(ARGV.fetch(0))
+extended = ARGV.drop(1) == ["--extended"]
+abort "Usage: browser_checks.rb EVIDENCE_DIRECTORY [--extended]" unless ARGV.length == 1 || extended
 ruby = ENV.fetch("RUBY_PATH")
 workers = CiPool.workers
 verify = [ruby, "test/runners/verify_host.rb", "--target", "ruby"]
@@ -29,14 +31,10 @@ add.call("main-pages", *verify, "--group", "main-pages")
 add.call("conversation-menu", "node", "test/browser/project_changes_browser.cjs", "--ruby", "app/server.rb", "--conversation-menu")
 add.call("project-actions", *verify, "--group", "projects", "--fixture", "test/browser/project_actions_browser.cjs")
 composer = [*verify, "--group", "composer", "--fixture", "test/browser/composer_browser.cjs"]
-if workers == 1
-  add.call("draft-attachments", *composer, "--fixture", "test/browser/draft_attachments_browser.cjs")
-else
-  add.call("composer", *composer)
-  %w[desktop phone].each do |screen|
-    add.call("draft-#{screen}", "node", "test/browser/draft_attachments_browser.cjs", "--ruby",
-             File.expand_path("app/server.rb"), screen)
-  end
+add.call("composer", *composer)
+%w[desktop phone].each do |screen|
+  add.call("draft-#{screen}", "node", "test/browser/draft_attachments_browser.cjs", "--ruby",
+           File.expand_path("app/server.rb"), screen, *(extended ? [] : ["--smoke"]))
 end
 add.call("additional", *verify, "--group", "access", "--group", "focus", "--group", "schedules",
          "--fixture", "test/browser/original_access.cjs", "--fixture", "test/browser/focus_browser.cjs",

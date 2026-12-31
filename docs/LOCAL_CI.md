@@ -1,7 +1,7 @@
 # Local CI signoff
 
 Before opening a pull request, contributors should push their branch to `origin`
-and run the full CI suite from a clean checkout:
+and run the default CI suite from a clean checkout:
 
 ```sh
 bin/ci --no-signoff
@@ -73,7 +73,49 @@ wrong version. Use `--force` with the install command to replace another version
 | --- | --- |
 | `--commit REV` | Test this commit instead of `HEAD`. Use a full SHA for a commit that is not in your clone. It must be on `origin`. |
 | `--no-signoff` | Run the suites and post no status. Use it before opening a pull request. |
+| `--extended` | Add the full draft attachment fault matrix at desktop and phone widths. |
 | `-h`, `--help` | Show the usage. |
+
+## Draft attachment coverage
+
+Default CI runs these individual workflows at both 1440 × 900 and 390 × 844:
+
+| Case | Expected behavior |
+| --- | --- |
+| `sendDraft` | Attach two files, reload, remove one, reload, send, and download the retained file with identical bytes. The draft clears after acceptance. |
+| `isolation` | Restore a file-only draft in its own tab, keep other and copied tabs isolated, and persist removal. |
+| `keepNewTextAfterAcceptedSend:normal` | Keep newly typed text when an earlier send is accepted, including after reload. |
+| `retry` | Recover a rejected/lost response using the original prompt and file bytes, publish one run and one user message, and keep the newer draft. |
+| `queue` | Reload and queue an attachment while the first run is busy, then execute the queued work and clear the accepted draft. |
+
+The extended profile retains the existing additional scenarios at both widths:
+
+- Offline upload storage labels and delayed confirmation.
+- Storage read/write failures, partial or evicted records, expiry, and quota replacement/removal/deadlines.
+- Full session/web storage at startup, after reload, and during repeated sends.
+- Five additional cleanup modes for newer text: retry, replacement, write failure, shared file and removal record.
+- Four pending-cleanup send orderings: draft-only, second outbox, first outbox and stalled read.
+- Stalled outbox reads, unsaved sends, unreadable session storage, fallback stores and denied send state.
+- Delayed/cross-owner copies, closed source tabs, late copied metadata and cached expiry.
+- Cross-tab receipt/marker quota combinations and rejection recovery.
+- Interrupted preparation and removal of the last visible file with full metadata.
+
+Run the extended profile explicitly:
+
+```sh
+TEST_WORKERS=8 bin/ci --no-signoff --extended
+```
+
+The raw `test/browser/draft_attachments_browser.cjs` fixture still runs the full
+matrix by default. Its optional final `--smoke` argument selects the five default
+cases for a named `desktop` or `phone` screen. Serial and parallel CI pass the
+same arguments. Each fixture reports its profile; `ci.txt` also records the CI
+profile. Both profiles retain all other CI suites, including API authorization,
+file safety, delegation, restart recovery and the working-tree runtime check.
+
+Browser observation helpers use one shared assertion. Its fast unit test checks
+matching values, changed nested fields and a custom comparator once. Browser
+fixtures continue to compare every actual observation with its expected value.
 
 ## Parallel runs
 

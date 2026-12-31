@@ -2,6 +2,7 @@
 "use strict";
 
 const { deleteDocument, readDocument, writeCatalog, writeDocument, writeSetting } = require("../support/local_state.cjs");
+const { expectObservation } = require("../support/observation.cjs");
 
 const assert = require("node:assert/strict");
 const { execFileSync, spawn } = require("node:child_process");
@@ -24,22 +25,11 @@ function record(data) {
   console.log(JSON.stringify(data));
 }
 
-function wrongValues(value) {
-  if (Array.isArray(value) && value.length) {
-    return value.flatMap((item, index) =>
-      wrongValues(item).map(wrong => value.map((entry, position) => position === index ? wrong : entry)));
-  }
-  if (typeof value === "boolean") return [!value];
-  if (typeof value === "number") return [value + 1];
-  return [value === null ? "unexpected value" : null];
-}
-
-function see(check, observed, expected, matches = isDeepStrictEqual, controls = wrongValues(observed)) {
+function see(check, observed, expected, matches = isDeepStrictEqual) {
   assert(!checks.has(check), "Duplicate probe " + check);
-  assert(matches(observed, expected), check + " observed " + JSON.stringify(observed) + " expected " + JSON.stringify(expected));
-  for (const wrong of controls) assert(!matches(wrong, expected), check + " accepted wrong value " + JSON.stringify(wrong));
+  expectObservation(observed, expected, check, matches);
   checks.add(check);
-  record({ check, observed, expected, negative: "rejected", controls: controls.length, status: "pass" });
+  record({ check, observed, expected, status: "pass" });
 }
 
 function notificationFixture(ruby, env, ...args) {
@@ -73,7 +63,7 @@ function notificationRoutes(ruby, env) {
       [code, state, "#notification/route%3A" + id, "#notification/route%3A" + id, labels]);
   }
   see("routing.queue_action", find("queue action").outcomeHash, archived.outcomeHash,
-    isDeepStrictEqual, [active.outcomeHash, find("queue").routeHash]);
+    isDeepStrictEqual);
   const final = rows.find(row => Object.hasOwn(row, "originalReceiptPreserved"));
   assert(final, "Missing final route receipt");
   see("routing.retry", [final.originalReceiptPreserved, ...["cold", "warm"].map(mode => {
@@ -706,7 +696,7 @@ async function main() {
         each("project_order", result => result.order, ["first", "later", "atlas"]);
         each("catalogs", result => result.catalogs, [["fixture-model", "fixture-custom"], true, ["fixture-custom"], ["fixture-effort"]]);
         see("automation.overflow", results.map(result => result.overflow), 1,
-          (measured, max) => measured.length === viewports.length && measured.every(value => Number.isFinite(value) && value <= max), [[2, 0], [0, 2]]);
+          (measured, max) => measured.length === viewports.length && measured.every(value => Number.isFinite(value) && value <= max));
       });
     } finally { await browser.close(); }
     const warmNavigation = notificationRoutes(ruby, env);

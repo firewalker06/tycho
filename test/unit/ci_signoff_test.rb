@@ -43,14 +43,20 @@ Dir.mktmpdir("ci-signoff-") do |root|
     File.write("#{root}/#{name}", stub, perm: 0o755)
   end
   File.write("#{root}/test/runners/verify_host.rb", "exit 7 if ENV.fetch(\"FAIL\", nil) == \"runtime\"\n")
-  %w[offline_checks browser_checks].each do |name|
-    File.write("#{root}/test/runners/#{name}.sh", "#!/bin/sh\nexit 0\n", perm: 0o755)
-  end
+  File.write("#{root}/test/runners/offline_checks.sh", "#!/bin/sh\nexit 0\n", perm: 0o755)
+  File.write("#{root}/test/runners/browser_checks.sh", <<~SH, perm: 0o755)
+    #!/bin/sh
+    if [ "$EXPECT_EXTENDED" = "1" ]; then
+      [ "$#" -eq 2 ] && [ "$2" = "--extended" ]
+    else
+      [ "$#" -eq 1 ]
+    fi
+  SH
 
   run = lambda do |failure, expected, *flags|
     File.write("#{root}/calls", "")
     env = { "PATH" => "#{root}:#{File.dirname(RbConfig.ruby)}:/usr/bin:/bin", "HOME" => root, "SHA" => SHA,
-            "FAIL" => failure, "TEST_WORKERS" => "1" }
+            "FAIL" => failure, "TEST_WORKERS" => "1", "EXPECT_EXTENDED" => flags.include?("--extended") ? "1" : "0" }
     output, status = Open3.capture2e(env, RbConfig.ruby, "bin/ci", "--commit", SHA, *flags,
                                     chdir: root, unsetenv_others: true)
     assert(status.exitstatus == expected, output)
@@ -67,6 +73,8 @@ Dir.mktmpdir("ci-signoff-") do |root|
   equal(failed + [query], run.call("runtime", 7))
   equal([], run.call(nil, 0, "--no-signoff"))
   equal([], run.call("runtime", 7, "--no-signoff"))
+  equal(writes + [query], run.call(nil, 0, "--extended"))
+  equal([], run.call(nil, 0, "--extended", "--no-signoff"))
   equal([], run.call("fetch", 2))
   CONTEXTS.each { |name| equal(writes, run.call(name, 2)) }
   equal(writes + [query], run.call("status", 2))
