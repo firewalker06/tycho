@@ -418,6 +418,33 @@ async function check(browser, vm, ids, width, height) {
     await activate(group);
     await row(ids.child).waitFor({ state: "hidden" });
 
+    if (!original) {
+      const expand = panel.locator("#switcher-expand");
+      const endpoint = "**/ui/fragments/catalog?view=switcher&*";
+      let release;
+      const held = new Promise(resolve => { release = resolve; });
+      const intercept = async route => {
+        await held;
+        await route.continue().catch(() => {});
+      };
+      await page.route(endpoint, intercept);
+      try {
+        const started = page.waitForRequest(request => new URL(request.url()).searchParams.get("expanded") === "1");
+        await activate(expand);
+        await started;
+        await search.fill("Birch");
+        await search.fill("");
+        assert.equal(await expand.getAttribute("aria-expanded"), "true");
+        assert(await row(ids.child).isVisible());
+      } finally {
+        release();
+        await page.unroute(endpoint, intercept);
+      }
+      await page.locator("#switcher-status").filter({ hasText: "Searching…" }).waitFor({ state: "hidden" });
+      await row(ids.child).waitFor();
+      await activate(expand);
+      await row(ids.child).waitFor({ state: "hidden" });
+    }
     await search.fill("Birch");
     if (!original) {
       assert(await row(ids.other).isVisible());

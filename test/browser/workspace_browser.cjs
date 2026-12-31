@@ -519,6 +519,14 @@ async function checkBrowser(browser, vm, width, height) {
     await vm.json(route("preview", { path: "chapter/story.txt" }), 404);
     assert(!fs.existsSync(path.join(vm.workspace, "chapter/story.txt")));
 
+    if (!original) {
+      await search.fill("page-");
+      await visible("103 matches").waitFor();
+      await search.fill("");
+      assert(await entry("Preview file delete-later.txt").isVisible());
+      assert.equal(await entry("Preview file pages/page-000.txt").count(), 0);
+      assert.equal(await entry("Preview file story.txt").count(), 0);
+    }
     await entry("Preview file delete-later.txt").click();
     await visible("Another disposable sample").waitFor();
     vm.write("chapter/delete-later.txt", "Preserve this later revision\n");

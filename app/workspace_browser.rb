@@ -163,7 +163,7 @@ module TnextWorkspaceBrowser
 
       function remember(list) {
         if (!term) {
-          defaultList = list.innerHTML;
+          defaultList = list.cloneNode(true);
           loaded.clear();
         }
         for (const row of list.querySelectorAll("[data-search-path]")) {
@@ -191,8 +191,8 @@ module TnextWorkspaceBrowser
 
       function localList(view) {
         const list = root.querySelector("#workspace-list");
-        if (!term && defaultList !== undefined) {
-          list.innerHTML = defaultList;
+        if (!term && defaultList) {
+          list.innerHTML = defaultList.innerHTML;
           updateDeleteRows(view);
           return;
         }
@@ -205,7 +205,8 @@ module TnextWorkspaceBrowser
         rows.ariaLabel = "Search results for " + term;
         const query = term.toLowerCase();
         const matches = [...loaded].map(([path, row]) => ({ path, row, score: score(path, query) }))
-          .filter(match => Number.isFinite(match.score));
+          .filter(match => Number.isFinite(match.score) &&
+            (term || match.path.split("/").slice(0, -1).join("/") === view.path));
         const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
         matches.sort((a, b) => b.score - a.score || compare(a.path.toLowerCase(), b.path.toLowerCase()) || compare(a.path, b.path));
         for (const { path, row } of matches) {
@@ -318,8 +319,11 @@ module TnextWorkspaceBrowser
         if (route && current?.hash === location.hash) return;
         const previous = current;
         current = null;
-        loaded.clear();
-        defaultList = undefined;
+        const params = new URLSearchParams(query);
+        if (previous?.key !== project?.key || previous?.path !== (params.get("path") || "")) {
+          loaded.clear();
+          defaultList = undefined;
+        }
         clearTimeout(timer);
         clearImage();
         root.hidden = !route;
@@ -329,7 +333,6 @@ module TnextWorkspaceBrowser
           return;
         }
 
-        const params = new URLSearchParams(query);
         if (previous?.key !== project.key) term = "";
         const view = { hash: location.hash, key: project.key, path: params.get("path") || "", file: params.get("file") || "" };
         current = view;
@@ -484,7 +487,9 @@ module TnextWorkspaceBrowser
         ++listingVersion;
         if (current?.key === view.key) {
           loaded.delete(file);
-          defaultList = undefined;
+          defaultList?.querySelectorAll("[data-workspace-file]").forEach(row => {
+            if (row.dataset.workspaceFile === file) row.remove();
+          });
         }
         delete pendingDeletes[key];
         if (current?.key === view.key) {

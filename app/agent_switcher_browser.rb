@@ -162,6 +162,35 @@ module TnextAgentSwitcherBrowser
       let rendered = "";
       let badgeVersion = 0;
 
+      function restoreTree() {
+        if (!baseline || owner || !baseline.delegated_count) {
+          if (baseline) paint(baseline);
+          return;
+        }
+        const tree = document.createElement("template");
+        tree.innerHTML = baseline.tree || baseline.html;
+        let hiddenBelow = Infinity;
+        let allExpanded = true;
+        for (const row of tree.content.querySelectorAll("[data-depth]")) {
+          const depth = Number(row.dataset.depth);
+          if (depth > hiddenBelow) {
+            row.remove();
+            continue;
+          }
+          hiddenBelow = Infinity;
+          const branch = row.querySelector("[data-switcher-branch]");
+          if (!branch) continue;
+          const open = overrides.get(branch.dataset.switcherBranch) ?? expanded;
+          branch.setAttribute("aria-expanded", String(open));
+          branch.ariaLabel = branch.ariaLabel.replace(/^\w+/, open ? "Collapse" : "Expand");
+          if (!open) {
+            hiddenBelow = depth;
+            allExpanded = false;
+          }
+        }
+        paint({ ...baseline, html: tree.innerHTML, expanded: allExpanded });
+      }
+
       function localSearch() {
         clearTimeout(timer);
         flight?.controller.abort();
@@ -170,7 +199,7 @@ module TnextAgentSwitcherBrowser
         retry.hidden = true;
         const query = input.value.trim().toLowerCase();
         if (!query && baseline) {
-          paint(baseline);
+          restoreTree();
         } else {
           const matches = new Set();
           let group;
@@ -285,7 +314,9 @@ module TnextAgentSwitcherBrowser
             paint(reply);
             const previous = new Map(loaded);
             loaded.clear();
-            for (const row of list.querySelectorAll("[data-search-fields]")) {
+            const source = document.createElement("template");
+            source.innerHTML = reply.tree || reply.html;
+            for (const row of source.content.querySelectorAll("[data-search-fields]")) {
               loaded.set(row.querySelector("a").dataset.switcherAgent, row.cloneNode(true));
             }
             for (const [key, row] of previous) {
@@ -317,7 +348,7 @@ module TnextAgentSwitcherBrowser
         settledPath = "";
         list.innerHTML = rendered = "";
         live.textContent = "";
-        if (baseline) paint(baseline);
+        restoreTree();
         status.textContent = "Loading agents…";
         input.focus({ preventScroll: true });
         void load();

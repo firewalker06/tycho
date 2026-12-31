@@ -39,12 +39,16 @@ class TnextAgentSwitcherView < TnextAgentLedger
     rows = groups.select { |entries| entries.any? { |agent, _| match_keys.key?(agent["key"]) } }
       .flat_map { |entries| visible_rows(entries) }
     children = groups.sum { |entries| entries.length - 1 }
-    {
+    reply = {
       "title" => owner ? "Linked agents" : "Agents", "owner" => owner && agent_name(owner),
       "unread_count" => count, "first_key" => @query.empty? ? nil : matches.first&.fetch("key"),
       "delegated_count" => children, "expanded" => children > 0 && rows.length == @ordered.length,
       "html" => render_rows(rows, owner)
     }
+    if @query.empty? && !owner && rows.length < @ordered.length
+      reply["tree"] = render_rows(groups.flat_map { |entries| visible_rows(entries, true) }, owner)
+    end
+    reply
   end
 
   private
@@ -107,7 +111,7 @@ class TnextAgentSwitcherView < TnextAgentLedger
     end
   end
 
-  def visible_rows(entries)
+  def visible_rows(entries, all = false)
     opened = @params["open"].to_s.split(",")
     shut = @params["shut"].to_s.split(",")
     expand_all = @params["expanded"] == "1"
@@ -121,7 +125,7 @@ class TnextAgentSwitcherView < TnextAgentLedger
       following += 1 while following < entries.length && entries[following][1] > depth
       count = following - index - 1
       key = agent["key"]
-      expanded = !@query.empty? || opened.include?(key) || (expand_all && !shut.include?(key))
+      expanded = all || !@query.empty? || opened.include?(key) || (expand_all && !shut.include?(key))
       hidden_below = depth if count > 0 && !expanded
       rows << row(agent, depth, count, expanded)
     end
@@ -163,7 +167,7 @@ class TnextAgentSwitcherView < TnextAgentLedger
                    %(<button type="button" data-switcher-branch="#{key}" aria-expanded="#{expanded}" aria-label="#{label}" #{'disabled' unless @query.empty?}>#{GROUP_ICON}<span>#{count}</span></button>)
                  end
     <<~HTML.chomp
-      <li #{search_fields(project, agent)} class="switcher-row" style="--switcher-depth:#{[depth, 4].min}">
+      <li #{search_fields(project, agent)} class="switcher-row" data-depth="#{depth}" style="--switcher-depth:#{[depth, 4].min}">
         <a href="#{escape(agent_href(agent))}" data-switcher-agent="#{key}">
           <span class="switcher-status-icon" data-status="#{icon}">#{TnextCatalogIcons.draw(icon)}</span>
           <span class="switcher-label"><strong>#{identity}<span>#{name}</span></strong><small>#{subtitle}</small></span>
