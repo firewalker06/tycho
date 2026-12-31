@@ -549,6 +549,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 .guide-project-card { min-width: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
 .guide-project-heading { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 4px 8px 4px 12px; }
 .guide-project-heading a { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; color: inherit; font-weight: 700; }
+.guide-project-heading .ui-icon-button { flex: none; border: 0; background: transparent; box-shadow: none; }
+.guide-project-heading .ui-icon-button .ui-icon { width: 20px; height: 20px; }
 .guide-project-heading small { color: var(--muted); }
 .guide-project-card .agent-row { border-width: 1px 0 0; border-radius: 0 0 10px 10px; }
 @media (max-width: 640px) { .guide-project-grid { grid-template-columns: minmax(0, 1fr); } }
@@ -1756,7 +1758,7 @@ button:disabled {
   grid-template-rows: subgrid;
   row-gap: var(--ds-space-1);
 }
-.guide-choices { display: grid; gap: 2px; }
+.guide-choices { display: flex; flex-wrap: wrap; gap: 0 8px; padding: 2px 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
 .guide-choices label {
   display: flex;
   gap: 8px;
@@ -1764,9 +1766,6 @@ button:disabled {
   min-height: 44px;
   padding-inline: 10px;
   cursor: pointer;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg);
 }
 .guide-choices input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
 .side-conversation-controls {
@@ -2022,7 +2021,24 @@ button:not(:disabled) { cursor: pointer; }
 :root[data-appearance="light"] .attachment-count { background: var(--nord8); color: var(--nord0); border-color: var(--nord3); }
 
 /* Shared production composer tool geometry for both guide examples. */
-.guide-attachment-example {display:grid;justify-items:start;gap:8px}
+.guide-attachment-example { display: grid; gap: 12px; }
+.guide-attachments { cursor: pointer; border-radius: 8px; }
+#guide-files {
+  position: fixed; inset: auto; margin: 0; width: min(340px, 100vw - 24px);
+  overflow: auto; padding: 12px; color: var(--text); background: var(--panel);
+  border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 28px #0003;
+}
+#guide-files header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+#guide-files button { border: 0; background: transparent; box-shadow: none; }
+.guide-file-list { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.guide-file { display: flex; align-items: center; gap: 10px; padding: 12px; min-width: 0; border: 1px solid var(--border); border-radius: 8px; color: var(--text); text-decoration: none; }
+.guide-file .ui-icon { flex: none; color: var(--accent); }
+.guide-file .attachment-copy strong { white-space: normal; overflow-wrap: anywhere; }
+#guide-files .guide-file { border: 0; padding: 8px; }
+@media (hover: hover) and (pointer: fine) {
+  :is(.guide-file, .guide-attachments, #guide-files button):hover { background: var(--panel-soft); }
+}
+.guide-file:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .guide-diff {max-width:38rem;overflow:hidden;border:1px solid var(--ds-border-subtle);border-radius:var(--ds-radius-md);background:var(--ds-background-surface-sunken)}
 .guide-diff-code {--guide-edge-inset:12px;--guide-gutter-width:58px;--guide-count-width:24px;--guide-count-gap:8px;container-type:inline-size;overflow:auto;background:var(--ds-background-surface-sunken)}
 .guide-diff-track {display:grid;grid-template-columns:minmax(max-content,1fr)}
@@ -2054,6 +2070,22 @@ button:not(:disabled) { cursor: pointer; }
   padding: 0;
   color: var(--accent);
   line-height: 1;
+}
+.attachment-copy {
+  flex: 1 1 auto;
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+.attachment-copy strong {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attachment-copy span {
+  color: var(--muted);
+  font-size: 12px;
 }
 .attachment-toggle-button {color:var(--info)}
 .attachment-toggle-button .ui-icon {width:20px;height:20px}
@@ -2114,22 +2146,6 @@ button:disabled {
   color: color-mix(in srgb, var(--danger) 82%, var(--text));
   font-size: 13px;
   line-height: 1.4;
-}
-.attachment-copy {
-  flex: 1 1 auto;
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-.attachment-copy strong {
-  overflow: hidden;
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.attachment-copy span {
-  color: var(--muted);
-  font-size: 12px;
 }
 .pending-attachments {
   display: grid;
@@ -2357,7 +2373,11 @@ textarea {line-height:1.4}
     cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .guide-queue:has(#guide-queue-tools[aria-pressed=true]) li > details > summary { padding-inline: 44px 22px; column-gap: 16px; -webkit-tap-highlight-color: transparent; }
   @media (forced-colors: active) { .guide-queue li > label input { appearance: auto; } }
-  .guide-queue > summary::after { order: -1; margin: 0 4px 0 0; }
+  #guide-queue-state { display: inline-flex; align-items: center; gap: 6px; }
+  #guide-queue-state::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .guide-queue > summary { align-items: center; flex-wrap: wrap; }
+  .guide-queue > summary::after { position: relative; top: -2px; order: -1; margin: 0 4px 0 0; }
+  .guide-queue[open] > summary::after { top: 2px; }
   @container (min-width: 540px) {
     .guide-queue[open]:has(#guide-queue-bar:not([hidden])) > summary { margin-right: 275px; min-height: 64px; }
     #guide-queue-bar { position: absolute; top: 11px; right: 16px; padding: 0; gap: 6px; }
@@ -2431,20 +2451,20 @@ textarea {line-height:1.4}
           <li><a class="ui-link" href="#preview-confirmation">Confirmation flow</a></li>
           <li><a class="ui-link" href="#preview-detail-header">Detail header</a></li>
           <li><a class="ui-link" href="#layout-choices">Dropdown Toggle</a></li>
-          <li><a class="ui-link" href="#guide-panels">Side conversations</a></li>
-          <li><a class="ui-link" href="#guide-attachment-count">Attachment count</a></li>
-          <li><a class="ui-link" href="#guide-conversation-delegation">Conversation delegation</a></li>
-          <li><a class="ui-link" href="#guide-tree">Delegated agents</a></li>
+          <li><a class="ui-link" href="#guide-panels">Responsive Panels</a></li>
+          <li><a class="ui-link" href="#guide-attachment-count">Attachments</a></li>
+          <li><a class="ui-link" href="#guide-conversation-delegation">Delegated Agents</a></li>
+          <li><a class="ui-link" href="#guide-tree">Agent Block</a></li>
           <li><a class="ui-link" href="#guide-create">Create menu</a></li>
           <li><a class="ui-link" href="#guide-review-diff">Review diff</a></li>
           <li><a class="ui-link" href="#preview-section-navigation">Section navigation</a></li>
           <li><a class="ui-link" href="#preview-searchable-collection">Searchable collection</a></li>
           <li><a class="ui-link" href="#guide-settings">Conversation settings</a></li>
           <li><a class="ui-link" href="#preview-fields">Fields</a></li>
-          <li><a class="ui-link" href="#preview-feedback">Feedback and realistic states</a></li>
+          <li><a class="ui-link" href="#preview-feedback">Information States</a></li>
           <li><a class="ui-link" href="#preview-conversation-form">Conversation form</a></li>
-          <li><a class="ui-link" href="#preview-prompt-queue">Prompt Queue</a></li>
-          <li><a class="ui-link" href="#preview-inquiry">Inquiry decision</a></li>
+          <li><a class="ui-link" href="#preview-prompt-queue">Queue</a></li>
+          <li><a class="ui-link" href="#preview-inquiry">Inquiry</a></li>
         </ol>
       </nav>
         </details>
@@ -2763,7 +2783,7 @@ textarea {line-height:1.4}
       <path d="M9 21H3v-6"></path>
     </svg><strong>Detail only</strong></button></div></details>
       </section>
-      <section class="ui-stack" aria-labelledby="guide-panels"><h2 class="ui-heading" data-level="2" id="guide-panels" tabindex="-1">Side conversations</h2><p class="ui-text" data-tone="muted">Open up to two panels. Select an open panel to close it. Opening a third closes the oldest.</p><div class="side-conversation-controls" role="group" aria-label="Side Conversations">
+      <section class="ui-stack" aria-labelledby="guide-panels"><h2 class="ui-heading" data-level="2" id="guide-panels" tabindex="-1">Responsive Panels</h2><p class="ui-text" data-tone="muted">Open up to two panels. Select an open panel to close it. Opening a third closes the oldest.</p><div class="side-conversation-controls" role="group" aria-label="Responsive Panels">
           <button type="button" class="ui-button side-conversation-back" data-side-conversation="conversation" aria-controls="example-conversation" aria-pressed="false"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"></path></svg><span>Conversation</span></button><button type="button" class="ui-button" data-side-conversation="focus" aria-controls="example-focus" aria-pressed="false"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
       <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path>
       <path d="M14 2v4a2 2 0 0 0 2 2h4"></path>
@@ -2789,11 +2809,31 @@ textarea {line-height:1.4}
           <article id="example-pull-requests" class="ui-surface" hidden><strong>PRs</strong><p>#42 · Update release notes</p></article>
         </div>
       </section>
-<section class="ui-stack" aria-labelledby="guide-attachment-count"><h2 class="ui-heading" data-level="2" id="guide-attachment-count" tabindex="-1">Attachment count</h2><p class="ui-text" data-tone="muted">The paperclip in the composer shows how many attachments are available. Select it to see the files.</p><div class="product-example guide-attachment-example"><button type="button" class="guide-attachments attachment-toggle-button" aria-label="Show attachments" title="Attachments" aria-expanded="false" aria-controls="guide-files"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+<section class="ui-stack" aria-labelledby="guide-attachment-count"><h2 class="ui-heading" data-level="2" id="guide-attachment-count" tabindex="-1">Attachments</h2><p class="ui-text" data-tone="muted">The paperclip in the composer shows how many attachments are available. Select it to see the files.</p><div class="product-example guide-attachment-example"><button type="button" class="guide-attachments attachment-toggle-button" aria-label="Show 2 attachments" title="Attachments" popovertarget="guide-files"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
       <path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"></path>
-    </svg><span class="attachment-count">2</span></button><div id="guide-files" hidden><strong>Attachments</strong><ul><li>Release notes.md</li><li>Test results.txt</li></ul></div></div></section>
+    </svg><span class="attachment-count">2</span></button>
+          <div id="guide-files" popover role="group" aria-label="Attachments">
+            <header><strong>Attachments</strong>
+              <button type="button" class="ui-button ui-icon-button" aria-label="Close attachments" popovertarget="guide-files" popovertargetaction="hide">
+                <svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg>
+              </button>
+            </header>
+            <div class="guide-file-list"></div>
+          </div>
+          <h3 class="ui-heading">Attachment blocks</h3>
+          <p class="ui-text" data-tone="muted">Select a block to download the sample file.</p>
+          <div class="guide-file-list" id="guide-blocks"></div>
+          <template id="guide-file-template">
+            <a class="guide-file">
+              <svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M14 2H5v20h14V7zM14 2v6h5M9 12h6M9 16h4"/></svg>
+              <span class="attachment-copy"><strong></strong><span></span></span>
+              <svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>
+            </a>
+          </template>
+        </div>
+      </section>
 <section class="ui-stack" aria-labelledby="guide-conversation-delegation">
-        <h2 class="ui-heading" data-level="2" id="guide-conversation-delegation" tabindex="-1">Conversation delegation</h2>
+        <h2 class="ui-heading" data-level="2" id="guide-conversation-delegation" tabindex="-1">Delegated Agents</h2>
         <p class="ui-text" data-tone="muted">The parent sees Sent or Queued when it sends a message. The child returns a report with a link to its Conversation.</p>
         <div class="product-example ui-stack">
           <article class="delegation-send"><div class="delegation-heading"><span class="delegation-brand">Sent</span><time>2m</time></div>
@@ -2806,7 +2846,7 @@ textarea {line-height:1.4}
           </article>
         </div>
       </section>
-      <section class="ui-stack" aria-labelledby="guide-tree"><h2 class="ui-heading" data-level="2" id="guide-tree" tabindex="-1">Delegated agents</h2><p class="ui-text" data-tone="muted">In the Agents list, the badge on the status icon counts running descendants. The arrow shows the total. Select the arrow to show or hide the descendants.</p>
+      <section class="ui-stack" aria-labelledby="guide-tree"><h2 class="ui-heading" data-level="2" id="guide-tree" tabindex="-1">Agent Block</h2><p class="ui-text" data-tone="muted">In the Agents list, the badge on the status icon counts running descendants. The arrow shows the total. Select the arrow to show or hide the descendants.</p>
         <div class="product-example guide-tree"><div class="agent-group agent-flat-list resource-block-grid"><div class="agent-delegation-tree" role="group" aria-label="Design System Audit and Release Verification with 2 delegated agents">
       <div class="agent-delegation-parent-row">
     <button class="agent-row" style="--delegation-depth:0" type="button" aria-label="Open Design System Audit and Release Verification, Running">
@@ -2952,14 +2992,14 @@ textarea {line-height:1.4}
               <div class="guide-project-heading">
                 <a href="#preview-searchable-collection"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7V5h6l2 2h10v12H3z"/></svg>Atlas</a>
                 <small>Host</small>
-                <button type="button" class="ui-button ui-icon-button" aria-label="New agent for Atlas">+</button>
+                <button type="button" class="ui-button ui-icon-button" aria-label="New agent for Atlas"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/></svg></button>
               </div>
             </section>
             <section class="guide-project-card" aria-label="Clip Studio">
               <div class="guide-project-heading">
                 <a href="#preview-searchable-collection"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7V5h6l2 2h10v12H3z"/></svg>Clip Studio</a>
                 <small>Studio</small><span aria-label="1 agent">1</span>
-                <button type="button" class="ui-button ui-icon-button" aria-label="New agent for Clip Studio">+</button>
+                <button type="button" class="ui-button ui-icon-button" aria-label="New agent for Clip Studio"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/></svg></button>
               </div>
               <button type="button" class="agent-row">
                 <span class="agent-row-status" aria-label="Succeeded">✓</span>
@@ -3033,7 +3073,7 @@ textarea {line-height:1.4}
       </section>
 
       <section class="ui-stack" aria-labelledby="preview-feedback">
-        <h2 id="preview-feedback" class="ui-heading" data-level="2" tabindex="-1">Feedback and realistic states</h2>
+        <h2 id="preview-feedback" class="ui-heading" data-level="2" tabindex="-1">Information States</h2>
         <p class="ui-text" data-tone="muted">Use a quiet empty state after a search. Announce loading once and keep the status text visible.</p>
         <div class="ui-grid">
           <div class="ui-alert">
@@ -3112,9 +3152,9 @@ textarea {line-height:1.4}
 </div></form></div><p id="guide-composer-feedback" class="ui-text" data-tone="muted" role="status" aria-live="polite">Local demo ready.</p>
 </section>
       <section class="ui-stack" aria-labelledby="preview-prompt-queue">
-        <h2 id="preview-prompt-queue" class="ui-heading" data-level="2" tabindex="-1">Prompt Queue</h2>
+        <h2 id="preview-prompt-queue" class="ui-heading" data-level="2" tabindex="-1">Queue</h2>
         <details open class="guide-queue" id="guide-queue">
-          <summary><strong id="guide-queue-count">2 queued</strong> <small id="guide-queue-state">● Queue paused</small></summary>
+          <summary><strong id="guide-queue-count">2 queued</strong> <small id="guide-queue-state">Queue paused</small></summary>
           <div class="guide-queue-actions" id="guide-queue-bar">
             <small aria-live="polite" hidden></small>
             <button type="button" class="ui-button" id="guide-queue-resume" data-queue-operation="resume">
@@ -3145,7 +3185,7 @@ textarea {line-height:1.4}
         </details>
       </section>
       <section class="ui-stack" aria-labelledby="preview-inquiry">
-        <h2 id="preview-inquiry" class="ui-heading" data-level="2" tabindex="-1">Inquiry decision</h2>
+        <h2 id="preview-inquiry" class="ui-heading" data-level="2" tabindex="-1">Inquiry</h2>
         <p class="ui-text" data-tone="muted">Mark required answers and explain what the operator must supply before sending.</p>
         <form class="ui-surface ui-stack" id="guide-inquiry" data-ds-form="inquiry" aria-label="Release handoff inquiry">
           <div class="ui-alert" data-intent="warning">
@@ -3266,13 +3306,42 @@ Check the error rate before you resume traffic.</textarea>
         const key = event.target.closest("button")?.dataset.sideConversation;
         if (key) panels.querySelector('[data-side-conversation="' + key + '"]').click();
       });
-      for (const button of document.querySelectorAll(".guide-attachments,.guide-tree .delegation-tree-toggle")) {
+      const files = document.querySelector("#guide-files");
+      const paperclip = document.querySelector(".guide-attachments");
+      const samples = [
+        ["Release notes.md", "Markdown", "# Release notes\n\nThe release is ready for staging.\n"],
+        ["Test results.txt", "Text", "Integration tests passed.\nRelease checks passed.\n"]
+      ];
+      for (const [name, type, content] of samples) {
+        const link = document.querySelector("#guide-file-template").content.firstElementChild.cloneNode(true);
+        link.download = name;
+        link.href = "data:text/plain;charset=utf-8," + encodeURIComponent(content);
+        link.querySelector("strong").textContent = name;
+        link.querySelector(".attachment-copy span").textContent = type + " · " + new Blob([content]).size + " bytes";
+        document.querySelector("#guide-blocks").append(link);
+        files.querySelector(".guide-file-list").append(link.cloneNode(true));
+      }
+      function placeFiles() {
+        if (!files.matches(":popover-open")) return;
+        const rect = paperclip.getBoundingClientRect();
+        const above = rect.top > innerHeight - rect.bottom;
+        files.style.maxHeight = Math.max(rect.top, innerHeight - rect.bottom) - 20 + "px";
+        files.style.left = Math.max(12, Math.min(rect.left, innerWidth - files.offsetWidth - 12)) + "px";
+        files.style.top = (above ? rect.top - files.offsetHeight - 8 : rect.bottom + 8) + "px";
+      }
+      files.addEventListener("beforetoggle", event => {
+        if (event.newState === "open") requestAnimationFrame(placeFiles);
+      });
+      window.addEventListener("resize", placeFiles);
+      window.addEventListener("scroll", placeFiles, true);
+
+      for (const button of document.querySelectorAll(".guide-tree .delegation-tree-toggle")) {
         button.addEventListener("click", () => {
           const target = document.getElementById(button.getAttribute("aria-controls"));
           target.hidden = !target.hidden;
           button.setAttribute("aria-expanded", !target.hidden);
-          if (button.matches(".delegation-tree-toggle")) button.closest(".agent-delegation-tree").classList.toggle("collapsed", target.hidden);
-          if (button.matches(".delegation-tree-toggle")) button.setAttribute("aria-label", (target.hidden ? "Show" : "Hide") + " Design System Audit and Release Verification with 2 delegated agents");
+          button.closest(".agent-delegation-tree").classList.toggle("collapsed", target.hidden);
+          button.setAttribute("aria-label", (target.hidden ? "Show" : "Hide") + " Design System Audit and Release Verification with 2 delegated agents");
         });
       }
       for (const menu of document.querySelectorAll(".guide-menu")) {
@@ -3442,7 +3511,7 @@ Check the error rate before you resume traffic.</textarea>
     if (!items().length) {
       toggle.setAttribute("aria-pressed", "false");
       bar.hidden = true;
-      queue.querySelector("#guide-queue-state").textContent = "● Ready to process";
+      queue.querySelector("#guide-queue-state").textContent = "Ready to process";
     }
     updateQueue();
     queue.querySelector("summary").focus();
