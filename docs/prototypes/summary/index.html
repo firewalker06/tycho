@@ -251,7 +251,7 @@ let run = 1;
 function render(variant) {
   const baseline = variant === 0;
   const active = state.value === "active";
-  const latest = active ? 1 : 2;
+  const latest = latestSummary();
   const date = longDate.checked ? "Thursday, 31 December 2026 at 12:34:56 Coordinated Universal Time" : "2026-12-31 12:34 UTC";
   const timestamp = `<time>${date}</time>`;
   const identity = `Run #${run + 1} / success`;
@@ -260,7 +260,7 @@ function render(variant) {
       <div role="status"><strong>${run < latest ? "Newer summary available" : "Summary may be outdated"}</strong>
         ${baseline ? (run < latest ? "The conversation continued after this summary." : "A newer run is in progress.") : ""}
       </div>
-      <button data-update>${run < latest ? "View latest summary" : "Update summary"}</button>
+      <button data-update="${run < latest ? "latest" : "finish"}">${run < latest ? "View latest summary" : "Update summary"}</button>
     </div>` : "";
   const metrics = [
     ["Total Runs", 3], ["Est. total cost", "$0.42"], ["Attachments", 2]
@@ -349,12 +349,16 @@ setActive(requested >= 1 && requested <= variants.length ? requested - 1 : 0);
 // Enable the slide only after first paint, so load doesn't animate.
 requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
 
+function latestSummary() {
+  return state.value === "active" ? 1 : 2;
+}
+
 function showRun() {
   stage.innerHTML = render(current);
   stage.scrollTop = 0;
 }
 state.onchange = () => {
-  run = state.value === "active" ? 1 : 2;
+  run = latestSummary();
   showRun();
 };
 longDate.onchange = showRun;
@@ -362,8 +366,8 @@ stage.addEventListener("click", event => {
   const button = event.target.closest("button");
   if (!button) return;
   if (button.hasAttribute("data-update")) {
-    state.value = "current";
-    run = 2;
+    if (button.dataset.update === "finish") state.value = "current";
+    run = latestSummary();
   } else {
     run += Number(button.dataset.step);
   }
