@@ -127,6 +127,18 @@ class TnextAttachments
     failures
   end
 
+  # Match the registered path and resolved target across both attachment lists.
+  # A correction may omit unavailable files or change the order of the rest.
+  def working_file_references(record, details)
+    references = []
+    each_result_file(details) do |item, _field|
+      next if item["file_error"]
+
+      references << [expanded_path(item["path"], record["workspace"].to_s), item["target_digest"]]
+    end
+    references
+  end
+
   def references(record, metadata, finished_at)
     links = section_links(metadata)
     entries = (array(metadata["attachments"]) + links).filter_map { |item| result_reference(record, item, finished_at) }

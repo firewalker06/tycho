@@ -204,6 +204,17 @@ module TnextProviderResultValidation
     errors.first && errors.first["code"] == "attachment_unavailable"
   end
 
+  def valid_attachment_correction?(record, validation)
+    return false unless validation && validation.last.empty?
+
+    original = parse_object(record.fetch("attachment_fallback").first)
+    corrected = parse_object(validation.first)
+    return false if corrected["status"] == "failed" || corrected["status"] != original["status"]
+
+    working = @attachments.working_file_references(record, original)
+    (working - @attachments.working_file_references(record, corrected)).empty?
+  end
+
   # These errors also appear in Conversation. Identify fields without copying
   # private paths, file contents or operating system messages into the notice.
   def attachment_feedback(reason)

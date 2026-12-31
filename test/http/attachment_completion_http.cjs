@@ -73,6 +73,30 @@ async function checkFileCorrection(vm) {
       const notices = archived.conversation.filter(row => row.kind === "validation_retry");
       assert.deepEqual(notices.map(row => row.metadata.will_retry), [...Array(attempts).fill(true), false]);
     }
+    // These corrections all exit normally. Only the last can replace the original.
+    for (const mode of ["report failure, empty result", "report failure", "drop notes", "drop inline",
+      "replace notes", "omit missing"]) {
+      vm.write("corrections.jsonl", "");
+      const key = await create("preserve downloads, " + mode);
+      const result = await vm.completed(key, 1, 0);
+      assert.equal(requests().length, 1, mode);
+      assert.equal(result.status, "succeeded", mode);
+      assert.equal(result.summary, done.summary, mode);
+      assert.equal(result.run_count, 1, mode);
+      const archived = await vm.json("/agents/" + key + "/conversation");
+      assert.equal(archived.run_summaries.length, 1, mode);
+      const files = result.attachments;
+      const accepted = mode === "omit missing";
+      assert.equal(files.length, accepted ? 2 : 3, mode);
+      if (!accepted) assert.equal(files.find(item => item.title === "Report").file_error, "missing", mode);
+      for (const [title, file] of [["Field notes", "reports/notes.md"], ["Data", "data.json"]]) {
+        const item = files.find(entry => entry.title === title);
+        assert(item?.blob_path, mode + " lost " + title);
+        const response = await vm.request(item.blob_path);
+        assert.equal(response.status, 200, mode);
+        assert.deepEqual(Buffer.from(await response.arrayBuffer()), fs.readFileSync(path.join(vm.workspace, file)), mode);
+      }
+    }
     if (restricted) assert.equal(fs.statSync(input).mode & 0o777, 0);
   } finally {
     vm.write("release-correction", "");

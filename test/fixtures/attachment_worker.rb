@@ -63,9 +63,10 @@ if initial && prompt.include?("file correction")
     File.open("corrections.jsonl", "a") { |log| log.puts JSON.generate(feedback) }
     exit 7 if prompt.include?("failed retry")
   end
-  fixed = feedback && prompt.include?("fix files")
+  fixed = feedback && (prompt.include?("fix files") || prompt.include?("preserve downloads"))
   items = [items.first, file("Report", fixed ? "later.md" : "absent.md", "text/markdown")]
-  embedded = file("Data", fixed ? "data.json" : "unreadable.json", "application/json")
+  readable = fixed || prompt.include?("preserve downloads")
+  embedded = file("Data", readable ? "data.json" : "unreadable.json", "application/json")
   summary = "Collected the requested files."
 elsif initial && prompt.include?("workspace eligibility")
   items = [
@@ -124,6 +125,21 @@ schema = JSON.parse(File.read(option("--output-schema")))
 result = schema.fetch("required").to_h { |key| [key, nil] }
 result.merge!("status" => blocked ? "blocked" : "success", "summary" => text.fetch("text"),
               "attachments" => items, "summary_sections" => sections)
+if feedback && prompt.include?("preserve downloads")
+  case prompt
+  when /report failure/
+    result.merge!("status" => "failed", "summary" => "Correction failed.")
+    result.merge!("attachments" => [], "summary_sections" => nil) if prompt.include?("empty result")
+  when /drop notes/
+    items.shift
+  when /drop inline/
+    sections.pop
+  when /replace notes/
+    items.first["path"] = "workspace-guide.txt"
+  when /omit missing/
+    items.pop
+  end
+end
 if inquiry
   result.merge!("status" => "input_required", "summary" => "Waiting for the fixture answer.",
                 "inquiry" => { "message" => "Which fixture item should I check?", "fields" => [] })

@@ -1348,7 +1348,7 @@ class TnextAgentRuns
     else
       mark_queue_delivery(record) unless record["pid"] || record["run_attempt"].to_i > 0
       validation ||= provider_validation(record, events, output, exit_code)
-      if record["attachment_fallback"] && (!validation || !validation.last.empty?)
+      if record["attachment_fallback"] && !valid_attachment_correction?(record, validation)
         publish_attachment_fallback(record, limit)
       elsif validation && attachment_errors?(validation.last)
         add_validation_notice(record, validation.last, limit, false)
