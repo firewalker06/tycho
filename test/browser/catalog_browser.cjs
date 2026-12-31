@@ -282,6 +282,51 @@ async function checkCatalog(browser, vm, width, height) {
     const all = (await vm.api("/agents")).agents;
     assert.equal(all.length, 5);
     const ascending = [...all].sort(compareName);
+    if (!original) {
+      const endpoint = "**/ui/fragments/catalog?*";
+      await sort(newLedger, "project_asc");
+      await project(newLedger, vm.atlas).waitFor();
+      // Keep the loaded group in the flat snapshot to exercise the local filter.
+      const group = await project(newLedger, vm.atlas).evaluate(link => link.closest("li").outerHTML);
+      for (const fail of [false, true]) {
+        await newLedger.route(endpoint, async route => {
+          const response = await route.fetch();
+          const json = await response.json();
+          json.html = json.html.replace('<ul id="projects" aria-label="Project list">', match => match + group);
+          await route.fulfill({ response, json });
+        }, { times: 1 });
+        if (fail) await newLedger.reload();
+        else await sort(newLedger, "agent_name_asc");
+        await project(newLedger, vm.atlas).waitFor();
+        let release;
+        const held = new Promise(resolve => { release = resolve; });
+        const intercept = async route => {
+          if (!new URL(route.request().url()).searchParams.get("q")) return route.continue();
+          const response = fail ? null : await route.fetch();
+          await held;
+          return fail ? route.fulfill({ status: 503, json: {} }) : route.fulfill({ response });
+        };
+        await newLedger.route(endpoint, intercept);
+        try {
+          const started = newLedger.waitForRequest(request => new URL(request.url()).searchParams.get("q") === "Atlas");
+          await filter(newLedger).fill("Atlas");
+          await started;
+          assert(await agent(newLedger, idleA.key).isVisible());
+          const pending = await project(newLedger, vm.atlas).count();
+          release();
+          await newLedger.getByText(fail ? /Incomplete results/ : /match “Atlas”/).waitFor();
+          assert.equal(pending, 0, "Flat pending search excludes populated projects");
+          assert.equal(await project(newLedger, vm.atlas).count(), 0);
+          assert(await agent(newLedger, idleA.key).isVisible());
+        } finally {
+          release();
+          await newLedger.unroute(endpoint, intercept);
+        }
+        await filter(newLedger).fill("");
+        await project(newLedger, cafe).waitFor();
+        await newLedger.waitForFunction(() => document.querySelector("#results").textContent.includes("5 agents"));
+      }
+    }
     await sort(newLedger, "agent_name_asc");
     await expectOrder(newLedger, "B01-name-asc", ascending);
     await sort(newLedger, "agent_name_desc");
@@ -305,7 +350,16 @@ async function checkCatalog(browser, vm, width, height) {
     await expectOrder(newLedger, "B01-reload-same-sort", descendingGroups);
     await noOverflow(newLedger, "A07-ledger");
 
-    await filter(newLedger).fill("Atlas");
+    if (original) await filter(newLedger).fill("Atlas");
+    else {
+      const immediate = await filter(newLedger).evaluate((input, href) => {
+        input.value = "Atlas";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        return document.querySelector("#results").textContent === "Searching…" &&
+          [...document.querySelectorAll("#catalog-results a")].some(link => link.hash === href && link.getClientRects().length);
+      }, agentHash(quiet.key));
+      assert(immediate, "Loaded name matches before the catalog reply");
+    }
     await expectOrder(newLedger, "B01-name-match-before-project-match", [quiet, ...ascending.filter(a => a.project_key === "atlas")]);
     await newLedger.locator("main mark").filter({ hasText: /^Atlas$/ }).first().waitFor();
     await filter(newLedger).fill("aTlAs");

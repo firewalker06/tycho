@@ -158,6 +158,67 @@ module TnextWorkspaceBrowser
       let current;
       let term = "";
       let ticket = 0;
+      let defaultList;
+      let loaded = new Map();
+
+      function remember(list) {
+        if (!term) {
+          defaultList = list.cloneNode(true);
+          loaded.clear();
+        }
+        for (const row of list.querySelectorAll("[data-search-path]")) {
+          loaded.set(row.dataset.searchPath, row.cloneNode(true));
+        }
+      }
+
+      function score(path, query) {
+        const value = [...path.toLowerCase()];
+        const name = value.join("").split("/").pop();
+        let cursor = 0;
+        let points = 1000;
+        for (const char of query) {
+          const index = value.indexOf(char, cursor);
+          if (index < 0) return -Infinity;
+          if (cursor && index === cursor) points += 120;
+          if (!index || "/_-. ".includes(value[index - 1])) points += 60;
+          cursor = index + 1;
+        }
+        if (name === query || name.replace(/\.[^.]+$/, "") === query) points += 6000;
+        if (name.startsWith(query)) points += 4000;
+        if (value.join("").startsWith(query)) points += 2000;
+        return points - cursor + 1;
+      }
+
+      function localList(view) {
+        const list = root.querySelector("#workspace-list");
+        if (!term && defaultList) {
+          list.innerHTML = defaultList.innerHTML;
+          updateDeleteRows(view);
+          return;
+        }
+        const status = document.createElement("p");
+        status.className = "workspace-search-status";
+        status.setAttribute("role", "status");
+        status.textContent = "Searching…";
+        const rows = document.createElement("ul");
+        rows.className = "workspace-entry-list";
+        rows.ariaLabel = "Search results for " + term;
+        const query = term.toLowerCase();
+        const matches = [...loaded].map(([path, row]) => ({ path, row, score: score(path, query) }))
+          .filter(match => Number.isFinite(match.score) &&
+            (term || match.path.split("/").slice(0, -1).join("/") === view.path));
+        const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+        matches.sort((a, b) => b.score - a.score || compare(a.path.toLowerCase(), b.path.toLowerCase()) || compare(a.path, b.path));
+        for (const { path, row } of matches) {
+          const copy = row.cloneNode(true);
+          const link = copy.querySelector("a");
+          link.ariaLabel = (copy.hasAttribute("data-workspace-file") ? "Preview file " : "Open directory ") + path;
+          copy.querySelector("small").textContent = path;
+          rows.append(copy);
+        }
+        list.replaceChildren(status, rows);
+        updateDeleteRows(view);
+      }
       let timer;
       let imageUrl;
       let listingVersion = 0;
@@ -258,6 +319,11 @@ module TnextWorkspaceBrowser
         if (route && current?.hash === location.hash) return;
         const previous = current;
         current = null;
+        const params = new URLSearchParams(query);
+        if (previous?.key !== project?.key || previous?.path !== (params.get("path") || "")) {
+          loaded.clear();
+          defaultList = undefined;
+        }
         clearTimeout(timer);
         clearImage();
         root.hidden = !route;
@@ -267,7 +333,6 @@ module TnextWorkspaceBrowser
           return;
         }
 
-        const params = new URLSearchParams(query);
         if (previous?.key !== project.key) term = "";
         const view = { hash: location.hash, key: project.key, path: params.get("path") || "", file: params.get("file") || "" };
         current = view;
@@ -278,6 +343,8 @@ module TnextWorkspaceBrowser
         try {
           await readListing(view, "", "", html => {
             root.innerHTML = html;
+            const list = root.querySelector("#workspace-list");
+            if (list) remember(list);
             updateDeleteRows(view);
             updatePreviewActions(view, root);
             if (view.file && previous) focusHeading(root.querySelector("#workspace-preview h2"));
@@ -315,10 +382,14 @@ module TnextWorkspaceBrowser
               list.replaceChildren(staged.content);
             }
             updateDeleteRows(view);
+            remember(list);
             first?.focus({ preventScroll: true });
           });
         } catch (error) {
-          if (current === view && latest === ticket) report(list, error.message);
+          if (current !== view || latest !== ticket) return;
+          const status = list.querySelector(".workspace-search-status");
+          if (status && term && !offset) status.textContent = "Incomplete results. " + error.message;
+          else report(list, error.message);
         }
       }
 
@@ -414,6 +485,12 @@ module TnextWorkspaceBrowser
         }
 
         ++listingVersion;
+        if (current?.key === view.key) {
+          loaded.delete(file);
+          defaultList?.querySelectorAll("[data-workspace-file]").forEach(row => {
+            if (row.dataset.workspaceFile === file) row.remove();
+          });
+        }
         delete pendingDeletes[key];
         if (current?.key === view.key) {
           updateDeleteRows(current, file);
@@ -458,7 +535,7 @@ module TnextWorkspaceBrowser
         ++ticket;
         term = event.target.value.trim();
         const view = current;
-        root.querySelector("[data-workspace-more]")?.setAttribute("disabled", "");
+        localList(view);
         clearTimeout(timer);
         timer = setTimeout(() => refreshList(view), 200);
       });

@@ -149,7 +149,7 @@ class TnextWorkspaceViews
       '<path d="M6 3h8l4 4v14H6z M9 12h6 M9 16h6"/>'
     end
     <<~HTML
-      <li #{directory ? "" : %(data-workspace-file="#{h(path)}")}><a class="workspace-entry" href="#{link}" aria-label="#{h(label)}" #{directory ? "data-workspace-directory" : ""}
+      <li data-search-path="#{h(path)}" #{directory ? "" : %(data-workspace-file="#{h(path)}")}><a class="workspace-entry" href="#{link}" aria-label="#{h(label)}" #{directory ? "data-workspace-directory" : ""}
           #{!directory && path == @file ? 'aria-current="true"' : ""}>
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">#{icon}</svg>
         <span><strong>#{h(name)}</strong><small>#{h(info)}</small></span>

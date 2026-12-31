@@ -418,7 +418,38 @@ async function check(browser, vm, ids, width, height) {
     await activate(group);
     await row(ids.child).waitFor({ state: "hidden" });
 
+    if (!original) {
+      const expand = panel.locator("#switcher-expand");
+      const endpoint = "**/ui/fragments/catalog?view=switcher&*";
+      let release;
+      const held = new Promise(resolve => { release = resolve; });
+      const intercept = async route => {
+        await held;
+        await route.continue().catch(() => {});
+      };
+      await page.route(endpoint, intercept);
+      try {
+        const started = page.waitForRequest(request => new URL(request.url()).searchParams.get("expanded") === "1");
+        await activate(expand);
+        await started;
+        await search.fill("Birch");
+        await search.fill("");
+        assert.equal(await expand.getAttribute("aria-expanded"), "true");
+        assert(await row(ids.child).isVisible());
+      } finally {
+        release();
+        await page.unroute(endpoint, intercept);
+      }
+      await page.locator("#switcher-status").filter({ hasText: "Searching…" }).waitFor({ state: "hidden" });
+      await row(ids.child).waitFor();
+      await activate(expand);
+      await row(ids.child).waitFor({ state: "hidden" });
+    }
     await search.fill("Birch");
+    if (!original) {
+      assert(await row(ids.other).isVisible());
+      assert(!await row(ids.parent).isVisible());
+    }
     await match(keyAttr, ids.other);
     await row(ids.parent).waitFor({ state: "hidden" });
     assert.deepEqual(await roots(), [ids.other], "Project search selects Birch's agent");
@@ -463,11 +494,45 @@ async function check(browser, vm, ids, width, height) {
     assert.deepEqual(await roots(), [ids.child]);
     await activate(panel.getByRole("button", { name: "Show all agents", exact: true }));
     await search.waitFor();
+    if (!original) {
+      await row(ids.parent).waitFor();
+      const endpoint = "**/ui/fragments/catalog?view=switcher&*";
+      let release;
+      const held = new Promise(resolve => { release = resolve; });
+      const intercept = async route => {
+        if (new URL(route.request().url()).searchParams.get("q") !== "Needle child") return route.continue();
+        await held;
+        await route.continue();
+      };
+      await page.route(endpoint, intercept);
+      try {
+        const started = page.waitForRequest(request => new URL(request.url()).searchParams.get("q") === "Needle child");
+        await search.fill("Needle child");
+        await started;
+        assert.equal(await row(ids.child).getAttribute("aria-current"), "true");
+        await search.press("Enter");
+        assert(await panel.isVisible());
+        release();
+        await page.waitForURL(url => url.hash === agentHash(ids.child));
+      } finally {
+        release();
+        await page.unroute(endpoint, intercept);
+      }
+      await heading("Needle child").waitFor();
+      await activate(trigger);
+      await row(ids.parent).waitFor();
+    }
     await search.fill("Needle child");
+    if (!original) await page.locator("#switcher-status").filter({ hasText: "Searching…" }).waitFor({ state: "hidden" });
     await match(keyAttr, ids.child);
     assert.deepEqual(await roots(), [ids.parent, ids.child]);
     await page.keyboard.press("ArrowUp");
     await match(keyAttr, ids.parent);
+    if (!original) {
+      const refresh = await page.waitForResponse(response => new URL(response.url()).searchParams.get("q") === "Needle child");
+      await refresh.finished();
+      assert.equal(await row(ids.parent).getAttribute("aria-current"), "true");
+    }
     await page.keyboard.press("ArrowDown");
     await match(keyAttr, ids.child);
     await page.keyboard.press("Enter");

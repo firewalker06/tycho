@@ -413,6 +413,83 @@ module TnextCatalogViews
       let inFlight;
       let timer;
       let archiveLimit = 25;
+      let baseline;
+      let lastReply;
+      const cachedRows = new Map();
+
+      function remember(data) {
+        lastReply = data;
+        const source = document.createElement("template");
+        source.innerHTML = data.html;
+        if (!filter.value.trim()) {
+          baseline = data;
+          cachedRows.clear();
+        }
+        for (const row of source.content.querySelectorAll("[data-search-fields]")) {
+          cachedRows.set(row.dataset.refreshKey, row);
+        }
+      }
+
+      function localResults() {
+        const query = filter.value.trim().toLowerCase();
+        if (!query && baseline) return baseline;
+        const fields = row => JSON.parse(row.dataset.searchFields);
+        const rank = row => query ? fields(row).findIndex(value => value?.toLowerCase().includes(query)) : 0;
+        const matches = [...cachedRows.values()].filter(row => rank(row) >= 0);
+        const agents = matches.filter(row => row.matches(".catalog-agent"));
+        agents.sort((a, b) => rank(a) - rank(b) || a.dataset.searchOrder - b.dataset.searchOrder);
+        if (archived()) agents.splice(archiveLimit);
+        const projects = matches.filter(row => row.matches(".catalog-project-empty"));
+        const grouped = currentSort().startsWith("project_");
+        const output = document.createElement("div");
+        const lists = new Map();
+        function append(row, parent, selector) {
+          const copy = row.cloneNode(true);
+          copy.querySelector(".catalog-delegates")?.remove();
+          const source = row.closest(selector);
+          const listKey = selector === "ul" ? "projects" : parent;
+          if (!lists.has(listKey)) {
+            const list = source.cloneNode(false);
+            lists.set(listKey, list);
+            parent.append(list);
+          }
+          lists.get(listKey).append(copy);
+          return copy;
+        }
+        const groups = new Map();
+        if (!grouped) {
+          for (const row of agents) append(row, output, ".catalog-agent-grid");
+        }
+        const allProjects = [...cachedRows.values()].filter(row => row.matches(".catalog-project"));
+        const firstByProject = new Map();
+        for (const agent of agents) {
+          const project = fields(agent)[3];
+          if (!firstByProject.has(project)) firstByProject.set(project, rank(agent));
+        }
+        const projectRank = row => firstByProject.get(fields(row)[3]) ?? rank(row);
+        const visible = grouped ? allProjects.filter(row => projectRank(row) >= 0 &&
+          (!archived() || firstByProject.has(fields(row)[3]))) :
+          projects.filter(row => !firstByProject.has(fields(row)[3]));
+        visible.sort((a, b) => projectRank(a) - projectRank(b));
+        for (const row of visible) {
+          const copy = append(row, output, "ul");
+          copy.querySelector(".catalog-agent-grid")?.remove();
+          const key = fields(row)[3];
+          groups.set(key, copy);
+          const count = copy.querySelector(".catalog-project-count");
+          if (count) count.remove();
+        }
+        if (!grouped && visible.length && agents.length && projectRank(visible[0]) < rank(agents[0])) {
+          output.prepend(lists.get("projects"));
+        }
+        if (grouped) {
+          for (const row of agents) {
+            const parent = groups.get(fields(row)[3]);
+            if (parent) append(row, parent, ".catalog-agent-grid");
+          }
+        }
+        return { ...lastReply, html: output.innerHTML, results: "Searching…" };
+      }
       const archived = () => catalog.querySelector('[value="archived"]').checked;
       try {
         if (sessionStorage.getItem("tycho.catalog.state") === "archived") catalog.querySelector('[value="archived"]').checked = true;
@@ -464,6 +541,7 @@ module TnextCatalogViews
           .then(data => {
             if (inFlight !== flight || url() !== path) return;
             if (!Array.isArray(data.projects) || typeof data.html !== "string") throw Error("Invalid catalog reply");
+            if (view === "agents") remember(data);
             current = { path, data };
             if (view === "agents") syncControls(data);
             receive(view, data);
@@ -471,7 +549,8 @@ module TnextCatalogViews
           })
           .catch(() => {
             if (inFlight !== flight || url() !== path) return;
-            if (!current) state(view, "unavailable");
+            if (view === "agents" && cachedRows.size) byId("results").textContent = "Incomplete results. Could not load agents.";
+            else if (!current) state(view, "unavailable");
           })
           .finally(() => {
             if (inFlight !== flight) return;
@@ -482,8 +561,15 @@ module TnextCatalogViews
 
       function change(delay = 0) {
         cancel();
+        if (delay && lastReply) {
+          receive(view, localResults());
+        } else {
+          baseline = null;
+          lastReply = null;
+          cachedRows.clear();
+          state(view, "loading");
+        }
         current = null;
-        state(view, "loading");
         if (delay) timer = setTimeout(refresh, delay);
         else void refresh();
       }

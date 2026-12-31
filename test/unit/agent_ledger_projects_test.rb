@@ -89,3 +89,9 @@ html = TnextAgentSwitcherView.new(catalog, {}).render.fetch("html")
 raise "Invalid peer metadata" unless html.include?("codex") && html.include?("Model A / high") &&
   !html.match?(%r{ / (?:1|2|true)\b})
 puts "PASS switcher skips non-string peer metadata"
+
+unnamed = server("local", [zeta], [older.merge("name" => nil)])
+check("unnamed agent matches displayed key", [unnamed], %w[#agent/older], query: "older")
+catalog = TnextOwnedCatalog.new("servers" => [unnamed])
+reply = TnextAgentSwitcherView.new(catalog, { "q" => "older" }).render
+raise "Missing unnamed agent" unless reply["first_key"] == "older" && reply["html"].include?('data-search-fields="[&quot;older&quot;')
