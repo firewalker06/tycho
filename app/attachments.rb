@@ -117,13 +117,14 @@ class TnextAttachments
   def register_files(record, details)
     workspace = record["workspace"].to_s
     checks = {}
-    sources(details).each do |item|
-      next unless item["type"] == "file"
-
+    failures = []
+    each_result_file(details) do |item, field|
       path = expanded_path(item["path"], workspace)
       checks[path] ||= path ? check_file(path, workspace, nil) : { "file_error" => "invalid" }
       item.merge!(checks[path])
+      failures << [field, item["file_error"]] if item["file_error"] && failures.length < 30
     end
+    failures
   end
 
   def references(record, metadata, finished_at)
@@ -343,7 +344,7 @@ class TnextAttachments
     target = begin
       File.realpath(path)
     rescue SystemCallError
-      path
+      unresolved_target(path)
     end
     transaction = @state.begin_write
     saved = @state.read("attachment-target", key)
@@ -361,10 +362,16 @@ class TnextAttachments
     result = { "target_digest" => files.target_digest }
     size ? result.merge("size_bytes" => size) : result.merge("file_error" => "restricted")
   rescue TnextWorkspaceFiles::Error, SystemCallError, IOError => error
-    # A missing file can return at its own path, but cannot become a link
-    # to an unrelated file after the run has ended.
-    digest = expected || files&.target_digest || Digest::SHA256.hexdigest(path)
+    digest = expected || files&.target_digest || Digest::SHA256.hexdigest(unresolved_target(path))
     { "target_digest" => digest, "file_error" => file_error(error, path) }
+  end
+
+  # Bind the existing directory, including links such as /tmp on macOS.
+  # A missing file may return at its own name but cannot point elsewhere.
+  def unresolved_target(path)
+    File.join(File.realpath(File.dirname(path)), File.basename(path))
+  rescue SystemCallError
+    path
   end
 
   def file_error(error, path)
@@ -502,6 +509,19 @@ class TnextAttachments
 
     # Keep legacy labels in run history. Only the registry assigns IDs and owners.
     reference(record, item, finished_at) || item.slice("type", "title", "path", "url", "description", "mime_type")
+  end
+
+  # Keep the original indexes, including nullable entries, for correction feedback.
+  def each_result_file(details)
+    Array(details["attachments"]).each_with_index do |item, index|
+      yield item, "$.attachments[#{index}].path" if item.is_a?(Hash) && item["type"] == "file"
+    end
+    Array(details["summary_sections"]).each_with_index do |section, index|
+      next unless section.is_a?(Hash) && section["type"] == "attachment"
+
+      item = section["attachment"]
+      yield item, "$.summary_sections[#{index}].attachment.path" if item.is_a?(Hash) && item["type"] == "file"
+    end
   end
 
   def sources(details)

@@ -1301,7 +1301,7 @@ class TnextAgentRuns
 
   def finish_turn(key, events, output, exit_code, limit)
     with_state(key) do |record|
-      validation = provider_validation(events, output, exit_code) unless
+      validation = provider_validation(record, events, output, exit_code) unless
         record["wait_incident"] || record["stop_requested_at"] || invalid_session?(record, events)
       errors = validation && validation.last
       attempt = record["run_attempt"].to_i
@@ -1310,6 +1310,8 @@ class TnextAgentRuns
         acknowledge_queue_reports(record, events)
         save_retry_usage(record, events)
         record["retry_transcript"] = Array(record["retry_transcript"]) + attempt_transcript(record, events)
+        # Keep a schema-valid result private until correction succeeds or ends.
+        record["attachment_fallback"] ||= validation if attachment_errors?(errors)
         add_validation_notice(record, errors, limit, true)
         record["run_attempt"] = attempt + 1
         record["pid"] = nil
@@ -1334,6 +1336,8 @@ class TnextAgentRuns
       settle_wait_incident(record, invalid)
     elsif record["stop_requested_at"]
       finish(record, "stopped", "Run stopped.")
+    elsif record["attachment_fallback"] && (invalid || !confirmed)
+      publish_attachment_fallback(record, limit)
     elsif invalid
       finish(record, "failed", "#{provider_label(record)} returned a different native session")
     elsif !confirmed
@@ -1343,8 +1347,13 @@ class TnextAgentRuns
       finish(record, "failed", notice)
     else
       mark_queue_delivery(record) unless record["pid"] || record["run_attempt"].to_i > 0
-      validation ||= provider_validation(events, output, exit_code)
-      if validation && !validation.last.empty?
+      validation ||= provider_validation(record, events, output, exit_code)
+      if record["attachment_fallback"] && (!validation || !validation.last.empty?)
+        publish_attachment_fallback(record, limit)
+      elsif validation && attachment_errors?(validation.last)
+        add_validation_notice(record, validation.last, limit, false)
+        complete(record, events, validation.first, exit_code)
+      elsif validation && !validation.last.empty?
         raw, errors = validation
         if record["session_id"].nil? && record["run_attempt"].to_i < limit
           errors << result_error("session_unavailable", "$", "Native session ID was not available for correction")
@@ -1361,10 +1370,21 @@ class TnextAgentRuns
     end
   end
 
+  def publish_attachment_fallback(record, limit = correction_limit)
+    candidate, errors = record.fetch("attachment_fallback")
+    record["transcript"] ||= record["retry_transcript"]
+    add_validation_notice(record, errors, limit, false)
+    complete(record, {}, candidate, 0)
+  end
+
   def add_validation_notice(record, errors, limit, retrying)
     attempt = record["run_attempt"].to_i + 1
-    content = retrying ? "The worker requested a corrected result in the same native session." :
-      "The provider did not return a valid structured result."
+    if attachment_errors?(errors)
+      content = retrying ? "Tycho asked the agent to correct the file attachments." : "Tycho kept the result with unavailable files."
+    else
+      content = retrying ? "The worker requested a corrected result in the same native session." :
+        "The provider did not return a valid structured result."
+    end
     notice = provider_notice("validation_retry", content, {
       "response_attempt" => attempt, "next_correction_attempt" => retrying ? attempt : nil,
       "correction_limit" => limit, "will_retry" => retrying, "errors" => errors
@@ -1382,7 +1402,11 @@ class TnextAgentRuns
   def fail_turn(key, message = nil)
     with_state(key) do |current|
       message ||= "Could not start or read the configured #{provider_label(current)} process. Check the executable and workspace."
-      finish(current, "failed", message)
+      if current["attachment_fallback"] && !current["stop_requested_at"]
+        publish_attachment_fallback(current)
+      else
+        finish(current, "failed", message)
+      end
       current
     end
   end
@@ -1638,7 +1662,7 @@ class TnextAgentRuns
     record["summary"] = summary
     record["pid"] = nil
     record["finished_at"] = timestamp
-    @attachments.register_files(record, record["result_details"]) if record["result_details"]
+    record.delete("attachment_fallback")
     finish_queue_turn(record, result)
     record["queue_resume_pending"] = record["run_queue_batch_id"] && !next_queue_entries(record).empty?
     save_delegated_result(record, recovery)

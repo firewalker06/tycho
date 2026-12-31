@@ -143,11 +143,6 @@ module TnextProviderResultValidation
   def summary_attachment_errors(item, path, errors)
     if !item.is_a?(Hash)
       errors << result_error("wrong_type", path, "Attachment block requires an attachment object", "expected" => ["object"])
-    elsif item["type"] == "file"
-      file = item["path"].to_s.strip
-      if file.empty? || file.match?(%r{\Ahttps?://}i)
-        errors << result_error("invalid_target", "#{path}.path", "File attachment requires a usable path")
-      end
     elsif item["type"] == "link" && !TnextSummaryLinkValidation.http_url?(item["url"])
       errors << result_error("invalid_target", "#{path}.url", "Link attachment requires a usable HTTP(S) URL")
     end
@@ -187,7 +182,7 @@ module TnextProviderResultValidation
     last_message.strip.empty? ? events["assistant"].to_s : last_message
   end
 
-  def provider_validation(events, output, exit_code)
+  def provider_validation(record, events, output, exit_code)
     return unless exit_code == 0 && !events["failed"]
 
     last_message = read_last_message(output)
@@ -195,10 +190,31 @@ module TnextProviderResultValidation
 
     candidate = provider_candidate(events, last_message)
     result, errors = validate_provider_result(candidate, provider_attempt_schema(output))
-    if errors.empty?
-      [JSON.generate(result), []]
-    else
-      [candidate, errors.first(30)]
+    return [candidate, errors.first(30)] unless errors.empty?
+
+    if result.is_a?(Hash) && structured_result?(result)
+      @attachments.register_files(record, result).each do |field, reason|
+        errors << result_error("attachment_unavailable", field, attachment_feedback(reason), "reason" => reason)
+      end
+    end
+    [JSON.generate(result), errors]
+  end
+
+  def attachment_errors?(errors)
+    errors.first && errors.first["code"] == "attachment_unavailable"
+  end
+
+  # These errors also appear in Conversation. Identify fields without copying
+  # private paths, file contents or operating system messages into the notice.
+  def attachment_feedback(reason)
+    case reason
+    when "missing" then "File not found. Create the file or correct its path on this host."
+    when "permission" then "Tycho cannot read this file. Choose a file it has permission to read."
+    when "broken_link" then "Broken link. Use the path of an existing regular file."
+    when "wrong_type" then "This is not a regular file. Select a file instead of a directory or device."
+    when "invalid", "invalid_path" then "Use a workspace-relative path or an absolute local path on this host."
+    when "restricted", "sensitive" then "File is restricted. Attach a non-sensitive file from previews/tycho/."
+    else "Tycho could not open this file. Check the path and use a readable regular file."
     end
   end
 
@@ -210,10 +226,15 @@ module TnextProviderResultValidation
   end
 
   def correction_feedback(errors, attempt, limit)
+    instruction = @prompts.render("validation_retry")
+    if attachment_errors?(errors)
+      instruction += " Correct the indicated file paths or omit files you cannot supply. " \
+                     "Keep the summary, status, valid attachments and other fields. Do not change permissions."
+    end
     JSON.generate(
       "type" => "structured_output_validation_error", "correction_attempt" => attempt,
       "correction_limit" => limit, "errors" => errors,
-      "instruction" => @prompts.render("validation_retry")
+      "instruction" => instruction
     )
   end
 end

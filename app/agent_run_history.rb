@@ -7,7 +7,7 @@ module TnextAgentRunHistory
     run_prompt run_request_id run_request_fingerprint result_details summary_sections attachments run_queue_id run_queue_batch_id run_system_message run_minimal run_delegation delegation_start_run_id inquiry inquiry_response response_style_source provider_turn_completed
   ].freeze
   PRIVATE_FIELDS = %w[
-    retry_transcript attempt_output_started_at provider_codex_home run_attempt provider_resumed provider_baseline provider_notices retry_usage retry_pricing_context retry_claude_session_total retry_subagents wait_incident run_wait_recovery
+    attachment_fallback retry_transcript attempt_output_started_at provider_codex_home run_attempt provider_resumed provider_baseline provider_notices retry_usage retry_pricing_context retry_claude_session_total retry_subagents wait_incident run_wait_recovery
     tycho_archive request_id fingerprint phase assistant transcript output_started_at result history context_signal context_acknowledged context_dismissed replacement_notice context_options context_pending_at project_context provider_turn_completed
     context_schedule_prompt context_schedule_result context_handoff_prompt
     run_prompt run_request_id run_adapter session_adapter auto_name_default
@@ -114,7 +114,7 @@ module TnextAgentRunHistory
       "result_details" => nil, "summary_sections" => nil, "attachments" => nil,
       "run_usage" => nil, "cost_snapshot" => nil, "provider_status" => nil, "context_signal" => nil
     )
-    %w[context_signal provider_codex_home run_attempt provider_resumed provider_baseline provider_notices retry_usage retry_pricing_context retry_transcript attempt_output_started_at
+    %w[context_signal provider_codex_home run_attempt provider_resumed provider_baseline provider_notices retry_usage retry_pricing_context attachment_fallback retry_transcript attempt_output_started_at
        retry_claude_session_total retry_subagents wait_incident native_subagents_detected run_usage cost_snapshot provider_status].each do |field|
       record.delete(field)
     end

@@ -123,7 +123,7 @@ Dir.mktmpdir("attachment-registration") do |root|
   File.write(other, "other")
   secret = File.join(root, ".env")
   File.write(secret, "private")
-  items = [file.call("file://#{path}"), file.call("."), file.call("absent"), file.call(secret)]
+  items = [file.call(File::ALT_SEPARATOR ? path : "file://#{path}"), file.call("."), file.call("absent"), file.call(secret)]
   expected = [nil, "wrong_type", "missing", "restricted"]
   unless File::ALT_SEPARATOR
     File.symlink(path, File.join(workspace, "linked"))
@@ -143,6 +143,19 @@ Dir.mktmpdir("attachment-registration") do |root|
   abort "Incorrect creation errors" unless items.map { |item| item["file_error"] } == expected
   abort "Did not check both sources at creation" unless items.first["size_bytes"] == 6 && embedded["size_bytes"] == 6
   next if File::ALT_SEPARATOR
+
+  # A temporary folder may be a link, as with /tmp on macOS.
+  File.symlink(workspace, File.join(root, "alias"))
+  restored = file.call(File.join(root, "alias", "restored.txt"))
+  errors = catalog.register_files(record, { "attachments" => [nil, restored] })
+  abort "Wrong missing field" unless errors == [["$.attachments[1].path", "missing"]]
+  File.write(File.join(workspace, "restored.txt"), "restored")
+  abort "Restored file rejected" unless catalog.reference(record, restored, nil)["blob_path"]
+  File.unlink(File.join(root, "alias"))
+  Dir.mkdir(File.join(root, "replacement"))
+  File.symlink("replacement", File.join(root, "alias"))
+  File.write(File.join(root, "replacement", "restored.txt"), "different")
+  abort "Changed parent allowed" unless catalog.reference(record, restored, nil)["file_error"] == "changed"
 
   File.chmod(0o600, other)
   original = catalog.reference(record, embedded, nil)

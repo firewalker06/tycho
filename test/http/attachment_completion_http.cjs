@@ -4,10 +4,81 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const { createHash, randomUUID } = require("node:crypto");
 const path = require("node:path");
+const { setTimeout: delay } = require("node:timers/promises");
 const { readAgent, writeAgent } = require("../support/local_state.cjs");
 const { fixture, png } = require("../support/attachment_fixture.cjs");
 const [target, source] = process.argv.slice(2);
 assert(["--reference", "--ruby", "--binary"].includes(target) && source);
+
+async function checkFileCorrection(vm) {
+  const input = path.join(vm.workspace, "unreadable.json");
+  const restricted = process.platform !== "win32" && process.getuid() !== 0;
+  if (restricted) {
+    vm.write("unreadable.json", "private fixture data");
+    fs.chmodSync(input, 0);
+  } else {
+    fs.mkdirSync(input);
+  }
+  const log = path.join(vm.workspace, "corrections.jsonl");
+  const requests = () => fs.readFileSync(log, "utf8").split("\n").filter(Boolean).map(line => JSON.parse(line));
+  const create = mode => vm.create("Attachment correction", {
+    prompt: "Collect the attachment examples. Check file correction, " + mode,
+  });
+  vm.write("hold-correction", "");
+  try {
+    const key = await create("fix files");
+    const endpoint = "/agents/" + key;
+    for (let i = 0; i < 100 && !fs.existsSync(log); i++) await delay(100);
+    assert(fs.existsSync(log), "Agent did not receive file correction feedback");
+    const [feedback] = requests();
+    assert.equal(feedback.correction_attempt, 1);
+    assert.deepEqual(feedback.errors.map(error => [error.path, error.reason]), [
+      ["$.attachments[1].path", "missing"],
+      ["$.summary_sections[1].attachment.path", restricted ? "permission" : "wrong_type"],
+    ]);
+    assert.match(feedback.errors[0].message, /create.*correct/i);
+    assert.match(feedback.errors[1].message, restricted ? /permission to read/i : /regular file/i);
+    assert.match(feedback.instruction, /keep.*valid attachments/i);
+    assert.doesNotMatch(JSON.stringify(feedback), /absent\.md|unreadable\.json|private fixture data/);
+    const pending = (await vm.json(endpoint)).agent;
+    assert(pending.running && !pending.finished_at && !pending.attachment_fallback);
+    assert.deepEqual(pending.attachments, []);
+    assert.deepEqual((await vm.json(endpoint + "/conversation")).run_summaries, []);
+    vm.write("release-correction", "");
+    const done = await vm.completed(key, 1, 3);
+    assert.equal(done.run_count, 1);
+    assert.equal(done.summary, "Collected the requested files.");
+    assert.equal(requests().length, 1);
+    for (const item of done.attachments) {
+      const file = { "Field notes": "reports/notes.md", Report: "later.md", Data: "data.json" }[item.title];
+      assert.equal(item.path, path.join(vm.workspace, file));
+      assert.deepEqual(Buffer.from(await (await vm.request(item.blob_path)).arrayBuffer()), fs.readFileSync(item.path));
+    }
+    const history = await vm.json(endpoint + "/conversation");
+    assert.equal(history.run_summaries.length, 1);
+    assert.equal(history.conversation.filter(row => row.kind === "validation_retry").length, 1);
+    assert.doesNotMatch(JSON.stringify(history), /absent\.md|unreadable\.json|private fixture data/);
+    for (const [mode, attempts] of [["unfixed files", 2], ["failed retry", 1], ["without session", 0]]) {
+      vm.write("corrections.jsonl", "");
+      const fallback = await vm.completed(await create(mode), 1, 3);
+      assert.equal(requests().length, attempts);
+      assert.equal(fallback.status, "succeeded");
+      assert.equal(fallback.summary, done.summary);
+      assert.equal(fallback.run_count, 1);
+      assert.deepEqual(fallback.attachments.map(item => item.file_error),
+        [undefined, "missing", restricted ? "permission" : "wrong_type"]);
+      assert.equal((await vm.request(fallback.attachments[0].blob_path)).status, 200);
+      const archived = await vm.json("/agents/" + fallback.key + "/conversation");
+      assert.equal(archived.run_summaries.length, 1);
+      const notices = archived.conversation.filter(row => row.kind === "validation_retry");
+      assert.deepEqual(notices.map(row => row.metadata.will_retry), [...Array(attempts).fill(true), false]);
+    }
+    if (restricted) assert.equal(fs.statSync(input).mode & 0o777, 0);
+  } finally {
+    vm.write("release-correction", "");
+    fs.rmSync(input, { recursive: true, force: true });
+  }
+}
 
 async function checkRecoveredFiles(vm) {
   const key = await vm.create("Old result");
@@ -89,6 +160,7 @@ async function checkLinkedHTML(vm) {
     vm.write("card.html", '<script src="report.js"></script>');
     await vm.start();
     if (!original) {
+      await checkFileCorrection(vm);
       const asset = await vm.request("/ui-mermaid.js", { authenticated: false });
       assert.equal(asset.status, 200);
       assert.equal(asset.headers.get("content-encoding"), "gzip");
