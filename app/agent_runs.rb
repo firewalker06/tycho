@@ -1638,6 +1638,7 @@ class TnextAgentRuns
     record["summary"] = summary
     record["pid"] = nil
     record["finished_at"] = timestamp
+    @attachments.register_files(record, record["result_details"]) if record["result_details"]
     finish_queue_turn(record, result)
     record["queue_resume_pending"] = record["run_queue_batch_id"] && !next_queue_entries(record).empty?
     save_delegated_result(record, recovery)
@@ -1721,8 +1722,8 @@ class TnextAgentRuns
       offset = @logs.offset(path)
     end
     sources = @state.revisions(projects ? %w[agent removed-attachment] : %w[removed-attachment])
-    # Rebuild cached pages with the current delegation timeline.
-    version = Digest::SHA256.hexdigest(JSON.generate([4, record["revision"], projects, sources, offset]))
+    # Rebuild cached pages that still have display-only external file labels.
+    version = Digest::SHA256.hexdigest(JSON.generate([5, record["revision"], projects, sources, offset]))
     page = read_conversation_page(record, query, version)
     return page if page
 

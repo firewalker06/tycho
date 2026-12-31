@@ -160,7 +160,9 @@ class TnextWorkspaceFiles
   end
 
   def attachment_size(path)
-    File.size(resolve(clean_path(path, true), false))
+    relative = clean_path(path, true)
+    _, observed = read_file(relative, resolve(relative, false), 0, true)
+    observed["size"]
   end
 
   def mutate(path, version, replacement, deleting)
@@ -497,5 +499,55 @@ class TnextWorkspaceFiles
     if SECRET_VALUE.any? { |pattern| text.match?(pattern) }
       fail_with(403, "sensitive", "Workspace file appears to contain private credentials")
     end
+  end
+end
+
+# Only for explicit result files. Workspace routes and implicit preview assets
+# keep the normal workspace resolver. read_file calls resolve again at open.
+class TnextResultFile < TnextWorkspaceFiles
+  attr_reader :target_digest
+
+  def initialize(path, workspace, expected)
+    @path = path
+    @target = File.realpath(path)
+    @target_digest = Digest::SHA256.hexdigest(@target)
+    if expected && expected != @target_digest
+      fail_with(409, "changed", "Attachment target changed")
+    end
+    check_path(path, workspace)
+    root = canonical_workspace(workspace)
+    check_path(@target, root) if @target != path || root != workspace
+  end
+
+  private
+
+  def canonical_workspace(workspace)
+    File.realpath(workspace)
+  rescue SystemCallError
+    workspace
+  end
+
+  def check_path(path, workspace)
+    prefix = workspace.end_with?("/") ? workspace : workspace + "/"
+    if !workspace.empty? && path.start_with?(prefix)
+      allowed = visible_path?(path.delete_prefix(prefix))
+    else
+      # System temp directories can contain generated files. Continue to
+      # exclude private names in every component, including symlink targets.
+      allowed = path.split("/").all? do |part|
+        name = part.downcase
+        !%w[.git .hg .svn].include?(name) && (EXAMPLES.include?(name) || !private_name?(name))
+      end
+    end
+    fail_with(404, "restricted", "Attachment path is restricted") unless allowed
+  end
+
+  def resolve(relative, directory)
+    if directory || relative != File.basename(@path) || File.realpath(@path) != @target
+      fail_with(409, "changed", "Attachment target changed")
+    end
+    fail_with(409, "wrong_type", "Attachment is not a regular file") unless File.stat(@target).file?
+
+    @target
   end
 end

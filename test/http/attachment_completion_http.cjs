@@ -87,7 +87,7 @@ assert(["--reference", "--ruby", "--binary"].includes(target) && source);
       ]) {
         const key = await vm.create("Image check", { prompt: "Collect the attachment examples. Check outside workspace, " + mode });
         const agent = await vm.completed(key, 1, 0);
-        const rejected = agent.attachments.filter(item => item.outside_workspace);
+        const rejected = agent.attachments.filter(item => item.unavailable);
         const phoneTitle = mode.includes("path in title") ? "Result file" : "Phone preview";
         assert.deepEqual(rejected.map(item => item.title), ["Wide preview", phoneTitle]);
         assert.equal(agent.attachments.length, mode === "mixed" ? 3 : 2);
@@ -97,7 +97,7 @@ assert(["--reference", "--ruby", "--binary"].includes(target) && source);
         }
         const conversation = await vm.json("/agents/" + key + "/conversation");
         const metadata = conversation.run_summaries[0].metadata;
-        assert.deepEqual(metadata.attachments.filter(item => item.outside_workspace), rejected);
+        assert.deepEqual(metadata.attachments.filter(item => item.unavailable), rejected);
         assert.doesNotMatch(JSON.stringify(metadata), /outside[\\/]/);
         const fragment = await vm.request("/ui/fragments/agents/" + key + "?summary=" + metadata.summary_id);
         assert.equal(fragment.status, 200);
@@ -107,8 +107,50 @@ assert(["--reference", "--ruby", "--binary"].includes(target) && source);
           assert(!html.includes("/attachment/" + file.id));
           assert(!html.includes("/attachments/" + file.id));
         }
-        assert(html.includes("File is outside this workspace."));
+        assert(!html.includes("File is outside this workspace."));
+        assert(rejected.every(item => ["missing", "invalid"].includes(item.file_error)));
         assert.doesNotMatch(html, /outside[\\/]/);
+      }
+
+      fs.mkdirSync(path.join(vm.root, "outside"));
+      vm.write("../outside/wide.png", png);
+      const outsideKey = await vm.create("External file", { prompt: "Collect the attachment examples. Check outside workspace, mixed" });
+      const mixed = await vm.completed(outsideKey, 1, 3);
+      const wide = mixed.attachments.find(item => item.title === "Wide preview");
+      const phone = mixed.attachments.find(item => item.title === "Phone preview");
+      assert.equal(phone.file_error, "missing");
+      assert.equal(wide.path, path.join(vm.root, "outside/wide.png"));
+      const detail = "/attachments/" + wide.id;
+      const preview = "/ui/fragments/attachments/" + wide.id + "?agent=" + outsideKey;
+      for (const endpoint of [detail, wide.blob_path, preview]) {
+        assert.equal((await vm.request(endpoint, { authenticated: false })).status, 401);
+      }
+      assert.equal((await vm.request("/attachments/" + encodeURIComponent(wide.path) + "/blob")).status, 404);
+      assert.equal((await vm.json(detail)).attachment.size_bytes, png.length);
+      assert((await (await vm.request(preview)).text()).includes(wide.blob_path));
+      assert.deepEqual(Buffer.from(await (await vm.request(wide.blob_path)).arrayBuffer()), png);
+      const summaryRoute = "/ui/fragments/agents/" + outsideKey + "?summary=" + mixed.current_run_id;
+      const summaryHTML = await (await vm.request(summaryRoute)).text();
+      assert(summaryHTML.includes("Preview Wide preview") && summaryHTML.includes("Download Wide preview"));
+      assert(summaryHTML.includes("Phone preview (unavailable)") && summaryHTML.includes("File not found"));
+      fs.unlinkSync(wide.path);
+      assert.equal((await vm.request(detail)).status, 404);
+      assert.equal((await vm.request(wide.blob_path)).status, 404);
+      if (process.platform !== "win32") {
+        const link = path.join(vm.root, "outside/phone.png");
+        fs.symlinkSync(path.join(vm.workspace, "pixel.png"), link);
+        fs.mkdirSync(wide.path);
+        const linkKey = await vm.create("Linked file", { prompt: "Collect the attachment examples. Check outside workspace, rejected only" });
+        const linked = await vm.completed(linkKey, 1, 2);
+        assert.equal(linked.attachments[0].file_error, "wrong_type");
+        const blob = linked.attachments[1].blob_path;
+        assert.deepEqual(Buffer.from(await (await vm.request(blob)).arrayBuffer()), png);
+        fs.unlinkSync(link);
+        fs.symlinkSync(path.join(vm.workspace, "data.json"), link);
+        await vm.stop();
+        await vm.start();
+        assert.equal((await vm.request(blob)).status, 404);
+        assert.equal((await vm.json("/agents/" + linkKey)).agent.attachments[1].file_error, "changed");
       }
     }
     const key = await vm.create();

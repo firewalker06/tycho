@@ -318,7 +318,7 @@ module TnextAgentDelegation
                 else
                   entry&.dig("disposition", "outcome") || report["delivery_state"]
                 end
-        result = child ? @attachments.references(child, report, report["finished_at"]) : missing_child_report(report)
+        result = child ? child_report(child, report) : missing_child_report(report)
         result.merge("delivery_state" => state, "agent_reference" => reference)
       end
       fields = if results.one?
@@ -330,6 +330,17 @@ module TnextAgentDelegation
                   "content" => results.map { |report| report["summary"] }.compact.join("\n\n"), "metadata" => fields }
     end
     events
+  end
+
+  def child_report(child, report)
+    # Older callbacks only saved a display label for blocked files. Recover
+    # the original reference from the owning run, never from a later run.
+    if report["run_id"]
+      run = all_runs(child).find { |entry| entry["current_run_id"] == report["run_id"] }
+      details = run && (run["result_details"] || run)
+      report = report.merge(details.slice("attachments", "summary_sections")) if details
+    end
+    @attachments.references(child, report, report["finished_at"])
   end
 
   def missing_child_report(report)

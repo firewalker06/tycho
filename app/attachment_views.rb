@@ -49,11 +49,18 @@ module TnextAttachmentViews
   def self.row(item, preview = false, current: nil, number: nil)
     title = escape(item["title"])
     if item["outside_workspace"] || item["unavailable"]
-      message = if item["outside_workspace"]
-                  "File is outside this workspace. Save the file inside the workspace and return it again."
-                else
-                  "File is missing or restricted. Tycho excludes folders such as tmp and build. " \
+      message = case item["file_error"]
+                when "missing" then "File not found. Restore it or attach a new copy."
+                when "broken_link" then "The file link is broken. Attach the target file again."
+                when "permission" then "Tycho does not have permission to read this file."
+                when "wrong_type" then "Attach a regular file. Directories and special files are unavailable."
+                when "changed" then "The link target changed. Check the file and attach it again."
+                when "invalid" then "Attach a local file from the host that ran the agent."
+                when "restricted", "sensitive"
+                  "File is restricted. Tycho excludes folders such as tmp and build in the workspace. " \
                     "Save a non-sensitive copy in previews/tycho/ and attach it again."
+                when "lost", nil then "The file path was not saved. Ask the agent to attach the file again with its full path."
+                else "Tycho could not read this file. Check the file and attach it again."
                 end
       return <<~HTML
         <div class="task-attachment" data-attachment-kind="files">
