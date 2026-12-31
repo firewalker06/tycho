@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "tmpdir"
 require_relative "../../app/result_views"
 require_relative "../../app/agent_runs"
 
@@ -76,3 +77,23 @@ expect_callback(html, ["Saved result", "Saved notes (unavailable)"])
 abort "Missing owner retained file actions" if html.include?("saved-file") || html.include?("/child/notes.txt")
 abort "Saved file repeated" unless html.scan("Saved notes").length == 1
 puts "PASS missing child keeps one inactive saved file label"
+
+Dir.mktmpdir("legacy-report") do |root|
+  TnextLocalState.new(root).prepare
+  runs = TnextAgentRuns.allocate
+  runs.instance_variable_set(:@attachments, TnextAttachments.new(root))
+  workspace = File.join(root, "project")
+  Dir.mkdir(workspace)
+  path = File.join(root, "report.txt")
+  File.write(path, "older result")
+  old = { "current_run_id" => "old", "result_details" => { "attachments" => [{ "type" => "file", "path" => path }] } }
+  child = { "key" => "child", "workspace" => workspace, "current_run_id" => "new", "history" => [old] }
+  label = { "type" => "file", "title" => "Report", "id" => "outside-#{'a' * 32}", "outside_workspace" => true }
+  report = { "run_id" => "old", "attachments" => [label] }
+  recovered = runs.send(:child_report, child, report)
+  abort "Missing callback file" unless recovered["attachments"].first["path"] == path
+  child["history"].clear
+  lost = runs.send(:child_report, child, report)["attachments"].first
+  expect_callback(TnextAttachmentViews.row(lost), ["Report (unavailable)", "attach the file again with its full path"])
+end
+puts "PASS old callback files use the original run or explain how to attach again"

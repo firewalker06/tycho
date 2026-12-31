@@ -7,6 +7,12 @@ exit 0 if ARGV == %w[auth status] || ARGV == ["--version"]
 abort "Unexpected harness command" unless ARGV.first == "exec" && ARGV.include?("--output-schema")
 $stdout.sync = true
 prompt = STDIN.read
+if prompt.start_with?('{"type":"structured_output_validation_error"')
+  abort "Correction did not resume" unless ARGV.include?("resume") && ARGV.include?("attachment-fixture-session")
+
+  feedback = JSON.parse(prompt)
+  prompt = File.read(File.join(File.dirname(ARGV.fetch(ARGV.index("-o") + 1)), "prompt"))
+end
 initial = prompt.include?("Collect the attachment examples.")
 later = prompt.include?("Collect the later attachment.")
 archive = prompt.include?("Archive attachment fixture.")
@@ -52,7 +58,17 @@ items = [
     "path" => nil, "description" => nil, "mime_type" => nil }
 ]
 summary = "Collected the attachment examples."
-if initial && prompt.include?("workspace eligibility")
+if initial && prompt.include?("file correction")
+  if feedback
+    File.open("corrections.jsonl", "a") { |log| log.puts JSON.generate(feedback) }
+    exit 7 if prompt.include?("failed retry")
+  end
+  fixed = feedback && (prompt.include?("fix files") || prompt.include?("preserve downloads"))
+  items = [items.first, file("Report", fixed ? "later.md" : "absent.md", "text/markdown")]
+  readable = fixed || prompt.include?("preserve downloads")
+  embedded = file("Data", readable ? "data.json" : "unreadable.json", "application/json")
+  summary = "Collected the requested files."
+elsif initial && prompt.include?("workspace eligibility")
   items = [
     file("Excluded image", "tmp/example.png", "image/png"),
     file("Missing image", "missing.png", "image/png"),
@@ -104,24 +120,39 @@ elsif composer
 end
 text = { "type" => "text", "text" => summary, "url" => nil, "attachment" => nil }
 sections = [text]
-sections << { "type" => "attachment", "text" => nil, "url" => nil, "attachment" => items.first } unless items.empty?
+sections << { "type" => "attachment", "text" => nil, "url" => nil, "attachment" => embedded || items.first } unless items.empty?
 schema = JSON.parse(File.read(option("--output-schema")))
 result = schema.fetch("required").to_h { |key| [key, nil] }
 result.merge!("status" => blocked ? "blocked" : "success", "summary" => text.fetch("text"),
               "attachments" => items, "summary_sections" => sections)
+if feedback && prompt.include?("preserve downloads")
+  case prompt
+  when /report failure/
+    result.merge!("status" => "failed", "summary" => "Correction failed.")
+    result.merge!("attachments" => [], "summary_sections" => nil) if prompt.include?("empty result")
+  when /drop notes/
+    items.shift
+  when /drop inline/
+    sections.pop
+  when /replace notes/
+    items.first["path"] = "workspace-guide.txt"
+  when /omit missing/
+    items.pop
+  end
+end
 if inquiry
   result.merge!("status" => "input_required", "summary" => "Waiting for the fixture answer.",
                 "inquiry" => { "message" => "Which fixture item should I check?", "fields" => [] })
 end
 File.write("fixture-launch", Process.pid.to_s)
-puts JSON.generate(type: "thread.started", thread_id: "attachment-fixture-session")
+puts JSON.generate(type: "thread.started", thread_id: "attachment-fixture-session") unless prompt.include?("without session")
 puts JSON.generate(type: "turn.started")
 if File.exist?("split-context")
   49.times do |index|
     puts JSON.generate(type: "item.completed", item: { type: "agent_message", id: "page-#{index}", text: "Page message #{index}" })
   end
 end
-gate = initial ? "initial" : later ? "later" : nil
+gate = feedback ? "correction" : initial ? "initial" : later ? "later" : nil
 if gate && File.exist?("hold-#{gate}")
   deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 50
   until File.exist?("release-#{gate}")

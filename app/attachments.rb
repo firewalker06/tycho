@@ -112,6 +112,29 @@ class TnextAttachments
     end
   end
 
+  def register_files(record, details)
+    workspace = record["workspace"].to_s
+    checks = {}
+    failures = []
+    each_result_file(details) do |item, field|
+      path = expanded_path(item["path"], workspace)
+      checks[path] ||= path ? check_file(path, workspace, nil) : { "file_error" => "invalid" }
+      item.merge!(checks[path])
+      failures << [field, item["file_error"]] if item["file_error"] && failures.length < 30
+    end
+    failures
+  end
+
+  def working_file_references(record, details)
+    references = []
+    each_result_file(details) do |item, _field|
+      next if item["file_error"]
+
+      references << [expanded_path(item["path"], record["workspace"].to_s), item["target_digest"]]
+    end
+    references
+  end
+
   def references(record, metadata, finished_at)
     links = section_links(metadata)
     entries = (array(metadata["attachments"]) + links).filter_map { |item| result_reference(record, item, finished_at) }
@@ -136,11 +159,10 @@ class TnextAttachments
     target = case type
              when "link" then TnextResultHTML.external_url(item["url"])
              when "file"
-               path = item["path"]
-               candidate = expanded_path(path, workspace, network: :network)
-               return unavailable_file(record, item, path, outside: true) if candidate == :network
-               return nil if candidate == File.expand_path(workspace)
-               return unavailable_file(record, item, candidate, outside: true) if candidate && !relative_path(candidate, workspace)
+               return lost_reference(item) if !item["path"] && (item["outside_workspace"] || item["unavailable"])
+
+               candidate = expanded_path(item["path"], workspace)
+               return unavailable_file(record, item, item["path"], "invalid") unless candidate
 
                candidate
              end
@@ -148,7 +170,22 @@ class TnextAttachments
 
     key = record["key"]
     id = Digest::SHA256.hexdigest(JSON.generate([key, type, target]))[0, 32]
+    if type == "file"
+      expected = item["target_digest"] || recovered_target(id, finished_at, target)
+    end
     id, removed = registration(id, finished_at)
+    if type == "file"
+      checked = check_file(target, workspace, expected)
+      digest = checked["target_digest"]
+      if !removed && digest != Digest::SHA256.hexdigest(target)
+        id = Digest::SHA256.hexdigest(JSON.generate([id, digest]))[0, 32]
+        id, removed = registration(id, finished_at)
+      end
+      if checked["file_error"]
+        return unavailable_file(record, item, target, checked["file_error"]).merge("removed" => removed)
+      end
+    end
+
     title = item["title"].is_a?(String) ? item["title"].strip : ""
     title = type == "link" ? target : File.basename(target) if title.empty?
     entry = {
@@ -161,11 +198,8 @@ class TnextAttachments
     return entry.merge("url" => target, "format" => "link") if type == "link"
 
     entry.merge!(workspace_file(target))
-    entry["path"] = target
-    size = result_file_size(entry, workspace)
-    return unavailable_file(record, item, target).merge("removed" => removed) unless size
-
-    entry.merge("size_bytes" => size, "blob_path" => "/attachments/#{id}/blob")
+    entry.merge!(checked)
+    entry.merge("path" => target, "blob_path" => "/attachments/#{id}/blob")
   end
 
   def detail(item, workspace, record = nil)
@@ -183,9 +217,7 @@ class TnextAttachments
     end
 
     limit = item["format"] == "html" ? HTML_LIMIT : PREVIEW_LIMIT
-    root = attachment_root(item, workspace)
-    relative = relative_path(item["path"], root)
-    files = TnextWorkspaceFiles.new(root)
+    files, relative = attachment_source(item, workspace)
     if item["format"] == "image"
       return item.merge("size_bytes" => files.attachment_size(relative))
     end
@@ -198,7 +230,7 @@ class TnextAttachments
 
     result = item.merge("content" => text.scrub, "size_bytes" => size, "content_truncated" => size > limit)
     if item["format"] == "html" && size <= limit
-      result["preview_assets"] = html_assets(result["content"], item["path"], workspace, files)
+      result["preview_assets"] = html_assets(result["content"], item, workspace)
     end
     result
   rescue Errno::ENOENT, Errno::ENOTDIR
@@ -215,9 +247,7 @@ class TnextAttachments
       return bytes && [item["mime_type"] || "application/octet-stream", bytes]
     end
 
-    root = attachment_root(item, workspace)
-    files = TnextWorkspaceFiles.new(root)
-    relative = relative_path(item["path"], root)
+    files, relative = attachment_source(item, workspace)
     bytes, = files.attachment(relative, 0, false, true)
     [item["mime_type"] || "application/octet-stream", bytes]
   rescue Errno::ENOENT, Errno::ENOTDIR, Errno::EACCES, Errno::ELOOP
@@ -233,9 +263,8 @@ class TnextAttachments
   def file_size(item, workspace)
     return item["size_bytes"] if item["inquiry_upload"]
 
-    root = attachment_root(item, workspace)
-    relative = relative_path(item["path"], root)
-    TnextWorkspaceFiles.new(root).attachment_size(relative)
+    files, relative = attachment_source(item, workspace)
+    files.attachment_size(relative)
   rescue TnextWorkspaceFiles::Error, SystemCallError, IOError
     nil
   end
@@ -272,25 +301,26 @@ class TnextAttachments
     candidate if candidate && !workspace.to_s.empty? && relative_path(candidate, workspace)
   end
 
-  private def expanded_path(value, base, network: nil)
+  private def expanded_path(value, base)
     return nil unless value.is_a?(String) && !value.empty?
-    return network if value.start_with?("//", "\\")
-    return nil if base.to_s.empty? || value.match?(/[\x00-\x1f\x7f]/)
+    return nil if value.start_with?("//", "\\")
+    return nil if value.match?(/[\x00-\x1f\x7f]/)
 
     if value.match?(/\Afile:/i)
       uri = URI.parse(value)
-      return network unless ["", "localhost"].include?(uri.host.to_s)
+      return nil unless ["", "localhost"].include?(uri.host.to_s)
       return nil if uri.query || uri.fragment
 
       value = self.class.decode_path(uri.path.to_s)
       return nil unless value && value.valid_encoding?
-      return network if value.start_with?("//", "\\")
+      return nil if value.start_with?("//", "\\")
     elsif value.match?(/\A[A-Za-z]:[\\\/]/)
-      return network unless File::ALT_SEPARATOR == "\\"
+      return nil unless File::ALT_SEPARATOR == "\\"
     elsif value.match?(/\A[a-z][a-z0-9+.-]*:/i)
       return nil
     end
     return nil if value.empty? || value.match?(/[\x00-\x1f\x7f]/)
+    return nil if base.to_s.empty? && !value.start_with?("/")
 
     File.expand_path(value, base)
   rescue URI::InvalidURIError, ArgumentError
@@ -311,23 +341,67 @@ class TnextAttachments
 
   private
 
-  def result_file_size(item, workspace)
-    limit = item["format"] == "html" ? HTML_LIMIT : PREVIEW_LIMIT
-    relative = relative_path(item["path"], workspace)
-    TnextWorkspaceFiles.new(workspace).downloadable_size(relative, limit, @download_eligibility)
-  rescue TnextWorkspaceFiles::Error, SystemCallError, IOError
-    nil
+  def recovered_target(id, finished_at, path)
+    key = Digest::SHA256.hexdigest(JSON.generate([id, finished_at]))
+    saved = @state.read("attachment-target", key)
+    return saved if saved
+
+    target = begin
+      File.realpath(path)
+    rescue SystemCallError
+      unresolved_target(path)
+    end
+    transaction = @state.begin_write
+    saved = @state.read("attachment-target", key)
+    saved ||= @state.write("attachment-target", key, Digest::SHA256.hexdigest(target))
+    @state.commit_write(transaction)
+    saved
+  ensure
+    @state.finish_write(transaction)
   end
 
-  def unavailable_file(record, item, candidate, outside: false)
+  def check_file(path, workspace, expected)
+    files = TnextResultFile.new(path, workspace, expected)
+    limit = workspace_file(path)["format"] == "html" ? HTML_LIMIT : PREVIEW_LIMIT
+    size = files.downloadable_size(File.basename(path), limit, @download_eligibility)
+    result = { "target_digest" => files.target_digest }
+    size ? result.merge("size_bytes" => size) : result.merge("file_error" => "restricted")
+  rescue TnextWorkspaceFiles::Error, SystemCallError, IOError => error
+    digest = expected || files&.target_digest || Digest::SHA256.hexdigest(unresolved_target(path))
+    { "target_digest" => digest, "file_error" => file_error(error, path) }
+  end
+
+  def unresolved_target(path)
+    File.join(File.realpath(File.dirname(path)), File.basename(path))
+  rescue SystemCallError
+    path
+  end
+
+  def file_error(error, path)
+    case error
+    when Errno::ENOENT, Errno::ENOTDIR then File.symlink?(path) ? "broken_link" : "missing"
+    when Errno::ELOOP then "broken_link"
+    when Errno::EACCES, Errno::EPERM then "permission"
+    when TnextWorkspaceFiles::Error then error.code
+    else "unreadable"
+    end
+  end
+
+  def lost_reference(item)
+    return unless item["id"].to_s.match?(/\A(?:outside|unavailable)-[0-9a-f]{32}\z/)
+
+    item.slice("type", "title", "id").merge("unavailable" => true, "file_error" => item["file_error"] || "lost")
+  end
+
+  def unavailable_file(record, item, candidate, error)
     # The prefix keeps display-only entries out of attachment resource routes.
     digest = Digest::SHA256.hexdigest(JSON.generate([record["key"], candidate]))[0, 32]
     title = item["title"].to_s.strip
     title = "Result file" if title.empty? || title.match?(%r{[/\\:%\x00-\x1f\x7f]})
-    title = "Result file" if !outside && title.downcase.include?(File.basename(candidate).downcase)
-    prefix = outside ? "outside" : "unavailable"
-    flag = outside ? "outside_workspace" : "unavailable"
-    { "type" => "file", "title" => title, "id" => "#{prefix}-#{digest}", flag => true }
+    if candidate.is_a?(String) && !candidate.include?("\0") && title.downcase.include?(File.basename(candidate).downcase)
+      title = "Result file"
+    end
+    { "type" => "file", "title" => title, "id" => "unavailable-#{digest}", "unavailable" => true, "file_error" => error }
   end
 
   def inquiry_attachment_id(key, entry_id, index)
@@ -349,10 +423,14 @@ class TnextAttachments
     nil
   end
 
-  def attachment_root(item, workspace)
-    return workspace unless item["source"] == "remote_upload"
+  def attachment_source(item, workspace)
+    path = item.fetch("path")
+    if item["source"] == "remote_upload"
+      root = File.join(@uploads, item["agent_key"])
+      return [TnextWorkspaceFiles.new(root), relative_path(path, root)]
+    end
 
-    File.join(@uploads, item["agent_key"])
+    [TnextResultFile.new(path, workspace, item["target_digest"]), File.basename(path)]
   end
 
   def upload_path(owner, id)
@@ -395,7 +473,14 @@ class TnextAttachments
     [id, !marker.nil?]
   end
 
-  def html_assets(text, document, workspace, files)
+  def html_assets(text, item, workspace)
+    document = item["path"]
+    relative = relative_path(document, workspace)
+    return {} unless relative && item["target_digest"]
+
+    files = TnextWorkspaceFiles.new(workspace)
+    return {} unless files.attachment_target?(relative, item["target_digest"])
+
     remaining = HTML_ASSET_LIMIT
     assets = {}
     text.scan(HTML_ASSET_PATTERN).map(&:last).uniq.each do |ref|
@@ -425,17 +510,20 @@ class TnextAttachments
   def result_reference(record, item, finished_at)
     return nil unless item.is_a?(Hash)
 
-    # Delegated reports can already contain the display-only entry.
-    if item["outside_workspace"] && item["id"].to_s.match?(/\Aoutside-[0-9a-f]{32}\z/)
-      return item.slice("type", "title", "id", "outside_workspace")
-    end
-
-    if item["unavailable"] && item["id"].to_s.match?(/\Aunavailable-[0-9a-f]{32}\z/)
-      return item.slice("type", "title", "id", "unavailable")
-    end
-
     # Keep legacy labels in run history. Only the registry assigns IDs and owners.
     reference(record, item, finished_at) || item.slice("type", "title", "path", "url", "description", "mime_type")
+  end
+
+  def each_result_file(details)
+    Array(details["attachments"]).each_with_index do |item, index|
+      yield item, "$.attachments[#{index}].path" if item.is_a?(Hash) && item["type"] == "file"
+    end
+    Array(details["summary_sections"]).each_with_index do |section, index|
+      next unless section.is_a?(Hash) && section["type"] == "attachment"
+
+      item = section["attachment"]
+      yield item, "$.summary_sections[#{index}].attachment.path" if item.is_a?(Hash) && item["type"] == "file"
+    end
   end
 
   def sources(details)

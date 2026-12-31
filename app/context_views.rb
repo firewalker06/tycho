@@ -88,11 +88,17 @@ module TnextContextViews
       attempt = details["next_correction_attempt"]
       limit = details["correction_limit"]
       retrying = details["will_retry"] == true && attempt.is_a?(Integer) && limit.is_a?(Integer)
-      status = retrying ? "Retrying #{attempt} of #{limit}" : "Retry limit exhausted"
-      errors = list(details["errors"]).map do |error|
+      issues = list(details["errors"])
+      if issues.first && issues.first["code"] == "attachment_unavailable"
+        title = retrying ? "File correction requested · #{attempt} of #{limit}" : "Result saved with unavailable files"
+      else
+        status = retrying ? "Retrying #{attempt} of #{limit}" : "Retry limit exhausted"
+        title = "Structured output failed · #{status}"
+      end
+      errors = issues.map do |error|
         %(<li><code>#{escape(error['path'] || '$')}</code> #{escape(validation_error_label(error))}</li>)
       end.join
-      %(<li class="task-message" #{attrs}><details><summary>Structured output failed · #{status}</summary><p>#{text}</p><ul>#{errors}</ul></details></li>)
+      %(<li class="task-message" #{attrs}><details><summary>#{title}</summary><p>#{text}</p><ul>#{errors}</ul></details></li>)
     when "circuit_breaker_recovery"
       seconds = details["delay_seconds"]
       label = seconds.is_a?(Numeric) && seconds >= 0 ? "#{seconds} second recovery" : "Automatic recovery"
@@ -109,6 +115,7 @@ module TnextContextViews
   end
   def validation_error_label(error)
     case error["code"]
+    when "attachment_unavailable" then error["message"]
     when "missing_field" then "Required field is missing"
     when "unexpected_field" then "Field is not allowed"
     when "parse_error" then "Malformed JSON"
