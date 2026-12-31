@@ -40,8 +40,18 @@ module TnextAttachmentBrowser
     #task-agent-view .attachment-row .attachment-danger { color: var(--danger, #ff777d); }
     [data-appearance="light"] #task-agent-view .attachment-row .attachment-danger { color: #a73747; }
     #task-agent-view .attachment-row .attachment-tool:hover { background: var(--selected); }
-    #task-agent-view #task-result .attachment-row .attachment-tool {
-      align-self: stretch; border-inline-start: 1px solid var(--border); border-radius: 0;
+    .task-attachment.attachment-row:not([data-attachment-kind="links"], .attachment-collection-panel *) {
+      background: transparent; gap: 10px; padding: 12px;
+    }
+    .attachment-row:not([data-attachment-kind="links"], .attachment-collection-panel *) .attachment-copy {
+      padding: 0;
+    }
+    .attachment-row:not([data-attachment-kind="links"], .attachment-collection-panel *) > .icon,
+    #task-agent-view .attachment-row:not(.attachment-collection-panel *) .attachment-tool {
+      color: var(--accent);
+    }
+    #task-agent-view .attachment-row .attachment-tool:focus-visible {
+      outline: 2px solid var(--accent); outline-offset: 2px;
     }
     .attachment-return { display: flex; gap: 10px; padding: 10px 0; align-items: center;
       position: sticky; bottom: 0; background: var(--panel); justify-content: center; }
