@@ -108,8 +108,6 @@ module TnextShellNavigation
     }
     #app[data-main-tab] #connection .icon { display: block; }
     #app[data-main-tab] #connection-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    #app[data-main-tab] #task-create-menu { top: calc(100% + 8px); width: min(210px, calc(100vw - 80px)); }
-    #app[data-main-tab] #task-create-menu [role="menuitem"] { font-size: 15px; font-weight: 700; }
     #app[data-view="settings"] > header:has(#shell-more[open]) { z-index: 4; }
     #app:is([data-main-tab], [data-view="settings"]) #shell-more-items {
       display: grid; gap: 2px; top: calc(100% + 8px); min-width: 180px;
