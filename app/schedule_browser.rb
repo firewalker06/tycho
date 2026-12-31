@@ -37,7 +37,7 @@ module TnextScheduleBrowser
   STYLE = <<~'CSS'
     #schedule-view { min-width: 0; }
     #schedule-view:empty { min-height: 1px; }
-    #app[data-view="schedules"] {
+    #app[data-view="schedules"], #schedule-confirmation {
       --schedule-brand: var(--theme-accent, #bd93f9);
       --schedule-brand-text: var(--theme-inverse, #282a36);
       --schedule-info: var(--theme-info, #8be9fd);
@@ -50,7 +50,7 @@ module TnextScheduleBrowser
       --schedule-dialog-surface: color-mix(in srgb, var(--sunken, #1f2029) 96%, transparent);
       --schedule-dialog-scrim: rgb(0 0 0 / 62%);
     }
-    :root[data-theme="nord"] #app[data-view="schedules"] {
+    :root[data-theme="nord"] #app[data-view="schedules"], :root[data-theme="nord"] #schedule-confirmation {
       --schedule-brand: #88c0d0;
       --schedule-brand-text: var(--ink);
       --schedule-soft: #d8dee9;
@@ -225,6 +225,12 @@ module TnextScheduleBrowser
       width: min(100% - 32px, 480px); max-width: none; max-height: calc(100dvh - 32px);
       padding: 0; border: 0; background: transparent; color: var(--ink);
     }
+    :root[data-appearance="light"] #schedule-confirmation {
+      --schedule-dialog-copy: var(--ink);
+      --schedule-dialog-surface: var(--panel);
+      --schedule-dialog-scrim: rgb(46 52 64 / 22%);
+      --schedule-danger: var(--ink);
+    }
     #schedule-confirmation::backdrop { background: var(--schedule-dialog-scrim); }
     #schedule-confirmation form {
       display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; padding: 16px;
@@ -272,6 +278,40 @@ module TnextScheduleBrowser
     const isScheduleRoute = (hash) => /^#\/*(?:schedules\/?(?:\?|$)|schedule\/+[^/?]|agent\/[^/?]+\/loop\/?$)/.test(hash);
   JS
 
+  CONFIRMATION = <<~'JS'
+    (() => {
+      const confirmDialog = document.getElementById("schedule-confirmation");
+      let pending = false;
+      window.addEventListener("hashchange", () => {
+        if (confirmDialog.open) confirmDialog.close("cancel");
+      });
+      confirmDialog.addEventListener("keydown", event => {
+        // Keep native dialog cancellation ahead of the open header menu's Escape handler.
+        if (event.key === "Escape") event.stopPropagation();
+      });
+
+      window.confirmTychoAction = (button, { confirmTitle, confirmDescription, confirmLabel, confirmIntent = "danger" }) => {
+        if (pending) return false;
+        button.focus({ preventScroll: true });
+        confirmDialog.querySelector("h2").textContent = confirmTitle;
+        confirmDialog.querySelector("p").textContent = confirmDescription;
+        confirmDialog.dataset.intent = confirmIntent;
+        const accept = confirmDialog.querySelector('button[value="confirm"]');
+        accept.textContent = confirmLabel;
+        accept.className = confirmIntent === "danger" ? "schedule-danger" : "schedule-primary";
+        confirmDialog.returnValue = "cancel";
+        pending = true;
+        return new Promise(resolve => {
+          confirmDialog.addEventListener("close", () => {
+            pending = false;
+            resolve(confirmDialog.returnValue === "confirm");
+          }, { once: true });
+          confirmDialog.showModal();
+        });
+      };
+    })();
+  JS
+
   SCRIPT = <<~'JS'
     window.TnextScheduleBrowser = ({ request, heading, subtitle, displayTime, refreshAgent }) => {
       const main = document.getElementById("schedule-view");
@@ -279,7 +319,6 @@ module TnextScheduleBrowser
       const headerItems = document.getElementById("schedule-header-items");
       const headerMenu = headerItems.closest("details");
       const daemonStatus = document.querySelector("[data-daemon-status]");
-      const confirmDialog = document.getElementById("schedule-confirmation");
       const isList = (hash) => /^#\/*schedules\/?(?:\?|$)/.test(hash);
       let route, reply, generation = 0, flight;
       let commanding = false;
@@ -459,33 +498,13 @@ module TnextScheduleBrowser
         return schedule;
       }
 
-      confirmDialog.addEventListener("keydown", event => {
-        // Keep native dialog cancellation ahead of the open header menu's Escape handler.
-        if (event.key === "Escape") event.stopPropagation();
-      });
-
-      function confirmAction(button) {
-        const { confirmTitle, confirmDescription, confirmLabel, confirmIntent } = button.dataset;
-        confirmDialog.querySelector("h2").textContent = confirmTitle;
-        confirmDialog.querySelector("p").textContent = confirmDescription;
-        confirmDialog.dataset.intent = confirmIntent;
-        const accept = confirmDialog.querySelector('button[value="confirm"]');
-        accept.textContent = confirmLabel;
-        accept.className = confirmIntent === "danger" ? "schedule-danger" : "schedule-primary";
-        confirmDialog.returnValue = "cancel";
-        return new Promise(resolve => {
-          confirmDialog.addEventListener("close", () => resolve(confirmDialog.returnValue === "confirm"), { once: true });
-          confirmDialog.showModal();
-        });
-      }
-
       async function runCommand(button) {
         if (commanding) return;
         const origin = location.hash;
         if (button.dataset.confirmTitle) {
           commanding = true;
           let confirmed;
-          try { confirmed = await confirmAction(button); }
+          try { confirmed = await window.confirmTychoAction(button, button.dataset); }
           finally { commanding = false; }
           if (!confirmed || origin !== location.hash) return;
         } else if (button.dataset.confirm && !window.confirm(button.dataset.confirm)) {
@@ -575,7 +594,6 @@ module TnextScheduleBrowser
         if (event.target.matches(".schedule-row-menu")) focusOpeningItem(event);
       }, true);
       window.addEventListener("hashchange", () => {
-        if (confirmDialog.open) confirmDialog.close("cancel");
         commandError.hidden = true;
         commandStatus.hidden = true;
         if (warning && warning.hash === location.hash) {
