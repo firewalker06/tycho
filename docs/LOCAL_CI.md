@@ -75,34 +75,6 @@ wrong version. Use `--force` with the install command to replace another version
 | `--no-signoff` | Run the suites and post no status. Use it before opening a pull request. |
 | `-h`, `--help` | Show the usage. |
 
-## Draft attachment coverage
-
-CI runs these individual workflows at both 1440 × 900 and 390 × 844:
-
-| Case | Expected behavior |
-| --- | --- |
-| `sendDraft` | Attach two files, reload, remove one, reload, send, and download the retained file with identical bytes. The draft clears after acceptance. |
-| `isolation` | Restore a file-only draft in its own tab, keep other and copied tabs isolated, and persist removal. |
-| `keepNewTextAfterAcceptedSend` | Keep newly typed text when an earlier send is accepted, including after reload. |
-| `retry` | Recover a rejected/lost response using the original prompt and file bytes, publish one run and one user message, and keep the newer draft. |
-| `queue` | Reload and queue an attachment while the first run is busy, then execute the queued work and clear the accepted draft. |
-
-The fixture source now contains only those five scenarios and the helpers they
-use. The additional quota, expiry, corrupted-storage, delayed-copy, cross-tab
-receipt, outbox-ordering and denied-cleanup cases have been deleted, together
-with their fault-injection helpers. The alternative cleanup modes of
-`keepNewTextAfterAcceptedSend` have also been deleted. There is no alternate
-profile or fixture flag that retains them.
-
-The removed draft scenarios are no longer covered by this browser fixture.
-Other CI suites still exercise API authorization, file safety, delegation and
-restart recovery. The working-tree runtime check remains in CI. Serial and
-parallel browser runs execute the same five draft scenarios at both widths.
-
-Browser observation helpers use one shared assertion. Its fast unit test checks
-matching values, changed nested fields and a custom comparator once. Browser
-fixtures continue to compare every actual observation with its expected value.
-
 ## Parallel runs
 
 The default is one worker. For a parallel run, set a positive integer.

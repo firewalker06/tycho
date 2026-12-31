@@ -141,9 +141,6 @@ or pull request.
 Before opening a pull request, push your branch and run `bin/ci --no-signoff`
 from a clean checkout. See the [local CI guide](docs/LOCAL_CI.md) for setup.
 
-CI keeps five draft workflows at desktop and phone widths. See the retained
-cases and removed fault scenarios in [draft attachment coverage](docs/LOCAL_CI.md#draft-attachment-coverage).
-
 ### Local CI signoff
 
 A trusted maintainer reviews the final commit and runs `bin/ci` for signoff.
