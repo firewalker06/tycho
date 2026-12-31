@@ -1761,13 +1761,21 @@ module TnextTaskViews
 
         let contextPending = false;
         let contextAttempt = null;
-        async function contextAction(action, signalId) {
+        async function contextAction(button) {
+          const { contextAction: action, signalId } = button.dataset;
           const key = agentRoute(current)?.key;
           if (!key || contextPending) return;
           const source = `/agents/${segment(key)}`;
           const clone = action === "new" || action === "handoff";
           const archive = action === "archive";
-          if (archive && !window.confirm("Archive this agent? Its saved conversations and summaries will remain available.")) return;
+          if (archive) {
+            const confirmed = await window.confirmTychoAction(button, {
+              confirmTitle: "Archive this agent?",
+              confirmDescription: "Tycho will move this agent to the archive. Its saved conversations and summaries will remain available.",
+              confirmLabel: "Archive agent"
+            });
+            if (!confirmed || agentRoute(current)?.key !== key || contextPending) return;
+          }
           let target = archive ? source : source + "/context-pressure/" + action;
           let body = action === "acknowledge" ? { signal_id: signalId } : {};
           if (clone) {
@@ -1804,7 +1812,7 @@ module TnextTaskViews
         }
         fragment.addEventListener("click", event => {
           const button = event.target.closest("[data-context-action]");
-          if (button) void contextAction(button.dataset.contextAction, button.dataset.signalId);
+          if (button) void contextAction(button);
         });
         fragment.addEventListener("click", async event => {
           const button = event.target.closest("[data-summary-refresh]");

@@ -363,6 +363,7 @@ async function trial(host, page, project, mixed) {
         throw error;
       });
     await discard.click();
+    if (!original) await page.getByRole("button", { name: "Discard batch" }).click();
     if (original) await page.locator("[data-confirmation-accept]").click();
     const reply = await response;
     assert.equal(reply.status(), 200, await reply.text());
