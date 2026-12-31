@@ -6,7 +6,7 @@ require_relative "agent_runs"
 module TnextCLI
   QUEUE_WORK_HELP = <<~TEXT
     Usage: tycho queue-work COMMAND [--server KEY] [--json]
-      process AGENT_KEY --entry-ids IDS --expected-entry-ids IDS
+      process AGENT_KEY --entry-ids IDS --expected-entry-ids IDS [--continue-batch ID] [--continue-inquiry ID]
       remove AGENT_KEY --entry-ids IDS --expected-entry-ids IDS [--reason REASON]
       complete AGENT_KEY BATCH_ID --dispositions-json JSON
       discard AGENT_KEY [--reason REASON] [--expected-batch-id BATCH_ID]
@@ -14,17 +14,17 @@ module TnextCLI
   TEXT
   QUEUE_USAGE = {
     "read" => "queue AGENT_KEY",
-    "process" => "queue-work process AGENT_KEY --entry-ids IDS --expected-entry-ids IDS",
+    "process" => "queue-work process AGENT_KEY --entry-ids IDS --expected-entry-ids IDS [--continue-batch ID] [--continue-inquiry ID]",
     "remove" => "queue-work remove AGENT_KEY --entry-ids IDS --expected-entry-ids IDS [--reason REASON]",
     "complete" => "queue-work complete AGENT_KEY BATCH_ID --dispositions-json JSON",
     "discard" => "queue-work discard AGENT_KEY [--reason REASON] [--expected-batch-id BATCH_ID]"
   }.freeze
   QUEUE_FIELDS = {
     "--entry-ids" => "IDS", "--expected-entry-ids" => "IDS", "--dispositions-json" => "JSON", "--reason" => "REASON",
-    "--expected-batch-id" => "BATCH_ID"
+    "--expected-batch-id" => "BATCH_ID", "--continue-batch" => "ID", "--continue-inquiry" => "ID"
   }.freeze
   QUEUE_OPTIONS = {
-    "read" => [], "process" => %w[--entry-ids --expected-entry-ids],
+    "read" => [], "process" => %w[--entry-ids --expected-entry-ids --continue-batch --continue-inquiry],
     "remove" => %w[--entry-ids --expected-entry-ids --reason],
     "complete" => %w[--dispositions-json], "discard" => %w[--reason --expected-batch-id]
   }.freeze
@@ -85,6 +85,12 @@ module TnextCLI
       expected = queue_ids(options, "--expected-entry-ids")
       body = { "entry_ids" => ids.sort, "expected_entry_ids" => expected }
       body["reason"] = queue_reason(options, "") if action == "remove" && options.key?("--reason")
+      %w[--continue-batch --continue-inquiry].each do |flag|
+        next unless options.key?(flag)
+
+        raise UsageError, "Use the exact ID for #{flag}" unless queue_id?(options[flag])
+        body[flag.delete_prefix("--").tr("-", "_")] = options[flag]
+      end
       # The canonical selection and snapshot identify a retry after response loss.
       body["client_request_id"] = "client-queue-#{Digest::SHA256.hexdigest(JSON.generate([action, body]))}"
       JSON.generate(body)
