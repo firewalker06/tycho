@@ -142,15 +142,14 @@ def pin_environment(values)
   end
 end
 
-def record_run(evidence, sha, browser, workers, extended)
+def record_run(evidence, sha, browser, workers)
   lines = ["commit: #{sha}", "ruby: #{RUBY_VERSION}", "node: #{capture("node", "--version")}",
-           "playwright: #{PLAYWRIGHT_VERSION}", "browser: #{browser}", "workers: #{workers}",
-           "profile: #{extended ? 'extended' : 'default'}"]
+           "playwright: #{PLAYWRIGHT_VERSION}", "browser: #{browser}", "workers: #{workers}"]
   File.write(File.join(evidence, "ci.txt"), "#{lines.join("\n")}\n")
   lines.each { |line| info line }
 end
 
-def run_suites(evidence, workers, extended)
+def run_suites(evidence, workers)
   directory = File.join(evidence, "offline")
   offline = workers / 2
   browser = workers - offline
@@ -165,9 +164,7 @@ def run_suites(evidence, workers, extended)
   else
     suites << ["offline", 1, ["test/runners/offline_checks.sh", directory]]
   end
-  browser_command = ["test/runners/browser_checks.sh", File.join(evidence, "browser-evidence")]
-  browser_command << "--extended" if extended
-  suites << ["browser", browser, browser_command]
+  suites << ["browser", browser, ["test/runners/browser_checks.sh", File.join(evidence, "browser-evidence")]]
   if workers > 1
     jobs = suites.map do |name, slots, command|
       CiPool::Job.new(name: name, command: command, env: {"TEST_WORKERS" => slots.to_s}, slots: slots)
@@ -205,15 +202,14 @@ def post_signoff(sha, failures)
   puts capture("gh", "signoff", "status", "--commit", sha)
 end
 
-options = { commit: nil, signoff: true, extended: false }
+options = { commit: nil, signoff: true }
 parser = OptionParser.new do |opts|
-  opts.banner = "Usage: bin/ci [--commit SHA] [--no-signoff] [--extended]"
+  opts.banner = "Usage: bin/ci [--commit SHA] [--no-signoff]"
   opts.separator ""
   opts.separator "Run the local CI suites on one exact pushed commit and post #{CONTEXTS.join(" and ")}."
   opts.separator "Set TEST_WORKERS to a positive integer for parallel CI (default: 1)."
   opts.on("--commit REV", "Commit to test. Default: HEAD. It must be on origin.") { |value| options[:commit] = value }
   opts.on("--no-signoff", "Run the suites. Post no status.") { options[:signoff] = false }
-  opts.on("--extended", "Also run the full draft attachment fault matrix.") { options[:extended] = true }
   opts.on("-h", "--help", "Show this help") do
     puts opts
     exit 0
@@ -251,7 +247,6 @@ begin
     $stdout.flush
     arguments = ["--commit", sha]
     arguments << "--no-signoff" unless options[:signoff]
-    arguments << "--extended" if options[:extended]
     # Use the runner and tool pins from the commit being signed off.
     exec(RbConfig.ruby, runner, *arguments)
   end
@@ -270,9 +265,9 @@ begin
   evidence = CiPool.evidence_directory(File.join(ROOT, "build", "ci"), sha)
   info "testing #{sha}"
   info "evidence: build/ci/#{File.basename(evidence)}"
-  record_run(evidence, sha, capture(chrome, "--version"), workers, options[:extended])
+  record_run(evidence, sha, capture(chrome, "--version"), workers)
 
-  failures = run_suites(evidence, workers, options[:extended])
+  failures = run_suites(evidence, workers)
   require_exact_checkout(sha)
 rescue Stop => error
   warn "bin/ci: #{error.message}"
