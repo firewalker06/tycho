@@ -1,8 +1,11 @@
 # frozen_string_literal: true
 
 require "tmpdir"
+require "fileutils"
 require_relative "../../app/agent_runs"
 require_relative "../../app/notification_records"
+require_relative "../../app/push_routes"
+require_relative "../../app/remote_ui"
 require_relative "../support/local_state"
 require_relative "../support/assertions"
 
@@ -96,3 +99,57 @@ Dir.mktmpdir do |root|
   assert(notifications.list.select { |row| row["kind"] == "queue_process_failed" }.all? { |row| row["resolved_at"] && row["detail"] })
 end
 puts "PASS operator notification eligibility and queue failure history"
+
+Dir.mktmpdir("notification-attachments") do |root|
+  state = TnextStateFixture.open(root)
+  path = File.join(root, "catalog.json")
+  TnextProjectCatalog.write(path, { "projects" => [{ "key" => "fixture", "path" => root }] })
+  File.write(File.join(root, "report.txt"), "Retained report\n")
+  details = { "attachments" => [{ "type" => "file", "path" => "report.txt" }] }
+  agent = { "key" => "fixture-agent-#{SecureRandom.hex(12)}", "project_key" => "fixture",
+            "workspace" => root, "name" => "Report", "agent" => "codex", "run_count" => 2,
+            "current_run_id" => SecureRandom.uuid, "session_id" => "current-session",
+            "phase" => "finished", "result" => "success", "summary" => "Report ready",
+            "result_details" => details,
+            "history" => [{ "current_run_id" => SecureRandom.uuid, "session_id" => "old-session",
+                            "result_details" => details }] }
+  state.save_agent(agent)
+  archived = agent.merge("key" => "fixture-agent-#{SecureRandom.hex(12)}", "archived" => true,
+                         "session_id" => "archived-session", "history" => [])
+  state.save_agent(archived)
+  state.save_agent(agent.merge("key" => "fixture-agent-#{SecureRandom.hex(12)}", "project_key" => "hidden"))
+  native = agent.merge("key" => "fixture-agent-#{SecureRandom.hex(12)}", "phase" => "running",
+                       "current_run_id" => SecureRandom.uuid, "session_id" => nil, "history" => [])
+  state.save_agent(native)
+  events = File.join(root, "agent-runs", native["key"], native["current_run_id"], "events.jsonl")
+  FileUtils.mkdir_p(File.dirname(events))
+  File.write(events, JSON.generate({ "type" => "thread.started", "thread_id" => "native-session" }) + "\n")
+  calls = []
+  trace = TracePoint.new(:call) do |event|
+    if (event.defined_class == TnextAttachments && event.method_id == :index) ||
+        (event.defined_class == TnextWorkspaceFiles && %i[read_file reject_secret].include?(event.method_id))
+      calls << event.method_id
+    end
+  end
+  trace.enable do
+    2.times do |restart|
+      runs = TnextAgentRuns.new(root, "", [])
+      notifications = TnextNotificationRecords.new(root, runs, path)
+      messages = notifications.automatic_messages.map(&:first)
+      equal(restart.zero? ? ["Done"] : [], messages.map { |message| message["title"] })
+      equal([], notifications.automatic_messages)
+      equal(1, notifications.unread_count)
+      equal(["active"], notifications.list.map { |record| record["target_state"] })
+      preview = notifications.preview({ "session_id" => native["key"], "type" => "succeeded" })
+      equal("native-session", preview.dig("agent", "session_id"))
+      %w[current-session old-session archived-session].each do |session|
+        preview = notifications.preview({ "session_id" => session, "type" => "succeeded" })
+        expected = session == "archived-session" ? archived : agent
+        equal(expected["key"], preview.dig("agent", "key"))
+        equal(session == "archived-session" ? "archived" : "active", preview.dig("agent", "target_state"))
+      end
+    end
+  end
+  equal(0, calls.length)
+end
+puts "PASS notification polling, listing and preview skip attachment indexing across restarts"

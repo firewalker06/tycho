@@ -307,17 +307,17 @@ class TnextAgentRuns
   def notification_targets(projects)
     visible = projects.to_h { |project| [project["key"], true] }
     records.select { |record| visible[record["project_key"]] && !record["project_hidden_at_archive"] }.map do |record|
-      agent = public_agent(record)
-      queue = agent.fetch("prompt_queue")
+      # Notifications need state and identity, not file indexes or context previews.
+      queue = queue_projection(record)
       failure = if queue["dispatch_error"] && !parent_owned_run?(record)
                   queue.fetch("queue_work").slice("id", "unresolved_entry_ids").merge(
                     "message" => queue["dispatch_error"]["message"], "run_id" => record["current_run_id"],
                     "failed_at" => record["finished_at"])
                 end
-      agent.slice("key", "name", "project_key", "session_id", "status", "summary", "result",
-                  "run_count", "current_run_id", "unread").merge(
+      record.slice("key", "name", "project_key", "summary", "run_count", "current_run_id").merge(
+        "session_id" => agent_session(record), "status" => agent_status(record), "unread" => operator_unread?(record),
         "sessions" => all_runs(record).map { |run| run["session_id"] }.compact.uniq,
-        "harness" => record["agent"], "target_state" => agent["archived"] ? "archived" : "active",
+        "harness" => record["agent"], "target_state" => record["archived"] == true ? "archived" : "active",
         "queue_failure" => failure
       )
     end
@@ -1700,6 +1700,15 @@ class TnextAgentRuns
       !record["pending_inquiry_answer_id"] && !@reads.read?(record["key"], record["current_run_id"])
   end
 
+  def agent_session(record, events = nil)
+    session = record["session_id"]
+    return session unless session.to_s.empty?
+
+    events ||= live_run_events(record)
+    candidate = events["session_id"].to_s
+    candidate.match?(/\A[a-zA-Z0-9][a-zA-Z0-9._-]{0,255}\z/) ? candidate : session
+  end
+
   def public_agent(record, events = nil)
     events ||= live_run_events(record)
     phase = record["phase"].to_s
@@ -1715,12 +1724,9 @@ class TnextAgentRuns
     when "inquiry-dismissed" then "inquiry dismissed"
     else result == "no_action_needed" ? "no action" : result
     end
-    session = record["session_id"]
-    candidate = events["session_id"].to_s
-    session = candidate if session.to_s.empty? && candidate.match?(/\A[a-zA-Z0-9][a-zA-Z0-9._-]{0,255}\z/)
     record.reject { |field, _| PRIVATE_FIELDS.include?(field) }.merge(
       "sandbox_mode" => TnextProjectDefaults.saved_sandbox(record),
-      "session_id" => session, "context_pressure" => context_pressure(record, events),
+      "session_id" => agent_session(record, events), "context_pressure" => context_pressure(record, events),
       "context_replacement_pending" => !record["context_pending_at"].nil?,
       "status" => status, "running" => running, "last_result" => label, "archived" => record["archived"] == true,
       "stoppable" => running && !record["stop_requested_at"], "stopping" => running && !record["stop_requested_at"].nil?,
