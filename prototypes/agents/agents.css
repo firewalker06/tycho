@@ -54,8 +54,9 @@ footer {
 dialog { background: var(--canvas); border: 1px solid var(--border); border-radius: 14px; max-width: 85vw }
 dialog::backdrop { background: #0009 }
 dialog button { margin: 4px }
-summary { flex: 1; font-weight: 600 }
-details { margin: 12px 0 }
+summary { margin-right: 60px; font-weight: 600 }
+details { position: relative; margin: 12px 0 }
+details > button { position: absolute; right: 0; top: 0 }
 aside { max-height: 65vh; overflow: auto; background: var(--sunken); padding: 10px; border-radius: 12px }
 aside article { padding: 4px }
 aside article button:first-child { border-radius: 8px; flex: 1; text-align: left }

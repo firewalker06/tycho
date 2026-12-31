@@ -12,7 +12,7 @@ const variants = ['Tabs', 'Groups', 'Navigator'].map(layout => () => {
   let directory = false
   let empty = false
   let scope = ''
-  let visible = []
+  let filtered = []
 
   stage.innerHTML = `
     <h1>Agents</h1>
@@ -63,6 +63,7 @@ const variants = ['Tabs', 'Groups', 'Navigator'].map(layout => () => {
 
   function render() {
     const groups = layout === 'Groups'
+    const searching = Boolean(query.value.trim())
     const split = layout === 'Navigator'
     const archived = filter.value === 'Archived'
     const list = agents.filter(a => Boolean(a.archived) === archived &&
@@ -87,8 +88,8 @@ const variants = ['Tabs', 'Groups', 'Navigator'].map(layout => () => {
     if (groups) {
       results.innerHTML = shown.map(p => {
         const entries = list.filter(a => a.project === p)
-        return `<details data-project="${p}" ${closed.has(p) ? '' : 'open'}>
-          <header><summary>${p} · ${entries.length}</summary>${menu('project', p, p)}</header>
+        return `<details data-project="${p}" ${searching || !closed.has(p) ? 'open' : ''}>
+          <summary>${p} · ${entries.length}</summary>${menu('project', p, p)}
           ${entries.map(agentRow).join('')}</details>`
       }).join('')
     } else {
@@ -97,7 +98,7 @@ const variants = ['Tabs', 'Groups', 'Navigator'].map(layout => () => {
            <div>${rows || 'No agents'}</div>` : rows
     }
     if (!results.innerHTML) results.textContent = 'No matches'
-    visible = list.filter(a => !directory && (!groups || !closed.has(a.project)))
+    filtered = directory ? [] : list
     find('#count').textContent = directory ? names.length + ' projects'
       : `${list.length} agents · ${search} · ${order.value}`
     footer.style.display = selected.size ? 'flex' : 'none'
@@ -124,17 +125,16 @@ const variants = ['Tabs', 'Groups', 'Navigator'].map(layout => () => {
       render()
     }
   }
+  results.addEventListener('toggle', event => {
+    const group = event.target
+    if (!group.matches('details') || !group.isConnected || query.value.trim()) return
+    if (group.open) closed.delete(group.dataset.project)
+    else closed.add(group.dataset.project)
+  }, true)
+
   stage.onclick = event => {
+    event.target.closest('summary')?.focus()
     const target = event.target.closest('button')
-    const summary = event.target.closest('summary')
-    if (summary) {
-      const group = summary.closest('details')
-      if (group.open) closed.add(group.dataset.project)
-      else closed.delete(group.dataset.project)
-      render()
-      find(`[data-project="${group.dataset.project}"] summary`).focus()
-      return
-    }
     if (!target || !target.dataset.action) return
     const {action, value} = target.dataset
     const agent = agents[value]
@@ -170,7 +170,10 @@ const variants = ['Tabs', 'Groups', 'Navigator'].map(layout => () => {
         else selected.add(agent)
         break
       case 'all':
-        visible.forEach(a => selected.add(a))
+        filtered.forEach(agent => {
+          const group = find(`details[data-project="${agent.project}"]`)
+          if (!group || group.open) selected.add(agent)
+        })
         break
       case 'clear':
         selected.clear()
@@ -194,7 +197,9 @@ const variants = ['Tabs', 'Groups', 'Navigator'].map(layout => () => {
     }
     dialog.close()
     render()
-    find(`[data-action="${action}"][data-value="${value}"]`)?.focus()
+    const control = find(`[data-action="${action}"][data-value="${value}"]`)
+    if (control?.getClientRects().length) control.focus()
+    else query.focus()
   }
   stage.onsubmit = event => {
     event.preventDefault()
