@@ -139,11 +139,43 @@ async function exercise(browser, fixture, original, [width, height, theme]) {
         const first = page.getByRole("menuitem", { name: /^New agent\b/ });
         await first.waitFor();
         await page.waitForFunction(() => document.activeElement?.textContent.includes("New agent"));
+        const style = await first.evaluate(row => {
+          const css = getComputedStyle(row);
+          const menu = row.parentElement;
+          const bounds = menu.getBoundingClientRect();
+          return {
+            inside: bounds.left >= 0 && bounds.right <= innerWidth,
+            filled: css.backgroundColor !== getComputedStyle(menu).backgroundColor &&
+              css.backgroundColor !== "rgba(0, 0, 0, 0)",
+            ring: css.outlineWidth, radius: css.borderRadius, padding: css.padding,
+            gap: css.columnGap, icon: css.gridTemplateColumns.split(" ")[0],
+          };
+        });
+        if (!original) assert.deepEqual(style, {
+          inside: true, filled: true, ring: "2px", radius: "6px", padding: "7px 10px",
+          gap: "10px", icon: "24px",
+        });
         await page.keyboard.press("ArrowDown");
         assert.match(await page.locator(":focus").innerText(), /New project/);
+        await page.keyboard.press("Home");
+        assert(await hasRestoredFocus(first));
+        await page.keyboard.press("End");
+        assert.match(await page.locator(":focus").innerText(), /New project/);
+        await page.keyboard.press("ArrowUp");
+        assert(await hasRestoredFocus(first));
         await page.keyboard.press("Escape");
         await first.waitFor({ state: "hidden" });
         assert(await hasRestoredFocus(create), "Create menu returns keyboard focus");
+        if (!original && route === "agents") {
+          await page.reload();
+          await create.press("ArrowUp");
+          const second = page.getByRole("menuitem", { name: "New project" });
+          assert(await hasRestoredFocus(second));
+          assert(await second.evaluate(row => row.matches(":focus-visible") &&
+            getComputedStyle(row).backgroundColor !== "rgba(0, 0, 0, 0)"));
+          await page.keyboard.press("Escape");
+          assert(await hasRestoredFocus(create));
+        }
       }
       results.push({ width, height, theme, ...measurement, menus: "pass" });
     }
