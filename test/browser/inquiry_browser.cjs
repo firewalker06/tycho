@@ -522,7 +522,7 @@ async function runTrial(browser, root, source, width, height) {
         method: "PATCH", headers, body: JSON.stringify({ name: "Atlas live refreshed" }), signal: AbortSignal.timeout(6000),
       });
       assert.equal(rename.status, 200);
-      await waitFor(() => liveFrames > before, "Project rename did not refresh the inquiry");
+      await page.locator("#connection-text").filter({ hasText: "Atlas live refreshed" }).waitFor();
       assert.equal(await form.locator(".inquiry-choices input:checked").count(), 2);
       assert(liveFrames > before, "The inquiry refresh did not receive the protected stream update");
       liveEditor = await notes.evaluate(node => ({
@@ -536,6 +536,10 @@ async function runTrial(browser, root, source, width, height) {
       assert.deepEqual(liveEditor, { retained: true, focused: true, selection: [4, 13], value, expanded: true });
       liveEditor.route = new URL(page.url()).hash === hash;
       assert(liveEditor.route);
+      const boxes = form.getByRole("group", { name: /Regions/ }).getByRole("checkbox");
+      await boxes.first().focus();
+      await page.keyboard.press("Tab");
+      assert(await boxes.last().evaluate(box => box === document.activeElement));
     }
     if (width === 390) await page.keyboard.press("Escape");
     else await page.getByRole("button", { name: /Close full-screen inquiry|Collapse answer editor/ }).click();
