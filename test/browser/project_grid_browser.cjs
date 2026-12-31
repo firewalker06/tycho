@@ -63,6 +63,13 @@ async function sample(browser, host, width) {
     await page.reload();
     await cards.nth(59).waitFor();
     assert.equal(await cards.count(), 60);
+    const actions = await cards.locator(".catalog-project-create").evaluateAll(links => links.map(link => {
+      const icon = link.querySelector("svg");
+      const stroke = icon.querySelector("path").getBBox();
+      return [link.offsetWidth, link.offsetHeight, icon.clientWidth, icon.clientHeight, stroke.width, stroke.height];
+    }));
+    assert.equal(actions.length, 60);
+    for (const action of actions) assert.deepEqual(action, [44, 44, 20, 20, 18, 18]);
     await page.locator(".project-sort summary").click();
     await page.getByRole("radio", { name: "Agents A-Z" }).click();
     await cards.nth(54).waitFor();

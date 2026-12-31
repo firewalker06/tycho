@@ -251,7 +251,7 @@ class TnextAgentLedger
     owner = owner_mark(project)
     count = %(<span class="catalog-project-count" aria-label="#{agents.size} #{agents.size == 1 ? 'agent' : 'agents'}">#{agents.size}</span>) unless agents.empty?
     create = unless @archived || (project["server_status"] && project["server_status"] != "online")
-               %(<a class="catalog-project-create" href="#{href}/agent/new" aria-label="New agent for #{escape(name)}" title="New agent">#{TnextCatalogIcons.draw(:plus)}</a>)
+               %(<a class="catalog-project-create" href="#{href}/agent/new" aria-label="New agent for #{escape(name)}" title="New agent">#{TnextCatalogIcons.draw(:project_create)}</a>)
              end
     roots = keys ? tree_roots(agents, keys) : agents
     <<~HTML
