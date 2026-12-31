@@ -24,7 +24,7 @@ async function focus({ check, api, create, page, open, button, until }) {
   const before = await board.isVisible();
   await focusToggle.click();
   await empty.waitFor();
-  check("empty-focus", [before, await empty.isVisible()], [false, true], [true, true]);
+  check("empty-focus", [before, await empty.isVisible()], [false, true]);
 
   const transcript = await until(async () => {
     const data = await api(root + "/conversation");
@@ -44,7 +44,7 @@ async function focus({ check, api, create, page, open, button, until }) {
   await button(board, "Refresh Focus").click();
   await (await refresh).finished();
   check("refresh-disclosure", [await folded.getAttribute("aria-expanded"),
-    await board.getByRole("checkbox", { name: "Complete item: Hold notes", exact: true }).isVisible()], ["false", false], ["true", true]);
+    await board.getByRole("checkbox", { name: "Complete item: Hold notes", exact: true }).isVisible()], ["false", false]);
 
   const box = board.getByRole("checkbox", { name: "Complete item: Count invoices", exact: true });
   const route = root + "/focus/operation";
@@ -54,9 +54,8 @@ async function focus({ check, api, create, page, open, button, until }) {
   const { focus: saved } = await api(root + "/focus");
   check("focus-operation", [sent.revision, sent.operation.kind, sent.operation.value, sent.sections === undefined,
     saved.revision, saved.sections[0].items[0].completed],
-  [initial.revision, "check", true, true, initial.revision + 1, true],
-  [initial.revision - 1, "check", true, true, initial.revision + 1, true]);
-  check("separate-focus", digest(await api(root + "/conversation")), digest(transcript), digest({ conversation: sections }));
+  [initial.revision, "check", true, true, initial.revision + 1, true]);
+  check("separate-focus", digest(await api(root + "/conversation")), digest(transcript));
 
   await page.route("**" + route, blocked => blocked.fulfill({ status: 503, json: { error: "Fixture write rejected" } }),
     { times: 1 });
@@ -72,7 +71,7 @@ async function focus({ check, api, create, page, open, button, until }) {
   await retried;
   await board.getByRole("checkbox", { name: "Complete item: Count invoices", checked: false }).waitFor();
   check("focus-rollback", [restored, afterFailure, await box.isChecked()],
-    [true, saved.revision, false], [false, saved.revision + 1, false]);
+    [true, saved.revision, false]);
 }
 
 async function history({ check, api, request, create, page, open, button, until, workspace, url, restart }) {
@@ -90,19 +89,19 @@ async function history({ check, api, request, create, page, open, button, until,
   const messages = page.locator("#task-messages");
   await scroll.getByText("Audit line 114.", { exact: false }).waitFor();
   check("open-conversation", [new URL(page.url()).hash, await scroll.getByText("Audit line 114.", { exact: false }).locator("strong").textContent()],
-    ["#" + hash, "history"], ["#now", "history"]);
+    ["#" + hash, "history"]);
 
   const trigger = page.locator('summary[aria-label="Conversation actions"]');
-  check("header-trigger", await trigger.count(), 1, 2);
+  check("header-trigger", await trigger.count(), 1);
   await trigger.press("ArrowDown");
   const refresh = page.getByRole("menuitem", { name: "Refresh conversation", exact: true });
-  check("header-keyboard", await refresh.evaluate(node => node === document.activeElement), true, false);
+  check("header-keyboard", await refresh.evaluate(node => node === document.activeElement), true);
   await page.getByRole("menuitem", { name: "Conversation settings", exact: true }).press("Enter");
   const settings = page.getByRole("region", { name: "Conversation settings" });
   await settings.getByText(run, { exact: true }).waitFor();
   check("settings", [await settings.getByText(run, { exact: true }).isVisible(),
     await settings.getByText("operator-fixture-session", { exact: true }).isVisible()],
-  [true, true], [true, false]);
+  [true, true]);
 
   const first = Number(await messages.getAttribute("data-first"));
   const end = Number(await messages.getAttribute("data-end"));
@@ -124,7 +123,7 @@ async function history({ check, api, request, create, page, open, button, until,
   await page.waitForFunction(() => document.querySelector("#task-messages").dataset.first === "0");
   check("scroll-older", [old.status(), Number(query.get("before")), query.get("version"),
     earlier.status(), Number(before), Number(await messages.getAttribute("data-first"))],
-  [200, first, version, 200, first - 50, 0], [200, first, version, 200, first, first]);
+  [200, first, version, 200, first - 50, 0]);
 
   await scroll.locator(".task-event-group > summary").filter({ hasText: /Tool activity.*1 event/s }).press("Enter");
   const full = scroll.getByRole("button", { name: /Show full/ });
@@ -138,15 +137,15 @@ async function history({ check, api, request, create, page, open, button, until,
   const fullPath = fullUrl.pathname;
   const fullTail = fullBody.block.content.endsWith("OPERATOR FULL TAIL");
   check("combined-block", [Number(fullPath.split("/").at(-1)), fullReply.status(), fullTail],
-    [expectedIndex, 200, true], [expectedIndex - first, 200, true]);
+    [expectedIndex, 200, true]);
 
   const link = scroll.getByRole("link", { name: "Open full summary", exact: true });
   const summaryHash = "#" + hash + "/summary/" + run;
   const href = await link.getAttribute("href");
-  check("unpriced-conversation", await scroll.locator("[data-usage-run]").count(), 0, 1);
+  check("unpriced-conversation", await scroll.locator("[data-usage-run]").count(), 0);
   check("history-fingerprints", [(await request(fullPath + "?version=wrong-fingerprint")).status,
     (await request(endpoint + "?before=" + first + "&version=wrong-fingerprint")).status, href],
-  [409, 409, summaryHash], [200, 200, summaryHash]);
+  [409, 409, summaryHash]);
 
   const initialTranscript = await api(root + "/conversation");
   await link.click();
@@ -155,7 +154,7 @@ async function history({ check, api, request, create, page, open, button, until,
   const result = summary.getByRole("heading", { name: "Operator history result", exact: true });
   await result.waitFor();
   check("summary-from-message", [href, new URL(page.url()).hash, await result.textContent()],
-    [summaryHash, summaryHash, "Operator history result"], ["#" + hash + "/summary", "#" + hash, ""]);
+    [summaryHash, summaryHash, "Operator history result"]);
   const snapshot = async () => [new URL(page.url()).hash,
     await summary.locator("[data-selected-run]").getAttribute("data-selected-run"),
     await result.textContent(), await summary.locator("tbody td").textContent()];
@@ -167,7 +166,7 @@ async function history({ check, api, request, create, page, open, button, until,
   await page.reload();
   await result.waitFor();
   check("summary-restart", [await snapshot(), digest(await api(root + "/conversation"))],
-    [beforeRestart, digest(initialTranscript)], [beforeRestart, digest({ conversation: [], run_summaries: [] })]);
+    [beforeRestart, digest(initialTranscript)]);
 
   await page.getByRole("link", { name: "Conversation", exact: true }).click();
   await page.waitForURL(url(hash));
@@ -185,17 +184,16 @@ async function history({ check, api, request, create, page, open, button, until,
   const recent = scroll.getByText("Operator live result", { exact: true });
   const catchUp = page.getByRole("button", { name: /Load \d+ new message/ });
   await Promise.race([recent.waitFor(), catchUp.waitFor()]);
-  check("live-fragment", [delivery.request().method(), delivery.status()], ["GET", 200], ["POST", 200]);
+  check("live-fragment", [delivery.request().method(), delivery.status()], ["GET", 200]);
   if (await catchUp.isVisible()) await catchUp.click();
   await recent.waitFor();
   check("live-nodes", [await oldLine.evaluate(node => node.isConnected), await oldLink.evaluate(node => node.isConnected)],
-    [true, true], [false, false]);
+    [true, true]);
   const resumed = await until(async () => {
     const { agent: now } = await api(root);
     return now.status === "succeeded" && now.current_run_id !== run && now;
   }, "completed browser Send");
-  check("send-prompt", [resumed.run_count, await recent.textContent()], [done.run_count + 1, "Operator live result"],
-    [done.run_count, "Operator live result"]);
+  check("send-prompt", [resumed.run_count, await recent.textContent()], [done.run_count + 1, "Operator live result"]);
 
   const nextRun = hash + "/summary/" + resumed.current_run_id;
   await page.goto(url(nextRun));
@@ -209,8 +207,7 @@ async function history({ check, api, request, create, page, open, button, until,
   await next.click();
   await page.waitForURL(url(nextRun));
   check("summary-run-navigation", [previousHref, displayedFirst, nextHref, new URL(page.url()).hash],
-    [summaryHash, summaryHash, "#" + nextRun, "#" + nextRun],
-    ["#" + hash + "/summary", summaryHash, "#" + nextRun, "#" + nextRun]);
+    [summaryHash, summaryHash, "#" + nextRun, "#" + nextRun]);
 }
 
 
@@ -234,9 +231,9 @@ async function inquiry({ check, candidate, api, request, create, page, open, but
   const invalid = intent({ ...values, count: 1.5 });
   const rejected = await api(endpoint, "POST", invalid);
   check("typed-rejection", [fields(rejected.answer_rejection), Object.keys(rejected.field_errors), (await detail()).latest_inquiry.id],
-    [binding(invalid), ["count"], id], [binding(invalid), [], id]);
+    [binding(invalid), ["count"], id]);
   const changed = await request(endpoint, "POST", { ...invalid, answer: JSON.stringify(values) });
-  check("changed-answer-id", changed.status, 409, 200);
+  check("changed-answer-id", changed.status, 409);
 
   await api(root + "/focus", "PUT", { revision: 0, sections: [
     { title: "Question checklist", items: [{ title: "Check question" }] },
@@ -246,7 +243,7 @@ async function inquiry({ check, candidate, api, request, create, page, open, but
   await inlineQuestion.waitFor();
   const adjacentFocus = pane(page, "focus").getByRole("checkbox", { name: "Complete item: Check question" });
   await adjacentFocus.waitFor();
-  check("question-next-to-focus", [await inlineQuestion.isVisible(), await adjacentFocus.isVisible()], [true, true], [true, false]);
+  check("question-next-to-focus", [await inlineQuestion.isVisible(), await adjacentFocus.isVisible()], [true, true]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   const disclosure = page.locator("#inquiry-disclosure");
@@ -258,7 +255,7 @@ async function inquiry({ check, candidate, api, request, create, page, open, but
   const phone = await expand.evaluate(node => [innerWidth, innerHeight, devicePixelRatio,
     document.documentElement.scrollWidth, node.offsetWidth, node.offsetHeight]);
   check("inquiry-phone-layout", phone.slice(0, 4).concat(phone.slice(4).every(size => size >= 44)),
-    [390, 844, 1, 390, true], [390, 844, 1, 410, true]);
+    [390, 844, 1, 390, true]);
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     const [x, y, clearsDock, hitsDisclosure] = await disclosure.evaluate(node => {
@@ -268,7 +265,7 @@ async function inquiry({ check, candidate, api, request, create, page, open, but
       const y = rect.top + rect.height * 0.88;
       return [x, y, rect.bottom <= dock.top, node.contains(document.elementFromPoint(x, y))];
     });
-    check("inquiry-disclosure-hit-" + width, [clearsDock, hitsDisclosure], [true, true], [false, false]);
+    check("inquiry-disclosure-hit-" + width, [clearsDock, hitsDisclosure], [true, true]);
     await page.mouse.click(x, y);
     await title.waitFor();
     await disclosure.click();
@@ -288,7 +285,7 @@ async function inquiry({ check, candidate, api, request, create, page, open, but
     const { x, y, width, height } = node.getBoundingClientRect();
     return [x, y, width, height];
   });
-  check("inquiry-full-screen-layout", dialogBounds, [0, 0, 390, 844], [0, 0, 390, 600]);
+  check("inquiry-full-screen-layout", dialogBounds, [0, 0, 390, 844]);
   await page.keyboard.press("Escape");
   await modal.waitFor({ state: "hidden" });
   const afterEscape = await page.evaluate(() => document.activeElement.id);
@@ -297,7 +294,7 @@ async function inquiry({ check, candidate, api, request, create, page, open, but
     fullScreenClosed: !await modal.isVisible(), focusOnOpenControl: await expand.evaluate(node => node === document.activeElement),
   }, { fullScreenClosed: true, focusOnOpenControl: true });
   check("inquiry-mobile-editor", [firstFocus, afterEscape, await modal.isVisible()],
-    [firstFieldId, openerId, false], [firstFieldId, firstFieldId, false]);
+    [firstFieldId, openerId, false]);
 
   await page.keyboard.press("Enter");
   await modal.waitFor();
@@ -306,7 +303,7 @@ async function inquiry({ check, candidate, api, request, create, page, open, but
   assert(await close.evaluate(node => node === document.activeElement), "Shift+Tab should reach Close");
   await page.keyboard.press("Enter");
   await modal.waitFor({ state: "hidden" });
-  check("inquiry-close-button-focus", await page.evaluate(() => document.activeElement.id), openerId, firstFieldId);
+  check("inquiry-close-button-focus", await page.evaluate(() => document.activeElement.id), openerId);
 
   for (const exit of ["Escape", "Close"]) {
     await expand.press("Enter");
@@ -321,7 +318,7 @@ async function inquiry({ check, candidate, api, request, create, page, open, but
       const hits = [0.1, 0.5, 0.9].every(x => [0.1, 0.5, 0.9].every(y =>
         node.contains(document.elementFromPoint(left + (right - left) * x, top + (bottom - top) * y))));
       return [node === document.activeElement, hits];
-    }), [true, true], [false, true]);
+    }), [true, true]);
     await page.setViewportSize({ width: 390, height: 844 });
   }
 
@@ -341,11 +338,10 @@ async function inquiry({ check, candidate, api, request, create, page, open, but
   check("bound-dismissing", [fields(denied.answer_rejection), replay.answer_rejection, denied.error,
     fields(stale), staleReplay],
   [binding(dismissedIntent), denied.answer_rejection, "Inquiry has changed; refresh and try again",
-    [agent.key, server, staleId, staleIntent.client_request_id], stale],
-  [binding(dismissedIntent), null, denied.error, binding(staleIntent), null]);
+    [agent.key, server, staleId, staleIntent.client_request_id], stale]);
   const legacy = await request(endpoint, "POST", { answer: "Legacy fixture reply", start: false });
   check("legacy-answer-error", [legacy.status, typeof legacy.body.error, "answer_rejection" in legacy.body],
-    [409, "string", false], [200, "string", true]);
+    [409, "string", false]);
   await restart();
   const persisted = (await detail()).suspended_inquiry?.id;
   const afterRestart = await api(endpoint, "POST", dismissedIntent);
@@ -355,7 +351,7 @@ async function inquiry({ check, candidate, api, request, create, page, open, but
   const restore = response(page, endpoint.replace("/answer", "/restore"), "POST", 200);
   await menu("Restore inquiry").click();
   await restore;
-  check("same-inquiry", [dismissed, persisted, (await detail()).latest_inquiry?.id], [id, id, id], [id, null, id]);
+  check("same-inquiry", [dismissed, persisted, (await detail()).latest_inquiry?.id], [id, id, id]);
   if (!await title.isVisible()) await disclosure.click();
 
   async function fill() {
@@ -376,8 +372,7 @@ async function inquiry({ check, candidate, api, request, create, page, open, but
   check("inquiry-control-types", await form.locator("[data-answer-field]").evaluateAll(nodes =>
     nodes.map(node => node.querySelector("input, textarea, select")?.tagName + ":" +
       node.querySelector("input, textarea, select")?.type)),
-  ["INPUT:text", "TEXTAREA:textarea", "INPUT:number", "INPUT:number", "SELECT:select-one", "SELECT:select-one", "INPUT:checkbox"],
-  ["INPUT:text", "INPUT:text", "INPUT:number", "INPUT:number", "SELECT:select-one", "SELECT:select-one", "INPUT:checkbox"]);
+  ["INPUT:text", "TEXTAREA:textarea", "INPUT:number", "INPUT:number", "SELECT:select-one", "SELECT:select-one", "INPUT:checkbox"]);
   const filename = "inquiry-fixture.txt";
   const bytes = Buffer.from("Operator answer file.\n");
   await form.locator('input[type="file"]').setInputFiles({ name: filename, mimeType: "text/plain", buffer: bytes });
@@ -401,14 +396,11 @@ async function inquiry({ check, candidate, api, request, create, page, open, but
     ![invalid.client_request_id, dismissedIntent.client_request_id].includes(sent.client_request_id);
   check("answer-wire", [sent.start, sent.response_mode, sent.expected_server_id, uniqueId,
     sent.intent_created_at.endsWith("Z") && Math.abs(Date.now() - Date.parse(sent.intent_created_at)) < 10000,
-    Object.keys(sentAnswer).sort()], [true, "answer_receipt", server, true, true, Object.keys(values).sort()],
-  [false, "answer_receipt", server, true, true, Object.keys(values).sort()]);
-  check("seven-inquiry-fields", [requiredBlocked, canSubmit, sentAnswer], [true, true, values],
-    [true, false, { ...values, count: null, allowed: null }]);
-  check("answer-feedback", [sent.feedback, sentAnswer.user_feedback], [values.user_feedback, values.user_feedback],
-    [values.user_feedback, null]);
-  check("presend-storage", savedBeforeSend, sent, { ...sent, answer: "{}" });
-  check("wrong-receipt", [(await stored())?.body, await retry.isVisible()], [sent, true], [null, false]);
+    Object.keys(sentAnswer).sort()], [true, "answer_receipt", server, true, true, Object.keys(values).sort()]);
+  check("seven-inquiry-fields", [requiredBlocked, canSubmit, sentAnswer], [true, true, values]);
+  check("answer-feedback", [sent.feedback, sentAnswer.user_feedback], [values.user_feedback, values.user_feedback]);
+  check("presend-storage", savedBeforeSend, sent);
+  check("wrong-receipt", [(await stored())?.body, await retry.isVisible()], [sent, true]);
 
   let accepted;
   await page.route("**" + endpoint, async route => {
@@ -420,7 +412,7 @@ async function inquiry({ check, candidate, api, request, create, page, open, but
   await retry.click();
   await until(() => accepted, "server accepted answer before the reply was dropped");
   check("exact-answer-retry", [second === first, JSON.parse(second).attachments[0].content_base64],
-    [true, bytes.toString("base64")], [false, ""]);
+    [true, bytes.toString("base64")]);
   const next = await until(async () => {
     const now = await detail();
     return now.status === "succeeded" && now;
@@ -434,16 +426,15 @@ async function inquiry({ check, candidate, api, request, create, page, open, but
   const matched = answers[0]?.metadata;
   check("answer-reconciliation", [accepted.status, await canonical.count(), await stored(), fields(accepted.data.answer_receipt),
     matched?.inquiry_id, matched?.server_id, matched?.client_request_id],
-  [200, 1, null, binding(sent), id, server, sent.client_request_id], [200, 2, null, binding(sent), id, server, sent.client_request_id]);
+  [200, 1, null, binding(sent), id, server, sent.client_request_id]);
   const attachments = page.getByRole("list", { name: "Answer attachments" });
   const file = attachments.getByRole("link", { name: filename, exact: true });
   await file.waitFor();
   check("answer-file", [await file.textContent(), matched.attachments[0].title, matched.attachments[0].size_bytes,
-    await api(matched.attachments[0].blob_path)], [filename, filename, bytes.length, bytes.toString()],
-  [filename, filename, 0, ""]);
+    await api(matched.attachments[0].blob_path)], [filename, filename, bytes.length, bytes.toString()]);
   check("answer-run-summary", [next.current_run_id !== question.current_run_id, accepted.data.answer_receipt.run_id,
     conversation.run_summaries.find(block => block.metadata.run_id === next.current_run_id)?.content],
-  [true, next.current_run_id, "Saved resume"], [false, question.current_run_id, "Choose the next step"]);
+  [true, next.current_run_id, "Saved resume"]);
 }
 
 async function queueOutbox({ check, api, create, page, context, open, url, button, until, workspace }) {
@@ -488,7 +479,7 @@ async function queueOutbox({ check, api, create, page, context, open, url, butto
     const confirmed = await until(() => receipt, "protected GET receipt while the POST is held");
     await until(async () => await send.isEnabled() && await draft.inputValue() === "", "protected message receipt");
     check("pending-message-receipt", [accepted.status, confirmed.queue_entry.id, await draft.inputValue()],
-      [202, accepted.data.queue_entry.id, ""], [202, "unrelated-entry", "Accepted during the missing response"]);
+      [202, accepted.data.queue_entry.id, ""]);
     await draft.fill("Newer draft");
     await send.click();
     const retry = button(page, "Retry action");
@@ -507,9 +498,9 @@ async function queueOutbox({ check, api, create, page, context, open, url, butto
     await retry.waitFor({ state: "hidden" });
     await otherRetry.waitFor({ state: "hidden" });
     check("queue-cross-tab-recovery", [retries.length, retries[0] === retries[1], await retry.isVisible(),
-      await otherRetry.isVisible()], [2, true, false, false], [2, false, true, true]);
+      await otherRetry.isVisible()], [2, true, false, false]);
     check("late-queue-post", [await draft.inputValue(), await otherDraft.inputValue(), (await api(busyPath + "/prompt-queue")).prompt_queue.pending_count],
-      ["Newer draft", "Independent draft", 1], ["", "", 2]);
+      ["Newer draft", "Independent draft", 1]);
   } finally {
     release();
     await other.close();
@@ -542,8 +533,7 @@ async function queueActions({ check, candidate, api, create, page, open, url, bu
   const operation = (await stale).request().postDataJSON();
   check("queue-operation", [operation.expected_revision, /^[0-9a-f-]{36}$/.test(operation.client_request_id),
     operation.entry_ids, operation.expected_entry_ids],
-  [revision, true, [seed.queue_entry.id], [seed.queue_entry.id]],
-  [revision - 1, false, [seed.queue_entry.id], []]);
+  [revision, true, [seed.queue_entry.id], [seed.queue_entry.id]]);
   const future = page.getByRole("checkbox", { name: "Select entry 2", exact: true });
   const queuePanel = page.locator("#task-queue-panel");
   const count = queuePanel.locator("[data-queue-count]");
@@ -554,7 +544,7 @@ async function queueActions({ check, candidate, api, create, page, open, url, bu
   candidate("queue-selection-after-conflict",
     { selected: afterConflict[0], processDisabled: afterConflict[2] }, { selected: false, processDisabled: true });
   check("reject-stale-queue-operation", [(await queueState()).entries.map(entry => entry.id), (await stale).status()],
-    [[seed.queue_entry.id, added.queue_entry.id], 409], [[seed.queue_entry.id], 200]);
+    [[seed.queue_entry.id, added.queue_entry.id], 409]);
   await capture?.("01-stale-selection", queuePanel);
   await page.reload();
   await future.waitFor();
@@ -564,9 +554,7 @@ async function queueActions({ check, candidate, api, create, page, open, url, bu
   await capture?.("02-current-selection", queuePanel);
   const cleared = [false, false, true, "0 selected"];
   check("stale-queue-selection", { afterConflict, afterReload, afterReselect },
-    { afterConflict: cleared, afterReload: cleared, afterReselect: [false, true, false, "1 selected"] },
-    { afterConflict: [true, false, false, "1 selected"], afterReload: cleared,
-      afterReselect: [false, true, false, "1 selected"] });
+    { afterConflict: cleared, afterReload: cleared, afterReselect: [false, true, false, "1 selected"] });
   const promoting = response(page, queuePath + "/process", "POST", 200);
   await process.click();
   await promoting;
@@ -577,10 +565,10 @@ async function queueActions({ check, candidate, api, create, page, open, url, bu
   }, "selected future entry and its default disposition");
   check("selected-future", [Date.parse(added.queue_entry.not_before) > Date.now(),
     read.metadata.prompt_queue_entries.map(entry => entry.id), (await queueState()).entries.map(entry => entry.id)],
-  [true, [added.queue_entry.id], [seed.queue_entry.id]], [true, [], [added.queue_entry.id]]);
+  [true, [added.queue_entry.id], [seed.queue_entry.id]]);
   const delivered = (await fs.readFile(join(workspace, "operator-inputs.jsonl"), "utf8")).trim().split("\n").map(JSON.parse);
   check("default-disposition", [read.metadata.queue_work_dispositions[added.queue_entry.id].outcome,
-    delivered.filter(entry => entry.input.includes("Future audit entry")).length], ["completed", 1], ["declined_with_reason", 0]);
+    delivered.filter(entry => entry.input.includes("Future audit entry")).length], ["completed", 1]);
 
   await staleQueueRefresh({ check, api, create, page, url, button, until, capture, workspace });
 }
@@ -676,9 +664,7 @@ async function staleQueueRefresh({ check, api, create, page, url, button, until,
       processDisabled: true, removeDisabled: true };
     const current = { ...locked, prompt: currentPrompt, rowDisabled: false, toggleDisabled: false };
     check("stale-queue-refresh-lock", { pending, failed, retryPending, rendered },
-      { pending: locked, failed: locked, retryPending: locked, rendered: current },
-      { pending: { ...locked, checked: true, rowDisabled: false, processDisabled: false },
-        failed: locked, retryPending: locked, rendered: current });
+      { pending: locked, failed: locked, retryPending: locked, rendered: current });
 
     await row.check();
     await capture?.("04-current-queue-reselected", panel);
@@ -695,7 +681,7 @@ async function staleQueueRefresh({ check, api, create, page, url, button, until,
       completed.metadata.prompt_queue_entries.map(item => item.id),
       delivered.filter(item => item.input.includes(currentPrompt)).length,
       delivered.filter(item => item.input.includes(originalPrompt)).length],
-    [[entry.id], [entry.id], 1, 0], [[entry.id], [entry.id], 0, 1]);
+    [[entry.id], [entry.id], 1, 0]);
   } finally {
     failure.resolve();
     recovery.resolve();
@@ -717,7 +703,7 @@ async function panels({ check, api, create, page, context, open, url, button, un
     items: [{ title: "Read attachment", attachments: [{ type: "file", title: "Audit source", path: file.path }] }],
   }] });
   const stored = (await api(root + "/focus")).focus.sections[0].items[0].attachments[0];
-  check("stored-focus-file", [stored.type, stored.path === file.path], ["file", true], ["file", false]);
+  check("stored-focus-file", [stored.type, stored.path === file.path], ["file", true]);
   await open(hash);
   const strip = page.getByRole("group", { name: "Side Conversations" });
   const focusControl = button(strip, "Focus");
@@ -740,16 +726,15 @@ async function panels({ check, api, create, page, context, open, url, button, un
   await contents.waitFor();
   check("focus-file", [await fileLink.getAttribute("href"), await fileLink.getAttribute("data-preview-attachment"),
     await download.getAttribute("data-attachment-download"), body, downloadFile.suggestedFilename()],
-  [expectedHash, file.id, file.id, "Operator fixture attachment.\n", "operator-note.txt"],
-  [expectedHash, "other-file", file.id, "", "operator-note.txt"]);
+  [expectedHash, file.id, file.id, "Operator fixture attachment.\n", "operator-note.txt"]);
 
   const visible = async () => Promise.all([conversation, board, peer].map(panel => panel.isVisible()));
   check("three-slot-attachment", [await visible(), await viewer.getByLabel("View layout: Balanced").isVisible()],
-    [[true, true, true], false], [[true, false, true], true]);
+    [[true, true, true], false]);
   await close.click();
   await peer.waitFor({ state: "hidden" });
   check("close-focus-preview", [await fileLink.evaluate(link => link === document.activeElement), await board.isVisible()],
-    [true, true], [false, false]);
+    [true, true]);
 
   await fileLink.click();
   await contents.waitFor();
@@ -764,15 +749,15 @@ async function panels({ check, api, create, page, context, open, url, button, un
   await focusControl.click();
   await fileLink.waitFor();
   check("restore-hidden-peer", [hidden, restoredByResize, await board.isVisible(), await conversation.isVisible()],
-    [true, true, true, false], [true, false, false, true]);
+    [true, true, true, false]);
   await page.setViewportSize({ width: 390, height: 844 });
   await fileLink.click();
   await contents.waitFor();
-  check("phone-attachment", await visible(), [false, false, true], [true, false, true]);
+  check("phone-attachment", await visible(), [false, false, true]);
   await close.click();
   await fileLink.waitFor();
   check("phone-focus-source", [await visible(), await fileLink.evaluate(link => link === document.activeElement)],
-    [[false, true, false], true], [[true, false, false], false]);
+    [[false, true, false], true]);
 
   const direct = await context.newPage();
   direct.setDefaultTimeout(5000);
@@ -786,14 +771,14 @@ async function panels({ check, api, create, page, context, open, url, button, un
     const source = pane(direct, "conversation");
     await source.waitFor();
     check("direct-attachment-source", [new URL(direct.url()).hash, await source.isVisible()],
-      ["#" + hash, true], ["#" + hash + "/focus", false]);
+      ["#" + hash, true]);
     await direct.goto(url(hash + "/summary/" + saved.current_run_id));
     const summary = pane(direct, "summary");
     await summary.getByRole("heading", { name: "Operator history result" }).waitFor();
     await direct.goBack();
     await source.waitFor();
     check("phone-summary-back", [new URL(direct.url()).hash, await source.isVisible(), await summary.isVisible()],
-      ["#" + hash, true, false], ["#" + hash + "/summary", false, true]);
+      ["#" + hash, true, false]);
   } finally {
     await direct.close();
   }

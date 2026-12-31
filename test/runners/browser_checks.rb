@@ -29,14 +29,10 @@ add.call("main-pages", *verify, "--group", "main-pages")
 add.call("conversation-menu", "node", "test/browser/project_changes_browser.cjs", "--ruby", "app/server.rb", "--conversation-menu")
 add.call("project-actions", *verify, "--group", "projects", "--fixture", "test/browser/project_actions_browser.cjs")
 composer = [*verify, "--group", "composer", "--fixture", "test/browser/composer_browser.cjs"]
-if workers == 1
-  add.call("draft-attachments", *composer, "--fixture", "test/browser/draft_attachments_browser.cjs")
-else
-  add.call("composer", *composer)
-  %w[desktop phone].each do |screen|
-    add.call("draft-#{screen}", "node", "test/browser/draft_attachments_browser.cjs", "--ruby",
-             File.expand_path("app/server.rb"), screen)
-  end
+add.call("composer", *composer)
+%w[desktop phone].each do |screen|
+  add.call("draft-#{screen}", "node", "test/browser/draft_attachments_browser.cjs", "--ruby",
+           File.expand_path("app/server.rb"), screen)
 end
 add.call("additional", *verify, "--group", "access", "--group", "focus", "--group", "schedules",
          "--fixture", "test/browser/original_access.cjs", "--fixture", "test/browser/focus_browser.cjs",
