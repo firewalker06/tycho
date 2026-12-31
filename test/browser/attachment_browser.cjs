@@ -348,6 +348,14 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
   assert.match(await summary.innerText(), /#7 \/ link \/ example.invalid\/reference/);
   await checkLinkBlock(page, summary);
   assert.equal(await summary.getByRole("button", { name: "Download Field notes" }).count(), 1);
+  const file = summary.getByRole("link", { name: "Field notes", exact: true });
+  await file.focus();
+  for (const action of ["Preview Field notes", "Download Field notes"]) {
+    await page.keyboard.press("Tab");
+    const control = summary.locator('[aria-label="' + action + '"]');
+    assert(await control.evaluate(node => node.matches(":focus-visible") &&
+      getComputedStyle(node).outlineStyle !== "none"));
+  }
   await summary.getByRole("link", { name: "Preview Field notes", exact: true }).press("Enter");
   assert.equal(new URL(page.url()).hash, summaryHash);
   const preview = page.getByRole("complementary", { name: "Attachment preview panel" });
@@ -745,6 +753,7 @@ async function checkWidth(browser, width, height) {
         await navigation.waitFor();
         assert.equal(await navigation.getByRole("link").count(), 7);
         assert.equal(await navigation.locator("[data-remove-file]").count(), 7);
+        assert.equal(await navigation.locator(".attachment-row").first().evaluate(node => getComputedStyle(node).gap), "0px");
         await page.getByLabel("Show attachments", { exact: true }).press("Enter");
       }
     }

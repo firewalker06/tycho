@@ -132,6 +132,16 @@ async function checkFileBlocks(page) {
     const link = rows.getByRole("link", { name, exact: true });
     const row = rows.filter({ hasText: name });
     assert.match(await row.innerText(), /file \/ \d+ B/);
+    const style = await row.evaluate(node => {
+      const { gap, backgroundColor, borderWidth } = getComputedStyle(node);
+      return { gap, backgroundColor, borderWidth };
+    });
+    assert.deepEqual(style, { gap: "10px", backgroundColor: "rgba(0, 0, 0, 0)", borderWidth: "1px" });
+    await link.focus();
+    await page.keyboard.press("Tab");
+    const download = row.getByRole("button", { name: "Download " + name, exact: true });
+    assert(await download.evaluate(node => node.matches(":focus-visible") &&
+      getComputedStyle(node).outlineStyle !== "none"));
     assert.equal(await row.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true);
     await row.evaluate(node => {
       node.scrollIntoView({ block: "center" });
