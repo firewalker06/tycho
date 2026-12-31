@@ -305,7 +305,16 @@ async function checkCatalog(browser, vm, width, height) {
     await expectOrder(newLedger, "B01-reload-same-sort", descendingGroups);
     await noOverflow(newLedger, "A07-ledger");
 
-    await filter(newLedger).fill("Atlas");
+    if (original) await filter(newLedger).fill("Atlas");
+    else {
+      const immediate = await filter(newLedger).evaluate((input, href) => {
+        input.value = "Atlas";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        return document.querySelector("#results").textContent === "Searching…" &&
+          [...document.querySelectorAll("#catalog-results a")].some(link => link.hash === href && link.getClientRects().length);
+      }, agentHash(quiet.key));
+      assert(immediate, "Loaded name matches before the catalog reply");
+    }
     await expectOrder(newLedger, "B01-name-match-before-project-match", [quiet, ...ascending.filter(a => a.project_key === "atlas")]);
     await newLedger.locator("main mark").filter({ hasText: /^Atlas$/ }).first().waitFor();
     await filter(newLedger).fill("aTlAs");

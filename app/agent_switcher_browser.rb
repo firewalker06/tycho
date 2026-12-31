@@ -155,9 +155,47 @@ module TnextAgentSwitcherBrowser
       let selected = "";
       let origin;
       let flight;
+      let timer;
+      let baseline;
+      const loaded = new Map();
       let settledPath = "";
       let rendered = "";
       let badgeVersion = 0;
+
+      function localSearch() {
+        clearTimeout(timer);
+        flight?.controller.abort();
+        flight = null;
+        settledPath = "";
+        retry.hidden = true;
+        const query = input.value.trim().toLowerCase();
+        if (!query && baseline) {
+          paint(baseline);
+        } else {
+          const matches = new Set();
+          let group;
+          for (const row of loaded.values()) {
+            if (!Number(row.style.getPropertyValue("--switcher-depth"))) group = row;
+            const fields = JSON.parse(row.dataset.searchFields);
+            if (fields.some(field => field?.toLowerCase().includes(query))) matches.add(group);
+          }
+          const output = document.createElement("div");
+          let visible = false;
+          for (const row of loaded.values()) {
+            if (!Number(row.style.getPropertyValue("--switcher-depth"))) visible = matches.has(row);
+            if (visible) {
+              const copy = row.cloneNode(true);
+              const branch = copy.querySelector("[data-switcher-branch]");
+              if (branch) branch.disabled = true;
+              output.append(copy);
+            }
+          }
+          list.innerHTML = rendered = output.innerHTML;
+          select(rows()[0]?.dataset.switcherAgent || "");
+        }
+        status.textContent = "Searching…";
+        timer = setTimeout(load, 120);
+      }
 
       function showBadge(count) {
         badge.hidden = !count;
@@ -231,6 +269,8 @@ module TnextAgentSwitcherBrowser
       }
 
       function load() {
+        clearTimeout(timer);
+        timer = null;
         const url = path();
         if (flight?.url === url) return flight.done;
         flight?.controller.abort();
@@ -241,13 +281,22 @@ module TnextAgentSwitcherBrowser
         pending.done = request(url, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]) })
           .then(reply => {
             if (flight !== pending || panel.hidden || url !== path()) return;
+            if (!input.value.trim()) baseline = reply;
             paint(reply);
+            const previous = new Map(loaded);
+            loaded.clear();
+            for (const row of list.querySelectorAll("[data-search-fields]")) {
+              loaded.set(row.querySelector("a").dataset.switcherAgent, row.cloneNode(true));
+            }
+            for (const [key, row] of previous) {
+              if (!loaded.has(key) && input.value.trim()) loaded.set(key, row);
+            }
             settledPath = url;
             status.textContent = "";
           })
           .catch(() => {
             if (flight !== pending || panel.hidden || url !== path()) return;
-            status.textContent = "Could not load agents.";
+            status.textContent = input.value.trim() ? "Incomplete results. Could not load agents." : "Could not load agents.";
             retry.hidden = false;
           })
           .finally(() => { if (flight === pending) flight = null; });
@@ -255,6 +304,10 @@ module TnextAgentSwitcherBrowser
       }
 
       function reset(nextOwner = owner) {
+        if (owner !== nextOwner) {
+          baseline = null;
+          loaded.clear();
+        }
         owner = nextOwner;
         input.value = "";
         clear.hidden = true;
@@ -264,6 +317,7 @@ module TnextAgentSwitcherBrowser
         settledPath = "";
         list.innerHTML = rendered = "";
         live.textContent = "";
+        if (baseline) paint(baseline);
         status.textContent = "Loading agents…";
         input.focus({ preventScroll: true });
         void load();
@@ -283,6 +337,10 @@ module TnextAgentSwitcherBrowser
       function close(restore = true) {
         if (panel.hidden) return;
         panel.hidden = true;
+        status.textContent = "";
+        clearTimeout(timer);
+        baseline = null;
+        loaded.clear();
         trigger.setAttribute("aria-expanded", "false");
         flight?.controller.abort();
         flight = null;
@@ -314,7 +372,7 @@ module TnextAgentSwitcherBrowser
       input.addEventListener("input", () => {
         selected = "";
         clear.hidden = !input.value;
-        void load();
+        localSearch();
       });
       byId("switcher-search").addEventListener("submit", event => { event.preventDefault(); enter(); });
       expand.addEventListener("click", () => {
@@ -362,7 +420,7 @@ module TnextAgentSwitcherBrowser
         }
       });
       addEventListener("hashchange", () => close(false));
-      setInterval(() => { if (!panel.hidden && !document.hidden) void load(); }, 2000);
+      setInterval(() => { if (!panel.hidden && !document.hidden && !timer) void load(); }, 2000);
       return { update, refreshBadge };
     }
   JS

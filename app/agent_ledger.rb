@@ -47,6 +47,7 @@ class TnextAgentLedger
   end
 
   def agents_view
+    @search_order = sorted_agents(@agents).map { |agent| agent["key"] }.each_with_index.to_h
     ordered = matching_agents(@agents)
     count = ordered.length
     ordered = ordered.first(@limit) if @archived
@@ -245,6 +246,12 @@ class TnextAgentLedger
     %(<ul id="projects" aria-label="Project list">#{rows.join}</ul>)
   end
 
+  def search_fields(project, agent = nil)
+    fields = [agent && agent["name"], project["name"], project["group"], project["key"]]
+    order = agent && @search_order ? @search_order[agent["key"]] : 0
+    %(data-search-fields="#{escape(fields.to_json)}" data-search-order="#{order}")
+  end
+
   def project_group(project, agents, keys = nil, children = nil)
     href = escape(project_href(project))
     name = project["name"]
@@ -255,7 +262,7 @@ class TnextAgentLedger
              end
     roots = keys ? tree_roots(agents, keys) : agents
     <<~HTML
-      <li class="catalog-project#{agents.empty? ? ' catalog-project-empty' : ''}" data-refresh-key="#{href}">
+      <li #{search_fields(project)} class="catalog-project#{agents.empty? ? ' catalog-project-empty' : ''}" data-refresh-key="#{href}">
         <div class="catalog-project-heading">
           <a class="catalog-project-link" href="#{href}" aria-label="#{escape(name)}">#{TnextCatalogIcons.draw(:folder)}<span>#{highlight(name)}</span></a>#{owner}#{count}#{create}
         </div>
@@ -342,7 +349,7 @@ class TnextAgentLedger
     end
     icons = roles(agent, !tree.empty?)
     <<~HTML
-      <li class="catalog-agent" data-refresh-key="#{href}">#{check}<a href="#{href}" aria-label="#{escape(name)}" aria-description="#{escape(description)}">
+      <li #{search_fields(project, agent)} class="catalog-agent" data-refresh-key="#{href}">#{check}<a href="#{href}" aria-label="#{escape(name)}" aria-description="#{escape(description)}">
         <span class="catalog-row-mark" data-status="#{icon}" data-tone="#{%w[Succeeded Partial].include?(status) ? 'success' : 'default'}" role="img" aria-label="#{status}" title="#{status}">#{TnextCatalogIcons.draw(icon)}<span class="sr-only">#{status}</span>#{badge}</span>
         <span class="catalog-agent-name"><strong>#{icons}<span>#{highlight(name)}</span></strong><small>#{meta}</small></span>
       </a>#{tree}</li>

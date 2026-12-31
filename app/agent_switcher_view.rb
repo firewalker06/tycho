@@ -163,7 +163,7 @@ class TnextAgentSwitcherView < TnextAgentLedger
                    %(<button type="button" data-switcher-branch="#{key}" aria-expanded="#{expanded}" aria-label="#{label}" #{'disabled' unless @query.empty?}>#{GROUP_ICON}<span>#{count}</span></button>)
                  end
     <<~HTML.chomp
-      <li class="switcher-row" style="--switcher-depth:#{[depth, 4].min}">
+      <li #{search_fields(project, agent)} class="switcher-row" style="--switcher-depth:#{[depth, 4].min}">
         <a href="#{escape(agent_href(agent))}" data-switcher-agent="#{key}">
           <span class="switcher-status-icon" data-status="#{icon}">#{TnextCatalogIcons.draw(icon)}</span>
           <span class="switcher-label"><strong>#{identity}<span>#{name}</span></strong><small>#{subtitle}</small></span>

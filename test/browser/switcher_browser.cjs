@@ -419,6 +419,10 @@ async function check(browser, vm, ids, width, height) {
     await row(ids.child).waitFor({ state: "hidden" });
 
     await search.fill("Birch");
+    if (!original) {
+      assert(await row(ids.other).isVisible());
+      assert(!await row(ids.parent).isVisible());
+    }
     await match(keyAttr, ids.other);
     await row(ids.parent).waitFor({ state: "hidden" });
     assert.deepEqual(await roots(), [ids.other], "Project search selects Birch's agent");
