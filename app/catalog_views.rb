@@ -439,7 +439,7 @@ module TnextCatalogViews
         const agents = matches.filter(row => row.matches(".catalog-agent"));
         agents.sort((a, b) => rank(a) - rank(b) || a.dataset.searchOrder - b.dataset.searchOrder);
         if (archived()) agents.splice(archiveLimit);
-        const projects = matches.filter(row => row.matches(".catalog-project"));
+        const projects = matches.filter(row => row.matches(".catalog-project-empty"));
         const grouped = currentSort().startsWith("project_");
         const output = document.createElement("div");
         const lists = new Map();
@@ -468,7 +468,8 @@ module TnextCatalogViews
         }
         const projectRank = row => firstByProject.get(fields(row)[3]) ?? rank(row);
         const visible = grouped ? allProjects.filter(row => projectRank(row) >= 0 &&
-          (!archived() || firstByProject.has(fields(row)[3]))) : projects;
+          (!archived() || firstByProject.has(fields(row)[3]))) :
+          projects.filter(row => !firstByProject.has(fields(row)[3]));
         visible.sort((a, b) => projectRank(a) - projectRank(b));
         for (const row of visible) {
           const copy = append(row, output, "ul");
