@@ -304,7 +304,7 @@ module TnextInquiryBrowser
           recovery.querySelector('[data-inquiry-action="retry"]').hidden = !uncertain || Boolean(blocked);
         }
         const error = panel.querySelector("[data-inquiry-lifecycle-error]");
-        error.textContent = actionErrors.get(key) || "";
+        error.textContent = actionErrors.get(key) || (!busy && uncertain && entry.error) || "";
         error.hidden = !error.textContent;
       }
 
@@ -335,6 +335,7 @@ module TnextInquiryBrowser
           if (read(panel)?.body?.client_request_id !== entry.body.client_request_id) return;
           if (bound(reply.answer_receipt, entry) && reply.answer_receipt.accepted === true) {
             confirmed.add(entry.key + "/" + entry.id);
+            agentChanged();
             drafts.delete(entry.key + "/" + entry.id);
             files.delete(entry.key + "/" + entry.id);
             fileErrors.delete(entry.key + "/" + entry.id);
@@ -356,8 +357,8 @@ module TnextInquiryBrowser
           if (visible?.dataset.key === entry.key) {
             update(visible);
             controls();
-            await refresh(entry.key);
           }
+          await refresh(entry.key);
         }
       }
 
@@ -422,7 +423,7 @@ module TnextInquiryBrowser
         const panel = surface();
         const { key, id, server } = panel.dataset;
         const previous = read(panel);
-        if (!id || !server || sending.has(key) || readingFiles.has(draftKey(panel)) ||
+        if (!id || !server || sending.has(key) || confirmed.has(draftKey(panel)) || readingFiles.has(draftKey(panel)) ||
             previous && previous.state !== "rejected") return;
         const { answer, firstError } = collect(event.target, true);
         if (firstError) { firstError.focus(); return; }

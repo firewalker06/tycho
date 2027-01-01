@@ -644,6 +644,7 @@ async function runTrial(browser, root, source, width, height) {
     };
     await submit.click();
     await page.getByText("Failed to submit answer, retry or remove").first().waitFor({ state: "attached" });
+    if (!original) await page.getByRole("alert").getByText("Answer permission is required.").waitFor();
     await ensureInquiryOpen();
     await retry.click();
     await waitFor(() => failures.length === 2, "The browser Retry did not replay the request");
@@ -752,6 +753,10 @@ async function runTrial(browser, root, source, width, height) {
       assert.deepEqual(Buffer.from(requests[0].attachments[0].content_base64, "base64"), attachmentBytes);
       await form.waitFor({ state: "hidden" });
       await page.getByText(/Sending answer/).filter({ visible: true }).first().waitFor();
+      if (!original) {
+        await form.evaluate(node => node.requestSubmit());
+        assert.equal(requests.length, 1);
+      }
       await capture("pending");
       await waitFor(() => launches().length === 2, "Answer never reached the adapter");
       const savedResult = page.getByText("Inquiry resume received.", { exact: true }).filter({ visible: true }).first();
@@ -898,6 +903,10 @@ async function runTrial(browser, root, source, width, height) {
         const delivered = page.waitForResponse(reply => reply.request().method() === "POST" && reply.url().endsWith("/answer"));
         await submit.click();
         assert.equal((await delivered).status(), 200);
+        if (!original) {
+          await form.waitFor({ state: "hidden" });
+          await page.locator('[data-agent-result][data-running="true"]').waitFor();
+        }
         await waitFor(() => launches().length === 4, "The delayed result fixture did not resume");
         const result = page.getByText("Inquiry resume received.", { exact: true }).filter({ visible: true }).first();
         assert(!await result.isVisible());

@@ -256,6 +256,32 @@ async function trial(browser, vm, width, height) {
   const confirm = () => page.locator(original ? "[data-confirmation-accept]" : "#agent-archive-confirmation [type=submit]");
   const dismiss = () => page.locator(original ? "[data-confirmation-cancel]" : '#agent-archive-confirmation [data-lifecycle="cancel"]');
   const client = Math.floor(width);
+  async function rejectWhilePending(url, method, action, pending) {
+    const held = Promise.withResolvers();
+    const matches = request => request.url() === url && request.method() === method;
+    let requests = 0;
+    await page.route(url, async route => {
+      if (!matches(route.request())) return route.fallback();
+      requests++;
+      await held.promise;
+      await route.fulfill({ status: 422, json: { error: "Fixture action refused." } });
+    });
+    try {
+      await Promise.all([page.waitForRequest(matches), action.click()]);
+      const busy = page.getByRole("button", { name: pending, exact: true });
+      await busy.waitFor();
+      assert(await busy.isDisabled());
+      assert(await settings("name").isDisabled());
+      await page.locator(form).evaluate(node => node.requestSubmit());
+      await capture(method === "PATCH" ? "saving" : "cloning");
+    } finally {
+      held.resolve();
+      await page.unrouteAll({ behavior: "wait" });
+    }
+    assert.equal(requests, 1);
+    await page.getByRole("alert").getByText("Fixture action refused.").waitFor();
+    assert(await action.isEnabled());
+  }
   async function capture(name, control) {
     if (control) {
       await control.click({ trial: true });
@@ -312,8 +338,14 @@ async function trial(browser, vm, width, height) {
     await page.locator(form + " summary").first().click();
     await settings("reasoning_effort").selectOption("high");
     await settings("response_style_mode").selectOption("disabled");
+    if (!original) {
+      await rejectWhilePending(vm.origin + "/agents/" + parent.key, "PATCH", button("Save agent"), "Saving…");
+      assert.equal(await settings("name").inputValue(), "Lifecycle parent edited");
+      assert.equal(await settings("prompt").inputValue(), "An edited future prompt");
+    }
     await button("Save agent").click();
     await page.waitForURL(where(routeFor(parent)));
+    if (!original) await page.locator('[data-agent-result][data-title="Lifecycle parent edited"]').waitFor();
     const edited = await vm.detail(parent.key);
     check(width, "edit-persisted", edited.name === "Lifecycle parent edited" && edited.prompt === "An edited future prompt" &&
       edited.reasoning_effort === "high" && (edited.response_style_mode === "disabled" || edited.response_style === false));
@@ -544,6 +576,8 @@ async function trial(browser, vm, width, height) {
         await confirm().focus();
         await page.keyboard.press("Enter");
         await submitted;
+        await archiveDialog.locator("form").evaluate(node => node.requestSubmit());
+        if (!shortLandscape) await capture("archiving");
         check(width, "archive-announces-pending-and-keeps-focus",
           await archiveDialog.getByRole("status").textContent() === "Archiving agents…" &&
           await confirm().isDisabled() && await archiveDialog.evaluate(el => el.contains(document.activeElement)));
@@ -569,6 +603,10 @@ async function trial(browser, vm, width, height) {
     const cloneButton = button("Clone and archive");
     await capture("clone", cloneButton);
     const cloneUrl = vm.origin + "/agents/" + parent.key + "/clone";
+    if (!original) {
+      await rejectWhilePending(cloneUrl, "POST", cloneButton, "Cloning…");
+      assert.equal(await settings("name").inputValue(), "Lifecycle replacement");
+    }
     await page.route(cloneUrl, async interception => {
       if (!original) await interception.fetch();
       await interception.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Fixture response lost" }) });
@@ -583,6 +621,7 @@ async function trial(browser, vm, width, height) {
     await cloneButton.click();
     const replacement = await until("replacement", async () => (await vm.api("/agents")).agents.find(row => row.name === "Lifecycle replacement"));
     await page.waitForURL(where(routeFor(replacement)));
+    if (!original) await page.locator('[data-agent-result][data-title="Lifecycle replacement"]').waitFor();
     check(width, "clone-and-archive-one-fresh-target", replacement.run_count === 0 && !replacement.session_id && replacement.key !== parent.key);
     check(width, "archive-and-clone-scope", await archived(parent.key) && await active(child.key));
     check(width, "clone-retry-count", (await vm.api("/agents")).agents.filter(row => row.name === "Lifecycle replacement").length, 1);
@@ -680,7 +719,28 @@ async function trial(browser, vm, width, height) {
       if (await showArchived.count()) await showArchived.click();
       await page.getByRole("link", { name: bulkA.name, exact: true }).waitFor();
       check(width, "archived-catalog-omits-active-agent", await page.getByRole("link", { name: bulkB.name, exact: true }).count(), 0);
-      const plain = (await vm.api("/agents/" + replacement.key + "/clone", { client_request_id: randomUUID() })).agent;
+      await page.locator('[data-catalog-tab="agents"]').click();
+      await page.getByRole("link", { name: replacement.name, exact: true }).waitFor();
+      await open(routeFor(replacement) + "/clone");
+      await settings("name").fill("Plain clone");
+      const plainUrl = vm.origin + "/agents/" + replacement.key + "/clone";
+      const delayedClone = Promise.withResolvers();
+      await page.route(plainUrl, async route => {
+        await delayedClone.promise;
+        await route.continue();
+      }, { times: 1 });
+      const replied = page.waitForResponse(plainUrl);
+      try {
+        await Promise.all([page.waitForRequest(plainUrl), button("Clone agent").click()]);
+        await page.evaluate(() => { location.hash = "#agents"; });
+        await page.getByRole("link", { name: replacement.name, exact: true }).waitFor();
+      } finally { delayedClone.resolve(); }
+      const cloneReply = await replied;
+      const { agent: plain } = await cloneReply.json();
+      const cloneRow = page.getByRole("link", { name: plain.name, exact: true });
+      await cloneRow.waitFor();
+      assert.equal(page.url(), where("#agents"));
+      assert.equal(await cloneRow.count(), 1);
       check(width, "plain-clone-keeps-both-configured", await active(plain.key) && await active(replacement.key) && !plain.session_id);
 
       const scopeParent = await vm.create("Review scope before archive");
@@ -700,9 +760,12 @@ async function trial(browser, vm, width, height) {
       });
       await until("late child running", async () => vm.traces("late").length === 1);
       await open(routeFor(archiveParent) + "/archive");
-      await page.getByLabel("Late delegated work", { exact: true }).uncheck();
+      await page.getByRole("checkbox", { name: late.name, exact: true }).uncheck();
       await button("Archive selected").click();
       await confirm().click();
+      await page.waitForURL(where("#agents"));
+      await page.getByRole("link", { name: late.name, exact: true }).waitFor();
+      await page.getByRole("link", { name: archiveParent.name, exact: true }).waitFor({ state: "hidden" });
       await until("archive before arrival", async () => (await vm.detail(archiveParent.key)).archived);
       vm.release("late");
       await vm.complete(late.key, 1);

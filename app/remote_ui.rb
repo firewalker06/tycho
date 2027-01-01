@@ -678,12 +678,17 @@ class TnextUI
       const showWelcome = mountWelcome(requestTask, addProject);
       const heading = byId("title");
       const subtitle = byId("connection-text");
+      function agentChanged() {
+        switcher.refresh();
+        if (browse.selected()) browse.refresh(true);
+      }
+
       let tasks, review, schedules, changes, lifecycle, showWorkspace, showProjectCreation, showProjectVisibility, notification;
       const featureMounts = {
         agent() {
           tasks = window.TnextTaskViews.mount({
             request: requestTask, rawRequest: requestResource, heading, subtitle,
-            activityChanged: () => live.reschedule(), agentRead: switcher.refreshBadge,
+            activityChanged: () => live.reschedule(), agentRead: switcher.refreshBadge, agentChanged,
             projectHref: projectHash, refreshShell: () => live.manual()
           });
           tasks.panels.register("review", {
@@ -695,7 +700,7 @@ class TnextUI
         },
         lifecycle() {
           lifecycle = mountAgentLifecycle({
-            request: requestTask, refreshCatalog: browse.refresh, invalidateArchive: browse.invalidateArchive, refreshAgent: () => tasks?.refresh(true),
+            request: requestTask, agentChanged, invalidateArchive: browse.invalidateArchive, refreshAgent: () => tasks?.refresh(true),
             title: heading, subtitle
           });
           lifecycle.syncSelection();
