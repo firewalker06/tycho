@@ -6,6 +6,12 @@ require_relative "sqlite_database"
 
 class TnextLocalState
   DATABASE_NAME = "state.sqlite3"
+  ARCHIVE_SCOPE = "kind = 'agent' AND json_extract(body, '$.archived') = 1 AND " \
+                  "coalesce(json_extract(body, '$.clone_pending'), 0) = 0 AND coalesce(json_extract(body, '$.project_hidden_at_archive'), 0) = 0"
+  ARCHIVE_PROJECT = "json_extract(body, '$.project_key')"
+  ARCHIVE_NAME = "coalesce(json_extract(body, '$.name'), key)"
+  ARCHIVE_ACTIVITY = "coalesce(json_extract(body, '$.archived_at'), json_extract(body, '$.updated_at'), " \
+                     "json_extract(body, '$.finished_at'), json_extract(body, '$.started_at'), json_extract(body, '$.created_at'), '')"
   MIGRATIONS = [[
     "CREATE TABLE documents (kind TEXT NOT NULL, key TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (kind, key))",
     "CREATE TABLE revisions (kind TEXT PRIMARY KEY, revision INTEGER NOT NULL)",
@@ -21,6 +27,17 @@ class TnextLocalState
   ], [
     # Support document scans in insertion order within each kind.
     "CREATE INDEX documents_kind ON documents (kind)"
+  ], [
+    "CREATE INDEX catalog_agents ON documents (coalesce(json_extract(body, '$.archived'), 0)) WHERE kind = 'agent'",
+    "CREATE INDEX catalog_children ON documents (json_extract(body, '$.delegation_edge.parent_key')) WHERE kind = 'agent'",
+    "CREATE INDEX archive_order ON documents (#{ARCHIVE_ACTIVITY} DESC, key, #{ARCHIVE_PROJECT}, #{ARCHIVE_NAME}, " \
+      "json_extract(body, '$.result')) WHERE #{ARCHIVE_SCOPE}",
+    *%w[INSERT UPDATE DELETE].map do |operation|
+      row = operation == "DELETE" ? "OLD" : "NEW"
+      "CREATE TRIGGER archive_#{operation.downcase} AFTER #{operation} ON documents " \
+        "WHEN #{row}.kind = 'agent' AND json_extract(#{row}.body, '$.archived') = 1 BEGIN " \
+        "INSERT INTO revisions (kind, revision) VALUES ('archive', 1) ON CONFLICT (kind) DO UPDATE SET revision = revision + 1; END"
+    end
   ]].freeze
   SCHEMA_VERSION = MIGRATIONS.length
 
@@ -80,6 +97,63 @@ class TnextLocalState
 
   def all(kind)
     query("SELECT body FROM documents WHERE kind = ? ORDER BY rowid", [kind]).map { |row| JSON.parse(row.first) }
+  end
+
+  def agent_exists?(key)
+    !query("SELECT 1 FROM documents WHERE kind = 'agent' AND key = ?", [key]).empty?
+  end
+
+  def catalog_records(archived)
+    flag = archived ? 1 : 0
+    query("SELECT body FROM documents WHERE kind = 'agent' AND coalesce(json_extract(body, '$.archived'), 0) = #{flag} ORDER BY rowid")
+      .map { |row| JSON.parse(row.first) }
+  end
+
+  # The archive index holds the fields needed for ranking. Only the
+  # selected keys are used to read full documents.
+  def archive_keys(projects, query, size, offset)
+    return [[], 0] if projects.empty?
+
+    keys = projects.map { |project| project["key"] }
+    slots = keys.map { "?" }.join(", ")
+    scope = "#{ARCHIVE_SCOPE} AND #{ARCHIVE_PROJECT} IN (#{slots})"
+    rank = ""
+    search = query["q"].to_s.strip.downcase
+    unless search.empty?
+      matches = projects.filter_map do |project|
+        priority = %w[name group key].index { |field| project[field].to_s.downcase.include?(search) }
+        [project["key"], priority + 1] if priority
+      end
+      project_rank = matches.map { |_, priority| "WHEN ? THEN #{priority}" }.join(" ")
+      fallback = matches.empty? ? "4" : "CASE #{ARCHIVE_PROJECT} #{project_rank} ELSE 4 END"
+      rank = "CASE WHEN instr(lower(#{ARCHIVE_NAME}), ?) > 0 THEN 0 ELSE #{fallback} END"
+      keys = [search] + matches.map(&:first) + keys
+    end
+    order = case query["sort"]
+            when "agent_name_asc", "alphabetical" then "lower(name), key"
+            when "agent_name_desc" then "lower(name) DESC, key DESC"
+            when "agent_updated_asc", "updated_asc" then "activity, key"
+            when "relevancy" then "result IS 'no_action_needed', activity DESC, key"
+            else "activity DESC, key"
+            end
+    source = "FROM (SELECT key, #{ARCHIVE_ACTIVITY} AS activity, #{ARCHIVE_NAME} AS name, " \
+             "json_extract(body, '$.result') AS result, #{rank.empty? ? '0' : rank} AS priority " \
+             "FROM documents INDEXED BY archive_order WHERE #{scope})"
+    unless rank.empty?
+      source += " WHERE priority < 4"
+      order = "priority, #{order}"
+    end
+    total = query("SELECT count(*) #{source}", keys).first.first.to_i
+    rows = query("SELECT key #{source} ORDER BY #{order} LIMIT ? OFFSET ?", keys + [size, offset])
+    [rows.map(&:first), total]
+  end
+
+  def catalog_children(keys)
+    return [] if keys.empty?
+
+    slots = keys.map { "?" }.join(", ")
+    query("SELECT body FROM documents WHERE kind = 'agent' AND json_extract(body, '$.delegation_edge.parent_key') IN (#{slots}) ORDER BY rowid", keys)
+      .map { |row| JSON.parse(row.first) }
   end
 
   def write(kind, key, value)

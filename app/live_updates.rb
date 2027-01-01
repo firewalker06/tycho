@@ -113,11 +113,13 @@ class TnextLiveUpdates
     @sample_at = now + SAMPLE_SECONDS
     catalog = @state.revisions(%w[settings agent agent-read focus removed-attachment])
     schedules = @state.revisions(%w[schedule scheduler])
-    return if @previous == [catalog, schedules]
+    archive = @state.revisions(%w[settings archive])
+    return if @previous == [catalog, schedules, archive]
 
-    @previous = [catalog, schedules]
+    @previous = [catalog, schedules, archive]
     @revision = {
       "catalog" => Digest::SHA256.hexdigest(JSON.generate(catalog)),
+      "archive" => Digest::SHA256.hexdigest(JSON.generate(archive)),
       "schedules" => Digest::SHA256.hexdigest(JSON.generate(schedules))
     }
   rescue SystemCallError, IOError

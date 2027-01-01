@@ -21,28 +21,55 @@ class TnextAgentLedger
   }.freeze
   ALIASES = { "alphabetical" => "agent_name_asc", "updated_desc" => "agent_updated_desc", "updated_asc" => "agent_updated_asc" }.freeze
   NO_MATCH = 4
+  PAGE_SIZE = 25
 
-  def initialize(catalog, sort, query, archived = false, limit = nil, server = nil)
+  def self.archive_positions(servers, query)
+    page = [query["page"].to_i, 1].max
+    filter = query["server"].to_s
+    cursor = query["cursor"] && JSON.parse(query["cursor"])
+    servers.each_with_object({}) do |server, positions|
+      key = server.fetch("key")
+      next unless filter.empty? || filter == key
+
+      offset = cursor.is_a?(Hash) ? cursor[key] : (page - 1) * PAGE_SIZE
+      positions[key] = offset if offset.is_a?(Integer) && offset >= 0
+    end
+  end
+
+  # Merge one window per owner. Stop at the first unfinished window so
+  # that an unseen row cannot sort ahead of a row on the next page.
+  def paginate_archive(payload, positions)
+    failed = @servers.select { |server| server["archive_error"] }
+    payload["archive_error"] = failed.map { |server| server["archive_error"] }.join(" ") unless failed.empty?
+    next_positions = {}
+    positions.each do |owner, offset|
+      source = @servers.find { |server| server["key"] == owner }
+      consumed = @shown.count { |agent| agent["server_key"] == owner }
+      available = @agents.count { |agent| agent["server_key"] == owner }
+      next_positions[owner] = offset + consumed if consumed < available || source["archive_more"]
+    end
+    payload["next_cursor"] = next_positions.to_json unless next_positions.empty?
+  end
+
+  def initialize(catalog, sort, query, archived = false, page = nil, server = nil)
     index_schedules([])
     @projects = archived ? catalog.archive_projects : catalog.projects
     @archived = archived
-    @server_count = catalog.respond_to?(:servers) ? catalog.servers.length : 1
-    @limit = [limit.to_i, 25].max
+    @servers = catalog.respond_to?(:servers) ? catalog.servers : []
+    @server_count = [@servers.length, 1].max
+    @page = [page.to_i, 1].max
     @agents = archived ? catalog.archived_agents : catalog.agents
     @server = server.to_s
     unless @server.empty?
       @projects = @projects.select { |project| project["server_key"] == @server }
       @agents = @agents.select { |agent| agent["server_key"] == @server }
     end
-    if catalog.respond_to?(:servers)
-      @selected_server = catalog.servers.find { |item| item["key"] == @server }
-      @peer_archive_more = (@selected_server ? [@selected_server] : catalog.servers).any? { |item| item["archive_more"] }
-    end
+    @selected_server = @servers.find { |item| item["key"] == @server }
     @sort = ALIASES.fetch(sort, sort)
-    @sort = "relevancy" unless SORTS.key?(@sort)
+    @sort = @archived ? "agent_updated_desc" : "relevancy" unless SORTS.key?(@sort)
     @query_text = query.to_s.scrub.strip
     @query = @query_text.downcase
-    @by_project = @agents.group_by { |agent| agent["project_key"] }
+    @by_project = @agents.group_by { |agent| agent["project_key"] } unless @archived
     @project_by_key = @projects.to_h { |project| [project["key"], project] }
   end
 
@@ -61,10 +88,22 @@ class TnextAgentLedger
   end
 
   def agents_view
-    @search_order = sorted_agents(@agents).map { |agent| agent["key"] }.each_with_index.to_h
+    @search_order = sorted_agents(@agents).map { |agent| agent["key"] }.each_with_index.to_h unless @archived
     ordered = matching_agents(@agents)
     count = ordered.length
-    ordered = ordered.first(@limit) if @archived
+    if @archived
+      remaining = @agents.group_by { |agent| agent["server_key"] }.transform_values(&:size)
+      unfinished = @servers.select { |server| server["archive_more"] }.map { |server| server["key"] }
+      @shown = []
+      ordered.first(PAGE_SIZE).each do |agent|
+        @shown << agent
+        owner = agent["server_key"]
+        remaining[owner] -= 1
+        break if remaining[owner].zero? && unfinished.include?(owner)
+      end
+      ordered = @shown
+      count = ordered.length
+    end
     html = agent_list(ordered, "Agents", :grid)
     first_href = ordered.first && agent_href(ordered.first)
     if html.empty?
@@ -84,12 +123,9 @@ class TnextAgentLedger
                empty("No matches", "Try an agent name, project name, status, branch, or summary.", "no-matches")
              end
     end
-    if @archived && (count > @limit || @peer_archive_more)
-      html += '<button type="button" data-load-archive>Load more archived agents</button>'
-    end
     count_label = "#{count} #{count == 1 ? 'agent' : 'agents'}"
     if @archived
-      result_label = @query.empty? ? "#{count_label} shown" : "#{count_label} match “#{@query_text}”"
+      result_label = "Page #{@page} · #{count_label} shown"
     else
       projects = ordered.map { |agent| agent["project_key"] }.uniq.length
       project_label = "#{projects} #{projects == 1 ? 'project' : 'projects'}"
@@ -101,7 +137,8 @@ class TnextAgentLedger
     end
     {
       "html" => html, "first_href" => first_href, "results" => result_label, "selectable" => !@agents.empty? && !@archived,
-      "title" => "Agents", "subtitle" => "#{total('agent_count')} managed / #{@projects.length} projects / #{total('unread_agent_count')} unread"
+      "title" => "Agents", "subtitle" => @archived ? "Archived agents" :
+        "#{total('agent_count')} managed / #{@projects.length} projects / #{total('unread_agent_count')} unread"
     }
   end
 
@@ -125,6 +162,7 @@ class TnextAgentLedger
   end
 
   def sorted_agents(agents, order = @sort)
+    return sorted_archive(agents) if @archived
     return agents.sort_by { |agent| name_key(agent) }.reverse if order == "agent_name_desc"
 
     agents.sort_by do |agent|
@@ -137,6 +175,20 @@ class TnextAgentLedger
       else name
       end
     end
+  end
+
+  def sorted_archive(agents)
+    ordered = agents.sort_by do |agent|
+      key = agent["resource_key"] || agent["key"]
+      tie = [key, agent["key"]]
+      case @sort
+      when "agent_name_asc", "agent_name_desc" then [agent_name(agent).downcase, tie]
+      when "agent_updated_asc" then [activity(agent), tie]
+      when "relevancy" then [agent["last_result"] == "no action" ? 1 : 0, -activity(agent), tie]
+      else [-activity(agent), tie]
+      end
+    end
+    @sort == "agent_name_desc" ? ordered.reverse : ordered
   end
 
   def creation_order(agents)
@@ -170,7 +222,8 @@ class TnextAgentLedger
     return 0 if @query.empty?
     return 1 if includes_query?(project["name"])
     return 2 if includes_query?(project["group"])
-    return 3 if includes_query?(project["key"])
+    key = @archived ? project["resource_key"] || project["key"] : project["key"]
+    return 3 if includes_query?(key)
 
     NO_MATCH
   end
@@ -250,7 +303,7 @@ class TnextAgentLedger
   def agent_list(agents, label, layout = :now, descendants = nil)
     return "" if agents.empty?
 
-    if layout == :grid && @query.empty?
+    if layout == :grid && @query.empty? && !@archived
       unless descendants
         keys = agents.to_h { |agent| [agent["key"], true] }
         descendants = agents.group_by { |agent| agent.dig("delegation", "parent", "key") }

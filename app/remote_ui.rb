@@ -695,7 +695,7 @@ class TnextUI
         },
         lifecycle() {
           lifecycle = mountAgentLifecycle({
-            request: requestTask, refreshCatalog: browse.refresh, refreshAgent: () => tasks?.refresh(true),
+            request: requestTask, refreshCatalog: browse.refresh, invalidateArchive: browse.invalidateArchive, refreshAgent: () => tasks?.refresh(true),
             title: heading, subtitle
           });
           lifecycle.syncSelection();
@@ -945,13 +945,17 @@ class TnextUI
         } catch { /* Retain the last successful catalog during transport recovery. */ }
       }
 
-      async function refreshSurface({ force, poll, live: connected, catalog, schedules: scheduleChanged, catchUp } = {}) {
+      async function refreshSurface({ force, poll, live: connected, catalog, archive, schedules: scheduleChanged, catchUp } = {}) {
         if (!projects) return;
         if (force && !featureRetry.hidden) retryFeatures();
         const replace = Boolean(force || catalog || scheduleChanged);
         const focused = !document.hidden && document.hasFocus();
         const jobs = [];
-        if (force || catalog || catchUp || (poll && !connected) || (scheduleChanged && app.dataset.view === "now")) {
+        const archiveChanged = archive && browse.archiveChanged(archive);
+        if (force || archiveChanged) browse.invalidateArchive();
+        if (browse.archived()) {
+          if (force || archiveChanged) jobs.push(browse.reloadArchive());
+        } else if (force || catalog || catchUp || (poll && !connected) || (scheduleChanged && app.dataset.view === "now")) {
           jobs.push(browse.selected() ? browse.refresh(replace) : refreshProjects());
         }
         // A heartbeat can become stale without any change to the schedule files.
@@ -1035,7 +1039,16 @@ class TnextUI
           if (focusedRow?.isConnected && document.activeElement !== focusedRow) focusedRow.focus({ preventScroll: true });
           if (byId("results").textContent !== data.results) byId("results").textContent = data.results;
           catalogSubtitle = data.subtitle;
-          if (byId("connection-text").textContent !== catalogSubtitle) byId("connection-text").textContent = catalogSubtitle;
+          if (subtitle.textContent !== catalogSubtitle) {
+            const counts = catalogSubtitle.split(" / ");
+            subtitle.replaceChildren();
+            for (const [index, text] of counts.entries()) {
+              if (index) subtitle.append(" / ");
+              const count = document.createElement("span");
+              count.textContent = text;
+              subtitle.append(count);
+            }
+          }
           // Follow the first visible row that survived a removal or reorder.
           const anchor = readingPosition?.find(({ link }) => link.isConnected && link.getClientRects().length);
           if (anchor) {
@@ -1232,6 +1245,7 @@ class TnextUI
         projects = null;
         failedFeatures.clear();
         catalogSubtitle = "";
+        browse.invalidateArchive();
         projectOverview = null;
         access = "Token required";
         auth.hidden = false;

@@ -30,6 +30,7 @@ module TnextCatalogViews
         <div class="catalog-tabs" role="group" aria-label="Browse">
           <button type="button" data-catalog-tab="agents" aria-pressed="true">Agents</button>
           <button type="button" data-catalog-tab="projects" aria-pressed="false">Projects</button>
+          <button type="button" data-catalog-tab="archived" aria-pressed="false">Archived</button>
         </div>
         <div class="project-toolbar">
           <label class="project-filter">
@@ -49,11 +50,13 @@ module TnextCatalogViews
               </fieldset>
             </div>
           </details>
-          <button type="button" data-catalog-state="archived">Archived agents</button>
-          <button type="button" data-catalog-state="active" hidden>Active agents</button>
         </div>
         <p id="results" role="status"></p>
-        <div data-catalog-archive-state hidden>#{TnextAgentLifecycleViews::CATALOG_FILTER}</div>
+        <nav class="archive-pages" aria-label="Archived agents" hidden>
+          <button type="button" data-page="previous">Previous</button>
+          <button type="button" data-page="next">Next</button>
+          <button type="button" data-page="refresh">Refresh</button>
+        </nav>
         #{TnextAgentLifecycleViews::CATALOG_CONTROLS}
         <p id="agent-bulk-result" role="status"></p>
         <div id="catalog-results"></div>
@@ -287,7 +290,14 @@ module TnextCatalogViews
     #catalog .empty-panel { border: 1px solid var(--subtle-border); background: var(--panel); }
     #catalog .empty-panel a { color: inherit; text-decoration: none; }
     #catalog .empty-panel a:hover { text-decoration: underline; }
-    #catalog [data-load-archive] { margin-top: 12px; }
+    #catalog [data-catalog-tab="archived"][aria-pressed="false"] { color: var(--muted); border-color: var(--subtle-border); }
+    #catalog .archive-pages:not([hidden]) { display: flex; gap: 6px; }
+    #catalog .archive-pages button { min-height: 44px; padding: 0 10px; }
+    #catalog .archive-pages button:last-child { margin-left: auto; }
+    #catalog .archive-pages button:disabled { color: var(--muted); cursor: default; }
+    #catalog .catalog-agent-name strong > span:last-child { overflow-wrap: anywhere; }
+    #catalog .catalog-agent:has(> .catalog-delegates) > a { padding-inline-end: 0; }
+    #catalog .catalog-agent:has(> .catalog-delegates) .catalog-agent-name { padding-inline-end: 0; }
     #project-details { display: grid; gap: 12px; }
     .catalog-project-overview { display: grid; grid-template-columns: max-content minmax(0, 1fr); grid-template-rows: auto auto auto auto;
       align-items: center; min-width: 0; column-gap: 8px; }
@@ -346,6 +356,14 @@ module TnextCatalogViews
     @media (min-width: 1440px) { #catalog .catalog-agent-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (max-width: 640px) {
       #catalog .project-toolbar { gap: 6px; padding-block: 6px; }
+      #catalog .catalog-tabs button { padding-inline: 10px; }
+      #catalog-results > .catalog-agent-grid { padding: 6px; }
+      #catalog .catalog-agent > a { grid-template-columns: 28px minmax(0, 1fr); gap: 6px; padding-inline: 0 4px; }
+      #catalog .catalog-row-mark { width: 28px; }
+      #catalog .catalog-agent-name { padding-inline-end: 0; }
+      #catalog .catalog-agent-name strong { line-height: 1.35; }
+      #catalog .catalog-agent-name small { white-space: normal; overflow-wrap: anywhere; }
+      #catalog .catalog-agent:not(:has(> .catalog-select)) > a { padding-inline-start: 10px; }
       #catalog .project-sort > summary { border-color: var(--border); }
       #catalog .project-filter { flex-basis: 100%; }
       #catalog .project-sort { margin-left: auto; }
@@ -357,7 +375,8 @@ module TnextCatalogViews
       #catalog .catalog-toolbar-menu label:has(:checked) small { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
       #catalog .catalog-toolbar-menu label span { line-height: 1.1; }
 
-      #catalog-server { max-width: 90px; font-size: 12px; }
+      #catalog-server { max-width: 120px; font-size: 13px; }
+      #catalog .project-sort > summary { padding-inline: 8px; }
     }
   CSS
 
@@ -447,7 +466,19 @@ module TnextCatalogViews
       let current;
       let inFlight;
       let timer;
-      let archiveLimit = 25;
+      let archiveTab = false;
+      let archiveQuery = "";
+      let archivePage;
+      const cursors = [""];
+      const pages = catalog.querySelector(".archive-pages");
+      const previous = pages.querySelector('[data-page="previous"]');
+      const next = pages.querySelector('[data-page="next"]');
+      const archived = () => view === "agents" && archiveTab;
+
+      function invalidateArchive() {
+        archivePage = null;
+        cursors.length = 1;
+      }
       let baseline;
       let lastReply;
       const cachedRows = new Map();
@@ -471,7 +502,6 @@ module TnextCatalogViews
         const eligible = [...cachedRows.values()].filter(row =>
           row.matches(directory ? ".catalog-project" : ".catalog-agent"));
         const matches = rankedCatalogRows(eligible, query);
-        if (archived()) matches.splice(archiveLimit);
         const output = document.createElement("div");
         if (matches.length) {
           const list = matches[0].closest("ul").cloneNode(false);
@@ -480,12 +510,8 @@ module TnextCatalogViews
         }
         return { ...lastReply, html: output.innerHTML, results: "Searching…" };
       }
-      const archived = () => !directory && catalog.querySelector('[value="archived"]').checked;
-      try {
-        if (sessionStorage.getItem("tycho.catalog.state") === "archived") catalog.querySelector('[value="archived"]').checked = true;
-      } catch {}
       function syncControls(data) {
-        if (data) catalog.toggleAttribute("data-catalog-selectable", data.selectable);
+        catalog.toggleAttribute("data-catalog-selectable", Boolean(data?.selectable));
         const choices = sort.querySelectorAll('input[name="agent-sort"]');
         const active = [...choices].find(option => option.checked);
         activeSort = active.value;
@@ -496,10 +522,9 @@ module TnextCatalogViews
         filter.setAttribute("aria-label", filter.placeholder);
         sortTrigger.title = label;
         sortTrigger.querySelector(".catalog-sort-desktop .icon").replaceWith(active.nextElementSibling.cloneNode(true));
-        for (const button of catalog.querySelectorAll("[data-catalog-state]")) {
-          button.hidden = directory || button.dataset.catalogState === (archived() ? "archived" : "active");
-        }
-        byId("agent-catalog-active-label").hidden = !archived();
+        pages.hidden = !archiveTab;
+        previous.disabled = cursors.length === 1;
+        next.disabled = !data?.next_cursor;
       }
       syncControls();
 
@@ -509,7 +534,11 @@ module TnextCatalogViews
           if (directory) params.set("tab", "projects");
           params.set("q", filter.value);
           if (server.value) params.set("server", server.value);
-          if (archived()) { params.set("archived", "true"); params.set("limit", archiveLimit); }
+          if (archived()) {
+            params.set("archived", "true");
+            params.set("page", cursors.length);
+            if (cursors.length > 1) params.set("cursor", cursors.at(-1));
+          }
         }
         if (view === "project") params.set("key", key);
         return "/ui/fragments/catalog?" + params;
@@ -525,6 +554,12 @@ module TnextCatalogViews
         if (!view) return;
         const path = url();
         if (!replace && inFlight?.path === path) return inFlight.done;
+        if (archived() && archivePage?.path === path) {
+          current = archivePage;
+          syncControls(current.data);
+          receive(view, current.data);
+          return current.data;
+        }
         cancel();
         const controller = new AbortController();
         const flight = { path, controller };
@@ -534,8 +569,10 @@ module TnextCatalogViews
           .then(data => {
             if (inFlight !== flight || url() !== path) return;
             if (!Array.isArray(data.projects) || typeof data.html !== "string") throw Error("Invalid catalog reply");
-            if (view === "agents") remember(data);
+            if (data.archive_error) throw Error(data.archive_error);
+            if (view === "agents" && !archived()) remember(data);
             current = { path, data };
+            if (archived()) archivePage = current;
             if (view === "agents") syncControls(data);
             receive(view, data);
             return data;
@@ -554,7 +591,8 @@ module TnextCatalogViews
 
       function change(delay = 0) {
         cancel();
-        if (delay && lastReply) {
+        if (archived()) syncControls();
+        if (delay && lastReply && !archived()) {
           receive(view, localResults());
         } else {
           baseline = null;
@@ -564,17 +602,13 @@ module TnextCatalogViews
         }
         current = null;
         if (delay) timer = setTimeout(refresh, delay);
-        else void refresh();
+        else return refresh();
       }
 
-      server.addEventListener("change", () => { archiveLimit = 25; change(); });
-      filter.addEventListener("input", () => { archiveLimit = 25; change(120); });
-      catalog.addEventListener("change", event => {
-        if (event.target.name !== "agent-catalog-state") return;
-        archiveLimit = 25;
-        try { sessionStorage.setItem("tycho.catalog.state", archived() ? "archived" : "active"); } catch {}
-        syncControls();
-        change();
+      server.addEventListener("change", () => { invalidateArchive(); change(); });
+      filter.addEventListener("input", () => {
+        if (archived()) invalidateArchive();
+        change(120);
       });
       catalog.addEventListener("click", event => {
         const tab = event.target.closest("[data-catalog-tab]");
@@ -591,27 +625,24 @@ module TnextCatalogViews
         }
         if (tab && tab.getAttribute("aria-pressed") !== "true") {
           sort.open = false;
+          if (archiveTab) archiveQuery = filter.value;
           directory = tab.dataset.catalogTab === "projects";
+          archiveTab = tab.dataset.catalogTab === "archived";
           for (const button of catalog.querySelectorAll("[data-catalog-tab]")) {
             button.setAttribute("aria-pressed", String(button === tab));
           }
-          filter.value = "";
+          filter.value = archiveTab ? archiveQuery : "";
           chooseOrder();
           syncControls();
           change();
           return;
         }
-        const stateButton = event.target.closest("[data-catalog-state]");
-        if (stateButton) {
-          const input = catalog.querySelector('[name="agent-catalog-state"][value="' + stateButton.dataset.catalogState + '"]');
-          sort.open = false;
-          sortTrigger.focus();
-          input.click();
-          return;
-        }
-        if (!event.target.closest("[data-load-archive]")) return;
-        archiveLimit += 25;
-        void refresh();
+        const action = event.target.closest("[data-page]")?.dataset.page;
+        if (!action || !archived()) return;
+        if (action === "next") cursors.push(current.data.next_cursor);
+        if (action === "previous") cursors.pop();
+        archivePage = null;
+        change();
       });
       filter.addEventListener("keydown", async event => {
         if (event.key !== "Enter" || event.isComposing || event.repeat || view !== "agents") return;
@@ -630,6 +661,7 @@ module TnextCatalogViews
         if (directory) projectOrder = currentSort();
         else {
           order = currentSort();
+          invalidateArchive();
           try { sessionStorage.setItem(storageKey, order); } catch {}
         }
         sort.open = false;
@@ -679,7 +711,9 @@ module TnextCatalogViews
         change();
         if (view === "agents") filter.focus({ preventScroll: true });
       }
-      return { select, refresh, dismissMenus, selected: () => Boolean(view) };
+      return { select, refresh, dismissMenus, archived, invalidateArchive, reloadArchive: change,
+        archiveChanged: revision => archivePage && archivePage.data.archive_revision !== revision,
+        selected: () => Boolean(view) };
     }
   JS
 end

@@ -90,19 +90,29 @@ async function checkPeerArchive({ page, base, api, peers, local, file, original,
     assert.ok([...first.agents, ...second.agents].every(row => row.name.startsWith("North ")));
     report("original broker archive pages returned 25 and 2 North records");
   } else {
-    await button("Archived agents").filter({ visible: true }).click();
+    const archiveRequests = () => north.requests.filter(request => request.pathname === "/agents/archived");
+    assert.equal(archiveRequests().length, 0);
+    await button("Archived").click();
     const archivedRows = page.locator("#catalog-results .catalog-agent > a");
-    await button("Load more archived agents").waitFor();
+    await page.getByText("Page 1 · 25 agents shown").waitFor();
     assert.equal(await archivedRows.count(), 25);
-    await button("Load more archived agents").click();
-    await archivedRows.nth(26).waitFor();
-    assert.equal(await archivedRows.count(), 27);
+    await button("Next").click();
+    await page.getByText("Page 2 · 2 agents shown").waitFor();
+    assert.equal(await archivedRows.count(), 2);
     assert.ok((await archivedRows.evaluateAll(nodes => nodes.map(node => decodeURIComponent(node.hash))))
       .every(hash => hash.startsWith("#agent/" + north.owner + "/")));
-    assert.ok(north.requests.some(request => request.pathname === "/agents/archived" && request.page === "2" && request.authenticated));
+    assert.deepEqual(archiveRequests().map(request => request.page), ["1", "2"]);
+    assert.ok(archiveRequests().every(request => request.authenticated));
+    await button("Agents").click();
+    await selected(scopedKey(north)).waitFor();
+    await button("Archived").click();
+    await page.getByText("Page 2 · 2 agents shown").waitFor();
+    assert.equal(archiveRequests().length, 2);
+    await button("Previous").click();
+    await page.getByText("Page 1 · 25 agents shown").waitFor();
+    assert.deepEqual(archiveRequests().map(request => request.page), ["1", "2", "1"]);
     assert.ok(!south.requests.some(request => request.pathname === "/agents/archived"));
-    await page.locator(".project-sort summary").click();
-    await button("Active agents").filter({ visible: true }).click();
+    await button("Agents").filter({ visible: true }).click();
     report("loaded North archive pages in the ledger with zero South archive requests");
   }
 
@@ -258,8 +268,7 @@ async function checkPeerArchive({ page, base, api, peers, local, file, original,
     await page.goto(base + "/ui#agent/" + encodeURIComponent(scopedKey(north)));
   } else {
     await filter(north.owner);
-    await page.locator(".project-sort summary").click();
-    await button("Archived agents").filter({ visible: true }).click();
+    await button("Archived").filter({ visible: true }).click();
     await page.getByRole("link", { name: "North agent refreshed", exact: true }).click();
     await page.getByText("Archived session.", { exact: true }).waitFor();
     await api(peerPath(north) + "/agents/archive", "POST", { keys: [local.key, scopedKey(south)] }, [400]);

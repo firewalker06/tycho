@@ -3,17 +3,19 @@
 require_relative "project_catalog"
 
 class TnextAgentCatalog
-  attr_reader :projects, :agents, :archived_agents, :archive_projects, :hidden_count
+  attr_reader :projects, :agents, :hidden_count
 
-  def initialize(path, runs)
+  def initialize(path, runs, archive: false)
     state = TnextProjectCatalog.read_state(path)
     visible = TnextProjectCatalog.visible_projects(state)
     @hidden_count = state.fetch("projects").length - visible.length
+    if archive
+      @agents = []
+      @projects = visible
+      return
+    end
     @agents = runs.catalog_agents(visible)
-    @archive_projects = (visible + TnextProjectCatalog.retained_archive_projects(state)).uniq { |project| project["key"] }
-    @archived_agents = runs.catalog_agents(@archive_projects, true)
-    actual_keys = (@agents + @archived_agents).to_h { |agent| [agent["key"], true] }
-    seeded = state.fetch("agents", []).reject { |agent| actual_keys[agent["key"]] }
+    seeded = state.fetch("agents", []).reject { |agent| runs.saved_agent?(agent["key"]) }
     @projects = TnextProjectCatalog.visible_projects(state, seeded + @agents)
   end
 end

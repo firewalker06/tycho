@@ -440,7 +440,7 @@ async function sample(browser, vm, original, size, theme, empty) {
       await confirmation.waitFor({ state: "hidden" });
       await page.getByText("No matches", { exact: true }).waitFor();
 
-      await page.getByRole("button", { name: "Archived agents", exact: true }).filter({ visible: true }).click();
+      await page.getByRole("button", { name: "Archived", exact: true }).filter({ visible: true }).click();
       await page.getByText("Atlas queue audit", { exact: true }).filter({ visible: true }).waitFor();
       await capture(page, tag + "-archive", s, "catalog", catalogMetrics);
       await locate("agent").click();

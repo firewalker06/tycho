@@ -8,7 +8,7 @@ const { join } = require("node:path");
 const { createInterface } = require("node:readline/promises");
 const { chromium } = require(process.env.ENTRY_PLAYWRIGHT || "playwright");
 
-const root = join(__dirname, "..");
+const root = join(__dirname, "../..");
 const capturePath = process.env.ENTRY_SCREENSHOTS;
 const originalDir = process.env.ENTRY_REFERENCE_DIR;
 const tokenKey = "hq.remote.token";
@@ -225,10 +225,10 @@ async function proofCandidate(browser, origin, name) {
     assert.equal(await login.input.isVisible(), false);
 
     await page.locator('[data-catalog-tab="agents"]').click();
-    await page.locator('[data-catalog-state="archived"]').click();
+    await page.locator('[data-catalog-tab="archived"]').click();
     await visibleText(page.locator("#catalog-empty strong"), "No archived agents");
     assert.equal(await rows.count(), 0);
-    await page.locator('[data-catalog-state="active"]').click();
+    await page.locator('[data-catalog-tab="agents"]').click();
     await page.locator('[data-catalog-tab="projects"]').click();
     await rows.first().waitFor();
     assert.deepEqual(await rows.allTextContents(), catalogNames);

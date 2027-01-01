@@ -64,14 +64,6 @@ module TnextAgentLifecycleViews
     </dialog>
   HTML
 
-  CATALOG_FILTER = <<~HTML
-    <fieldset class="lifecycle-catalog-filter">
-      <legend class="sr-only">Show agents</legend>
-      <label id="agent-catalog-active-label"><input type="radio" name="agent-catalog-state" value="active" checked> Active</label>
-      <label><input type="radio" name="agent-catalog-state" value="archived"> Archived</label>
-    </fieldset>
-  HTML
-
   def self.escape(text)
     TnextResultHTML.escape(text)
   end
@@ -280,9 +272,6 @@ module TnextAgentLifecycleViews
     #agent-archive-confirmation small { display: block; }
     [data-archive-status] { margin: 0; }
     :is([data-lifecycle-error], [data-lifecycle-status], [data-archive-error], #agent-bulk-result):empty { display: none; }
-    .lifecycle-catalog-filter { display: flex; gap: 12px; border: 0; padding: 0; margin: 0; }
-    .lifecycle-catalog-filter label { display: flex; align-items: center; gap: 4px; min-height: 32px; cursor: pointer; }
-    .lifecycle-catalog-filter input { margin: 0; }
     #agent-catalog-actions { position: relative; }
     #agent-catalog-actions summary { cursor: pointer; white-space: nowrap; }
     .lifecycle-menu { position: absolute; z-index: 4; inset-inline-end: 0; min-width: max-content; display: grid; gap: 4px; margin-top: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
@@ -313,10 +302,11 @@ module TnextAgentLifecycleViews
     .delegated-running-count { position: absolute; top: 0; left: calc(50% + 11px); display: grid; place-items: center;
       min-width: 18px; height: 18px; padding: 0 3px; border-radius: 999px; background: var(--accent); color: var(--canvas);
       font-size: 11px; font-weight: 700; line-height: 1; }
-    #catalog .catalog-agent-name strong:has(.agent-role) { min-width: 0; display: flex; align-items: center; gap: 6px; }
+    #catalog .catalog-agent-name strong:has(.agent-role) { min-width: 0; display: flex; align-items: start; gap: 6px; }
     #catalog .catalog-agent-name strong > .agent-role { display: flex; color: var(--accent); }
     #catalog .agent-role .icon { width: 14px; height: 14px; }
-    #catalog .agent-role ~ span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #catalog .agent-role ~ span:last-child { min-width: 0; overflow-wrap: anywhere; }
+    #catalog .catalog-agent-name strong > .agent-role { flex: none; margin-top: 2px; }
     #catalog .catalog-agent:has(> .catalog-select :checked) > a { background: var(--selected); }
     [data-conversation-links]:has(.agent-linked-actions) { max-height: min(38dvh, 320px); overflow: auto; margin-bottom: 8px; }
     .agent-linked-actions { border: 1px solid var(--border); border-radius: 8px; font-size: 14px; }

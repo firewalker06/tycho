@@ -2,7 +2,7 @@
 
 module TnextAgentLifecycleBrowser
   SCRIPT = <<~'JS'
-    function mountAgentLifecycle({ request, refreshCatalog, refreshAgent, title, subtitle }) {
+    function mountAgentLifecycle({ request, refreshCatalog, invalidateArchive, refreshAgent, title, subtitle }) {
       const byId = id => document.getElementById(id);
       const view = byId("agent-lifecycle-view");
       const fragment = view.querySelector("[data-lifecycle-fragment]");
@@ -112,7 +112,7 @@ module TnextAgentLifecycleBrowser
       }
 
       catalog.addEventListener("click", event => {
-        if (!event.target.closest('[data-catalog-tab="projects"]')) return;
+        if (!event.target.closest('[data-catalog-tab]:not([data-catalog-tab="agents"])')) return;
         selection.clear();
         selecting = false;
         syncSelection();
@@ -120,12 +120,7 @@ module TnextAgentLifecycleBrowser
 
       catalog.addEventListener("change", event => {
         const input = event.target;
-        if (input.name === "agent-catalog-state") {
-          selection.clear();
-          selecting = false;
-          result.textContent = "";
-          syncSelection();
-        } else if (input.matches("[data-agent-select]")) {
+        if (input.matches("[data-agent-select]")) {
           selecting = true;
           if (input.checked) selection.add(input.value);
           else selection.delete(input.value);
@@ -206,6 +201,7 @@ module TnextAgentLifecycleBrowser
             fragment.querySelector("[data-lifecycle-error]").textContent = messages;
             return;
           }
+          if (reply.archived.length) invalidateArchive();
           selection.clear();
           for (const key of reply.failed_keys) selection.add(key);
           selecting = selection.size > 0;
@@ -358,6 +354,7 @@ module TnextAgentLifecycleBrowser
           const path = "/agents/" + segment(key);
           if (data.archive_source && !await confirmClone(path, data, hash)) return;
           const reply = await write(editing ? path : path + "/clone", data, editing ? "PATCH" : "POST");
+          if (reply.archived) invalidateArchive();
           if (!editing) {
             try { sessionStorage.removeItem("tycho.clone." + key); } catch {}
           }

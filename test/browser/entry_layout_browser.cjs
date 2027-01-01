@@ -71,10 +71,10 @@ async function checkCatalog(page, sample, expected) {
   sample.actions.push("search");
   await filter.fill("");
   await page.locator('[data-catalog-tab="agents"]').click();
-  await page.getByRole("button", { name: "Archived agents", exact: true }).click();
+  await page.getByRole("button", { name: "Archived", exact: true }).click();
   await page.getByText("No archived agents", { exact: true }).waitFor();
   sample.actions.push("Archived");
-  await page.getByRole("button", { name: "Active agents", exact: true }).click();
+  await page.getByRole("button", { name: "Agents", exact: true }).click();
   await page.locator('[data-catalog-tab="projects"]').click();
   await rows.last().waitFor();
   assert.deepEqual(await rows.allTextContents(), names);

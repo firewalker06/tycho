@@ -3,6 +3,8 @@
 require "tmpdir"
 require_relative "../support/assertions"
 require_relative "../../app/local_state"
+require_relative "../../app/agent_runs"
+require_relative "../../app/agent_catalog"
 
 class LocalStateMigrationTest
   include Assertions
@@ -37,13 +39,14 @@ class LocalStateMigrationTest
       state = TnextLocalState.new(root)
       state.prepare
       version, indexes, data = snapshot
-      equal(2, version)
+      equal(3, version)
       assert(indexes.include?(["documents_kind"]))
       equal(original.last, data)
       upgraded = File.binread(@path)
       state.prepare
       equal(upgraded, File.binread(@path))
 
+      archive_pages(root, state)
       database { |db| db.statement_rows("PRAGMA user_version = 999") }
       newer = File.binread(@path)
       begin
@@ -57,6 +60,43 @@ class LocalStateMigrationTest
   end
 
   private
+
+  def archive_pages(root, state)
+    path = File.join(root, "catalog.json")
+    state.write("settings", "catalog", { "projects" => [{ "key" => "atlas", "path" => root }] })
+    projects = TnextProjectCatalog.read(path).fetch("projects")
+    runs = TnextAgentRuns.new(root, "codex", [])
+    count = 0
+    reads = TracePoint.new(:call) { |event| count += 1 if event.method_id == :public_agent }
+    page = lambda do |number, search = ""|
+      count = 0
+      reply = reads.enable do
+        runs.dispatch("GET", "/agents/archived", nil, projects, { "page" => number, "per_page" => 100, "q" => search }).last
+      end
+      equal(reply.fetch("agents").size, count)
+      reply
+    end
+    equal([], page.call(1)["agents"])
+    27.times do |index|
+      key = "atlas-agent-#{index.to_s.rjust(24, '0')}"
+      state.save_agent("key" => key, "project_key" => "atlas", "name" => index == 26 ? "Zebra" : "Tied",
+                       "archived" => true, "archived_at" => "2026-01-01T00:00:00Z", "phase" => "idle")
+      equal(nil, page.call(1).dig("pagination", "next_page")) if index == 24
+    end
+    count = 0
+    reads.enable { TnextAgentCatalog.new(path, runs) }
+    equal(0, count)
+    first = page.call(1)
+    second = page.call(2)
+    equal([25, 2], [first["agents"].size, second["agents"].size])
+    equal([2, nil], [first.dig("pagination", "next_page"), second.dig("pagination", "next_page")])
+    keys = (first["agents"] + second["agents"]).map { |agent| agent["key"] }
+    equal(keys.sort, keys)
+    equal(27, keys.uniq.length)
+    equal(["Zebra"], page.call(1, "zebra")["agents"].map { |agent| agent["name"] })
+    equal(25, page.call(1, "atlas")["agents"].size)
+    puts "Archived projections for active, page 1, page 2, search = 0, 25, 2, 1"
+  end
 
   def database
     db = TnextSQLiteDatabase.new(@path)

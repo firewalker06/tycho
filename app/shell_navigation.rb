@@ -108,6 +108,9 @@ module TnextShellNavigation
     }
     #app[data-main-tab] #connection .icon { display: block; }
     #app[data-main-tab] #connection-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    #app[data-main-tab][data-view="catalog"] #connection-text { overflow: visible; white-space: normal; }
+    #app[data-main-tab][data-view="catalog"] #connection { align-items: start; }
+    #app[data-main-tab][data-view="catalog"] #connection-text span { white-space: nowrap; }
     #app[data-view="settings"] > header:has(#shell-more[open]) { z-index: 4; }
     #app:is([data-main-tab], [data-view="settings"]) #shell-more-items {
       display: grid; gap: 2px; top: calc(100% + 8px); min-width: 180px;
