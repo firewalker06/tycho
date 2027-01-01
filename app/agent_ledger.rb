@@ -36,8 +36,6 @@ class TnextAgentLedger
     end
   end
 
-  # Merge one window per owner. Stop at the first unfinished window so
-  # that an unseen row cannot sort ahead of a row on the next page.
   def paginate_archive(payload, positions)
     failed = @servers.select { |server| server["archive_error"] }
     payload["archive_error"] = failed.map { |server| server["archive_error"] }.join(" ") unless failed.empty?
@@ -89,28 +87,11 @@ class TnextAgentLedger
 
   def agents_view
     @search_order = sorted_agents(@agents).map { |agent| agent["key"] }.each_with_index.to_h unless @archived
-    # Each archive owner applies search and ordering before slicing its page.
-    # Preserve the owner's order, including classic archive date ties.
     paged = @archived && @servers.any? { |server| server.key?("archive_more") }
-    ordered = if paged && @agents.map { |agent| agent["server_key"] }.uniq.size <= 1
-                @agents
-              else
-                matching_agents(@agents)
-              end
+    ordered = paged ? merge_archive_windows : matching_agents(@agents)
+    ordered = ordered.first(PAGE_SIZE) if @archived
+    @shown = ordered if @archived
     count = ordered.length
-    if @archived
-      remaining = @agents.group_by { |agent| agent["server_key"] }.transform_values(&:size)
-      unfinished = @servers.select { |server| server["archive_more"] }.map { |server| server["key"] }
-      @shown = []
-      ordered.first(PAGE_SIZE).each do |agent|
-        @shown << agent
-        owner = agent["server_key"]
-        remaining[owner] -= 1
-        break if remaining[owner].zero? && unfinished.include?(owner)
-      end
-      ordered = @shown
-      count = ordered.length
-    end
     html = agent_list(ordered, "Agents", :grid)
     first_href = ordered.first && agent_href(ordered.first)
     if html.empty?
@@ -184,17 +165,43 @@ class TnextAgentLedger
     end
   end
 
-  def sorted_archive(agents)
-    ordered = agents.sort_by do |agent|
-      key = agent["resource_key"] || agent["key"]
-      tie = [key, agent["key"]]
-      case @sort
-      when "agent_name_asc", "agent_name_desc" then [agent_name(agent).downcase, tie]
-      when "agent_updated_asc" then [activity(agent), tie]
-      when "relevancy" then [agent["last_result"] == "no action" ? 1 : 0, -activity(agent), tie]
-      else [-activity(agent), tie]
-      end
+  # Each cursor counts a prefix of the owner's original order. Compare only
+  # the next rows, and stop when an unseen row could precede the next head.
+  def merge_archive_windows
+    windows = @agents.group_by { |agent| agent["server_key"] }
+    unfinished = @servers.select { |server| server["archive_more"] }.map { |server| server["key"] }
+    page = []
+    while page.size < PAGE_SIZE && !windows.empty?
+      heads = windows.values.map(&:first)
+      agent = if @sort == "agent_name_desc"
+                heads.max_by { |row| [-agent_match(row), archive_sort_key(row)] }
+              else
+                heads.min_by { |row| [agent_match(row), archive_sort_key(row)] }
+              end
+      page << agent
+      owner = agent["server_key"]
+      windows[owner].shift
+      next unless windows[owner].empty?
+
+      break if unfinished.include?(owner)
+      windows.delete(owner)
     end
+    page
+  end
+
+  def archive_sort_key(agent)
+    key = agent["resource_key"] || agent["key"]
+    tie = [key, agent["key"]]
+    case @sort
+    when "agent_name_asc", "agent_name_desc" then [agent_name(agent).downcase, tie]
+    when "agent_updated_asc" then [activity(agent), tie]
+    when "relevancy" then [agent["last_result"] == "no action" ? 1 : 0, -activity(agent), tie]
+    else [-activity(agent), tie]
+    end
+  end
+
+  def sorted_archive(agents)
+    ordered = agents.sort_by { |agent| archive_sort_key(agent) }
     @sort == "agent_name_desc" ? ordered.reverse : ordered
   end
 

@@ -285,8 +285,37 @@ async function checkPeerArchive({ page, base, api, peers, local, file, original,
   if (original) {
     await page.goto(base + "/ui#agent/" + encodeURIComponent(scopedKey(north)));
   } else {
+    await filter("");
+    await button("Archived").click();
+    const readPage = async number => {
+      await page.getByText(new RegExp("^Page " + number + " · ")).waitFor();
+      return page.locator("#catalog-results .catalog-agent > a").evaluateAll(rows =>
+        rows.map(row => decodeURIComponent(row.hash).slice("#agent/".length)));
+    };
+    const pages = [await readPage(1)];
+    while (await button("Next").isEnabled()) {
+      assert.ok(pages.length < 10, "Mixed archive pagination must terminate");
+      await button("Next").click();
+      pages.push(await readPage(pages.length + 1));
+    }
+    const links = pages.flat();
+    assert.equal(new Set(links).size, links.length);
+    assert.ok(pages.every(rows => rows.length <= 25));
+    for (const peer of peers) {
+      const expected = [local.key, ...peer === north ? [north.childKey] : [],
+        ...Array.from({ length: 27 }, (_, index) => "archive-" + (index + 1))];
+      assert.deepEqual(links.filter(key => key.startsWith(peer.owner + "/")).sort(),
+        expected.map(key => scopedKey(peer, key)).sort());
+      assert.deepEqual(links.filter(key => key.startsWith(peer.owner + "/archive-")),
+        expected.filter(key => key.startsWith("archive-")).map(key => scopedKey(peer, key)));
+    }
+    assert.deepEqual(links.filter(key => !key.includes("/")).sort(), [local.key, later.key].sort());
+    for (let index = pages.length - 2; index >= 0; index--) {
+      await button("Previous").click();
+      assert.deepEqual(await readPage(index + 1), pages[index]);
+    }
+    report("All servers returned " + links.length + " unique links and restored each previous page");
     await filter(north.owner);
-    await button("Archived").filter({ visible: true }).click();
     await page.getByRole("link", { name: "North agent refreshed", exact: true }).click();
     await page.getByText("Archived session.", { exact: true }).waitFor();
     await api(peerPath(north) + "/agents/archive", "POST", { keys: [local.key, scopedKey(south)] }, [400]);

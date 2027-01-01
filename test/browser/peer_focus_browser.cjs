@@ -143,7 +143,7 @@ async function startPeer(name, local, localFile, archiveUI, tls) {
       const names = archiveUI ? Array.from({ length: 27 }, (_, index) => "Archive " + (index + 1)) : ["First", "Second", "Third"];
       const rows = names.map((label, index) => ({
         key: "archive-" + (index + 1), name: name + " " + label, project_key: project.key, archived: true,
-        updated_at: new Date(Date.UTC(2025, 0, names.length - index)).toISOString(),
+        updated_at: new Date(Date.UTC(2025, 0, archiveUI === true && name === "North" ? 1 : names.length - index)).toISOString(),
       }));
       if (archiveUI && archived) rows.unshift(record());
       rows.unshift(...[...archivedChildren].map(child));
