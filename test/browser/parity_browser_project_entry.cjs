@@ -42,8 +42,13 @@ async function check(browser, { base }, width, height) {
       });
     }
 
-    await go("agents");
-    await page.locator('[data-catalog-tab="projects"]').click();
+    async function showProjects() {
+      await go("agents");
+      await filter.fill("");
+      await open(page.locator('[data-catalog-tab="projects"]'));
+    }
+
+    await showProjects();
     await page.locator(".project-sort[open]").waitFor({ state: "hidden" });
     await neighbor.waitFor();
     await filter.fill("Atlas");
@@ -78,7 +83,7 @@ async function check(browser, { base }, width, height) {
     await title("Project entry fixture").waitFor();
     console.log(`${width}x${height} returned from the project to the originating agent`);
 
-    await go("agents");
+    await showProjects();
     await neighbor.waitFor();
     const create = page.getByRole("button", { name: "Create", exact: true });
     const menu = page.getByRole("menu", { name: "Create", exact: true });
@@ -105,7 +110,7 @@ async function check(browser, { base }, width, height) {
     await page.waitForURL(url => url.hash === "#projects/new");
     await page.getByLabel("Project Name").waitFor();
 
-    await go("agents");
+    await showProjects();
     await neighbor.waitFor();
     await create.focus();
     await page.keyboard.press("c");
