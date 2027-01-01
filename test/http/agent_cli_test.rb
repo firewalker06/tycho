@@ -144,6 +144,21 @@ class AgentCliFixture
     equal(%w[active archived hidden], children.map { |ref| ref["state"] })
     equal("missing", after.fetch(:orphan).first.last.dig("agent", "delegation", "parent", "state"))
     equal([1, 1, 1, 1, 1, 1, 0], after.values.map(&:last))
+    check_inquiry_status(state, parent, linked)
+  end
+
+  def check_inquiry_status(state, parent, child)
+    finished = child.merge("phase" => "finished", "result" => "input_required", "current_run_id" => "new")
+    [["old", []], ["new", {}]].each do |id, fields|
+      state.save_agent(finished.merge("inquiry" => { "id" => id, "fields" => fields }))
+      equal(503, @host.response("/agents/#{parent}").first)
+      assert(json("status", parent, "--json", status: 1).fetch("error").include?("HTTP 503"))
+    end
+    state.save_agent(finished.merge("inquiry" => { "id" => "new", "fields" => [] }))
+    code, body = @host.response("/agents/#{parent}")
+    equal(200, code)
+    equal("awaiting-input", body.dig("agent", "delegation", "children", 0, "status"))
+    equal(body, json("status", parent, "--json"))
   end
 
   def measure_status(runs, projects, targets, unrelated)
@@ -152,8 +167,13 @@ class AgentCliFixture
       next unless event.method_id == :statement_rows
       sql = event.binding.local_variable_get(:sql)
       next unless sql.start_with?("SELECT body FROM documents")
-      documents += event.return_value.size if event.binding.local_variable_get(:values).first == "agent"
+      values = event.binding.local_variable_get(:values)
+      documents += event.return_value.size if sql.include?("kind = 'agent'") || values.first == "agent"
     end
+    # Exercise the literal agent kind used by catalog_records as well as bound kinds.
+    state = TnextStateFixture.open(@host.state)
+    archived = reads.enable { state.catalog_records(true) }
+    equal(archived.size, documents)
     targets.to_h do |name, key|
       documents = 0
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)

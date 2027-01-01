@@ -189,6 +189,10 @@ class TnextLocalState
     columns += flags.map { |field| "'#{field}', nullif(json_extract(#{AGENT_JSON}, '$.#{field}'), 0)" }
     columns << "'inquiry_dismissed', json_extract(#{AGENT_JSON}, '$.inquiry.dismissed')"
     columns << "'has_inquiry', json_type(#{AGENT_JSON}, '$.inquiry') = 'object'"
+    columns << "'invalid_inquiry', json_type(#{AGENT_JSON}, '$.inquiry') NOT IN ('null', 'false') AND (" \
+               "json_type(#{AGENT_JSON}, '$.inquiry') != 'object' OR " \
+               "json_type(#{AGENT_JSON}, '$.inquiry.fields') IS NOT 'array' OR " \
+               "json_extract(#{AGENT_JSON}, '$.inquiry.id') IS NOT json_extract(#{AGENT_JSON}, '$.current_run_id'))"
     sql = "SELECT json_object('key', key, #{columns.join(', ')}) FROM documents WHERE kind = 'agent' AND #{condition} ORDER BY rowid"
     query(sql, keys).map { |row| JSON.parse(row.first) }
   end

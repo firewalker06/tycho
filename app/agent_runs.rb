@@ -230,7 +230,7 @@ class TnextAgentRuns
     end
 
     children = @state.catalog_children([record["key"]])
-    [200, { "agent" => agent_with_links(record, projects, children, live_run_events(record), catalog: true) }]
+    [200, { "agent" => agent_with_links(record, projects, children, live_run_events(record), references: :status) }]
   rescue RequestError => error
     payload = { "error" => error.message }
     payload["details"] = error.details if error.details
@@ -277,7 +277,7 @@ class TnextAgentRuns
     # A child can be archived, hidden or on another page. Load only the
     # direct links of the selected parents, regardless of their state.
     children = @state.catalog_children(selected.map { |record| record["key"] })
-    selected.map { |record| agent_with_links(reconcile(record), projects, children, catalog: true) }
+    selected.map { |record| agent_with_links(reconcile(record), projects, children, references: :catalog) }
   end
   private :catalog_links
 
