@@ -310,21 +310,24 @@ module TnextAppearanceBrowser
           appearance.choose(entry.mode, entry.id, true);
         } else if (action.themeDelete || action.themeRemove) {
           const entry = appearance.remove(action.themeDelete || appearance.selected[action.themeRemove]);
-          if (entry) find("[data-theme-removal-result]").textContent = "Deleted " + entry.name + ".";
+          if (entry) announceAction("Deleted " + entry.name + ".");
         } else if (Object.hasOwn(action, "themeSave")) {
           const result = find("#custom-theme-result");
           try {
             const entry = appearance.importTheme(find("#custom-theme-json").value);
-            result.textContent = "Saved " + entry.name + " for " + entry.mode + " mode.";
+            result.textContent = "";
+            announceAction("Saved " + entry.name + " for " + entry.mode + " mode.");
           } catch (error) { result.textContent = error.message; }
         } else if (action.themeLoad) {
           find("#custom-theme-json").value = JSON.stringify(appearance.exportTheme(action.themeLoad), null, 2);
-          find("#custom-theme-result").textContent = "Loaded " + action.themeLoad + " theme JSON.";
+          find("#custom-theme-result").textContent = "";
+          announceAction("Loaded " + action.themeLoad + " theme JSON.");
         } else if (Object.hasOwn(action, "copyThemeGuide")) {
           const result = find("[data-theme-guide-status]");
           try {
             await navigator.clipboard.writeText(find("[data-theme-guide]").textContent.trim());
-            result.textContent = "Agent guide copied.";
+            result.textContent = "";
+            confirmCopy(control, "Agent guide copied.");
           } catch { result.textContent = "Could not copy the guide. Open Read guide to select the text."; }
         }
       });

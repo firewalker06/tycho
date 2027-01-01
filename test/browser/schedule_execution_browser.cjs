@@ -556,7 +556,8 @@ async function exercise(width) {
           await menuItem(target, label).click();
         };
         await rowAction("daily", "Refresh session");
-        await result("Schedule session refreshed.");
+        await page.locator("#action-announcement").filter({ hasText: "Schedule updated." }).waitFor();
+        assert.equal(await page.locator("#schedule-command-status").boundingBox(), null);
         await until("fresh session first result", async () => (await schedule()).last_status === "succeeded");
         const fresh = await currentKey("daily");
         const fifth = (await log())[4];
@@ -592,7 +593,8 @@ async function exercise(width) {
         check(width, "cancel archive retains the current session", await currentKey("daily"), active);
         await button(mainRow, "Archive Daily fixture session").click();
         await button(scheduleConfirmation(), "Archive session").click();
-        await result("Schedule session archived. Schedule kept.");
+        await page.locator("#action-announcement").filter({ hasText: "Schedule updated." }).waitFor();
+        assert.equal(await page.locator("#schedule-command-status").boundingBox(), null);
         check(width, "archive resets active link and run count", [await currentKey("daily"), (await schedule()).run_count], [null, 0]);
         const archived = await api("/agents/" + active);
         check(width, "archive stops and keeps the active run", [archived.agent.status, archived.agent.archived], ["stopped", true]);
@@ -605,7 +607,8 @@ async function exercise(width) {
         await agentScheduleMenu().click();
         await menuItem(page, "Remove schedule").click();
         await button(scheduleConfirmation(), "Remove schedule").click();
-        await result("Schedule removed. Conversation kept.");
+        await page.locator("#action-announcement").filter({ hasText: "Schedule updated." }).waitFor();
+        assert.equal(await page.locator("#schedule-command-status").boundingBox(), null);
         check(width, "removal leaves the active process running", (await api("/agents/" + detached)).agent.running, true);
         await writeFile(join(workspace, "release"), "");
         await result("Fixture result 7 (success).");
@@ -620,11 +623,12 @@ async function exercise(width) {
         await runNow("bulk", "Bulk fixture");
         await until("bulk session finished", async () => (await schedule("bulk")).last_status === "succeeded");
         await daemonButton("Archive all sessions", "accept");
-        await result("Archived 1 schedule sessions / 2 skipped");
+        await page.locator("#schedule-command-status").filter({ hasText: "2 skipped" }).waitFor();
         check(width, "archive all retains all three active definitions", (await api("/schedules")).schedules.length, 3);
         await rowAction("bulk", "Delete schedule");
         await button(scheduleConfirmation(), "Delete schedule").click();
-        await result("Schedule deleted.");
+        await page.locator("#action-announcement").filter({ hasText: "Schedule updated." }).waitFor();
+        assert.equal(await page.locator("#schedule-command-status").boundingBox(), null);
         await row("bulk").waitFor({ state: "hidden" });
         await api("/schedules/paused/archive", "POST");
         await row("paused").waitFor({ state: "hidden" });

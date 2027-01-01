@@ -164,7 +164,7 @@ async function checkHarnessBusy(page, more) {
   const refresh = page.waitForResponse(reply => reply.url().endsWith("/setup/harnesses/refresh") && reply.ok());
   await catalogs.click();
   await refresh;
-  await page.getByText("Harnesses refreshed.", { exact: true }).waitFor();
+  await page.locator("#action-announcement").filter({ hasText: "Harnesses refreshed." }).waitFor();
 }
 
 async function check(browser, vm, width, height) {

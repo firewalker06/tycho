@@ -111,7 +111,8 @@ module TnextDisplayTimeBrowser
           const result = await request("/settings/display-time-zone", { method: "PATCH",
             body: JSON.stringify({ time_zone: input.value || null }) });
           apply(result.time_zone);
-          status.textContent = "Saved.";
+          status.textContent = "";
+          announceAction("Display time zone saved.");
         } catch (error) {
           status.textContent = error.message;
         } finally {

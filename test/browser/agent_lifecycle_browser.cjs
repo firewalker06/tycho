@@ -670,12 +670,15 @@ async function trial(browser, vm, width, height) {
       await confirm().waitFor();
       await vm.api("/agents/" + bulkB.key + "/messages", { prompt: "Changed after preview", start: false, client_request_id: randomUUID() });
       await confirm().click();
-      await page.getByText(/Archived 1.*Lifecycle bulk B/).waitFor();
+      const outcome = page.locator("#agent-bulk-result");
+      await outcome.filter({ hasText: "Lifecycle bulk B" }).waitFor();
+      assert.doesNotMatch(await outcome.textContent(), /Archived \d/);
       check(width, "bulk-partial-keeps-failed-selection", await active(bulkB.key) && await archived(bulkA.key));
       await page.getByRole("link", { name: bulkA.name, exact: true }).waitFor({ state: "hidden" });
       const failed = page.locator('[data-agent-select][value="' + bulkB.key + '"]');
       check(width, "bulk-partial-focuses-failed-selection", await failed.evaluate(input =>
         input.checked && input === document.activeElement));
+      await capture("partial-archive");
       const showArchived = button("Archived").filter({ visible: true });
       if (await showArchived.count()) await showArchived.click();
       await page.getByRole("link", { name: bulkA.name, exact: true }).waitFor();
@@ -929,6 +932,15 @@ async function trial(browser, vm, width, height) {
       await page.getByText("Tycho will archive the saved answer without running it.", { exact: true }).waitFor();
       await confirm().click();
       await until("saved answer archive", async () => await archived(held.waiting.key));
+      await page.waitForURL(where("#agents"));
+      await page.getByRole("link", { name: bulkB.name, exact: true }).waitFor();
+      await page.getByRole("link", { name: held.waiting.name, exact: true }).waitFor({ state: "hidden" });
+      assert.equal(await page.locator("#agent-bulk-result").boundingBox(), null);
+      await capture("single-archive");
+      await page.reload();
+      await page.getByRole("link", { name: bulkB.name, exact: true }).waitFor();
+      assert.equal(await page.getByRole("link", { name: held.waiting.name, exact: true }).count(), 0);
+      assert.equal(await page.locator("#agent-bulk-result").boundingBox(), null);
       await vm.api(held.route + "/start", {}, "POST", 409);
       const heldArchive = await vm.detail(held.waiting.key);
       const heldHistory = (await vm.conversation(held.waiting.key)).conversation;

@@ -778,6 +778,7 @@ async function nativeAgentChoice(page, app, provider) {
   await preview.click();
   await debuggerPanel.locator("[data-notification-debug-preview]").getByText(/No notification fixture ·/).waitFor();
   assert.equal(await send.isDisabled(), false);
+  assert.equal(await debuggerPanel.locator("[data-notification-debug-status]").boundingBox(), null);
   await delay(2100);
   assert.equal(provider.accepted.length, previous);
   return { nativeSessionMatches: 2, selectedOneTarget: true, noActionNeededSends: 0 };

@@ -128,6 +128,7 @@ module TnextScheduleViews
             <div class="schedule-row-title">
               <strong>#{escape(name)}</strong>
               <span class="schedule-pill" data-status="#{escape(style)}">#{escape(label)}</span>
+              #{%(<span class="schedule-pill" data-status="info">Queued</span>) if row["last_status"] == "queued"}
               <span class="schedule-pill" data-status="#{count_style}" title="Runs in current session">#{count} #{count == 1 ? "run" : "runs"}</span>
             </div>
             <span>#{escape(row["project_key"] || "unknown project")} / next #{time_markup(row["next_due_at"])}#{row["ends_at"] ? " / ends #{time_markup(row["ends_at"])}" : ""}#{row["last_resume_reason"] == "user_message" ? " / resumed after your reply" : ""} / <span title="Schedule runs in #{row["timezone"] == "UTC" ? "UTC" : "server local time"}">#{escape(TnextScheduleCron.hint(row["cron"]))}</span></span>

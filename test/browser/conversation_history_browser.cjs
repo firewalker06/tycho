@@ -657,7 +657,7 @@ async function run(browser, width, contextOnly = false) {
     await pane.getByText("Required field is missing", { exact: false }).waitFor();
     await tool.getByLabel("Message actions").press("Enter");
     await tool.getByRole("button", { name: "Copy text" }).press("Enter");
-    await page.getByText("Copied to clipboard", { exact: true }).waitFor();
+    await page.locator("#action-announcement").filter({ hasText: "Copied to clipboard" }).waitFor();
     assert.match(await page.evaluate(() => navigator.clipboard.readText()), /END OF FULL TOOL OUTPUT$/);
     assert.equal(await tool.getByLabel("Message actions").evaluate(node => node === document.activeElement), true);
 
@@ -673,10 +673,10 @@ async function run(browser, width, contextOnly = false) {
     const startedAt = await settings.locator("time").getAttribute("datetime");
     assert.equal(Number.isNaN(Date.parse(startedAt)), false);
     await settings.getByRole("button", { name: "Copy Session ID", exact: true }).press("Enter");
-    await page.getByText("Copied to clipboard", { exact: true }).waitFor();
+    await page.locator("#action-announcement").filter({ hasText: "Copied to clipboard" }).waitFor();
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "synthetic-conversation-thread");
     await page.locator("#task-copy-session").press("Enter");
-    await page.getByText("Session ID copied", { exact: true }).waitFor();
+    await page.locator("#action-announcement").filter({ hasText: "Session ID copied" }).waitFor();
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), agent.key);
 
     await pane.evaluate(node => { node.scrollTop = node.scrollHeight; });

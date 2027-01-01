@@ -579,7 +579,7 @@ module TnextConversationBrowser
               disclosure.open = false;
               disclosure.querySelector("summary").focus({ preventScroll: true });
             }
-            feedback("Copied to clipboard");
+            confirmCopy(disclosure?.querySelector("summary") || control);
           } catch (error) {
             if (control.isConnected) feedback(error.message || "Could not copy to clipboard.");
           }

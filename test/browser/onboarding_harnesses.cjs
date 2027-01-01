@@ -365,7 +365,7 @@ async function check(browser, width, height) {
       assert.equal(await wrapper.getByLabel("Custom models", { exact: true }).inputValue(), "invalid model");
       await wrapper.getByLabel("Custom models", { exact: true }).fill("from-settings");
       await wrapper.getByRole("button", { name: "Save catalog" }).click();
-      await page.getByText("Catalog saved.", { exact: true }).waitFor();
+      await page.locator("#action-announcement").filter({ hasText: "Catalog saved." }).waitFor();
       const saved = await vm.api("/quick-agent/options");
       assert.deepEqual(saved.harnesses.find(item => item.name === "wrapper").configured_model_suggestions, ["from-settings"]);
       const stored = readSetting(vm.registry);
@@ -374,7 +374,7 @@ async function check(browser, width, height) {
       await page.getByRole("alert").getByText("Invalid, reserved or duplicate custom harness key", { exact: true }).waitFor();
       writeSetting(vm.registry, stored);
       await page.getByRole("button", { name: "Refresh catalogs", exact: true }).click();
-      await page.getByText("Harnesses refreshed.", { exact: true }).waitFor();
+      await page.locator("#action-announcement").filter({ hasText: "Harnesses refreshed." }).waitFor();
       await vm.api("/projects", "POST", { key: "second", name: "Second project" }, 201);
       await page.goto(vm.base + "/ui#project/second/edit");
       await page.reload();
@@ -394,7 +394,7 @@ async function check(browser, width, height) {
       const defaultProject = page.getByRole("combobox", { name: "Default project" });
       await defaultProject.selectOption("second");
       await page.getByRole("button", { name: "Save default", exact: true }).click();
-      await page.getByText("Default project saved.", { exact: true }).waitFor();
+      await page.locator("#action-announcement").filter({ hasText: "Default project saved." }).waitFor();
       assert.equal((await vm.api("/quick-agent/options")).quick_agent.default_project_key, "second");
       await measure("settings");
 

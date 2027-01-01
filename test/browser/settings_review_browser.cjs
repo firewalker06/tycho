@@ -138,7 +138,8 @@ async function serverIdentity(page, nav, server, peer, width, output) {
     const form = row.locator('[data-server-form="identity"]');
     await form.getByRole("radio", { name: icon, exact: true }).check();
     await button(form, "Save identity").click();
-    await server.getByRole("status").filter({ hasText: "Identity saved." }).waitFor();
+    await page.locator("#action-announcement").filter({ hasText: "Identity saved." }).waitFor();
+    assert.equal(await server.locator("[data-server-feedback]").boundingBox(), null);
     return analyzeIcon(row, icon);
   };
   const computer = await choose("Computer");

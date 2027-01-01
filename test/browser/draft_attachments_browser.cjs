@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
 const { chromium } = require(process.env.ENTRY_PLAYWRIGHT || "playwright");
-const { fixture } = require("../support/attachment_fixture.cjs");
+const { fixture, png } = require("../support/attachment_fixture.cjs");
 
 const [target, source, screen] = process.argv.slice(2);
 assert([4, 5].includes(process.argv.length), "Use --ruby RUBY_PATH or --binary BINARY_PATH, then optional desktop or phone");
@@ -95,6 +95,8 @@ async function sendDraft(vm, page) {
   const received = JSON.parse(fs.readFileSync(path.join(vm.workspace, "fixture-composer-files.json"), "utf8"));
   assert.deepEqual(Object.keys(received), ["draft.bin"]);
   assert.deepEqual(received["draft.bin"].bytes, [...bytes]);
+  await file(page, "draft.bin").waitFor({ state: "hidden" });
+  assert.equal(await page.locator("#task-upload-status").boundingBox(), null);
   const attachment = done.attachments.find(item => item.title === "draft.bin");
   assert(attachment, "The sent file must be available from the result");
   const download = await vm.request(attachment.blob_path);
@@ -105,6 +107,30 @@ async function sendDraft(vm, page) {
   await box(page).waitFor();
   assert.equal(await box(page).inputValue(), "");
   assert.deepEqual(await list(page), []);
+}
+
+async function sendImage(vm, page) {
+  const key = await vm.create("Send one image", { start: false });
+  await openDraft(vm, page, key);
+  await box(page).fill("Read these composer files.");
+  await composer(page).locator("input[type=file]").setInputFiles({ name: "image.png", mimeType: "image/png", buffer: png });
+  await file(page, "image.png").waitFor();
+  await button(page, "Send prompt").click();
+  await file(page, "image.png").waitFor({ state: "hidden" });
+  await vm.completed(key, 1, 0);
+  for (const state of ["sent", "reloaded"]) {
+    if (state === "reloaded") await page.reload();
+    await box(page).waitFor();
+    const message = page.locator(".task-message").filter({ hasText: "Read these composer files." });
+    await message.getByText("image.png", { exact: true }).waitFor();
+    assert.equal(await message.getByText("image.png", { exact: true }).count(), 1);
+    assert.equal(await box(page).inputValue(), "");
+    assert.equal(await composer(page).getByText("image.png", { exact: true }).count(), 0);
+    assert.equal(await page.locator("#task-upload-status").boundingBox(), null);
+    if (process.env.COMPOSER_CAPTURES) {
+      await page.screenshot({ path: path.join(process.env.COMPOSER_CAPTURES, page.viewportSize().width + "-image-" + state + ".png") });
+    }
+  }
 }
 
 async function isolation(vm, context, page) {
@@ -186,7 +212,7 @@ async function retry(vm, page) {
   await uploadStatus.getByText("Saved only in this browser").waitFor();
   await button(page, "Retry action").click();
   await button(page, "Retry action").waitFor({ state: "hidden" });
-  await uploadStatus.getByText("Saved on the host").waitFor();
+  await uploadStatus.waitFor({ state: "detached" });
   await warning(page, 1).waitFor({ state: "hidden" });
   assert.equal(await box(page).inputValue(), "Keep this newer prompt.");
   assert.equal(requests.length, 2);
@@ -212,6 +238,7 @@ async function keepNewTextAfterAcceptedSend(vm, context) {
   const key = await vm.create("Keep new text after a send", { start: false });
   const route = "/agents/" + key + "/messages";
   const page = await context.newPage();
+  const nextDraft = await context.newPage();
   const posts = [];
   let release;
   let confirm;
@@ -235,6 +262,9 @@ async function keepNewTextAfterAcceptedSend(vm, context) {
       await waitForReply;
       await request.fulfill({ response });
     });
+    await openDraft(vm, nextDraft, key);
+    await select(nextDraft, "send-me.bin");
+    await file(nextDraft, "send-me.bin").waitFor();
     await box(page).press("Control+Enter");
     assert((await accepted).accepted);
     const later = "Keep this next prompt in my composer.";
@@ -242,6 +272,10 @@ async function keepNewTextAfterAcceptedSend(vm, context) {
     release();
     await file(page, "send-me.bin").waitFor({ state: "hidden" });
     await untilRecord(page, key, record => !record);
+    assert.equal(await page.locator("#task-upload-status").boundingBox(), null);
+    await nextDraft.locator("#task-upload-list").getByText("Saved only in this browser").waitFor();
+    assert.equal(await file(nextDraft, "send-me.bin").count(), 1);
+    assert.equal(await nextDraft.locator("#task-upload-status").boundingBox(), null);
     assert.equal(await box(page).inputValue(), later);
     const saved = await page.evaluate(readSessionDraft, key);
     assert.equal(saved.file_count, 0);
@@ -260,6 +294,7 @@ async function keepNewTextAfterAcceptedSend(vm, context) {
     assert.equal(posts[0].attachments[0].content_base64, bytes.toString("base64"));
   } finally {
     release();
+    await nextDraft.close();
     await page.close();
   }
 }
@@ -280,7 +315,10 @@ async function queue(vm, page) {
     assert.equal(accepted.status(), 202);
     assert.equal((await accepted.json()).queued, true);
     await file(page, "queue.bin").waitFor({ state: "hidden" });
-    await page.locator("#task-upload-status li").filter({ hasText: "queue.bin" }).getByText("Saved on the host").waitFor();
+    await page.locator("#task-upload-status").waitFor({ state: "hidden" });
+    assert.equal(await page.locator("#task-upload-status li").count(), 0);
+    const queued = (await vm.json("/agents/" + key + "/prompt-queue")).prompt_queue.entries;
+    assert.deepEqual(queued[0].attachments.map(file => file.title), ["queue.bin"]);
     await untilRecord(page, key, record => !record);
     await page.reload();
     await box(page).waitFor();
@@ -309,13 +347,14 @@ async function queue(vm, page) {
         const errors = [];
         page.on("pageerror", error => errors.push(error.message));
         await sendDraft(vm, page);
+        await sendImage(vm, page);
         await isolation(vm, context, page);
         await keepNewTextAfterAcceptedSend(vm, context);
         await retry(vm, page);
         await queue(vm, page);
         assert.deepEqual(errors, []);
         console.log(JSON.stringify({ width, height, browser: "Chrome " + browser.version(),
-          cases: ["sendDraft", "isolation", "keepNewTextAfterAcceptedSend", "retry", "queue"] }));
+          cases: ["sendDraft", "sendImage", "isolation", "keepNewTextAfterAcceptedSend", "retry", "queue"] }));
       } finally {
         await context.close();
         await vm.stop();

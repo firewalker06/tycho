@@ -496,7 +496,8 @@ module TnextShellNavigation
         else {
           try {
             await navigator.clipboard.writeText(value);
-            message = "Copied to clipboard";
+            confirmCopy(copy);
+            message = "";
           } catch { message = "Copy failed"; }
         }
         status.textContent = message;

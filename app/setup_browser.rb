@@ -214,7 +214,14 @@ module TnextSetupBrowser
             }
             select.value = draft;
           }
-          showMessage(status, typeof message === "function" ? message(result) : message);
+          if (typeof message === "function") {
+            showMessage(status, message(result));
+          } else if (method === "GET") {
+            showMessage(status, message);
+          } else {
+            showMessage(status, "");
+            announceAction(message);
+          }
         } catch (error) {
           showMessage(status, "");
           showMessage(alert, error.message);

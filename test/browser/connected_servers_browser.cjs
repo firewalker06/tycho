@@ -214,7 +214,8 @@ async function check(browser, mode, executable, width, height) {
     await status(row, "Lab Peer");
     assert.equal((await metadata())[1].icon, "computer");
     await row.getByRole("button", { name: "Copy Lab Peer URL", exact: true }).click();
-    await failure("URL copied.");
+    await page.locator("#action-announcement").filter({ hasText: "URL copied." }).waitFor();
+    assert.equal(await message.boundingBox(), null);
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), peer.base);
     await refreshAll();
     const refreshedPeer = responseFor(route + "/resources/refresh", "POST");

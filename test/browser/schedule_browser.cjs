@@ -338,7 +338,7 @@ async function exercise(viewport) {
       await open("#settings");
       await zone().scrollIntoViewIfNeeded({ timeout: 25000 });
       await zone().selectOption(value);
-      await page.locator(".configuration-card").filter({ has: zone() }).getByText("Saved.").waitFor();
+      await page.locator("#action-announcement").filter({ hasText: "Display time zone saved." }).waitFor();
       await capture(value ? "new-york-settings" : "device-settings");
     };
     await open("#schedules");

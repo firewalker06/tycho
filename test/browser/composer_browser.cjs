@@ -425,15 +425,17 @@ async function check(browser, width) {
     }
     if (!original) {
       await composer.locator("#task-upload-list").waitFor({ state: "hidden" });
-      const uploads = composer.locator("#task-upload-status li");
-      assert.equal(await uploads.count(), filenames.length);
-      for (const name of filenames) {
-        await uploads.filter({ hasText: name }).getByText("Saved on the host").waitFor();
+      const uploads = composer.locator("#task-upload-status");
+      assert.equal(await uploads.locator("li").count(), 0);
+      assert.equal(await uploads.boundingBox(), null);
+      if (process.env.COMPOSER_CAPTURES) {
+        await page.screenshot({ path: path.join(process.env.COMPOSER_CAPTURES, width + "-sent.png") });
       }
       await page.reload();
       await box.waitFor();
       assert.equal(await box.inputValue(), "Keep the next draft.");
       assert.equal(await composer.locator("#task-upload-error").textContent(), "");
+      assert.equal(await uploads.boundingBox(), null);
       await checkLegacyFileWarning(vm, page);
       await checkSendRowStaysVisible(vm, page);
     } else {

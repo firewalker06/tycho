@@ -70,7 +70,6 @@ module TnextBackdropBrowser
       let denied = false;
       let serverError = "";
       let actionError = "";
-      let actionStatus = "";
       let refreshing;
       let pendingRefresh = false;
       let lastRefresh = 0;
@@ -353,7 +352,7 @@ module TnextBackdropBrowser
         find("[data-backdrop-description]").textContent = themePhoto ? `Showing bundled ${themePhoto.name} photo.` :
           image ? `${mode === "dark" ? "Dark" : "Light"}: ${image.name} · ${image.width} × ${image.height}` : `No image for ${mode} mode.`;
         find("#theme-image-status").textContent = actionError || serverError || (running ? "Saving " + mode + " image…" :
-          !loaded ? "Loading images…" : actionStatus || (image?.url ? image.serverId ? `Selected for ${mode} mode.` : "Browser-only image." :
+          !loaded ? "Loading images…" : (image?.url ? image.serverId ? `Selected for ${mode} mode.` : "Browser-only image." :
             image ? "Saved image is missing or damaged. Choose another image or clear the selection." : ""));
       }
       function showValue(slider) {
@@ -378,7 +377,6 @@ module TnextBackdropBrowser
         const previousPhoto = appearance.photo(mode)?.id;
         busy.add(mode);
         actionError = "";
-        actionStatus = "";
         sync();
         try {
           await action(mode);
@@ -414,7 +412,7 @@ module TnextBackdropBrowser
           control.value = "";
           void mutate(async mode => {
             await upload(file, file.name.slice(0, 120), mode);
-            actionStatus = "Image uploaded.";
+            announceAction("Image uploaded.");
           }, true).then(refresh);
         } else if (control.id === "theme-image-library") {
           const id = control.value;
@@ -443,7 +441,7 @@ module TnextBackdropBrowser
         if (action === "photo") appearance.preferPhoto(mode);
         else if (action === "saved") appearance.preferImage(mode, photo?.id);
         else if (action === "refresh") {
-          actionError = actionStatus = "";
+          actionError = "";
           void refresh();
         } else if (action === "clear") {
           void mutate(target => transaction(target, () => null));
@@ -456,17 +454,17 @@ module TnextBackdropBrowser
         } else if (action === "migrate" && image?.url && !image.serverId) {
           void mutate(async target => {
             await upload(image.blob, image.name, target, image);
-            actionStatus = "Local image uploaded to the server.";
+            announceAction("Local image uploaded to the server.");
           }, true).then(refresh);
         } else if (action === "delete" && validId(image?.serverId) && confirm(`Delete ${image.name} from this server for all users?`)) {
           void mutate(async () => {
             await imageRequest(endpoint + "/" + image.serverId, { method: "DELETE" });
-            actionStatus = "Image deleted from server.";
+            announceAction("Image deleted from server.");
           }).then(refresh);
         }
       });
 
-      document.addEventListener("tycho:appearance-change", () => { actionError = actionStatus = ""; sync(); });
+      document.addEventListener("tycho:appearance-change", () => { actionError = ""; sync(); });
       addEventListener("storage", event => { if (event.key === "hq.remote.backdrops.changed" || event.key === null) void refresh(); });
       const refreshVisible = () => { if (!document.hidden && Date.now() - lastRefresh > 1000) void refresh(); };
       addEventListener("focus", refreshVisible);

@@ -328,9 +328,11 @@ async function trial(browser, width, height) {
     }
     const beforeDraft = vm.requests.length;
     await action(view, "code-ref", 'private="code"').click();
-    await waitText(view, "Code reference added to the Tycho draft.");
+    if (original) await waitText(view, "Code reference added to the Tycho draft.");
+    else await page.locator("#action-announcement").filter({ hasText: "Code reference added to the Tycho draft." }).waitFor();
     await view.locator(selector('[data-rq="thread-ref"][data-id="91"]', '[data-review-private="inline"][data-comment="91"]')).click();
-    await waitText(view, "Reference added to the Tycho draft.");
+    if (original) await waitText(view, "Reference added to the Tycho draft.");
+    else await page.locator("#action-announcement").filter({ hasText: "Reference added to the Tycho draft." }).waitFor();
     assert.equal(vm.posts.length, 0);
     if (!original) assert.equal(vm.requests.length, beforeDraft);
     await view.getByText("Open draft", { exact: true }).click();

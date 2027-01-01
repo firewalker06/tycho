@@ -141,7 +141,7 @@ async function trial(browser, vm, agent, pr, width, height) {
     const stage = page.waitForResponse(response => response.url().endsWith("/draft-context"));
     await review.getByRole("button", { name: "Add code to Tycho Conversation" }).click();
     assert.equal((await stage).status(), 200);
-    await review.getByText("Code reference added to the Tycho draft.", { exact: true }).waitFor();
+    await page.locator("#action-announcement").filter({ hasText: "Code reference added to the Tycho draft." }).waitFor();
     await review.getByRole("link", { name: "Open draft" }).click();
     await page.locator("#task-review-context").getByText("Pull request context · first.rb:1", { exact: true }).waitFor();
     assert.equal(page.url(), root);

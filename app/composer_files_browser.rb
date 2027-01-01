@@ -44,7 +44,6 @@ module TnextComposerFilesBrowser
     #task-upload-status li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 13px; }
     #task-upload-status strong { overflow-wrap: anywhere; }
     #task-composer .upload-location { font-size: 12px; color: var(--ink); }
-    #task-composer .upload-location[data-intent="success"] { color: var(--theme-success, var(--ink)); }
     #task-upload-list .icon-button {
       display: inline-grid; place-items: center; flex: 0 0 auto;
       width: 44px; min-width: 44px; min-height: 44px; padding: 0; color: var(--ink);
@@ -110,11 +109,10 @@ module TnextComposerFilesBrowser
       const fileIcon = parseIcon('<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="M10 9H8"></path><path d="M16 13H8"></path><path d="M16 17H8"></path></svg>');
       const removeIcon = parseIcon('<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"></path></svg>');
 
-      function locationLabel(accepted) {
+      function locationLabel() {
         const label = document.createElement("small");
         label.className = "upload-location";
-        label.dataset.intent = accepted ? "success" : "info";
-        label.textContent = accepted ? "Saved on the host" : "Saved only in this browser";
+        label.textContent = "Saved only in this browser";
         return label;
       }
 
@@ -126,13 +124,13 @@ module TnextComposerFilesBrowser
             submission === renderedSubmission && setId === renderedSet) return;
         [renderedKey, renderedFiles, renderedDisabled, renderedSubmission, renderedSet] =
           [key, files, disabled, submission, setId];
-        const accepted = submission?.outcome === "accepted";
-        const names = submission?.body?.attachments?.map(file => file.filename) || submission?.upload_names || empty;
-        const matching = setId && submission?.draft_files_id === setId && submission.draft_tab === window.TnextDraftAttachments.currentTab();
+        const pending = submission?.body;
+        const matching = pending && setId && submission.draft_files_id === setId && submission.draft_tab === window.TnextDraftAttachments.currentTab();
         const heading = group.querySelector("summary strong");
-        heading.textContent = matching && submission.body ? "Awaiting host confirmation" : "Ready to attach";
+        heading.textContent = matching ? "Awaiting host confirmation" : "Ready to attach";
         status.replaceChildren();
-        if (accepted || submission?.body) {
+        if (pending) {
+          const names = pending.attachments?.map(file => file.filename) || submission.upload_names || empty;
           const staged = matching ? files.map(nameFor) : [];
           for (const filename of names) {
             const index = staged.indexOf(filename);
@@ -143,7 +141,7 @@ module TnextComposerFilesBrowser
             const row = document.createElement("li");
             const name = document.createElement("strong");
             name.textContent = filename;
-            row.append(name, locationLabel(accepted));
+            row.append(name, locationLabel());
             status.append(row);
           }
         }
@@ -169,7 +167,7 @@ module TnextComposerFilesBrowser
           name.textContent = nameFor(file);
           const meta = document.createElement("small");
           meta.textContent = "file / " + sizeFor(file.size);
-          copy.append(name, meta, locationLabel(matching && accepted));
+          copy.append(name, meta, locationLabel());
           const remove = document.createElement("button");
           remove.type = "button";
           remove.className = "icon-button";

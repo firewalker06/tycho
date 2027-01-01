@@ -519,7 +519,8 @@ module TnextScheduleBrowser
         button.disabled = true;
         commanding = true;
         commandError.hidden = true;
-        commandStatus.hidden = true;
+        commandStatus.textContent = "Updating schedule…";
+        commandStatus.hidden = false;
         const path = button.dataset.scheduleCommand;
         const occurrence = /\/(?:run|resume-and-run)$/.test(path);
         const storageKey = "tnext.schedule.request:" + path;
@@ -543,25 +544,24 @@ module TnextScheduleBrowser
           if (location.hash !== origin) return;
           let status;
           if (path.endsWith("/archive-sessions")) {
-            status = "Archived " + data.archive_count + " schedule sessions";
-            if (data.skipped?.length) status += " / " + data.skipped.length + " skipped";
-            if (data.failed?.length) status += " / " + data.failed.length + " failed";
-          } else if (path.endsWith("/archive-session")) {
-            status = data.archived ? "Schedule session archived. Schedule kept." : "No current session to archive.";
-          } else if (button.dataset.method === "DELETE") {
-            status = isList(origin) ? "Schedule deleted." : "Schedule removed. Conversation kept.";
-          } else if (path.endsWith("/refresh-session")) {
-            status = "Schedule session refreshed.";
-          } else if (occurrence && data.queued) {
-            status = "Schedule run queued.";
+            const issues = [];
+            for (const [label, entries] of [["skipped", data.skipped], ["failed", data.failed]]) {
+              if (!entries?.length) continue;
+              const details = entries.map(item => item.schedule_key + (item.error ? ": " + item.error : ""));
+              issues.push(entries.length + " " + label + " (" + details.join("; ") + ")");
+            }
+            status = issues.join(" / ");
+          } else if (path.endsWith("/archive-session") && !data.archived) {
+            status = "No current session to archive.";
           }
-          if (status) {
-            commandStatus.textContent = status;
-            commandStatus.hidden = false;
-          }
+          commandStatus.textContent = status || "";
+          commandStatus.hidden = !status;
+          if (!status) announceAction(data.queued ? "Schedule run queued." : "Schedule updated.");
         } catch (error) {
           if (occurrence && error.status >= 400 && error.status < 500) clearRequest();
           if (location.hash === origin) {
+            commandStatus.hidden = true;
+            commandStatus.textContent = "";
             const end = error.details?.ends_at;
             if (end && error.message.endsWith(end)) {
               const time = document.createElement("time");
@@ -596,6 +596,7 @@ module TnextScheduleBrowser
       window.addEventListener("hashchange", () => {
         commandError.hidden = true;
         commandStatus.hidden = true;
+        commandStatus.textContent = "";
         if (warning && warning.hash === location.hash) {
           commandError.textContent = warning.message;
           commandError.hidden = false;
