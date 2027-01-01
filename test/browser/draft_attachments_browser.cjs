@@ -121,11 +121,14 @@ async function sendImage(vm, page) {
   for (const state of ["sent", "reloaded"]) {
     if (state === "reloaded") await page.reload();
     await box(page).waitFor();
-    const conversation = page.locator("#task-conversation");
-    if (!await conversation.isVisible()) await page.locator('[data-panel-toggle="conversation"]').click();
-    const message = conversation.locator(".task-message").filter({ hasText: "Read these composer files." });
-    await message.getByText("image.png", { exact: true }).waitFor();
-    assert.equal(await message.getByText("image.png", { exact: true }).count(), 1);
+    const message = page.locator("#task-conversation .task-message").filter({ hasText: "Read these composer files." });
+    const image = message.getByText("image.png", { exact: true });
+    await image.waitFor({ state: "attached" });
+    // The initial prompt can be grouped with the system context.
+    const group = page.locator("details.task-event-group:not([open])").filter({ has: message });
+    if (await group.count()) await group.locator(":scope > summary").click();
+    await image.waitFor();
+    assert.equal(await image.count(), 1);
     assert.equal(await box(page).inputValue(), "");
     assert.equal(await composer(page).getByText("image.png", { exact: true }).count(), 0);
     assert.equal(await page.locator("#task-upload-status").boundingBox(), null);
