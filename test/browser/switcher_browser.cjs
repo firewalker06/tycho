@@ -242,7 +242,9 @@ async function checkMobileBulkMenu(page, panel, search, activate) {
     await focused(row);
     assert(await row.isChecked());
     await menu.getByRole("button", { name: "Done" }).click();
-    assert(!await row.isChecked());
+    await focused(page.getByRole("button", { name: "Select agents", exact: true }));
+    assert.equal(await row.isVisible(), false);
+    assert.equal(await page.locator("[data-agent-select]:checked").count(), 0);
   }
 }
 
