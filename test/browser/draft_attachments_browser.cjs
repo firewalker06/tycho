@@ -121,7 +121,9 @@ async function sendImage(vm, page) {
   for (const state of ["sent", "reloaded"]) {
     if (state === "reloaded") await page.reload();
     await box(page).waitFor();
-    const message = page.locator(".task-message").filter({ hasText: "Read these composer files." });
+    const conversation = page.locator("#task-conversation");
+    if (!await conversation.isVisible()) await page.locator('[data-panel-toggle="conversation"]').click();
+    const message = conversation.locator(".task-message").filter({ hasText: "Read these composer files." });
     await message.getByText("image.png", { exact: true }).waitFor();
     assert.equal(await message.getByText("image.png", { exact: true }).count(), 1);
     assert.equal(await box(page).inputValue(), "");
