@@ -137,6 +137,11 @@ module TnextPromptQueueActions
       return { "status" => "removed", "removed_entry_ids" => ordered_ids, "dispositions" => dispositions }
     end
 
+    require_replacement_ready(record)
+    if body.key?("continue_batch") || body.key?("continue_inquiry")
+      return continue_queue_selection(record, selected, body)
+    end
+
     queue_conflict("Resolve the inquiry before processing queued work") if current_inquiry(record)
     if (answer = pending_inquiry_answer(record))
       batch = active_queue_batch(record)
@@ -168,6 +173,33 @@ module TnextPromptQueueActions
     select_queue_entries(record, ordered_ids)
     begin_batch_turn(record, open_queue_batch(record, selected))
     { "status" => "started", "processed_entry_ids" => ordered_ids }
+  end
+
+  def continue_queue_selection(record, selected, body)
+    inquiry = current_inquiry(record)
+    batch = active_queue_batch(record)
+    queue_changed unless body["continue_inquiry"] == (inquiry && inquiry["id"])
+    queue_changed unless body["continue_batch"] == (batch && batch["id"])
+    queue_conflict("Process the saved answer first") if pending_inquiry_answer(record)
+    unless inquiry || (batch && queue_batch_state(record, batch) == "blocked")
+      queue_conflict("There is no blocked batch or inquiry to continue")
+    end
+    require_inquiry_run_available(record)
+    queue_conflict("Select queued messages") unless selected.all? { |entry| entry["state"] == "queued" }
+
+    if batch
+      # Keep the original claim, dispositions and native report acknowledgments.
+      selected.each do |entry|
+        entry["batch_id"] = batch["id"]
+        batch["entry_ids"] << entry["id"]
+      end
+    else
+      batch = open_queue_batch(record, selected)
+    end
+    ids = unresolved_entries(record, batch).map { |entry| entry["id"] }
+    select_queue_entries(record, ids)
+    begin_batch_turn(record, batch, inquiry: inquiry)
+    { "status" => "started", "processed_entry_ids" => ids }
   end
 
   def select_queue_entries(record, ordered_ids)

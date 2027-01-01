@@ -46,7 +46,7 @@ async function ready(page, name) {
   } else if (name === "settings") {
     await page.getByRole("button", { name: "Copy URL", exact: true }).waitFor();
   } else {
-    await page.getByRole("searchbox", { name: "Filter agents and projects" }).waitFor();
+    await page.locator('[data-catalog-tab="projects"]').click();
     await page.locator('a.catalog-project-link[href="#project/atlas"]').waitFor();
   }
 }

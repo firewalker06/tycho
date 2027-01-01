@@ -155,12 +155,12 @@ async function checkCatalog(browser, vm, width, height) {
     return page;
   }
   const mascot = page => page.locator(original ? "[data-now-mascot]" : "#all-clear");
-  const filter = page => page.getByRole("searchbox", { name: "Filter agents and projects" });
+  const filter = page => original ? page.getByRole("searchbox", { name: "Filter agents and projects" }) : page.locator("#filter");
   const project = (page, entry) => original
     ? page.getByRole("link", { name: entry.name, exact: true })
     : page.locator(`.catalog-project-link[href="#project/${encodeURIComponent(entry.key)}"]`)
       .filter({ has: page.getByText(entry.name, { exact: true }) });
-  const agentSelector = original ? "[data-open-agent]" : ".catalog-agent a";
+  const agentSelector = original ? "[data-open-agent]" : ".catalog-agent > a";
   const agent = (page, key) => page.locator(original ? `[data-open-agent="${key}"]` : `main a[href="${agentHash(key)}"], main button[data-open-agent="${key}"]`).filter({ visible: true }).first();
   async function rows(page) {
     return page.locator(agentSelector).filter({ visible: true }).evaluateAll((nodes, ref) => nodes.map(node =>
@@ -180,6 +180,8 @@ async function checkCatalog(browser, vm, width, height) {
       await trigger.click();
       await page.locator(`[data-agent-sort-choice="${value}"]:visible`).click();
     } else {
+      const tab = page.locator('[data-catalog-tab="' + (value.startsWith("project_") ? "projects" : "agents") + '"]');
+      if (await tab.getAttribute("aria-pressed") === "false") await tab.click();
       await page.locator(".project-sort summary").click();
       await page.locator(`input[name="agent-sort"][value="${value}"]`).click();
     }
@@ -282,6 +284,42 @@ async function checkCatalog(browser, vm, width, height) {
     const all = (await vm.api("/agents")).agents;
     assert.equal(all.length, 5);
     const ascending = [...all].sort(compareName);
+    if (!original) {
+      const endpoint = "**/ui/fragments/catalog?*";
+      await sort(newLedger, "agent_name_asc");
+      await agent(newLedger, idleA.key).waitFor();
+      for (const fail of [false, true]) {
+        if (fail) await newLedger.reload();
+        await agent(newLedger, idleA.key).waitFor();
+        let release;
+        const held = new Promise(resolve => { release = resolve; });
+        const intercept = async route => {
+          if (!new URL(route.request().url()).searchParams.get("q")) return route.continue();
+          const response = fail ? null : await route.fetch();
+          await held;
+          return fail ? route.fulfill({ status: 503, json: {} }) : route.fulfill({ response });
+        };
+        await newLedger.route(endpoint, intercept);
+        try {
+          const started = newLedger.waitForRequest(request => new URL(request.url()).searchParams.get("q") === "Atlas");
+          await filter(newLedger).fill("Atlas");
+          await started;
+          assert(await agent(newLedger, idleA.key).isVisible());
+          const pending = await project(newLedger, vm.atlas).count();
+          release();
+          await newLedger.getByText(fail ? /Incomplete results/ : /match “Atlas”/).waitFor();
+          assert.equal(pending, 0, "Flat pending search excludes populated projects");
+          assert.equal(await project(newLedger, vm.atlas).count(), 0);
+          assert(await agent(newLedger, idleA.key).isVisible());
+        } finally {
+          release();
+          await newLedger.unroute(endpoint, intercept);
+        }
+        await filter(newLedger).fill("");
+        await agent(newLedger, idleA.key).waitFor();
+        await newLedger.waitForFunction(() => document.querySelector("#results").textContent.includes("5 agents"));
+      }
+    }
     await sort(newLedger, "agent_name_asc");
     await expectOrder(newLedger, "B01-name-asc", ascending);
     await sort(newLedger, "agent_name_desc");
@@ -297,15 +335,30 @@ async function checkCatalog(browser, vm, width, height) {
     const atlasRows = grouped.filter(a => a.project_key === "atlas");
     const birchRows = grouped.filter(a => a.project_key === "birch");
     await sort(newLedger, "project_asc");
-    await expectOrder(newLedger, "B01-project-asc", [...atlasRows, ...birchRows]);
+    if (original) await expectOrder(newLedger, "B01-project-asc", [...atlasRows, ...birchRows]);
+    else await project(newLedger, vm.atlas).waitFor();
     await sort(newLedger, "project_desc");
-    const descendingGroups = [...birchRows, ...atlasRows];
-    await expectOrder(newLedger, "B01-project-desc", descendingGroups);
+    const descendingGroups = original ? [...birchRows, ...atlasRows] : ascending;
+    if (original) await expectOrder(newLedger, "B01-project-desc", descendingGroups);
+    else {
+      await project(newLedger, vm.atlas).waitFor();
+      assert.equal(await newLedger.locator(".catalog-agent").count(), 0);
+      await sort(newLedger, "agent_name_asc");
+    }
     await newLedger.reload();
     await expectOrder(newLedger, "B01-reload-same-sort", descendingGroups);
     await noOverflow(newLedger, "A07-ledger");
 
-    await filter(newLedger).fill("Atlas");
+    if (original) await filter(newLedger).fill("Atlas");
+    else {
+      const immediate = await filter(newLedger).evaluate((input, href) => {
+        input.value = "Atlas";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        return document.querySelector("#results").textContent === "Searching…" &&
+          [...document.querySelectorAll("#catalog-results a")].some(link => link.hash === href && link.getClientRects().length);
+      }, agentHash(quiet.key));
+      assert(immediate, "Loaded name matches before the catalog reply");
+    }
     await expectOrder(newLedger, "B01-name-match-before-project-match", [quiet, ...ascending.filter(a => a.project_key === "atlas")]);
     await newLedger.locator("main mark").filter({ hasText: /^Atlas$/ }).first().waitFor();
     await filter(newLedger).fill("aTlAs");

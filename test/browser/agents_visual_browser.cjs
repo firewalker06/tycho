@@ -163,7 +163,7 @@ async function sample(browser, vm, original, size, theme, empty) {
   page.on("pageerror", error => browserErrors.push(error.message));
   const artifacts = (region, keys) => capture(page, tag + "-" + region, s, s[region] ? region : "catalog", keys);
   const locate = key => page.locator(key === "agent" ? s.agentLink || s.agent : s[key]).filter({ visible: true }).first();
-  const search = page.getByRole("searchbox", { name: "Filter agents and projects" });
+  const search = original ? page.getByRole("searchbox", { name: "Filter agents and projects" }) : page.locator("#filter");
   const catalogMetrics = ["catalog", "search", "toolbar", "sort", "result", "collection", "agent", "name", "meta", "mark", "project", "group"];
   const step = async (name, next) => {
     try { await next(); results[tag + "-flow"][name] = 1; }
@@ -183,6 +183,7 @@ async function sample(browser, vm, original, size, theme, empty) {
       }
     }
     await page.goto(vm.base + "/ui#agents");
+    if (empty && !original) await page.locator('[data-catalog-tab="projects"]').click();
     await documentReady();
     async function documentReady() {
       await search.waitFor();
@@ -234,18 +235,18 @@ async function sample(browser, vm, original, size, theme, empty) {
       assert.match(metrics.nodes.name[1].text, /Atlas queue audit/);
       for (const card of metrics.nodes.agent) {
         assert.equal(card.centerHit, 1);
-        assert(Math.abs(card.box[3] - 60) <= 4, "60 CSS px agent row");
+        assert(card.box[3] >= 56 && card.box[3] <= (width === 320 ? 84 : 64), "Agent row fits its name");
       }
       assert.equal(metrics.nodes.name[0].size, 13);
       assert.equal(metrics.nodes.name[0].weight, 700);
       assert.equal(metrics.nodes.name[0].color, theme === "dark" ? "rgb(189, 194, 219)" : "rgb(76, 86, 106)");
-      assert.equal(metrics.nodes.sort[0].box[2], 42);
-      assert.equal(metrics.nodes.collection[0].offset[1], width >= 900 ? 98 : 94);
+      assert(metrics.nodes.sort[0].box[2] >= 44);
+      assert.equal(metrics.nodes.collection[0].offset[1], width >= 900 ? 154 : 200);
       if (width >= 1440) {
         assert.equal(metrics.nodes.agent[0].box[1], metrics.nodes.agent[1].box[1]);
         assert(Math.abs(metrics.nodes.agent[0].box[2] - (metrics.nodes.collection[0].box[2] - 50) / 3) <= 1);
       } else {
-        assert(Math.abs(metrics.nodes.agent[1].box[1] - metrics.nodes.agent[0].box[1] - 72) <= 4);
+        assert(Math.abs(metrics.nodes.agent[1].box[1] - metrics.nodes.agent[0].box[1] - metrics.nodes.agent[0].box[3] - 12) <= 4);
       }
     }
     results[tag + "-flow"] = {};
@@ -253,7 +254,8 @@ async function sample(browser, vm, original, size, theme, empty) {
     await step("sort", async () => {
       await locate("sort").click();
       await capture(page, tag + "-sort", s, "catalog", catalogMetrics);
-      await page.locator(original ? '[data-agent-sort-choice="project_asc"]:visible' : 'input[name="agent-sort"][value="project_asc"]').click();
+      if (original) await page.locator('[data-agent-sort-choice="project_asc"]:visible').click();
+      else await page.locator('[data-catalog-tab="projects"]').click();
       await locate("project").waitFor();
       await page.mouse.move(0, 0);
       await capture(page, tag + "-grouped", s, "catalog", catalogMetrics);
@@ -264,6 +266,7 @@ async function sample(browser, vm, original, size, theme, empty) {
       await capture(page, tag + "-no-matches", s, "catalog", catalogMetrics);
     });
     await step("keyboard-filter", async () => {
+      if (!original) await page.locator('[data-catalog-tab="agents"]').click();
       await search.fill("Atlas release");
       await locate("agent").waitFor();
       await search.press("Enter");
@@ -272,6 +275,7 @@ async function sample(browser, vm, original, size, theme, empty) {
     });
     if (!(await locate("conversation").isVisible())) {
       await page.goto(vm.base + "/ui#agents");
+      if (!original) await page.locator('[data-catalog-tab="agents"]').click();
       await search.fill("Atlas release");
       await locate("agent").click();
     }
@@ -345,6 +349,7 @@ async function sample(browser, vm, original, size, theme, empty) {
     });
     await step("focus", async () => {
       await page.goto(vm.base + "/ui#agents");
+      if (!original) await page.locator('[data-catalog-tab="agents"]').click();
       await search.fill("Atlas release");
       await locate("agent").click();
       const tab = original ? page.locator('[data-side-conversation="focus"]') : locate("tabs").getByRole("button", { name: "Focus", exact: true });
@@ -383,6 +388,7 @@ async function sample(browser, vm, original, size, theme, empty) {
     await page.goto(vm.base + "/ui#agents");
     await search.fill("");
     await step("project-entry", async () => {
+      if (!original) await page.locator('[data-catalog-tab="projects"]').click();
       await locate("project").click();
       await page.waitForURL(/#project\/atlas$/);
       await locate("projectRow").waitFor();
@@ -424,22 +430,16 @@ async function sample(browser, vm, original, size, theme, empty) {
     });
     if (!original && !preview) await step("archive", async () => {
       await page.goto(vm.base + "/ui#agents");
+      await page.locator('[data-catalog-tab="agents"]').click();
       await search.fill("Atlas queue audit");
       await locate("agent").waitFor();
-      const bulk = page.getByLabel("Bulk agent actions", { exact: true });
-      await (width < 641 ? locate("sort") : bulk).click();
-      await page.getByRole("button", { name: "Select agents", exact: true }).filter({ visible: true }).click();
       await page.getByRole("checkbox", { name: "Select Atlas queue audit", exact: true }).check();
-      if (width < 641) {
-        await locate("sort").click();
-        await page.getByRole("button", { name: "Bulk agent actions", exact: true }).click();
-      } else await bulk.click();
       await page.locator('[data-lifecycle="preview"]').click();
       const confirmation = page.getByRole("dialog", { name: "Archive selected agents?" });
       await confirmation.getByRole("button", { name: "Archive agents", exact: true }).click();
       await confirmation.waitFor({ state: "hidden" });
       await page.getByText("No matches", { exact: true }).waitFor();
-      await (width < 641 ? locate("sort") : bulk).click();
+
       await page.getByRole("button", { name: "Archived agents", exact: true }).filter({ visible: true }).click();
       await page.getByText("Atlas queue audit", { exact: true }).filter({ visible: true }).waitFor();
       await capture(page, tag + "-archive", s, "catalog", catalogMetrics);

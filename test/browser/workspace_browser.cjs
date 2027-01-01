@@ -309,6 +309,44 @@ async function checkBrowser(browser, vm, width, height) {
     await entry("Preview file story.txt").waitFor();
 
     const search = page.getByRole("searchbox", { name: "Search workspace files", exact: true });
+    if (!original) {
+      const pattern = "**/workspace/view?*";
+      const requests = [];
+      const started = page.waitForRequest(request => new URL(request.url()).searchParams.get("query") === "story");
+      let release;
+      const held = new Promise(resolve => { release = resolve; });
+      const intercept = async route => {
+        const query = new URL(route.request().url()).searchParams.get("query");
+        if (!query) return route.continue();
+        requests.push(query);
+        if (query === "story") {
+          const reply = await route.fetch();
+          await held;
+          return route.fulfill({ response: reply });
+        }
+        return route.abort();
+      };
+      await page.route(pattern, intercept);
+      await search.evaluate(input => {
+        for (const value of ["s", "story"]) {
+          input.value = value;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      });
+      assert(await entry("Preview file chapter/story.txt").isVisible(), "Local match before the request");
+      await page.waitForFunction(() => document.querySelector(".workspace-search-status").textContent === "Searching…");
+      await started;
+      await search.fill("strytxt");
+      await page.getByText(/Incomplete results/).waitFor();
+      assert(await entry("Preview file chapter/story.txt").isVisible());
+      assert.deepEqual(requests, ["story", "strytxt"]);
+      await search.fill("");
+      assert(await entry("Preview file story.txt").isVisible());
+      const stale = page.waitForResponse(response => new URL(response.url()).searchParams.get("query") === "story");
+      release();
+      await stale;
+      await page.unroute(pattern, intercept);
+    }
     await search.fill("page-");
     await visible("103 matches").waitFor();
     await button("Load more").click();
@@ -481,6 +519,14 @@ async function checkBrowser(browser, vm, width, height) {
     await vm.json(route("preview", { path: "chapter/story.txt" }), 404);
     assert(!fs.existsSync(path.join(vm.workspace, "chapter/story.txt")));
 
+    if (!original) {
+      await search.fill("page-");
+      await visible("103 matches").waitFor();
+      await search.fill("");
+      assert(await entry("Preview file delete-later.txt").isVisible());
+      assert.equal(await entry("Preview file pages/page-000.txt").count(), 0);
+      assert.equal(await entry("Preview file story.txt").count(), 0);
+    }
     await entry("Preview file delete-later.txt").click();
     await visible("Another disposable sample").waitFor();
     vm.write("chapter/delete-later.txt", "Preserve this later revision\n");

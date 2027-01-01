@@ -46,11 +46,27 @@ class TnextAgentLedger
     @project_by_key = @projects.to_h { |project| [project["key"], project] }
   end
 
+  def directory_view
+    projects = sorted_projects.select { |project| project_match(project) < NO_MATCH }
+    @search_order = projects.map { |project| project["key"] }.each_with_index.to_h
+    rows = projects.map do |project|
+      project_group(project, @by_project.fetch(project["key"], []))
+    end
+    html = project_list(rows)
+    html = empty("No matches", "Try a project name or group.", "no-matches") if html.empty?
+    label = "#{projects.size} #{projects.size == 1 ? 'project' : 'projects'}"
+    label += " match “#{@query_text}”" unless @query.empty?
+    { "html" => html, "first_href" => projects.first && project_href(projects.first),
+      "results" => label, "selectable" => false, "title" => "Agents", "subtitle" => "#{@projects.size} projects" }
+  end
+
   def agents_view
+    @search_order = sorted_agents(@agents).map { |agent| agent["key"] }.each_with_index.to_h
     ordered = matching_agents(@agents)
     count = ordered.length
     ordered = ordered.first(@limit) if @archived
-    html, first_href, empty_projects = @sort.start_with?("project_") ? grouped_results(ordered) : flat_results(ordered)
+    html = agent_list(ordered, "Agents", :grid)
+    first_href = ordered.first && agent_href(ordered.first)
     if html.empty?
       html = if @archived && @selected_server && @selected_server["archive_error"]
                empty("Server archive unavailable", escape(@selected_server["archive_error"]))
@@ -58,6 +74,8 @@ class TnextAgentLedger
                empty("Server data unavailable", "Open Settings to check the connection.")
              elsif @archived && @query.empty?
                empty("No archived agents", "Archived agents appear here.")
+             elsif @query.empty? && !@projects.empty?
+               empty("No agents", "Open Projects to create an agent.")
              elsif @query.empty? && @selected_server
                empty("No projects configured", "This server has no visible projects.")
              elsif @query.empty?
@@ -73,14 +91,12 @@ class TnextAgentLedger
     if @archived
       result_label = @query.empty? ? "#{count_label} shown" : "#{count_label} match “#{@query_text}”"
     else
-      populated = ordered.map { |agent| agent["project_key"] }.uniq.length
-      projects = @query.empty? ? populated : populated + empty_projects.to_i
+      projects = ordered.map { |agent| agent["project_key"] }.uniq.length
       project_label = "#{projects} #{projects == 1 ? 'project' : 'projects'}"
       if @query.empty?
         result_label = "#{count_label} in #{project_label}"
-        result_label += " · #{empty_projects} empty" if empty_projects.to_i.positive?
       else
-        result_label = "#{count_label} and #{project_label} match “#{@query_text}”"
+        result_label = "#{count_label} match “#{@query_text}”"
       end
     end
     {
@@ -98,56 +114,6 @@ class TnextAgentLedger
   end
 
   private
-
-  def grouped_results(ordered)
-    by_project = ordered.group_by { |agent| agent["project_key"] }
-    matches = sorted_projects.each_with_index.map do |project, index|
-      agents = by_project.fetch(project["key"], [])
-      agents = creation_order(agents) if @query.empty?
-      rank = project_match(project)
-      rank = [rank, agent_match(agents.first)].min unless agents.empty?
-      [rank, index, project, agents]
-    end
-    groups = matches.select { |match| match[0] < NO_MATCH && (!@archived || !match[3].empty?) }.sort_by { |match| [match[0], match[1]] }
-    return ["", nil] if groups.empty?
-
-    # A delegation can cross project boundaries. Render each tree once, under its
-    # root project, while each header counts agents owned by that project.
-    if @query.empty? && !@archived
-      keys = ordered.to_h { |agent| [agent["key"], true] }
-      children = creation_order(ordered).group_by { |agent| agent.dig("delegation", "parent", "key") }
-    end
-    _, _, first_project, first_agents = groups.first
-    first_agents = tree_roots(first_agents, keys) if keys
-    first_href = first_agents.empty? ? project_href(first_project) : agent_href(first_agents.first)
-    html = project_list(groups.map { |_, _, project, agents| project_group(project, agents, keys, children) })
-    [html, first_href, groups.count { |_, _, _, agents| agents.empty? }]
-  end
-
-  def flat_results(ordered)
-    agents = agent_list(ordered, "Agents", :grid)
-    first_agent = ordered.first
-    agent_link = first_agent && agent_href(first_agent)
-    return [agents, agent_link] if @archived
-    return [agents, agent_link] if @selected_server && @selected_server["status"] != "online"
-
-    matches = sorted_projects.each_with_index.filter_map do |project, index|
-      next if @by_project.key?(project["key"])
-
-      rank = project_match(project)
-      [rank, index, project] if rank < NO_MATCH
-    end
-    return [agents, agent_link] if matches.empty?
-
-    matches.sort_by! { |rank, index, _| [rank, index] }
-    projects = project_list(matches.map { |_, _, project| project_group(project, []) })
-    rank, _, first_project = matches.first
-    if first_agent && agent_match(first_agent) <= rank
-      [agents + projects, agent_link, matches.length]
-    else
-      [projects + agents, project_href(first_project), matches.length]
-    end
-  end
 
   def total(field)
     @projects.sum { |project| project[field] }
@@ -209,8 +175,12 @@ class TnextAgentLedger
     NO_MATCH
   end
 
+  def agent_name(agent)
+    agent["name"] || agent["key"]
+  end
+
   def agent_match(agent)
-    return 0 if @query.empty? || includes_query?(agent["name"])
+    return 0 if @query.empty? || includes_query?(agent_name(agent))
 
     project_match(@project_by_key.fetch(agent["project_key"], {}))
   end
@@ -245,23 +215,32 @@ class TnextAgentLedger
     %(<ul id="projects" aria-label="Project list">#{rows.join}</ul>)
   end
 
-  def project_group(project, agents, keys = nil, children = nil)
+  def search_fields(project, agent = nil)
+    fields = [agent && agent_name(agent), project["name"], project["group"], project["key"]]
+    order = @search_order ? @search_order[(agent || project)["key"]] : 0
+    %(data-search-fields="#{escape(fields.to_json)}" data-search-order="#{order}")
+  end
+
+  def project_group(project, agents)
     href = escape(project_href(project))
     name = project["name"]
     owner = owner_mark(project)
     count = %(<span class="catalog-project-count" aria-label="#{agents.size} #{agents.size == 1 ? 'agent' : 'agents'}">#{agents.size}</span>) unless agents.empty?
     create = unless @archived || (project["server_status"] && project["server_status"] != "online")
-               %(<a class="catalog-project-create" href="#{href}/agent/new" aria-label="New agent for #{escape(name)}" title="New agent">#{TnextCatalogIcons.draw(:plus)}</a>)
+               %(<a class="catalog-project-create" href="#{href}/agent/new" aria-label="New agent for #{escape(name)}" title="New agent">#{TnextCatalogIcons.draw(:project_create)}</a>)
              end
-    roots = keys ? tree_roots(agents, keys) : agents
+
     <<~HTML
-      <li class="catalog-project#{agents.empty? ? ' catalog-project-empty' : ''}" data-refresh-key="#{href}">
+      <li #{search_fields(project)} class="catalog-project#{agents.empty? ? ' catalog-project-empty' : ''}" data-refresh-key="#{href}">
         <div class="catalog-project-heading">
-          <a class="catalog-project-link" href="#{href}" aria-label="#{escape(name)}">#{TnextCatalogIcons.draw(:folder)}<span>#{highlight(name)}</span></a>#{owner}#{count}#{create}
+          <a class="catalog-project-link" href="#{href}" aria-label="#{escape(name)}">#{TnextCatalogIcons.draw(:folder)}<span>#{highlight(name)}</span></a>#{owner}#{count}#{create}#{row_menu(name, href, "Open project", create && %(<a href="#{href}/agent/new">New agent</a>))}
         </div>
-        #{agent_list(roots, "Agents in #{name}", :grid, children)}
       </li>
     HTML
+  end
+
+  def row_menu(name, href, label, extra)
+    %(<details class="catalog-row-menu"><summary aria-label="Actions for #{escape(name)}">#{TnextCatalogIcons.draw(:more)}</summary><div><a href="#{href}">#{label}</a>#{extra}</div></details>)
   end
 
   def tree_roots(agents, keys)
@@ -309,27 +288,27 @@ class TnextAgentLedger
 
   def agent_row(agent, layout, tree = "", running = 0)
     project = @project_by_key.fetch(agent["project_key"])
-    name = agent["name"] || agent["key"]
+    name = agent_name(agent)
     unread = agent["unread"] ? '<span class="catalog-unread">Unread</span>' : ""
     status = agent["archived"] ? "Archived" : agent["last_result"].to_s
     check = if layout == :grid && !agent["archived"]
               disabled = [nil, "online"].include?(agent["server_status"]) ? "" : " disabled"
-              %(<label class="catalog-select" data-refresh-key="select-agent"><input type="checkbox" data-agent-select value="#{escape(agent['key'])}" aria-label="Select #{escape(name)}" hidden#{disabled}></label>)
+              %(<label class="catalog-select" data-refresh-key="select-agent"><input type="checkbox" data-agent-select value="#{escape(agent['key'])}" aria-label="Select #{escape(name)}"#{disabled}></label>)
             else
               ""
             end
-    return catalog_row(agent, project, name, check, tree, running) unless layout == :now
+    return catalog_row(agent, project, name, check, tree, running, layout) unless layout == :now
 
     description = [project["name"], agent["server_name"], status, agent["unread"] ? "Unread" : nil].compact.join(", ")
     <<~HTML
       <li class="catalog-agent" data-refresh-key="#{escape(agent_href(agent))}">#{check}<a href="#{escape(agent_href(agent))}" aria-label="#{escape(name)}" aria-description="#{escape(description)}">
         <span class="catalog-agent-name"><strong>#{escape(name)}</strong><small>#{escape(project["name"])}#{owner_mark(agent)}</small></span>
         <span class="catalog-agent-state">#{unread}<span>#{escape(status)}</span></span>
-      </a>#{tree}</li>
+      </a></li>
     HTML
   end
 
-  def catalog_row(agent, project, name, check, tree, running)
+  def catalog_row(agent, project, name, check, tree, running, layout)
     href = escape(agent_href(agent))
     icon, status = TnextCatalogIcons.status(agent)
     meta = agent_metadata(agent, project["name"])
@@ -341,11 +320,18 @@ class TnextAgentLedger
       badge = %(<span class="delegated-running-count" aria-label="#{count}">#{running}</span>)
     end
     icons = roles(agent, !tree.empty?)
+    if layout == :grid
+      actions = %(<a href="#{escape(project_href(project))}">Open project</a>)
+      if !agent["archived"] && [nil, "online"].include?(agent["server_status"])
+        actions += %(<a href="#{href}/edit">Edit agent</a><a href="#{href}/clone">Clone agent</a><a href="#{href}/archive">Archive agent</a>)
+      end
+      menu = row_menu(name, href, "Open agent", actions)
+    end
     <<~HTML
-      <li class="catalog-agent" data-refresh-key="#{href}">#{check}<a href="#{href}" aria-label="#{escape(name)}" aria-description="#{escape(description)}">
+      <li #{search_fields(project, agent)} class="catalog-agent" data-refresh-key="#{href}">#{check}<a href="#{href}" aria-label="#{escape(name)}" aria-description="#{escape(description)}">
         <span class="catalog-row-mark" data-status="#{icon}" data-tone="#{%w[Succeeded Partial].include?(status) ? 'success' : 'default'}" role="img" aria-label="#{status}" title="#{status}">#{TnextCatalogIcons.draw(icon)}<span class="sr-only">#{status}</span>#{badge}</span>
         <span class="catalog-agent-name"><strong>#{icons}<span>#{highlight(name)}</span></strong><small>#{meta}</small></span>
-      </a>#{tree}</li>
+      </a>#{menu}#{tree}</li>
     HTML
   end
 

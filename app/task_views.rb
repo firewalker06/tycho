@@ -355,10 +355,22 @@ module TnextTaskViews
     #task-create > button .icon + .icon { position: absolute; right: 2px; bottom: 2px; width: 12px; height: 12px; }
     #task-create > button[aria-expanded="true"] .icon + .icon { transform: rotate(180deg); }
     :root[data-appearance="light"] #task-create > button { border-color: var(--border); background: #88c0d0; color: var(--ink); }
-    #task-create-menu { position: absolute; right: 0; top: calc(100% + 5px); min-width: max-content; padding: 5px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); box-shadow: var(--shadow); }
-    #task-create-menu [role="menuitem"] { display: flex; align-items: center; width: 100%; min-height: 42px; padding: 0 12px; color: var(--ink); text-decoration: none; }
-    #task-create-menu [role="menuitem"]:hover { background: var(--selected); }
-    #task-create-menu .icon { width: 18px; height: 18px; margin-right: 12px; flex: none; color: var(--muted); }
+    #task-create-menu {
+      position: absolute; right: 0; top: calc(100% + 6px);
+      width: min(190px, 76vw); padding: 6px;
+      border: 1px solid var(--border); border-radius: 8px;
+      background: var(--panel); box-shadow: var(--shadow);
+    }
+    #task-create-menu [role="menuitem"] {
+      display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 10px;
+      align-items: center; width: 100%; min-height: 42px; padding: 7px 10px;
+      border: 0; border-radius: 6px; background: transparent; color: var(--ink);
+      font-size: 15px; font-weight: 700; line-height: 1.15; text-align: left; text-decoration: none;
+    }
+    #task-create-menu [role="menuitem"]:is(:hover, :focus-visible) {
+      background: var(--panel-soft, color-mix(in srgb, var(--panel), var(--muted) 19%));
+    }
+    #task-create-menu .icon { width: 18px; height: 18px; color: var(--muted); }
     .task-project-action { display: inline-flex; align-items: center; justify-self: start; padding: 0 12px; min-height: 44px; border: 1px solid var(--border); border-radius: 8px; color: var(--accent); }
     #task-dialog { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: 12px; color: var(--ink); background: var(--panel); box-shadow: var(--shadow); }
     #task-dialog::backdrop { background: rgb(0 0 0 / 75%); }
@@ -1749,13 +1761,21 @@ module TnextTaskViews
 
         let contextPending = false;
         let contextAttempt = null;
-        async function contextAction(action, signalId) {
+        async function contextAction(button) {
+          const { contextAction: action, signalId } = button.dataset;
           const key = agentRoute(current)?.key;
           if (!key || contextPending) return;
           const source = `/agents/${segment(key)}`;
           const clone = action === "new" || action === "handoff";
           const archive = action === "archive";
-          if (archive && !window.confirm("Archive this agent? Its saved conversations and summaries will remain available.")) return;
+          if (archive) {
+            const confirmed = await window.confirmTychoAction(button, {
+              confirmTitle: "Archive this agent?",
+              confirmDescription: "Tycho will move this agent to the archive. Its saved conversations and summaries will remain available.",
+              confirmLabel: "Archive agent"
+            });
+            if (!confirmed || agentRoute(current)?.key !== key || contextPending) return;
+          }
           let target = archive ? source : source + "/context-pressure/" + action;
           let body = action === "acknowledge" ? { signal_id: signalId } : {};
           if (clone) {
@@ -1792,7 +1812,7 @@ module TnextTaskViews
         }
         fragment.addEventListener("click", event => {
           const button = event.target.closest("[data-context-action]");
-          if (button) void contextAction(button.dataset.contextAction, button.dataset.signalId);
+          if (button) void contextAction(button);
         });
         fragment.addEventListener("click", async event => {
           const button = event.target.closest("[data-summary-refresh]");

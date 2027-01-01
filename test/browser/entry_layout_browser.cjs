@@ -15,8 +15,8 @@ const desktop = { width: 1440, height: 900 };
 const phone = { width: 390, height: 844 };
 // The catalog uses the approved project grid from issue 609.
 const catalogCases = [
-  [desktop, { x: 169, y: 176, width: 1258, height: 54 }],
-  [phone, { x: 12, y: 171, width: 366, height: 118 }],
+  [desktop, { x: 169, y: 232, width: 1258, height: 54 }],
+  [phone, { x: 12, y: 275, width: 366, height: 118 }],
 ];
 const phoneCard = { x: 18, y: 18, width: 354 };
 const tolerance = 2;
@@ -55,26 +55,27 @@ async function openEntry(browser, { base, token }, viewport, hash, check) {
 }
 
 async function checkCatalog(page, sample, expected) {
+  await page.locator('[data-catalog-tab="projects"]').click();
   const list = page.getByRole("list", { name: "Project list" });
   const rows = list.locator(".catalog-project-link");
   const names = ["Atlas", "Fixture project 01"];
   await rows.last().waitFor();
   assert.deepEqual(await rows.allTextContents(), names);
-  const filter = page.getByRole("searchbox", { name: "Filter agents and projects" });
+  const filter = page.getByRole("searchbox", { name: "Search projects" });
   assert.equal(await filter.inputValue(), "");
   await measure(sample, list, expected, true);
 
   await filter.fill("Fixture project");
-  await page.getByText("0 agents and 1 project match “Fixture project”", { exact: true }).waitFor();
+  await page.getByText("1 project match “Fixture project”", { exact: true }).waitFor();
   assert.deepEqual(await rows.allTextContents(), names.slice(1));
   sample.actions.push("search");
   await filter.fill("");
-  await page.locator(".project-sort summary").click();
+  await page.locator('[data-catalog-tab="agents"]').click();
   await page.getByRole("button", { name: "Archived agents", exact: true }).click();
   await page.getByText("No archived agents", { exact: true }).waitFor();
   sample.actions.push("Archived");
-  await page.locator(".project-sort summary").click();
   await page.getByRole("button", { name: "Active agents", exact: true }).click();
+  await page.locator('[data-catalog-tab="projects"]').click();
   await rows.last().waitFor();
   assert.deepEqual(await rows.allTextContents(), names);
   sample.actions.push("Active");
@@ -83,7 +84,7 @@ async function checkCatalog(page, sample, expected) {
   await rows.first().filter({ hasText: names[1] }).waitFor();
   assert.deepEqual(await rows.allTextContents(), [...names].reverse());
   sample.actions.push("descending sort");
-  await list.locator('a[href="#project/atlas"]').click();
+  await rows.filter({ hasText: "Atlas" }).click();
   await page.getByRole("heading", { name: "Atlas", exact: true }).waitFor();
   assert.equal(new URL(page.url()).hash, "#project/atlas");
   sample.actions.push("open Atlas");

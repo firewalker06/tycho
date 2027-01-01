@@ -130,12 +130,16 @@ module TnextPromptQueueBatches
     input["state"] = "dispatching"
   end
 
-  def begin_batch_turn(record, batch, input = nil)
+  def begin_batch_turn(record, batch, input = nil, inquiry: nil)
     entries = unresolved_entries(record, batch)
     save_queue_batch(record, batch)
     acknowledged = batch["native_session_id"] == record["session_id"] ? Array(batch["native_report_ids"]) : []
     prompt = queue_contract(record.fetch("key"), batch, entries, acknowledged)
     prompt = "#{input['prompt']}\n\n#{prompt}" if input
+    if inquiry
+      prompt = "Continue with the queued instructions. The previous inquiry remains unanswered.\n" \
+               "#{JSON.generate(visible_inquiry(inquiry))}\n\n#{prompt}"
+    end
     origin = input || entries.last
     minimal_origin = input && input["source"] == "inquiry_answer" ? entries.last : origin
     begin_turn(record, prompt, nil, nil, (input || entries.first)["id"], minimal: minimal_origin["minimal"])

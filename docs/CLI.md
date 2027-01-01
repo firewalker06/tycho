@@ -803,7 +803,7 @@ to their original application.
 | Tycho entry | Tycho Next contract |
 | --- | --- |
 | `queue AGENT_KEY` | Claims the eligible pending entries in FIFO order, or reads the active batch again. A repeat read returns the same batch and read IDs while that batch is active. Future entries wait until due. Entries accepted after the claim stay separate. An empty queue or a claim still awaiting native delivery returns an error. |
-| `queue-work process AGENT_KEY --entry-ids IDS --expected-entry-ids IDS` | Sends the selected entries in queue order. A selection can include delayed entries for immediate manual processing. An inquiry or active batch can restrict processing. The success receipt confirms that the host accepted the selection. Check the agent for the eventual run result. |
+| `queue-work process AGENT_KEY --entry-ids IDS --expected-entry-ids IDS` | Sends the selected entries in queue order. A selection can include delayed entries for immediate manual processing. See the recovery options below for an inquiry or blocked batch. The success receipt confirms that the host accepted the selection. Check the agent for the eventual run result. |
 | `queue-work remove AGENT_KEY --entry-ids IDS --expected-entry-ids IDS [--reason REASON]` | Removes selected queued entries and records `declined_with_reason` for each. The default reason is `Removed from the queue by an operator`. Claimed entries and protected delegation callbacks cannot be removed by this command. |
 | `queue-work complete AGENT_KEY BATCH_ID --dispositions-json JSON` | Records one or more dispositions on a read batch. An identical completion is idempotent, including after a host restart. Valid entries can settle while other entries stay unresolved. Conflicting outcomes leave the stored disposition intact. |
 | `queue-work discard AGENT_KEY [--reason REASON] [--expected-batch-id BATCH_ID]` | Discards the current failed batch if it has no unresolved protected callback and no inquiry blocks recovery. The command checks the batch ID and the queue revision from its snapshot. Pass the batch ID you reviewed to keep a repeat command from discarding a newer failed batch. The default reason is `Discarded by operator after failed dispatch`. Newer entries stay separate and are eligible for normal queue dispatch. |
@@ -818,6 +818,39 @@ and review the selection again. Repeating an accepted process or remove
 command with the same selection, snapshot and options returns its saved
 receipt with `replayed: true`. To deliberately retry a failed delivery,
 use the queue recovery controls in the web interface.
+
+For an idle agent with a blocked batch, select new queued entries and pass
+`--continue-batch ID` with the reviewed `prompt_queue.queue_work.batch_id`.
+The host adds the selection to that batch. It sends all unresolved entries
+in queue order and keeps prior dispositions and delegated report receipts.
+Other queued entries stay separate.
+
+For an unanswered inquiry, pass `--continue-inquiry ID` with the
+`latest_inquiry.id` or `suspended_inquiry.id` from `GET /agents/AGENT_KEY`.
+Use both options if a batch is open. This starts a new turn with the question
+as context and keeps the unanswered inquiry in history. To answer instead,
+submit the answer in the conversation. If the agent already has a saved
+answer, use ordinary process with the full unresolved batch, or select queued
+entries if there is no batch. This sends the saved answer.
+
+```sh
+tycho queue-work process "$agent" --entry-ids "$selected" --expected-entry-ids "$snapshot" --continue-batch "$batch" --continue-inquiry "$inquiry"
+```
+
+Other holds and recovery paths
+
+- Wait for active runs and shared workspace workers to finish. Check the
+  agent status after a restart. Restore missing projects, workspaces and
+  provider executables before retrying. Finish cloning, archive operations
+  or context replacement first. Use a writable session for archived agents.
+- For delayed entries, wait until due or select them explicitly. For an
+  idle or paused queue, use process or resume in the queue panel.
+- Complete a read claim with explicit dispositions. For an interrupted run,
+  select the entire unresolved batch. For a failed run, use Retry in the
+  queue panel or discard an eligible failed batch. Retry protected reports.
+- Let automatic wait recovery finish or review the incident before starting
+  a new turn. A new turn can cancel pending automatic recovery. Check the
+  parent connection and ownership if a delegated report is missing.
 
 Use `completed`, `needs_input`, or `declined_with_reason` for instructions.
 Use `incorporated` or `superseded_with_reason` for delegated reports.

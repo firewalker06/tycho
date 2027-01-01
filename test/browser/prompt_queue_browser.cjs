@@ -383,8 +383,29 @@ async function run(browser, label, options) {
     page.setDefaultTimeout(9000);
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
-    let cancelDelete = false;
-    page.on("dialog", dialog => void (cancelDelete ? dialog.dismiss() : dialog.accept()));
+    page.on("dialog", dialog => void dialog.accept());
+    let mutations = 0;
+    page.on("request", request => {
+      if (request.method() === "DELETE" || /\/prompt-queue\/(remove|discard)$/.test(request.url())) mutations++;
+    });
+    async function confirmQueue(trigger, name, cancel = false) {
+      const before = mutations;
+      await trigger.click();
+      const dialog = page.locator("dialog:modal");
+      const cancelButton = dialog.getByRole("button", { name: "Cancel" });
+      const accept = dialog.getByRole("button", { name, exact: true });
+      await accept.waitFor();
+      assert(await cancelButton.evaluate(button => button === document.activeElement));
+      if (cancel) {
+        await cancelButton.click();
+        await dialog.waitFor({ state: "hidden" });
+        assert(await trigger.evaluate(button => button === document.activeElement));
+        assert.equal(mutations, before);
+      } else {
+        await accept.click();
+        await until("one queue mutation", () => mutations === before + 1);
+      }
+    }
     let accepted;
     let firstBody;
     let retryBody;
@@ -944,11 +965,9 @@ async function run(browser, label, options) {
     await panel.click();
     await list.locator("#queue-tools").click();
     await page.getByRole("checkbox", { name: "Select entry 2", exact: true }).check();
-    cancelDelete = true;
-    await button("Delete selected").click();
+    await confirmQueue(button("Delete selected"), "Delete selected", true);
     assert.equal((await api(idlePath)).prompt_queue.pending_count, 2);
-    cancelDelete = false;
-    await button("Delete selected").click();
+    await confirmQueue(button("Delete selected"), "Delete selected");
     await until("selected removed", async () => (await api(idlePath)).prompt_queue.pending_count === 1);
     assert.equal((await api(idlePath)).prompt_queue.entries[0].id, manual.id);
     const read = await api(idlePath + "/read", 200, {});
@@ -959,7 +978,7 @@ async function run(browser, label, options) {
     await button("Resume").click();
     await until("configured executable unavailable", async () => (await api(idlePath)).prompt_queue.processing.state === "failed");
     await rename(codex + ".absent", codex);
-    await button("Discard").click();
+    await confirmQueue(button("Discard"), "Discard batch");
     await until("failed ordinary batch discarded", async () => (await api(idlePath)).prompt_queue.pending_count === 0);
     assert(!(await launches(workspace)).some(entry => entry.prompt === "Cancel me" || entry.prompt === "Manual selection"));
     const finalDraft = await text.inputValue();
@@ -1040,14 +1059,12 @@ async function run(browser, label, options) {
     await single.getByRole("textbox").fill("Unsaved queue edit");
     await single.getByRole("button", { name: "Cancel", exact: true }).click();
     assert.equal((await api(cancellationPath + "/prompt-queue")).prompt_queue.entries[0].prompt, "Delete one");
-    await single.getByRole("button", { name: "Delete", exact: true }).click();
+    await confirmQueue(single.getByRole("button", { name: "Delete", exact: true }), "Delete message");
     await single.waitFor({ state: "detached" });
-    cancelDelete = true;
-    await button("Delete all").click();
+    await confirmQueue(button("Delete all"), "Delete all", true);
     assert.equal((await api(cancellationPath + "/prompt-queue")).prompt_queue.pending_count, 2);
-    cancelDelete = false;
     holdRemove = true;
-    await button("Delete all").click();
+    await confirmQueue(button("Delete all"), "Delete all");
     const resumeReply = await until("older remove reply held", () => releaseRemove);
     try {
       await stageCancellation("Accepted after remove");

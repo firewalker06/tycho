@@ -234,12 +234,14 @@ async function check(browser, mode, executable, width, height) {
     assert.equal(await agentLink.getAttribute("href"), "#agent/" + scoped(agent.key));
     await filter.selectOption(key);
     await page.getByRole("link", { name: "Host Agent", exact: true }).waitFor({ state: "hidden" });
-    const search = page.getByLabel("Filter agents and projects", { exact: true });
+    await page.locator('[data-catalog-tab="projects"]').click();
+    const search = page.locator("#filter");
     await search.fill("Empty peer workspace");
     await search.press("Enter");
     await page.getByRole("heading", { name: "Empty peer workspace", exact: true }).waitFor();
     assert.equal(new URL(page.url()).hash, "#project/" + scoped("other"));
     await page.goto(host.base + "/ui#agents");
+    await page.locator('[data-catalog-tab="agents"]').click();
     await search.fill("");
     const detail = responseFor(route + "/ui/fragments/agents/" + agent.key, "GET");
     await agentLink.click();

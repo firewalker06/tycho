@@ -206,8 +206,7 @@ async function run(browser, label, viewport) {
     const { projects } = await api("/projects");
     const atlas = projects.find(project => project.key === "atlas");
     assert.equal(atlas?.name, "Atlas");
-    await page.locator(".project-sort summary").click();
-    await page.getByRole("radio", { name: /Projects ascending/ }).check();
+    await page.locator('[data-catalog-tab="projects"]').click();
     await page.locator('.catalog-project-link[href="#project/atlas"]')
       .filter({ has: page.getByText(atlas.name, { exact: true }) }).click();
     await page.getByRole("link", { name: "New agent", exact: true }).click();

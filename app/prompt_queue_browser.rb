@@ -206,7 +206,7 @@ module TnextPromptQueueBrowser
         controls();
       });
 
-      function operation(action, element, fields = {}) {
+      async function operation(action, element, fields = {}) {
         if (actionsLocked()) return;
         const panel = fullQueue();
         const entry = row(element);
@@ -233,13 +233,24 @@ module TnextPromptQueueBrowser
           suffix = verb;
           base.entry_ids = scope === "all" ? rows().map(id) : [...view.selected];
         }
-        if (action === "remove-selected" || action === "remove-all" || action === "delete") {
+        if (["delete", "remove-selected", "remove-all", "discard"].includes(action)) {
+          const discard = action === "discard";
+          const count = action === "delete" ? 1 : base.entry_ids?.length;
           const scope = action === "delete" ? "this queued message" :
-            action === "remove-all" ? "all queued messages" : "the selected queued messages";
-          if (!window.confirm(`Delete ${scope}?`)) return;
+            action === "remove-all" ? "all queued messages" :
+            discard ? "this queue batch" : "the selected queued messages";
+          const confirmLabel = discard ? "Discard batch" : action === "delete" ? "Delete message" :
+            action === "remove-all" ? "Delete all" : "Delete selected";
+          const confirmDescription = discard ?
+            "Tycho will discard the pending messages in this batch. Later messages stay in the queue." :
+            `Tycho will remove ${count} ${count === 1 ? "message" : "messages"} from this queue. The agent will not receive them.`;
+          const owner = key;
+          const confirmed = await window.confirmTychoAction(element, {
+            confirmTitle: `${discard ? "Discard" : "Delete"} ${scope}?`, confirmLabel, confirmDescription
+          });
+          if (!confirmed || key !== owner || actionsLocked()) return;
         }
         if (action === "discard") {
-          if (!window.confirm("Discard this queue batch?")) return;
           base.reason = "Discarded from the Remote UI";
         }
         void submit({ action, suffix, method, entryId: id(entry), body: { ...base, ...fields } });

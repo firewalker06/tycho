@@ -172,8 +172,7 @@ async function shell(page, vm, parent, child) {
 async function openAtlas(page, vm) {
   await page.goto(vm.base + "/ui#agents");
   await heading(page, "Agents").waitFor();
-  await page.locator(".project-sort > summary").click();
-  await page.getByRole("radio", { name: "Projects ascending" }).click();
+  await page.locator('[data-catalog-tab="projects"]').click();
   const projects = page.getByRole("list", { name: "Project list", exact: true });
   await link(projects, "Atlas").click();
   await heading(page, "Atlas").waitFor();

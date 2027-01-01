@@ -24,7 +24,7 @@ async function check(browser, { base }, width, height) {
       }
     };
     const go = hash => page.goto(base + "/ui#" + hash);
-    const filter = page.getByRole("searchbox", { name: "Filter agents and projects" });
+    const filter = page.locator("#filter");
     const project = page.locator("a.catalog-project-link").filter({ hasText: "Atlas" });
     const neighbor = page.locator("a.catalog-project-link").filter({ hasText: "Fixture project 01" });
     const open = width < 400 ? item => item.tap() : item => item.click();
@@ -42,9 +42,13 @@ async function check(browser, { base }, width, height) {
       });
     }
 
-    await go("agents");
-    await open(page.locator(".project-sort summary"));
-    await open(page.getByRole("radio", { name: "Projects ascending", exact: false }));
+    async function showProjects() {
+      await go("agents");
+      await filter.fill("");
+      await open(page.locator('[data-catalog-tab="projects"]'));
+    }
+
+    await showProjects();
     await page.locator(".project-sort[open]").waitFor({ state: "hidden" });
     await neighbor.waitFor();
     await filter.fill("Atlas");
@@ -79,7 +83,7 @@ async function check(browser, { base }, width, height) {
     await title("Project entry fixture").waitFor();
     console.log(`${width}x${height} returned from the project to the originating agent`);
 
-    await go("agents");
+    await showProjects();
     await neighbor.waitFor();
     const create = page.getByRole("button", { name: "Create", exact: true });
     const menu = page.getByRole("menu", { name: "Create", exact: true });
@@ -106,7 +110,7 @@ async function check(browser, { base }, width, height) {
     await page.waitForURL(url => url.hash === "#projects/new");
     await page.getByLabel("Project Name").waitFor();
 
-    await go("agents");
+    await showProjects();
     await neighbor.waitFor();
     await create.focus();
     await page.keyboard.press("c");

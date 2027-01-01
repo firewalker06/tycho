@@ -11,19 +11,13 @@ module TnextAgentLifecycleViews
   CLONE_GUIDANCE = '<p data-clone-guidance>Clone agent keeps the source active. Clone and archive archives the source after Tycho creates the copy.</p>'
 
   CATALOG_CONTROLS = <<~HTML
-    <details id="agent-catalog-actions" hidden>
-      <summary aria-label="Bulk agent actions" title="Select agents">
-        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 11v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11M8 11l4 4 9-9"></path></svg>
-      </summary>
-      <div class="lifecycle-menu">
-        <button type="button" data-lifecycle="select">Select agents</button>
-        <button type="button" data-lifecycle="visible" hidden>Select all visible agents</button>
-        <button type="button" data-lifecycle="preview" hidden>Archive agents</button>
-        <button type="button" data-lifecycle="clear" hidden>Clear selection</button>
-        <button type="button" data-lifecycle="end" hidden>Cancel selection</button>
-        <button type="button" data-catalog-state="archived">Archived agents</button>
-      </div>
-    </details>
+    <div id="agent-catalog-actions" hidden>
+      <p id="agent-selection" role="status" hidden></p>
+      <button type="button" data-lifecycle="visible">Select all visible</button>
+      <button type="button" data-lifecycle="clear">Deselect all</button>
+      <button type="button" data-lifecycle="preview">Archive agents</button>
+      <button type="button" data-lifecycle="end">Done</button>
+    </div>
   HTML
 
   SHELL = <<~HTML
@@ -292,7 +286,7 @@ module TnextAgentLifecycleViews
     #agent-catalog-actions { position: relative; }
     #agent-catalog-actions summary { cursor: pointer; white-space: nowrap; }
     .lifecycle-menu { position: absolute; z-index: 4; inset-inline-end: 0; min-width: max-content; display: grid; gap: 4px; margin-top: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
-    #catalog .catalog-agent { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+    #catalog .catalog-agent { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; }
     #catalog .catalog-agent > a { grid-column: 2; }
     .catalog-select { display: grid; place-items: center; width: 44px; align-self: stretch; cursor: pointer; }
     .catalog-select:has([hidden]) { display: none; }
@@ -301,6 +295,7 @@ module TnextAgentLifecycleViews
     .catalog-delegates { display: contents; }
     .catalog-delegates::details-content { grid-column: 1 / -1; min-width: 0; }
     .catalog-delegates > summary {
+      grid-column: 4;
       display: flex; align-items: center; justify-content: center; gap: 4px; align-self: stretch;
       min-width: 44px; min-height: 44px; padding: 4px 8px; border-left: 1px solid var(--border); cursor: pointer;
     }
@@ -309,7 +304,7 @@ module TnextAgentLifecycleViews
     .catalog-delegates > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
     .catalog-delegates > summary .icon { width: 16px; height: 16px; }
     .catalog-delegates[open] > summary .icon { transform: rotate(180deg); }
-    #catalog .catalog-agent:has(> .catalog-delegates) { overflow: hidden; align-self: start; }
+    #catalog .catalog-agent:has(> .catalog-delegates) { align-self: start; }
     #catalog .catalog-delegates > ul { margin-left: 22px; border-left: 2px solid color-mix(in srgb, var(--accent) 48%, var(--border)); }
     #catalog .catalog-delegates li.catalog-agent { border: 0; border-top: 1px solid var(--border); border-radius: 0; }
     #catalog .catalog-delegates .catalog-delegates .catalog-delegates .catalog-delegates > ul { margin-left: 0; border-left: 0; }

@@ -481,6 +481,30 @@ async function runTrial(browser, root, source, width, height) {
     }
     else assert(expandedGeometry.height > firstOpen.height, "Desktop expansion must add editor space");
     await capture("expanded");
+    if (!original) {
+      const group = form.getByRole("group", { name: /Regions/ });
+      const boxes = group.getByRole("checkbox");
+      assert.equal(await boxes.count(), 2);
+      await group.evaluate(node => {
+        const label = node.querySelector("label");
+        const box = label.querySelector("input");
+        if (getComputedStyle(node).flexWrap !== "wrap" || getComputedStyle(label).borderWidth !== "0px" ||
+            label.offsetHeight < 44 || box.offsetWidth !== 20 || box.offsetHeight !== 20) {
+          throw Error("Expected one wrapping field with 44px labels and 20px checkboxes");
+        }
+        const text = label.lastChild;
+        const value = text.data;
+        text.data = value.repeat(20);
+        const fits = node.scrollWidth <= node.clientWidth;
+        text.data = value;
+        if (!fits) throw Error("Long option overflows the group");
+      });
+      await boxes.first().focus();
+      await page.keyboard.press("Space");
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Space");
+      assert(await boxes.first().isChecked() && await boxes.last().isChecked());
+    }
     let liveEditor;
     if (liveRefresh) {
       await page.bringToFront();
@@ -498,7 +522,8 @@ async function runTrial(browser, root, source, width, height) {
         method: "PATCH", headers, body: JSON.stringify({ name: "Atlas live refreshed" }), signal: AbortSignal.timeout(6000),
       });
       assert.equal(rename.status, 200);
-      await page.getByText(/Answer required \/ Atlas live refreshed/).waitFor();
+      await page.locator("#connection-text").filter({ hasText: "Atlas live refreshed" }).waitFor();
+      assert.equal(await form.locator(".inquiry-choices input:checked").count(), 2);
       assert(liveFrames > before, "The inquiry refresh did not receive the protected stream update");
       liveEditor = await notes.evaluate(node => ({
         retained: node === window.fixtureInquiryInput,
@@ -511,6 +536,10 @@ async function runTrial(browser, root, source, width, height) {
       assert.deepEqual(liveEditor, { retained: true, focused: true, selection: [4, 13], value, expanded: true });
       liveEditor.route = new URL(page.url()).hash === hash;
       assert(liveEditor.route);
+      const boxes = form.getByRole("group", { name: /Regions/ }).getByRole("checkbox");
+      await boxes.first().focus();
+      await page.keyboard.press("Tab");
+      assert(await boxes.last().evaluate(box => box === document.activeElement));
     }
     if (width === 390) await page.keyboard.press("Escape");
     else await page.getByRole("button", { name: /Close full-screen inquiry|Collapse answer editor/ }).click();
@@ -576,6 +605,16 @@ async function runTrial(browser, root, source, width, height) {
     }
     assert(await submit.isDisabled(), "Required fields must block send");
     await fillAnswer();
+    if (!original) {
+      const regions = form.getByRole("group", { name: /Regions/ });
+      const boxes = regions.getByRole("checkbox");
+      await boxes.first().uncheck();
+      await boxes.last().uncheck();
+      assert(await submit.isDisabled(), "Regions requires at least one choice");
+      await boxes.first().check();
+      await boxes.last().check();
+      assert(await submit.isEnabled());
+    }
     const feedback = form.getByRole("textbox", { name: /^Leave feedback/ });
     const notes = form.getByRole("textbox", { name: /^Extra notes/ });
     await feedback.fill("");

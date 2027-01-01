@@ -935,7 +935,6 @@ async function probeContext(context, origin, workspace, token, api) {
     await action("Start with Handoff").waitFor();
   };
   const action = name => warning.getByRole("button", { name, exact: true });
-  const archiveDialog = dialog => dialog.accept();
   async function assertWarningBounds() {
     await action("Dismiss compaction warning").focus();
     const overlap = await warning.evaluate(panel => {
@@ -999,9 +998,36 @@ async function probeContext(context, origin, workspace, token, api) {
   const archive = await open("archive");
   await saved.waitFor();
   await openMore();
-  page.once("dialog", archiveDialog);
+  let archiveRequests = 0;
+  page.on("request", request => {
+    if (request.method() === "DELETE" && request.url().endsWith("/agents/" + archive.key)) archiveRequests++;
+  });
+  const confirmation = page.getByRole("dialog", { name: "Archive this agent?" });
+  const cancel = confirmation.getByRole("button", { name: "Cancel" });
+  for (const reload of [false, true]) {
+    if (reload) {
+      await page.reload();
+      await openMore();
+    }
+    await action("Archive").click();
+    await cancel.click();
+    await confirmation.waitFor({ state: "hidden" });
+    assert(await action("Archive").isVisible());
+    assert(await action("Archive").evaluate(button => button === document.activeElement));
+    assert.equal(archiveRequests, 0);
+  }
   await action("Archive").click();
+  await cancel.waitFor({ timeout: 3000 });
+  assert(await cancel.evaluate(button => button === document.activeElement));
+  await page.keyboard.press("Escape");
+  await confirmation.waitFor({ state: "hidden" });
+  assert(await action("Archive").evaluate(button => button === document.activeElement));
+  assert.equal(archiveRequests, 0);
+  assert.equal((await api(`/agents/${archive.key}`)).agent.archived, false);
+  await action("Archive").click();
+  await confirmation.getByRole("button", { name: "Archive agent" }).click();
   await page.getByText("Archived session.").waitFor();
+  assert.equal(archiveRequests, 1);
   assert.equal((await api(`/agents/${archive.key}`)).agent.archived, true);
   await saved.press("Enter");
   await page.getByRole("heading", { name: "Summary", exact: true }).waitFor();

@@ -1438,7 +1438,7 @@ class TnextUI
   end
 
   def self.helpers_script
-    TnextBrowserAssets.shell + TnextNowBrowser::SCRIPT + TnextBrowserAssets::LOADER + TnextCodeHighlight::SCRIPT
+    TnextBrowserAssets.shell + TnextScheduleBrowser::CONFIRMATION + TnextNowBrowser::SCRIPT + TnextBrowserAssets::LOADER + TnextCodeHighlight::SCRIPT
   end
 
   def self.asset_version
