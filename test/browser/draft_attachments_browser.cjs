@@ -124,11 +124,13 @@ async function sendImage(vm, page) {
     const message = page.locator("#task-conversation .task-message").filter({ hasText: "Read these composer files." });
     const image = message.getByText("image.png", { exact: true });
     await image.waitFor({ state: "attached" });
-    // The initial prompt can be grouped with the system context.
-    const group = page.locator("details.task-event-group:not([open])").filter({ has: message });
-    if (await group.count()) await group.locator(":scope > summary").click();
-    await image.waitFor();
+    const { conversation } = await vm.json("/agents/" + key + "/conversation");
+    const sent = conversation.filter(block => block.role === "user" && block.content === "Read these composer files.");
+    assert.equal(sent.length, 1);
+    const attachments = sent[0].metadata.attachments;
+    assert.deepEqual(attachments.map(item => item.title), ["image.png"]);
     assert.equal(await image.count(), 1);
+    assert.equal(await image.getAttribute("data-preview-attachment"), attachments[0].id);
     assert.equal(await box(page).inputValue(), "");
     assert.equal(await composer(page).getByText("image.png", { exact: true }).count(), 0);
     assert.equal(await page.locator("#task-upload-status").boundingBox(), null);
