@@ -150,7 +150,7 @@ module TnextTaskViews
                   <span id="task-running-indicator" aria-label="Agent running" title="Agent running" hidden>
                     <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a1 1 0 0 1-10 0 1 1 0 0 0-10 0 M7 20.7a1 1 0 1 1 5-8.7 1 1 0 1 0 5-8.6 M7 3.3a1 1 0 1 1 5 8.6 1 1 0 1 0 5 8.6"></path><circle cx="12" cy="12" r="10"></circle></svg>
                   </span>
-                  <button id="task-send-prompt" type="submit">Send prompt</button>
+                  <button id="task-send-prompt" type="submit" aria-live="polite">Send prompt</button>
                 </div>
                 <p id="task-speech-status" role="status"></p>
                 <p id="task-missing-files" class="ui-alert" data-intent="warning" role="status"></p>
@@ -532,7 +532,7 @@ module TnextTaskViews
 
   SCRIPT = TnextConversationBrowser::SCRIPT + TnextAgentCreationBrowser::SCRIPT + <<~'JS'
     window.TnextTaskViews = {
-      mount({ request, rawRequest, heading, subtitle, projectHref, refreshShell, activityChanged, agentRead }) {
+      mount({ request, rawRequest, heading, subtitle, projectHref, refreshShell, activityChanged, agentRead, agentChanged }) {
         const byId = id => document.getElementById(id);
         const dialog = byId("task-dialog");
         const fullEntry = byId("task-full-entry");
@@ -677,7 +677,7 @@ module TnextTaskViews
         let restoreEditor = false;
         let restoreControls = null;
         let editorKey = "";
-        const inquiries = window.mountInquiry({ fragment, request, controls: showControls, refresh: reloadAgent });
+        const inquiries = window.mountInquiry({ fragment, request, controls: showControls, refresh: reloadAgent, agentChanged });
         const queue = window.mountPromptQueue({
           target: byId("task-queue-panel"), request, refresh: reloadAgent,
           fallbackFocus: () => [byId("task-stop"), turnPrompt]
@@ -1873,10 +1873,10 @@ module TnextTaskViews
           const pending = actionPending.has(selected?.key);
           const submission = selected?.key && outbox.read(selected.key);
           const shared = submission?.body && submission;
-          const sending = messageRequests.has(selected?.key);
           const submitted = outbox.draftSubmission(selected?.key);
           const key = selected?.key;
-          const disabled = pending || Boolean(turnAttempt) || Boolean(shared || submitted) || sending || preparingFiles.has(key);
+          const sending = messageRequests.has(key) || preparingFiles.has(key);
+          const disabled = pending || Boolean(turnAttempt) || Boolean(shared || submitted) || sending;
           const readingBackup = readingDraftBackups.has(key);
           const checkingDraft = checkingDrafts.has(key) || readingBackup;
           turnPrompt.readOnly = readingBackup;
@@ -1906,7 +1906,8 @@ module TnextTaskViews
           linkedAgents.hidden = !linkedPicker.childElementCount;
           if (composer.hidden || linkedAgents.hidden || linkedAgents.disabled) linkedPicker.hidePopover();
           byId("task-running-indicator").hidden = !running;
-          send.textContent = running ? "Queue" : "Send prompt";
+          const label = sending ? "Sending…" : running ? "Queue" : "Send prompt";
+          if (send.textContent !== label) send.textContent = label;
           turnPrompt.placeholder = running ? "Queue another prompt" : "Send a prompt";
           retryAction.hidden = removeAction.hidden = Boolean(selected?.attachment) || (!turnAttempt && !shared && !submitted) || pending || sending;
         }
@@ -2080,6 +2081,7 @@ module TnextTaskViews
           const resolved = await outbox.resolve(key, id, outcome);
           if (resolved) {
             syncOutbox(key, resolved);
+            if (outcome === "accepted") agentChanged();
             void draftStorage.tab().then(tab => retryDraftCleanups(key, tab));
           }
           return Boolean(resolved);
@@ -2112,14 +2114,6 @@ module TnextTaskViews
         }
 
         async function submitMessage(key, attempt, retry = false) {
-          if (attempt.stored_files) {
-            attempt = await outbox.hydrate(key);
-            if (!attempt?.body || attempt.stored_files) {
-              actionError.textContent = "The saved attachment could not be read.";
-              return;
-            }
-          }
-
           if (messageRequests.has(key)) return;
           const id = attempt.body.client_request_id;
           const origin = displayedHash;
@@ -2128,6 +2122,12 @@ module TnextTaskViews
           actionError.textContent = "";
           showControls();
           try {
+            if (attempt.stored_files) {
+              attempt = await outbox.hydrate(key);
+              if (attempt?.body?.client_request_id !== id || attempt.stored_files) {
+                throw Error("The saved attachment could not be read.");
+              }
+            }
             const sending = await outbox.begin(key, attempt, retry, saved =>
               request("/agents/" + segment(key) + "/messages", { method: "POST", body: JSON.stringify(saved.body) }),
               receipt => settleDraft(key, receipt, attempt.draft_tab)

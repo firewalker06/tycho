@@ -682,6 +682,7 @@ async function runTrial(browser, root, source, width, height) {
     };
     await submit.click();
     await page.getByText("Failed to submit answer, retry or remove").first().waitFor({ state: "attached" });
+    if (!original) await page.getByRole("alert").getByText("Answer permission is required.").waitFor();
     await ensureInquiryOpen();
     await retry.click();
     await waitFor(() => failures.length === 2, "The browser Retry did not replay the request");
@@ -751,6 +752,27 @@ async function runTrial(browser, root, source, width, height) {
     // On phone, keep the last conversation snapshot until the operator retries.
     // Desktop exercises automatic recovery from the canonical answer instead.
     const retryAfterLoss = !original && width === 390;
+    async function holdRefresh(key) {
+      const refresh = Promise.withResolvers();
+      await page.route(origin + "/ui/fragments/agents/" + encodeURIComponent(key) + "*", async route => {
+        await refresh.promise;
+        await route.continue();
+      });
+      return refresh.resolve;
+    }
+    async function assertAcceptedBeforeRefresh(key) {
+      // A fresh conversation could otherwise clear a stale answer from storage.
+      await page.waitForFunction(() => {
+        const recovery = document.querySelector(".inquiry-recovery");
+        return recovery && (recovery.hidden || recovery.getAttribute("aria-busy") === "false");
+      });
+      const saved = await page.evaluate(key => localStorage.getItem("tycho-next.inquiry:" + key), key);
+      assert.equal(saved, null, "An accepted answer must clear the saved intent before refresh");
+      assert(!await retry.isVisible());
+      assert(!await page.locator("[data-inquiry-lifecycle-error]").isVisible());
+      assert(!await form.isVisible());
+      await capture("accepted-before-refresh");
+    }
     const fragment = origin + "/ui/fragments" + agentPath;
     if (retryAfterLoss) {
       const snapshot = await context.request.get(fragment, { headers });
@@ -769,6 +791,7 @@ async function runTrial(browser, root, source, width, height) {
       await holdResponse;
       await route.abort("connectionreset");
     });
+    let releaseRefresh;
     try {
       await expand.click();
       if (width === 390) await page.getByRole("dialog", { name: "Full-screen inquiry" }).waitFor();
@@ -790,6 +813,10 @@ async function runTrial(browser, root, source, width, height) {
       assert.deepEqual(Buffer.from(requests[0].attachments[0].content_base64, "base64"), attachmentBytes);
       await form.waitFor({ state: "hidden" });
       await page.getByText(/Sending answer/).filter({ visible: true }).first().waitFor();
+      if (!original) {
+        await form.evaluate(node => node.requestSubmit());
+        assert.equal(requests.length, 1);
+      }
       await capture("pending");
       await waitFor(() => launches().length === 2, "Answer never reached the adapter");
       const savedResult = page.getByText("Inquiry resume received.", { exact: true }).filter({ visible: true }).first();
@@ -812,12 +839,15 @@ async function runTrial(browser, root, source, width, height) {
         await retry.waitFor();
         assert.equal(requests.length, 1, "Reload must not resubmit an uncertain answer");
         await page.unroute(fragment + "*");
+        releaseRefresh = await holdRefresh(response.agent.key);
         const [reply] = await Promise.all([page.waitForResponse(origin + answerPath), retry.click()]);
         assert.equal(reply.status(), 200);
         const { answer_receipt: receipt } = await reply.json();
         assert.deepEqual(requests[1], requests[0], "Retry must preserve the request ID, answer and file");
         assert.equal(receipt.replayed, true);
         assert.equal(receipt.run_id, resumedRunId);
+        await assertAcceptedBeforeRefresh(response.agent.key);
+        releaseRefresh();
       }
       if (!original) {
         await checkAnswer();
@@ -941,7 +971,11 @@ async function runTrial(browser, root, source, width, height) {
         acceptedCount: JSON.parse(payload.answer).count, answerStatus: status, startResult: body.answer_receipt.start_result,
         replyLost: true, replayStatus, stableReceiptRunId: true,
         browserReplay: requests.length > 1 }));
-    } finally { release(); releaseWorker(); }
+    } finally {
+      releaseRefresh?.();
+      release();
+      releaseWorker();
+    }
 
     assert.deepEqual(pageErrors, []);
     console.log(JSON.stringify({ width, height, waiting: true, answerNext: true, expanded: true,
@@ -959,14 +993,21 @@ async function runTrial(browser, root, source, width, height) {
         template_key: "custom", agent: harness, start: true, client_request_id: randomUUID(),
       });
       assert(createdStatus >= 200 && createdStatus < 300);
+      let releaseRefresh;
       try {
         await page.goto(origin + "/ui#agent/" + encodeURIComponent(created.agent.key));
         await title.waitFor();
         await expand.click();
         await fillAnswer();
+        if (!original) releaseRefresh = await holdRefresh(created.agent.key);
         const delivered = page.waitForResponse(reply => reply.request().method() === "POST" && reply.url().endsWith("/answer"));
         await submit.click();
         assert.equal((await delivered).status(), 200);
+        if (!original) {
+          await assertAcceptedBeforeRefresh(created.agent.key);
+          releaseRefresh();
+          await page.locator('[data-agent-result][data-running="true"]').waitFor();
+        }
         await waitFor(() => launches().length === 4, "The delayed result fixture did not resume");
         const result = page.getByText("Inquiry resume received.", { exact: true }).filter({ visible: true }).first();
         assert(!await result.isVisible());
@@ -981,7 +1022,10 @@ async function runTrial(browser, root, source, width, height) {
         await capture("delayed-result");
         console.log(JSON.stringify({ width, delayedResultBeforeReload: true, original,
           loadNewMessages: original, runCount: active.agent.run_count }));
-      } finally { fs.writeFileSync(releasePath, ""); }
+      } finally {
+        releaseRefresh?.();
+        fs.writeFileSync(releasePath, "");
+      }
     }
   } catch (error) {
     if (process.env.INQUIRY_EVIDENCE) {

@@ -398,6 +398,14 @@ async function check(browser, width) {
     if (!original) {
       try {
         await delayed;
+        const pending = page.locator("#task-send-prompt");
+        assert.equal(await pending.innerText(), "Sending…");
+        assert(await pending.isDisabled());
+        if (process.env.COMPOSER_CAPTURES) {
+          await page.screenshot({ path: path.join(process.env.COMPOSER_CAPTURES, width + "-sending.png") });
+        }
+        await composer.evaluate(form => form.requestSubmit());
+        assert.equal(sends, 1);
         await box.fill("Keep the next draft.");
       } finally {
         releaseSend();
@@ -423,6 +431,8 @@ async function check(browser, width) {
       assert.equal(incoming.length, 1);
       assert.deepEqual(incoming[0].metadata.attachments.map(item => item.title), [...filenames].reverse());
       const message = page.locator(".task-message").filter({ hasText: "Read these composer files." });
+      await message.waitFor();
+      assert.equal(await message.count(), 1);
       for (const name of filenames) {
         await message.getByText(name, { exact: true }).waitFor();
         assert.equal(await message.getByText(name, { exact: true }).count(), 1);

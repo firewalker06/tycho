@@ -2,7 +2,7 @@
 
 module TnextAgentLifecycleBrowser
   SCRIPT = <<~'JS'
-    function mountAgentLifecycle({ request, refreshCatalog, invalidateArchive, refreshAgent, title, subtitle }) {
+    function mountAgentLifecycle({ request, agentChanged, invalidateArchive, refreshAgent, title, subtitle }) {
       const byId = id => document.getElementById(id);
       const view = byId("agent-lifecycle-view");
       const fragment = view.querySelector("[data-lifecycle-fragment]");
@@ -19,6 +19,7 @@ module TnextAgentLifecycleBrowser
       const delegateDialog = byId("agent-delegation-confirmation");
       let disconnectIntent;
       const selection = new Set();
+      const saving = new Set();
       const segment = encodeURIComponent;
       const write = (path, body, method = "POST") => request(path, { method, body: JSON.stringify(body) });
       let current = "";
@@ -109,7 +110,7 @@ module TnextAgentLifecycleBrowser
         catalog.toggleAttribute("data-selecting", selecting);
         selectionToggle.setAttribute("aria-pressed", String(selecting));
         menu.hidden = !selecting;
-        menu.querySelector('[data-lifecycle="preview"]').disabled = selection.size === 0;
+        menu.querySelector('[data-lifecycle="preview"]').disabled = selection.size === 0 || pendingPreview || confirmArchive.disabled;
         selectionLabel.hidden = !selecting;
         selectionLabel.textContent = selection.size + " selected";
       }
@@ -156,10 +157,17 @@ module TnextAgentLifecycleBrowser
       const archivePreview = confirmation.querySelector("[data-archive-preview]");
 
       async function preview(keys, mode, delegates) {
-        if (pendingPreview) return;
+        if (pendingPreview || confirmArchive.disabled) return;
         pendingPreview = true;
         const hash = location.hash;
         const failure = mode === "bulk" ? result : fragment.querySelector("[data-lifecycle-error]");
+        const button = mode === "bulk" ? menu.querySelector('[data-lifecycle="preview"]') :
+          fragment.querySelector("[data-archive-agent] button");
+        const label = button.textContent;
+        const delegatesToLock = [...fragment.querySelectorAll('[data-archive-agent] input[name="selected_delegate"]:enabled')];
+        delegatesToLock.forEach(input => input.disabled = true);
+        button.disabled = true;
+        button.textContent = "Preparing archive…";
         failure.textContent = "";
         try {
           const data = await write(reviewPath, { keys, mode, delegates, tokens: browserPeerTokens() });
@@ -173,6 +181,10 @@ module TnextAgentLifecycleBrowser
           if (hash === location.hash) failure.textContent = error.message;
         } finally {
           pendingPreview = false;
+          delegatesToLock.forEach(input => input.disabled = false);
+          button.textContent = label;
+          button.disabled = false;
+          if (mode === "bulk") syncSelection();
         }
       }
 
@@ -198,16 +210,18 @@ module TnextAgentLifecycleBrowser
         errorNode.textContent = "";
         try {
           const reply = await write(reviewPath + "/confirm", intent);
+          if (reply.archived.length) {
+            invalidateArchive();
+            agentChanged();
+            announceAction("Archive complete.");
+            if (hash !== location.hash) refreshAgent();
+          }
           if (hash !== location.hash) return;
           dialog.close();
           const messages = reply.messages.join(" ");
           if (mode === "single" && reply.archived.length === 0) {
             fragment.querySelector("[data-lifecycle-error]").textContent = messages;
             return;
-          }
-          if (reply.archived.length) {
-            invalidateArchive();
-            announceAction("Archive complete.");
           }
           selection.clear();
           for (const key of reply.failed_keys) selection.add(key);
@@ -219,7 +233,6 @@ module TnextAgentLifecycleBrowser
           } else {
             const failed = visibleInputs().find(input => input.checked);
             (failed || selectionToggle).focus({ preventScroll: true });
-            refreshCatalog(true);
           }
         } catch (error) {
           if (hash !== location.hash) return;
@@ -231,6 +244,7 @@ module TnextAgentLifecycleBrowser
         } finally {
           archiveStatus.textContent = "";
           controls.forEach(control => control.disabled = false);
+          syncSelection();
           if (dialog.open && document.activeElement === confirmation) confirmArchive.focus({ preventScroll: true });
         }
       });
@@ -344,7 +358,7 @@ module TnextAgentLifecycleBrowser
           return;
         }
         const key = form.dataset.agentKey;
-        if (!key) return;
+        if (!key || saving.has(key)) return;
         const hash = location.hash;
         const editing = form.dataset.agentSettings === "edit";
         const data = Object.fromEntries(new FormData(form));
@@ -357,9 +371,15 @@ module TnextAgentLifecycleBrowser
           data.client_request_id = previous?.intent === intent ? previous.id : crypto.randomUUID();
           try { sessionStorage.setItem(receiptKey, JSON.stringify({ intent, id: data.client_request_id })); } catch {}
         }
-        const buttons = [...form.querySelectorAll("button")];
-        if (buttons.some(button => button.disabled)) return;
-        buttons.forEach(button => button.disabled = true);
+        const buttons = [...form.querySelectorAll('button[type="submit"]')];
+        const submitter = event.submitter || buttons.at(-1);
+        const label = submitter.textContent;
+        const fields = [...form.querySelectorAll("input:enabled, textarea:enabled, select:enabled")];
+        saving.add(key);
+        const controls = buttons.concat(fields);
+        controls.forEach(control => control.disabled = true);
+        submitter.setAttribute("aria-live", "polite");
+        submitter.textContent = editing ? "Saving…" : "Cloning…";
         const errorNode = form.querySelector("[data-lifecycle-error]");
         errorNode.textContent = "";
         try {
@@ -367,14 +387,18 @@ module TnextAgentLifecycleBrowser
           if (data.archive_source && !await confirmClone(path, data, hash)) return;
           const reply = await write(editing ? path : path + "/clone", data, editing ? "PATCH" : "POST");
           if (reply.archived) invalidateArchive();
+          agentChanged();
           if (!editing) {
             try { sessionStorage.removeItem("tycho.clone." + key); } catch {}
           }
           if (hash === location.hash) location.hash = "#agent/" + segment(editing ? key : reply.agent.key);
+          else refreshAgent();
         } catch (error) {
           errorNode.textContent = error.message;
         } finally {
-          buttons.forEach(button => button.disabled = false);
+          saving.delete(key);
+          submitter.textContent = label;
+          controls.forEach(control => control.disabled = false);
         }
       });
 
