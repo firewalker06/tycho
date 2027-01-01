@@ -278,7 +278,7 @@ module TnextAgentLifecycleViews
     #catalog .catalog-agent { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; }
     #catalog .catalog-agent > a { grid-column: 2; }
     .catalog-select { display: grid; place-items: center; width: 44px; align-self: stretch; cursor: pointer; }
-    .catalog-select:has([hidden]) { display: none; }
+    #catalog:not([data-selecting]) .catalog-select, .catalog-select:has([hidden]) { display: none; }
     [data-agent-select] { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); cursor: inherit; }
     [data-agent-select]:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     .catalog-delegates { display: contents; }

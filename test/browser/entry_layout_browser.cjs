@@ -16,7 +16,7 @@ const phone = { width: 390, height: 844 };
 // The catalog uses the approved project grid from issue 609.
 const catalogCases = [
   [desktop, { x: 169, y: 232, width: 1258, height: 54 }],
-  [phone, { x: 12, y: 275, width: 366, height: 118 }],
+  [phone, { x: 12, y: 225, width: 366, height: 118 }],
 ];
 const phoneCard = { x: 18, y: 18, width: 354 };
 const tolerance = 2;

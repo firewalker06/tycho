@@ -18,6 +18,7 @@ module TnextCatalogViews
     arrow_down_z_a: '<path d="m3 16 4 4 4-4" /><path d="M7 4v16" /><path d="M15 4h5l-5 6h5" /><path d="M15 20v-3.5a2.5 2.5 0 0 1 5 0V20" /><path d="M20 18h-5" />',
     arrow_down_wide_narrow: '<path d="m3 16 4 4 4-4" /><path d="M7 20V4" /><path d="M11 4h10" /><path d="M11 8h7" /><path d="M11 12h4" />',
     arrow_up_wide_narrow: '<path d="m3 8 4-4 4 4" /><path d="M7 4v16" /><path d="M11 12h10" /><path d="M11 16h7" /><path d="M11 20h4" />',
+    list_checks: '<path d="M13 5h8" /><path d="M13 12h8" /><path d="M13 19h8" /><path d="m3 17 2 2 4-4" /><path d="m3 7 2 2 4-4" />',
     list_filter: '<path d="M2 5h20" /><path d="M6 12h12" /><path d="M9 19h6" />',
   }.freeze
 
@@ -48,13 +49,11 @@ module TnextCatalogViews
         <div class="project-toolbar">
           <label class="project-filter">
             #{icon(:search)}
-            <input type="search" id="filter" placeholder="Filter agents and projects" aria-label="Filter agents and projects" aria-describedby="results">
+            <input type="search" id="filter" placeholder="Search agents" aria-label="Search agents and projects" aria-describedby="results">
           </label>
-          <select id="catalog-server" aria-label="Filter by server" hidden><option value="">All servers</option></select>
           <details class="project-sort">
             <summary aria-label="Sort agents" title="Sort agents">
-              <span class="catalog-sort-desktop">#{icon(SORT_ICONS.first)}</span>
-              <span class="catalog-order"></span>
+              #{icon(SORT_ICONS.first)}
             </summary>
             <div class="catalog-toolbar-menu">
               <fieldset>
@@ -63,6 +62,9 @@ module TnextCatalogViews
               </fieldset>
             </div>
           </details>
+          <button type="button" id="agent-select-toggle" aria-label="Select agents" title="Select agents"
+                  aria-pressed="false" aria-controls="agent-catalog-actions">#{icon(:list_checks)}</button>
+          <select id="catalog-server" aria-label="Filter by server" hidden><option value="">All servers</option></select>
         </div>
         <p id="results" role="status"></p>
         <nav class="archive-pages" aria-label="Archived agents" hidden>
@@ -196,7 +198,7 @@ module TnextCatalogViews
       min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px;
       background: var(--panel); color: var(--ink); cursor: pointer; font: inherit;
     }
-    #catalog .catalog-tabs button[aria-pressed="true"] { background: var(--selected); border-color: var(--accent); }
+    #catalog :is(.catalog-tabs, .project-toolbar) button[aria-pressed="true"] { background: var(--selected); border-color: var(--accent); }
     #catalog #agent-catalog-actions { position: sticky; top: 0; z-index: 5; background: var(--canvas); }
     #catalog #agent-selection { margin: 0; font-weight: 700; }
 
@@ -213,9 +215,12 @@ module TnextCatalogViews
     @media (hover: hover) and (pointer: fine) {
       #catalog .catalog-row-menu :is(a, summary):hover { background: var(--selected); }
     }
-    #catalog :is(.catalog-tabs, #agent-catalog-actions) button:active { transform: scale(.97); }
+    #catalog :is(.catalog-tabs, #agent-catalog-actions, .project-toolbar) button:active { transform: scale(.97); }
     #catalog .catalog-row-menu :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-    #catalog .project-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-block: 8px; min-width: 0; }
+    #catalog .project-toolbar {
+      --toolbar-gap: 8px;
+      display: flex; flex-wrap: wrap; align-items: center; gap: var(--toolbar-gap); padding-block: 8px; min-width: 0;
+    }
     #catalog .project-filter { position: relative; display: flex; align-items: center; gap: 8px; flex: 1;
       min-width: 0; padding: 0 12px; min-height: 44px; border: 1px solid var(--border); border-radius: 8px;
       background: var(--canvas); color: var(--muted); }
@@ -227,18 +232,23 @@ module TnextCatalogViews
     #catalog-server { min-height: 44px; max-width: 220px; }
     #catalog .project-sort { position: relative; }
     #catalog .project-sort > summary {
-      display: flex; gap: 6px; min-height: 44px; align-items: center; padding: 0 10px;
+      display: grid; place-items: center; width: 44px; height: 44px;
       list-style: none; border: 1px solid var(--border); border-radius: 8px; cursor: pointer;
       background: var(--panel); color: var(--ink);
     }
     #catalog .project-sort > summary::-webkit-details-marker { display: none; }
-    #catalog .project-sort > summary .icon { width: 16px; height: 16px; }
-    #catalog .project-sort > summary .catalog-sort-desktop { display: inline-grid; }
+    #catalog #agent-select-toggle { display: grid; place-items: center; width: 44px; padding: 0; }
+    #catalog:not([data-catalog-selectable], [data-selecting]) #agent-select-toggle { display: none; }
+    #catalog :is(.project-sort > summary, #agent-select-toggle) .icon { width: 20px; height: 20px; }
+    #catalog #agent-select-toggle[aria-pressed="false"]:hover,
     #catalog .project-sort:is([open], :hover) > summary { background: var(--catalog-raised); }
     #catalog .catalog-toolbar-menu {
       position: absolute; z-index: 12; top: calc(100% + 6px); right: 0; display: grid; gap: 2px;
       width: min(230px, calc(100vw - 24px)); padding: 4px; border: 1px solid var(--border);
       border-radius: 8px; background: var(--panel); box-shadow: var(--shadow);
+    }
+    #catalog:is([data-catalog-selectable], [data-selecting]) .project-sort .catalog-toolbar-menu {
+      right: calc(-44px - var(--toolbar-gap));
     }
     #catalog .catalog-toolbar-menu label[hidden] { display: none; }
     #catalog .catalog-toolbar-menu fieldset { display: grid; gap: 2px; min-width: 0; border: 0; margin: 0; padding: 0; }
@@ -373,7 +383,7 @@ module TnextCatalogViews
     @media (min-width: 900px) { #catalog .catalog-agent-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (min-width: 1440px) { #catalog .catalog-agent-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (max-width: 640px) {
-      #catalog .project-toolbar { gap: 6px; padding-block: 6px; }
+      #catalog .project-toolbar { --toolbar-gap: 6px; padding-block: 6px; }
       #catalog .catalog-tabs button { padding-inline: 10px; }
       #catalog-results > .catalog-agent-grid { padding: 6px; }
       #catalog .catalog-agent > a { grid-template-columns: 28px minmax(0, 1fr); gap: 6px; padding-inline: 0 4px; }
@@ -381,11 +391,9 @@ module TnextCatalogViews
       #catalog .catalog-agent-name { padding-inline-end: 0; }
       #catalog .catalog-agent-name strong { line-height: 1.35; }
       #catalog .catalog-agent-name small { white-space: normal; overflow-wrap: anywhere; }
+      #catalog:not([data-selecting]) .catalog-agent > a,
       #catalog .catalog-agent:not(:has(> .catalog-select)) > a { padding-inline-start: 10px; }
       #catalog .project-sort > summary { border-color: var(--border); }
-      #catalog .project-filter { flex-basis: 100%; }
-      #catalog .project-sort { margin-left: auto; }
-      #catalog .project-sort .catalog-toolbar-menu { right: 0; }
       #catalog .catalog-toolbar-menu { width: min(300px, calc(100vw - 24px)); max-height: 70dvh; overflow-y: auto; }
       #catalog .catalog-toolbar-menu label, #catalog .catalog-toolbar-menu button { min-height: 44px; font-weight: 700; }
       #catalog .catalog-toolbar-menu label .icon { width: 18px; height: 18px; visibility: visible; color: var(--muted); }
@@ -393,8 +401,9 @@ module TnextCatalogViews
       #catalog .catalog-toolbar-menu label:has(:checked) small { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
       #catalog .catalog-toolbar-menu label span { line-height: 1.1; }
 
-      #catalog-server { max-width: 120px; font-size: 13px; }
-      #catalog .project-sort > summary { padding-inline: 8px; }
+      #catalog-server { flex-basis: 100%; max-width: none; font-size: 13px; }
+      #catalog #agent-catalog-actions { font-size: 14px; }
+      #catalog #agent-catalog-actions button { padding-inline: 8px; }
     }
     @media (max-width: 380px) {
       #catalog :is(.catalog-tabs, .archive-pages) button { padding-inline: 6px; gap: 4px; font-size: 14px; }
@@ -541,17 +550,18 @@ module TnextCatalogViews
           servers = data.servers;
           chooseOrder();
         }
-        catalog.toggleAttribute("data-catalog-selectable", Boolean(data?.selectable));
+        if (data || directory || archiveTab) {
+          catalog.toggleAttribute("data-catalog-selectable", Boolean(data?.selectable));
+        }
         const choices = sort.querySelectorAll('input[name="agent-sort"]');
         const active = [...choices].find(option => option.checked);
         activeSort = active.value;
         const label = active.nextElementSibling.nextElementSibling.firstChild.textContent;
-        sortTrigger.querySelector(".catalog-order").textContent = label;
         sortTrigger.setAttribute("aria-label", "Sort " + (directory ? "projects" : "agents") + ": " + label);
-        filter.placeholder = directory ? "Search projects" : "Search agents and projects";
-        filter.setAttribute("aria-label", filter.placeholder);
+        filter.placeholder = directory ? "Search projects" : archiveTab ? "Search archived" : "Search agents";
+        filter.setAttribute("aria-label", directory || archiveTab ? filter.placeholder : "Search agents and projects");
         sortTrigger.title = label;
-        sortTrigger.querySelector(".catalog-sort-desktop .icon").replaceWith(active.nextElementSibling.cloneNode(true));
+        sortTrigger.querySelector(".icon").replaceWith(active.nextElementSibling.cloneNode(true));
         pages.hidden = !archiveTab;
         previous.disabled = cursors.length === 1;
         next.disabled = !data?.next_cursor;

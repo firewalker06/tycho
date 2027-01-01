@@ -11,6 +11,7 @@ module TnextAgentLifecycleBrowser
       const status = view.querySelector("[data-lifecycle-status]");
       const catalog = byId("catalog");
       const menu = byId("agent-catalog-actions");
+      const selectionToggle = byId("agent-select-toggle");
       const selectionLabel = byId("agent-selection");
       const result = byId("agent-bulk-result");
       const dialog = byId("agent-archive-confirmation");
@@ -88,7 +89,7 @@ module TnextAgentLifecycleBrowser
       const labels = { edit: "Edit agent", clone: "Clone agent", archive: "Archive agent" };
       const inputs = () => [...catalog.querySelectorAll("[data-agent-select]")];
       const visibleInputs = () => inputs().filter(input => !input.disabled && !input.closest("details:not([open])") && input.getClientRects().length);
-      const bulkTrigger = () => visibleInputs()[0] || catalog.querySelector(".project-sort summary");
+      const bulkTrigger = () => visibleInputs()[0] || selectionToggle;
 
       function syncDisclosure(tree) {
         const toggle = tree.querySelector(":scope > summary");
@@ -105,23 +106,28 @@ module TnextAgentLifecycleBrowser
         for (const input of inputs()) {
           input.checked = selection.has(input.value);
         }
-        menu.hidden = !selecting || !catalog.hasAttribute("data-catalog-selectable");
+        catalog.toggleAttribute("data-selecting", selecting);
+        selectionToggle.setAttribute("aria-pressed", String(selecting));
+        menu.hidden = !selecting;
         menu.querySelector('[data-lifecycle="preview"]').disabled = selection.size === 0;
         selectionLabel.hidden = !selecting;
         selectionLabel.textContent = selection.size + " selected";
       }
 
-      catalog.addEventListener("click", event => {
-        if (!event.target.closest('[data-catalog-tab]:not([data-catalog-tab="agents"])')) return;
+      function setSelecting(active) {
+        selecting = active;
         selection.clear();
-        selecting = false;
         syncSelection();
+      }
+
+      selectionToggle.addEventListener("click", () => setSelecting(!selecting));
+      catalog.addEventListener("click", event => {
+        if (selecting && event.target.closest('[data-catalog-tab]:not([data-catalog-tab="agents"])')) setSelecting(false);
       });
 
       catalog.addEventListener("change", event => {
         const input = event.target;
         if (input.matches("[data-agent-select]")) {
-          selecting = true;
           if (input.checked) selection.add(input.value);
           else selection.delete(input.value);
           syncSelection();
@@ -135,10 +141,8 @@ module TnextAgentLifecycleBrowser
           for (const input of visibleInputs()) selection.add(input.value);
           syncSelection();
         } else if (action === "end" || action === "clear") {
-          if (action === "end") selecting = false;
-          selection.clear();
-          syncSelection();
-          bulkTrigger().focus();
+          setSelecting(action === "clear");
+          (selecting ? bulkTrigger() : selectionToggle).focus();
         } else if (selection.size) {
           bulkTrigger().focus({ preventScroll: true });
           void preview([...selection], "bulk", []);

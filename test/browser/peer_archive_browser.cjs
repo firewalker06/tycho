@@ -61,6 +61,8 @@ async function checkPeerArchive({ page, base, api, peers, local, file, original,
       await phoneAction(page.locator("[data-toggle-bulk-archive]:visible").first());
     } else if (original) {
       await menu.click();
+    } else {
+      await button("Select agents").click();
     }
   }
 
@@ -112,7 +114,7 @@ async function checkPeerArchive({ page, base, api, peers, local, file, original,
     assert.deepEqual(archiveRequests().map(request => request.page), ["1", "2"]);
     assert.ok(archiveRequests().every(request => request.authenticated));
     await button("Agents").click();
-    await selected(scopedKey(north)).waitFor();
+    await button("Select agents").waitFor();
     await button("Archived").click();
     await page.getByText("Page 2 · 2 agents shown · Newest first").waitFor();
     assert.equal(archiveRequests().length, 2);
@@ -271,7 +273,7 @@ async function checkPeerArchive({ page, base, api, peers, local, file, original,
     await delay(3500);
     assert.deepEqual([reads(), peerReads()], before.map(count => count + 2), "Idle replacement page");
     await button("Agents").click();
-    await selected(scopedKey(south)).waitFor();
+    await button("Select agents").waitFor();
   }
   await south.restart();
   await api(peerPath(south) + "/resources/refresh", "POST", { force: true }, [202]);

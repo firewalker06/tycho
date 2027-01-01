@@ -246,8 +246,18 @@ async function sample(browser, vm, original, size, theme, empty) {
       assert.equal(metrics.nodes.name[0].size, 13);
       assert.equal(metrics.nodes.name[0].weight, 700);
       assert.equal(metrics.nodes.name[0].color, theme === "dark" ? "rgb(189, 194, 219)" : "rgb(76, 86, 106)");
-      assert(metrics.nodes.sort[0].box[2] >= 44);
-      assert.equal(metrics.nodes.collection[0].offset[1], width >= 900 ? 154 : 200);
+      const sort = locate("sort");
+      const selection = page.getByRole("button", { name: "Select agents", exact: true });
+      assert.equal(await sort.innerText(), "");
+      assert.equal(await sort.getAttribute("title"), "Relevancy");
+      assert.equal(await sort.getAttribute("aria-label"), "Sort agents: Relevancy");
+      assert.equal(await selection.getAttribute("aria-pressed"), "false");
+      assert.equal(await page.locator("[data-agent-select]:visible").count(), 0);
+      const controls = await page.locator(".project-filter, .project-sort summary, #agent-select-toggle")
+        .evaluateAll(nodes => nodes.map(node => [node.getBoundingClientRect().top, node.offsetWidth, node.offsetHeight]));
+      assert(controls.every(([top, w, h]) => top === controls[0][0] && w >= 44 && h === 44));
+      assert.deepEqual(controls.slice(1).map(([, w]) => w), [44, 44]);
+      assert.equal(metrics.nodes.collection[0].offset[1], width >= 900 ? 154 : 150);
       if (width >= 1440) {
         assert.equal(metrics.nodes.agent[0].box[1], metrics.nodes.agent[1].box[1]);
         assert(Math.abs(metrics.nodes.agent[0].box[2] - (metrics.nodes.collection[0].box[2] - 50) / 3) <= 1);
@@ -439,6 +449,7 @@ async function sample(browser, vm, original, size, theme, empty) {
       await page.locator('[data-catalog-tab="agents"]').click();
       await search.fill("Atlas queue audit");
       await locate("agent").waitFor();
+      await page.getByRole("button", { name: "Select agents", exact: true }).click();
       await page.getByRole("checkbox", { name: "Select Atlas queue audit", exact: true }).check();
       await page.locator('[data-lifecycle="preview"]').click();
       const confirmation = page.getByRole("dialog", { name: "Archive selected agents?" });

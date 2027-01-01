@@ -330,6 +330,7 @@ async function trial(browser, vm, width, height) {
 
       const parentBox = page.getByRole("checkbox", { name: "Select " + edited.name, exact: true });
       const childBox = tree.getByRole("checkbox", { name: "Select " + child.name, exact: true });
+      await button("Select agents").press("Enter");
       await parentBox.press("Space");
       const box = await parentBox.boundingBox();
       const toggle = await caret.boundingBox();
@@ -632,6 +633,7 @@ async function trial(browser, vm, width, height) {
       if (original) await menu.click();
     };
     if (!original) {
+      await button("Select agents").click();
       await menu.first().check();
       await button("Select all visible").click();
       check(width, "bulk-select-visible", await page.locator("[data-agent-select]:checked:visible").count(),
@@ -743,7 +745,7 @@ async function trial(browser, vm, width, height) {
       assert.deepEqual(reads, ["2"]);
       await page.getByText("Page 2 · 2 agents shown").waitFor();
       await button("Agents").click();
-      await page.locator("[data-agent-select]").first().waitFor();
+      await button("Select agents").waitFor();
       await button("Archived").click();
       await page.getByText("Page 2 · 2 agents shown").waitFor();
       assert.deepEqual(reads, ["2"]);
