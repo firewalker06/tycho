@@ -552,6 +552,9 @@ module TnextCatalogViews
         }
         if (data || directory || archiveTab) {
           catalog.toggleAttribute("data-catalog-selectable", Boolean(data?.selectable));
+          if (!data?.selectable && document.activeElement === byId("agent-select-toggle")) {
+            filter.focus({ preventScroll: true });
+          }
         }
         const choices = sort.querySelectorAll('input[name="agent-sort"]');
         const active = [...choices].find(option => option.checked);

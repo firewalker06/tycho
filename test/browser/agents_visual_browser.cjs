@@ -449,13 +449,14 @@ async function sample(browser, vm, original, size, theme, empty) {
       await page.locator('[data-catalog-tab="agents"]').click();
       await search.fill("Atlas queue audit");
       await locate("agent").waitFor();
-      await page.getByRole("button", { name: "Select agents", exact: true }).click();
-      await page.getByRole("checkbox", { name: "Select Atlas queue audit", exact: true }).check();
-      await page.locator('[data-lifecycle="preview"]').click();
+      await page.getByRole("button", { name: "Select agents", exact: true }).press("Space");
+      await page.getByRole("checkbox", { name: "Select Atlas queue audit", exact: true }).press("Space");
+      await page.locator('[data-lifecycle="preview"]').press("Enter");
       const confirmation = page.getByRole("dialog", { name: "Archive selected agents?" });
-      await confirmation.getByRole("button", { name: "Archive agents", exact: true }).click();
+      await confirmation.getByRole("button", { name: "Archive agents", exact: true }).press("Enter");
       await confirmation.waitFor({ state: "hidden" });
       await page.getByText("No matches", { exact: true }).waitFor();
+      assert(await page.locator("#agent-select-toggle").evaluate(node => node === document.activeElement));
 
       await page.getByRole("button", { name: "Archived", exact: true }).filter({ visible: true }).click();
       await page.getByText("Atlas queue audit", { exact: true }).filter({ visible: true }).waitFor();
@@ -463,6 +464,15 @@ async function sample(browser, vm, original, size, theme, empty) {
       await locate("agent").click();
       await page.getByRole("heading", { name: "Atlas queue audit", exact: true }).waitFor();
       assert.equal(await page.getByRole("button", { name: "Send prompt", exact: true }).isVisible(), false);
+
+      await page.goto(vm.base + "/ui#agents");
+      await page.locator('[data-catalog-tab="agents"]').click();
+      await page.getByRole("button", { name: "Select agents", exact: true }).press("Space");
+      await page.getByRole("button", { name: "Select all visible", exact: true }).click();
+      await page.locator('[data-lifecycle="preview"]').press("Enter");
+      await confirmation.getByRole("button", { name: "Archive agents", exact: true }).press("Enter");
+      await page.getByText("No agents", { exact: true }).waitFor();
+      assert(await search.evaluate(node => node === document.activeElement));
     });
     results[tag + "-flow"].pageErrors = browserErrors;
     if (!preview) {

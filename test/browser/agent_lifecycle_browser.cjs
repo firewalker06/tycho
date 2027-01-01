@@ -672,6 +672,10 @@ async function trial(browser, vm, width, height) {
       await confirm().click();
       await page.getByText(/Archived 1.*Lifecycle bulk B/).waitFor();
       check(width, "bulk-partial-keeps-failed-selection", await active(bulkB.key) && await archived(bulkA.key));
+      await page.getByRole("link", { name: bulkA.name, exact: true }).waitFor({ state: "hidden" });
+      const failed = page.locator('[data-agent-select][value="' + bulkB.key + '"]');
+      check(width, "bulk-partial-focuses-failed-selection", await failed.evaluate(input =>
+        input.checked && input === document.activeElement));
       const showArchived = button("Archived").filter({ visible: true });
       if (await showArchived.count()) await showArchived.click();
       await page.getByRole("link", { name: bulkA.name, exact: true }).waitFor();

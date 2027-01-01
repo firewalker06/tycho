@@ -210,9 +210,14 @@ module TnextAgentLifecycleBrowser
           for (const key of reply.failed_keys) selection.add(key);
           selecting = selection.size > 0;
           result.textContent = `Archived ${reply.archived.length}. ${messages}`.trim();
-          if (mode === "single") location.hash = "#agents";
-          else refreshCatalog();
           syncSelection();
+          if (mode === "single") {
+            location.hash = "#agents";
+          } else {
+            const failed = visibleInputs().find(input => input.checked);
+            (failed || selectionToggle).focus({ preventScroll: true });
+            refreshCatalog(true);
+          }
         } catch (error) {
           if (hash !== location.hash) return;
           if (error.status === 409) {
