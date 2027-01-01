@@ -149,6 +149,9 @@ module TnextAgentPanelBrowser
     [data-panel-workspace] :is(#task-upload-error, #task-speech-status, #task-agent-status):empty { display: none; }
     [data-panel-workspace] #task-send-prompt { border-color: var(--accent); background: var(--accent);
       color: var(--canvas); font-weight: 700; flex: 0 0 auto; }
+    :root[data-theme="nord"] [data-panel-workspace] #task-send-prompt:enabled {
+      border-color: var(--border); background: #88c0d0; color: var(--ink);
+    }
     @media (max-width: 899px) {
       #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) > main { padding-top: 14px; }
       #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) .header-row { min-height: 69px; gap: 10px; }
