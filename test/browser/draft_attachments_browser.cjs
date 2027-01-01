@@ -132,7 +132,8 @@ async function sendImage(vm, page) {
     assert.equal(await image.count(), 1);
     assert.equal(await image.getAttribute("data-preview-attachment"), attachments[0].id);
     assert.equal(await box(page).inputValue(), "");
-    assert.equal(await composer(page).getByText("image.png", { exact: true }).count(), 0);
+    assert.deepEqual(await list(page), []);
+    assert.equal(await page.locator("#task-upload-status li").count(), 0);
     assert.equal(await page.locator("#task-upload-status").boundingBox(), null);
     if (process.env.COMPOSER_CAPTURES) {
       await page.screenshot({ path: path.join(process.env.COMPOSER_CAPTURES, page.viewportSize().width + "-image-" + state + ".png") });
