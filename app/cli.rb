@@ -9,6 +9,7 @@ require_relative "backup"
 require_relative "agent_runs"
 require_relative "web_daemon"
 require_relative "dotenv"
+require_relative "lucide_license"
 
 module TnextCLI
   HELP_HEADER = <<~TEXT
@@ -16,6 +17,7 @@ module TnextCLI
       (no arguments)                         Start the web host in the foreground
       -h, --help                             Show this help
       -v, --version                          Show the build version
+      --icon-licenses                        Show the Lucide and Feather icon licenses
       serve [--daemon] [--host HOST] [--port PORT]
                                              Start the web host, optionally in the background
       serve restart [--server KEY] [--json]  Request a host restart
@@ -63,6 +65,7 @@ module TnextCLI
     return serve([]) if args.empty?
     return puts(HELP_HEADER, COMMAND_HELP) if args.length == 1 && HELP_FLAGS.include?(args[0])
     return puts(TnextRuntimeConfig.version) if args == ["--version"] || args == ["-v"]
+    return puts(TnextLucideLicense::TEXT) if args == ["--icon-licenses"]
 
     handler = COMMANDS[args[0]]
     raise UsageError, "Unknown command or option. Use tycho --help." unless handler
