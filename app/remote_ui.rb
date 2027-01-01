@@ -1205,7 +1205,8 @@ class TnextUI
           }
         }
         byId("title").textContent = title;
-        byId("connection-text").textContent = projects ? subtitle : access;
+        const status = projects ? subtitle : access;
+        if (byId("connection-text").textContent !== status) byId("connection-text").textContent = status;
         byId("now-icon").hidden = tab !== "now";
         const scheduleLoop = showSchedules && root === "agent";
         byId("folder-icon").hidden = tab === "now" || showSchedules;

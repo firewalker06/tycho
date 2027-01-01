@@ -152,7 +152,11 @@ module TnextShellNavigation
       #app[data-main-tab] #primary-nav { background: color-mix(in srgb, var(--panel) 96%, transparent); }
       :root[data-appearance="light"] #app[data-main-tab] #primary-nav a[aria-current="page"] { background: #e5e9f0; }
     }
-    @media (max-width: 380px) { #app[data-main-tab] { --header-inset: 8px; } }
+    @media (max-width: 380px) {
+      #app[data-main-tab] { --header-inset: 8px; }
+      #app[data-main-tab][data-view="catalog"] #connection { display: block; }
+      #app[data-main-tab][data-view="catalog"] #folder-icon { display: none; }
+    }
     @media (min-width: 1100px) {
       #app[data-main-tab="schedules"] { max-width: none; }
       #app[data-main-tab] .header-mark { flex-basis: 36px; min-height: 36px; height: 36px; }
