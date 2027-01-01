@@ -407,6 +407,11 @@ class TnextAgentRuns
     snapshot = records
     agent = agent_with_links(record, projects, snapshot, events)
     agent["template_name"] = TnextProjectDefaults.template(project, record["template_key"])&.fetch("name")
+    agent["inquiry_fields_by_id"] = {}
+    all_runs(record).each do |run|
+      inquiry = run["inquiry"]
+      agent["inquiry_fields_by_id"][inquiry["id"]] = inquiry["fields"] if inquiry.is_a?(Hash) && inquiry["id"]
+    end
     @attachments.add_file_sizes(agent["attachments"], record["workspace"])
     [200, [agent, run_blocks(record, projects, events, snapshot), project["name"] || project["key"]]]
   rescue JSON::ParserError, SystemCallError, IOError
