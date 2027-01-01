@@ -215,7 +215,8 @@ class TnextResultViews
     preview = truncated ? text.byteslice(0, BLOCK_PREVIEW_BYTES).scrub : text
     version = truncated ? TnextResultViews.block_version(block) : nil
     content = if answer_id
-                TnextInquiryViews.answer_content(text, metadata(block)["attachments"])
+                fields = @agent.dig("inquiry_fields_by_id", details["inquiry_id"])
+                TnextInquiryViews.answer_content(text, details["attachments"], fields)
               elsif result
                 %(<p>#{escape(summary_excerpt(text, details['status']))}</p>)
               else
