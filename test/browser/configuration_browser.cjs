@@ -343,7 +343,8 @@ async function settingsFlow(page, vm, width, height) {
   await agentContext.fill(savedContext);
   await output.fill("Report the result.");
   await button(page, "Save Tycho prompts").click();
-  await prompts.getByText("Tycho prompts saved.").waitFor();
+  await page.locator("#action-announcement").filter({ hasText: "Tycho prompts saved." }).waitFor();
+  assert.equal(await prompts.locator("[data-configuration-status]").isVisible(), false);
   for (const field of [agentContext, output]) {
     assert(await comparison(field).isVisible());
     assert.equal(await comparison(field).textContent(), promptDefaults[await field.getAttribute("name")]);
@@ -364,7 +365,7 @@ async function settingsFlow(page, vm, width, height) {
   assert.equal(await secondPrompts.locator('[name="agent_context"]').inputValue(), savedContext);
   assert.equal(await resume.inputValue(), resumeDraft);
   await button(promptTab, "Save Tycho prompts").click();
-  await secondPrompts.getByText("Tycho prompts saved.").waitFor();
+  await promptTab.locator("#action-announcement").filter({ hasText: "Tycho prompts saved." }).waitFor();
   await promptTab.reload();
   await secondPrompts.locator("summary").click();
   assert.equal(await secondPrompts.locator('[name="agent_context"]').inputValue(), savedContext);
@@ -379,7 +380,7 @@ async function settingsFlow(page, vm, width, height) {
   const otherDraft = "Keep this draft.";
   await output.fill(otherDraft);
   await reset.click();
-  await prompts.getByText("Reset agent context to default.").waitFor();
+  await page.locator("#action-announcement").filter({ hasText: "Reset agent context to default." }).waitFor();
   assert.equal(await agentContext.inputValue(), promptDefaults.agent_context);
   assert.equal(await reset.isVisible(), false);
   assert.equal(await comparison(agentContext).isVisible(), false);
@@ -419,7 +420,7 @@ async function settingsFlow(page, vm, width, height) {
   await button(page, "Edit response style").click();
   await policy.fill("Saved A");
   await button(page, "Save response style").click();
-  await page.getByText("Response style saved.", { exact: true }).waitFor();
+  await page.locator("#action-announcement").filter({ hasText: "Response style saved." }).waitFor();
   const endpoint = "/settings/response-style";
   for (const method of ["PATCH", "DELETE"]) {
     await vm.api(endpoint, { method, body: { revision: stale, content: "Stale" }, status: 409 });
@@ -443,7 +444,7 @@ async function settingsFlow(page, vm, width, height) {
   await button(otherTab, "Reload saved settings").click();
   assert.equal(await styleDraft.inputValue(), "Draft B");
   await button(otherTab, "Save response style").click();
-  await otherTab.getByText("Response style saved.", { exact: true }).waitFor();
+  await otherTab.locator("#action-announcement").filter({ hasText: "Response style saved." }).waitFor();
   await capture("retry");
   await otherTab.reload();
   await button(otherTab, "Edit response style").click();
@@ -453,7 +454,7 @@ async function settingsFlow(page, vm, width, height) {
   await button(page, "Edit response style").click();
   await policy.fill(globalResume);
   await button(page, "Save response style").click();
-  await page.getByText("Response style saved.", { exact: true }).waitFor();
+  await page.locator("#action-announcement").filter({ hasText: "Response style saved." }).waitFor();
   await button(page, "Remove response style").click();
   await button(page, "Cancel").click();
   assert.equal((await style()).response_style.exists, true);
@@ -466,7 +467,7 @@ async function settingsFlow(page, vm, width, height) {
   await staleProject.selectOption("atlas");
   await defaultProject.selectOption("boreal");
   await button(page, "Save default").click();
-  await page.getByText("Default project saved.", { exact: true }).waitFor();
+  await page.locator("#action-announcement").filter({ hasText: "Default project saved." }).waitFor();
   assert.equal((await quick()).default_project_key, "boreal");
   await recheckSettings(otherTab, vm);
   assert.equal(await staleProject.inputValue(), "atlas");
@@ -501,7 +502,7 @@ async function settingsFlow(page, vm, width, height) {
   await interval.fill("2");
   await time.fill("09:06");
   await defaults.getByRole("button", { name: "Save loop defaults" }).click();
-  await defaults.getByText("Loop defaults saved.", { exact: true }).waitFor();
+  await page.locator("#action-announcement").filter({ hasText: "Loop defaults saved." }).waitFor();
   await recheckSettings(otherTab, vm);
   assert.equal(await otherInterval.inputValue(), "4");
   const staleDefaults = otherTab.waitForResponse(response => response.url().endsWith("/settings/session-loops/defaults"));
@@ -515,14 +516,14 @@ async function settingsFlow(page, vm, width, height) {
   await otherDefaults.getByText(/Saved settings loaded/).waitFor();
   assert.equal(await otherInterval.inputValue(), "4");
   await button(otherDefaults, "Save loop defaults").click();
-  await otherDefaults.getByText("Loop defaults saved.").waitFor();
+  await otherTab.locator("#action-announcement").filter({ hasText: "Loop defaults saved." }).waitFor();
   assert.equal((await loops()).interval_minutes, 4);
   await capture("loop-retry", "[data-loop-defaults]");
   await page.reload();
   await page.getByText("Session loop defaults", { exact: true }).click();
   await interval.fill("2");
   await button(defaults, "Save loop defaults").click();
-  await defaults.getByText("Loop defaults saved.").waitFor();
+  await page.locator("#action-announcement").filter({ hasText: "Loop defaults saved." }).waitFor();
   await vm.api("/settings/session-loops/defaults", { method: "PATCH", body: { interval_minutes: 60, end_time: "09:10", version: (await loops()).defaults_version }, status: 400 });
   await vm.api("/settings/session-loops", { method: "PATCH", body: previousLoops, status: 409 });
   assert.equal((await loops()).interval_minutes, 2);
@@ -682,7 +683,7 @@ async function settingsFlow(page, vm, width, height) {
   await settings();
   await defaultProject.selectOption("");
   await button(page, "Save default").click();
-  await page.getByText("Default project saved.", { exact: true }).waitFor();
+  await page.locator("#action-announcement").filter({ hasText: "Default project saved." }).waitFor();
   assert.equal((await quick()).default_project_key, null);
 
   const before = (await vm.api("/agents")).agents.length;
@@ -740,7 +741,7 @@ async function settingsFlow(page, vm, width, height) {
     await otherRow.locator("summary").click();
     await otherRow.getByRole("textbox", { name: "Prompt", exact: true }).fill(loopMarker);
     await button(otherForm, "Save templates").click();
-    await otherForm.getByText("Prompt templates saved.").waitFor();
+    await other.locator("#action-announcement").filter({ hasText: "Prompt templates saved." }).waitFor();
     assert.equal((await loops()).prompt_templates.find(item => item.key === "run-fixture").prompt, loopMarker);
 
     const staleStart = page.waitForResponse(response => response.url() === vm.base + "/agents/" + agent.key + "/loop-schedule" &&
@@ -755,7 +756,7 @@ async function settingsFlow(page, vm, width, height) {
     await removable.locator("summary").click();
     await button(removable, "Remove prompt template").click();
     await button(otherForm, "Save templates").click();
-    await otherForm.getByText("Prompt templates saved.").waitFor();
+    await other.locator("#action-announcement").filter({ hasText: "Prompt templates saved." }).waitFor();
     assert.deepEqual((await loops()).prompt_templates.map(item => item.key), ["run-fixture"]);
   } finally { await other.close(); }
 

@@ -396,7 +396,8 @@ async function rebuiltControls(page, vm, key, items, width, liveFrames) {
   await actions.press("Enter");
   await copyImage.click();
   const imageStatus = page.locator("[data-attachment-message]");
-  await imageStatus.getByText("Copied image to clipboard.", { exact: true }).waitFor();
+  await page.locator("#action-announcement").filter({ hasText: "Copied image to clipboard." }).waitFor();
+  assert.equal(await imageStatus.boundingBox(), null);
   const imageSize = await page.evaluate(async () => {
     const [item] = await navigator.clipboard.read();
     const bitmap = await createImageBitmap(await item.getType("image/png"));

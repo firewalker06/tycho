@@ -205,11 +205,14 @@ module TnextAgentLifecycleBrowser
             fragment.querySelector("[data-lifecycle-error]").textContent = messages;
             return;
           }
-          if (reply.archived.length) invalidateArchive();
+          if (reply.archived.length) {
+            invalidateArchive();
+            announceAction("Archive complete.");
+          }
           selection.clear();
           for (const key of reply.failed_keys) selection.add(key);
           selecting = selection.size > 0;
-          result.textContent = `Archived ${reply.archived.length}. ${messages}`.trim();
+          result.textContent = messages;
           syncSelection();
           if (mode === "single") {
             location.hash = "#agents";

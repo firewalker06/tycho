@@ -49,6 +49,7 @@ module TnextNotificationBrowser
       width: 100%; min-height: 44px; padding: 0 8px; color: var(--ink); background: var(--panel);
       border: 1px solid var(--border); border-radius: 6px; font: inherit;
     }
+    #notification-debugger [data-notification-debug-status]:empty,
     #notification-debugger [hidden], #notification-view [hidden] { display: none !important; }
     #notification-view dl, #notification-debugger dl { overflow-wrap: anywhere; }
     .notification-debug-diagnostics pre { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -179,8 +180,9 @@ module TnextNotificationBrowser
               ["Target Conversation", selection.target_url], ["Notification route", selection.payload.url],
               ["Delivery", summary]
             ]);
-            status.textContent = !eligibility() ? "Enable notifications in this browser before sending."
-              : delivery ? summary : "Preview ready.";
+            const enabled = eligibility();
+            status.textContent = !enabled ? "Enable notifications in this browser before sending." : delivery ? summary : "";
+            if (!delivery && enabled) announceAction("Preview ready.");
           }
         } catch (error) {
           invalidate();
@@ -211,7 +213,8 @@ module TnextNotificationBrowser
       });
       form.querySelector("[data-clear-notification-trace]").addEventListener("click", async () => {
         await trace.clear();
-        status.textContent = "Click diagnostics cleared.";
+        diagnostic.querySelector("pre").textContent = JSON.stringify(await diagnostics(), null, 2);
+        announceAction("Click diagnostics cleared.");
       });
       return update;
     }

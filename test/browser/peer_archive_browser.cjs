@@ -198,7 +198,7 @@ async function checkPeerArchive({ page, base, api, peers, local, file, original,
   await page.getByLabel(/Archive all descendants/).uncheck();
   const choicesResponse = await clickConfirm();
   if (!original) {
-    await page.getByText(/Archived 2.*Kept active on South/).waitFor();
+    await page.getByText(/Kept active on South/).waitFor();
     const result = await choicesResponse.json();
     assert.deepEqual(result.archived.map(item => [item.server_key, item.agent_key]).sort(),
       [["local", local.key], [north.owner, local.key]].sort());
@@ -232,7 +232,7 @@ async function checkPeerArchive({ page, base, api, peers, local, file, original,
   await south.stop();
   const partialResponse = await clickConfirm();
   if (!original) {
-    await page.getByText(/Archived 2.*South/).waitFor();
+    await page.locator("#agent-bulk-result").filter({ hasText: "South" }).waitFor();
     assert.equal(await selected(scopedKey(south)).isChecked(), true);
     const result = await partialResponse.json();
     assert.deepEqual(result.archived.map(item => [item.server_key, item.agent_key]).sort(),

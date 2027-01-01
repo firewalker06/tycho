@@ -1753,10 +1753,13 @@ module TnextTaskViews
             headerFeedback.textContent = "Copy unavailable in this browser";
             return;
           }
-          let text;
-          try { await navigator.clipboard.writeText(key); text = "Session ID copied"; }
-          catch { text = "Copy failed"; }
-          if (agentRoute(current)?.key === key) headerFeedback.textContent = text;
+          headerFeedback.textContent = "";
+          try {
+            await navigator.clipboard.writeText(key);
+            if (agentRoute(current)?.key === key) confirmCopy(headerCopy, "Session ID copied");
+          } catch {
+            if (agentRoute(current)?.key === key) headerFeedback.textContent = "Copy failed";
+          }
         });
 
         let contextPending = false;

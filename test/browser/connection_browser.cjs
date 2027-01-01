@@ -114,7 +114,7 @@ async function checkSettings(page, base, mode, expectedRoot) {
     assert.equal(await disclosure.getByRole("button", { name: "Copy Agent runs", exact: true }).textContent(), "2");
     assert.equal(await disclosure.getByRole("button", { name: "Copy Agent logs", exact: true }).textContent(), "1");
     await root.click();
-    await page.getByText("Copied to clipboard", { exact: true }).waitFor();
+    await page.locator("#action-announcement").filter({ hasText: "Copied to clipboard" }).waitFor();
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), expectedRoot);
     const preferences = page.getByText("Refresh and preferences", { exact: true });
     await preferences.click();
@@ -140,7 +140,7 @@ async function checkSettings(page, base, mode, expectedRoot) {
     await page.evaluate(() => delete navigator.clipboard);
   }
   await copy.click();
-  if (!original) await page.getByText("Copied to clipboard", { exact: true }).waitFor();
+  if (!original) await page.locator("#action-announcement").filter({ hasText: "Copied to clipboard" }).waitFor();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   assert.equal(copied, base + "/");
 
@@ -366,7 +366,7 @@ async function secondBrowser(browser, direct, advertised, token, width, height, 
     await details.click();
     await details.locator("..").getByText(secure ? "HTTPS proxy" : "Local", { exact: true }).waitFor();
     await copy.click();
-    await page.getByText("Copied to clipboard", { exact: true }).waitFor();
+    await page.locator("#action-announcement").filter({ hasText: "Copied to clipboard" }).waitFor();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     assert.equal(copied, advertised + "/");
 

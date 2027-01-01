@@ -14,7 +14,7 @@ module TnextFocusBrowser
       --focus-soft: #d8dee9; --focus-info: var(--theme-info, #4c566a); --focus-danger: var(--theme-danger, #8c3045);
     }
     [data-focus-board] { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-    #task-focus [data-focus-status]:not(.sr-only) { padding: 8px 16px; color: var(--focus-danger); }
+    #task-focus [data-focus-status] { padding: 8px 16px; color: var(--focus-danger); }
     #task-focus [data-focus-status]:empty { display: none; }
     .focus-empty { position: relative; overflow: auto; flex: 1; display: flex; flex-direction: column; justify-content: center;
       align-items: center; text-align: center; gap: 16px; padding: 24px; color: var(--muted); }
@@ -171,7 +171,6 @@ module TnextFocusBrowser
             if (!states.has(key)) states.set(key, { key, groups: new Map() });
             state = states.get(key);
           }
-          status.classList.remove("sr-only");
           status.textContent = "";
           boardPanel = state?.panel;
           board.innerHTML = boardPanel?.html || "";
@@ -226,7 +225,6 @@ module TnextFocusBrowser
         async function load(target, force = false, info = "") {
           if (target.loading) return target.loading;
           if (force && state === target) {
-            status.classList.remove("sr-only");
             status.textContent = "Refreshing Focus…";
             panel.setAttribute("aria-busy", "true");
           }
@@ -357,13 +355,12 @@ module TnextFocusBrowser
             if (kind === "check" || kind === "group-toggle") target.nextControl = location;
             if (state === target) {
               paint(target);
-              status.classList.add("sr-only");
-              status.textContent = "Focus saved.";
+              status.textContent = "";
+              announceAction("Focus saved.");
             }
             return location || true;
           } catch (error) {
             if (state === target) {
-              status.classList.remove("sr-only");
               if (error.status === 409) {
                 await load(target, false, "Focus changed in another session. Try the action again on the latest Focus.");
               } else {

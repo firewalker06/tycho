@@ -99,7 +99,8 @@ async function checkPeerRecovery({ page, context, fixture, base, api, peers, loc
     await shown(other, "South conversation").waitFor();
     await north.restart();
     await page.bringToFront();
-    await shown(page, original ? "North updated and restarted" : "North updated and reconnected.").waitFor();
+    if (original) await shown(page, "North updated and restarted").waitFor();
+    else await page.locator("#action-announcement").filter({ hasText: "North updated and reconnected." }).waitFor();
     assert.equal(new URL(page.url()).hash, "#settings");
     await page.goto(saved);
     if (original) {

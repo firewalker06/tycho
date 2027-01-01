@@ -208,13 +208,14 @@ async function trial(browser, scenario, width = 320) {
       await capturePage("unresolved");
       vm.control.hidePostedInline = false;
       await reload();
-      await posted.filter({ hasText: "GitHub confirmed the previous comment." }).waitFor();
       await field.waitFor({ state: "hidden" });
+      assert.equal(await posted.boundingBox(), null);
       await queue.locator("[data-review-thread]").waitFor();
-      await posted.evaluate(node => node.scrollIntoView({ block: "center" }));
+      await queue.locator("[data-review-thread]").first().evaluate(node => node.scrollIntoView({ block: "center" }));
       await capturePage("restored");
       await reload();
-      await posted.filter({ hasText: "GitHub confirmed the previous comment." }).waitFor();
+      await queue.locator("[data-review-thread]").waitFor();
+      assert.equal(await posted.boundingBox(), null);
       assert.equal(await field.isVisible(), false);
       assert.equal(providerPosts(), 1);
       assert.equal(attemptLog.filter(item => item.pathname === commentPath).length, 1);
@@ -354,7 +355,7 @@ async function trial(browser, scenario, width = 320) {
         if (status === 200) {
           assert.equal((await response.json()).comment.id, 1001);
           await field.waitFor({ state: "hidden" });
-          await posted.filter({ hasText: "GitHub confirmed the previous comment." }).waitFor();
+          assert.equal(await posted.boundingBox(), null);
         } else {
           await error.filter({ hasText: message }).waitFor();
           assert.equal(await field.inputValue(), text);

@@ -241,7 +241,8 @@ module TnextServerBrowser
         } else {
           await post(path + "/update");
           await waitForPeer(path, key, instance);
-          say(view, name + " updated and reconnected.");
+          say(view, "");
+          announceAction(name + " updated and reconnected.");
         }
       }
 
@@ -284,14 +285,15 @@ module TnextServerBrowser
           return;
         }
         saving = true;
+        say(view, "");
         try {
           if (action === "copy") {
             await navigator.clipboard.writeText(button.dataset.serverUrl);
-            say(view, "URL copied.");
+            confirmCopy(button, "URL copied.");
           } else if (action === "refresh-all" || action === "refresh") {
             if (action === "refresh-all") await post("/servers/resources/refresh", { tokens: browserPeerTokens() });
             else await post(path + "/resources/refresh");
-            say(view, "Refresh requested.");
+            announceAction("Refresh requested.");
           } else if (action === "remove" || action === "forget") {
             const label = action === "remove" ? "Remove server" : "Forget cached data";
             const message = action === "remove"
@@ -300,12 +302,12 @@ module TnextServerBrowser
             if (!await confirmAction(view, label + "?", message, label)) return;
             await request(path + (action === "forget" ? "/resources" : ""), { method: "DELETE" });
             if (action === "remove") removeBrowserPeerToken(key);
-            say(view, action === "remove" ? "Server removed." : "Cached data cleared.");
+            announceAction(action === "remove" ? "Server removed." : "Cached data cleared.");
           } else if (action === "promote") {
             await post(path + "/credentials", { token: browserPeerToken(key) });
             removeBrowserPeerToken(key);
             closeForms(view);
-            say(view, "Token saved on the host.");
+            announceAction("Token saved on the host.");
           } else if (action === "update") await updateServer(view, row, key, path, name);
           await loadList(view, action !== "copy");
         } catch (error) { say(view, (action === "update" ? "Update failed. " : "") + error.message); }
@@ -334,7 +336,8 @@ module TnextServerBrowser
           }
           closeForms(view);
           await loadList(view, true);
-          say(view, action === "add" ? "Server added." : action === "token" ? "Token saved on the host." : "Identity saved.");
+          say(view, "");
+          announceAction(action === "add" ? "Server added." : action === "token" ? "Token saved on the host." : "Identity saved.");
         } catch (error) { say(view, error.message); }
         finally { saving = submit.disabled = false; }
       });

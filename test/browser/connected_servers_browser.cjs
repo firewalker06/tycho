@@ -214,7 +214,8 @@ async function check(browser, mode, executable, width, height) {
     await status(row, "Lab Peer");
     assert.equal((await metadata())[1].icon, "computer");
     await row.getByRole("button", { name: "Copy Lab Peer URL", exact: true }).click();
-    await failure("URL copied.");
+    await page.locator("#action-announcement").filter({ hasText: "URL copied." }).waitFor();
+    assert.equal(await message.boundingBox(), null);
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), peer.base);
     await refreshAll();
     const refreshedPeer = responseFor(route + "/resources/refresh", "POST");
@@ -332,7 +333,8 @@ async function check(browser, mode, executable, width, height) {
     await startUpdate(row, "Lab Peer");
     await label("Update Tycho", confirm).click();
     await failure("Updating Lab Peer");
-    await failure("updated and reconnected");
+    await page.locator("#action-announcement").filter({ hasText: "Lab Peer updated and reconnected." }).waitFor();
+    assert.equal(await message.boundingBox(), null);
     assert.notEqual((await metadata())[1].instance, originalPeer);
     assert.equal((await metadata())[0].instance, originalHost);
     assert.equal(count(peer), 2);
