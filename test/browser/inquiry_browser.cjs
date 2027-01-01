@@ -714,6 +714,14 @@ async function runTrial(browser, root, source, width, height) {
     // On phone, keep the last conversation snapshot until the operator retries.
     // Desktop exercises automatic recovery from the canonical answer instead.
     const retryAfterLoss = !original && width === 390;
+    async function holdRefresh(key) {
+      const refresh = Promise.withResolvers();
+      await page.route(origin + "/ui/fragments/agents/" + encodeURIComponent(key) + "*", async route => {
+        await refresh.promise;
+        await route.continue();
+      });
+      return refresh.resolve;
+    }
     async function assertAcceptedBeforeRefresh(key) {
       // A fresh conversation could otherwise clear a stale answer from storage.
       await page.waitForFunction(() => {
@@ -745,6 +753,7 @@ async function runTrial(browser, root, source, width, height) {
       await holdResponse;
       await route.abort("connectionreset");
     });
+    let releaseRefresh;
     try {
       await expand.click();
       if (width === 390) await page.getByRole("dialog", { name: "Full-screen inquiry" }).waitFor();
@@ -774,12 +783,25 @@ async function runTrial(browser, root, source, width, height) {
       await waitFor(() => launches().length === 2, "Answer never reached the adapter");
       const savedResult = page.getByText("Inquiry resume received.", { exact: true }).filter({ visible: true }).first();
       assert(!await savedResult.isVisible());
+      const checkAnswer = async () => {
+        const card = page.locator("[data-answer-id]");
+        await card.waitFor();
+        assert.equal(await card.count(), 1);
+        assert.deepEqual(await card.locator("dt").allTextContents(),
+          ["Project title", "Extra notes", "Ratio", "Item count", "Allowed", "City", "Regions", "Feedback"]);
+        assert.deepEqual(await card.locator("dd").allInnerTexts(),
+          ["Atlas", submitted.notes, "1.25", "1", "No", "Tokyo", "Jakarta, Indonesia\nTokyo", submitted.user_feedback]);
+        assert.deepEqual(await card.locator("dd li").allTextContents(), submitted.regions);
+        assert.equal(await card.locator("[data-copy-text]").getAttribute("data-copy-text"), JSON.stringify(submitted, null, 2));
+      };
       release();
       if (retryAfterLoss) {
         await retry.waitFor();
         await page.reload();
         await retry.waitFor();
         assert.equal(requests.length, 1, "Reload must not resubmit an uncertain answer");
+        await page.unroute(fragment + "*");
+        releaseRefresh = await holdRefresh(response.agent.key);
         const [reply] = await Promise.all([page.waitForResponse(origin + answerPath), retry.click()]);
         assert.equal(reply.status(), 200);
         const { answer_receipt: receipt } = await reply.json();
@@ -787,7 +809,11 @@ async function runTrial(browser, root, source, width, height) {
         assert.equal(receipt.replayed, true);
         assert.equal(receipt.run_id, resumedRunId);
         await assertAcceptedBeforeRefresh(response.agent.key);
-        await page.unroute(fragment + "*");
+        releaseRefresh();
+      }
+      if (!original) {
+        await checkAnswer();
+        await capture("submitted");
       }
       if (original) {
         releaseWorker();
@@ -805,6 +831,22 @@ async function runTrial(browser, root, source, width, height) {
       }
       await page.reload();
       await savedResult.waitFor();
+      if (!original) {
+        await checkAnswer();
+        const card = page.locator("[data-answer-id]");
+        await card.evaluate(node => node.scrollIntoView({ block: "start" }));
+        await capture("answer");
+        if (width === 1440) {
+          await page.setViewportSize({ width: 900, height });
+          await page.waitForFunction(() => document.querySelector("[data-agent-workspace]")?.dataset.panelSlots === "2");
+        }
+        const positions = await card.locator("dt").evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().left));
+        assert.equal(new Set(positions).size, 1, "Fields must stack in a narrow Conversation panel");
+        if (width === 1440) {
+          await page.setViewportSize({ width, height });
+          await page.waitForFunction(() => document.querySelector("[data-agent-workspace]")?.dataset.panelSlots === "3");
+        }
+      }
       await retry.waitFor({ state: "hidden" });
       assert.equal(requests.length, retryAfterLoss ? 2 : 1, "Only explicit Retry may repeat a POST");
       const after = await detail();
@@ -891,7 +933,11 @@ async function runTrial(browser, root, source, width, height) {
         acceptedCount: JSON.parse(payload.answer).count, answerStatus: status, startResult: body.answer_receipt.start_result,
         replyLost: true, replayStatus, stableReceiptRunId: true,
         browserReplay: requests.length > 1 }));
-    } finally { release(); releaseWorker(); }
+    } finally {
+      releaseRefresh?.();
+      release();
+      releaseWorker();
+    }
 
     assert.deepEqual(pageErrors, []);
     console.log(JSON.stringify({ width, height, waiting: true, answerNext: true, expanded: true,
@@ -909,24 +955,19 @@ async function runTrial(browser, root, source, width, height) {
         template_key: "custom", agent: harness, start: true, client_request_id: randomUUID(),
       });
       assert(createdStatus >= 200 && createdStatus < 300);
-      const refresh = Promise.withResolvers();
+      let releaseRefresh;
       try {
         await page.goto(origin + "/ui#agent/" + encodeURIComponent(created.agent.key));
         await title.waitFor();
         await expand.click();
         await fillAnswer();
-        if (!original) {
-          await page.route(origin + "/ui/fragments/agents/" + encodeURIComponent(created.agent.key) + "*", async route => {
-            await refresh.promise;
-            await route.continue();
-          });
-        }
+        if (!original) releaseRefresh = await holdRefresh(created.agent.key);
         const delivered = page.waitForResponse(reply => reply.request().method() === "POST" && reply.url().endsWith("/answer"));
         await submit.click();
         assert.equal((await delivered).status(), 200);
         if (!original) {
           await assertAcceptedBeforeRefresh(created.agent.key);
-          refresh.resolve();
+          releaseRefresh();
           await page.locator('[data-agent-result][data-running="true"]').waitFor();
         }
         await waitFor(() => launches().length === 4, "The delayed result fixture did not resume");
@@ -944,7 +985,7 @@ async function runTrial(browser, root, source, width, height) {
         console.log(JSON.stringify({ width, delayedResultBeforeReload: true, original,
           loadNewMessages: original, runCount: active.agent.run_count }));
       } finally {
-        refresh.resolve();
+        releaseRefresh?.();
         fs.writeFileSync(releasePath, "");
       }
     }

@@ -59,6 +59,10 @@ module TnextInquiryBrowser
     [data-inquiry-file-error] { color: var(--error, #d64d62); }
     .inquiry-recovery p { margin: 0 0 6px; }
     .inquiry-recovery pre, .inquiry-answer-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0; }
+    .task-settings-grid.inquiry-answer-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr)); }
+    .inquiry-answer-grid .task-setting { padding: 8px 9px; min-width: 0; align-content: start; }
+    .inquiry-answer-grid dd { white-space: pre-wrap; }
+    .inquiry-answer-grid dd ul { margin: 0; padding-inline-start: 18px; }
     #inquiry-dialog { color: var(--ink); background: var(--panel); border: 0;
       padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
                max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }

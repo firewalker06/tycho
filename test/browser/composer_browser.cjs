@@ -135,9 +135,18 @@ async function checkSendRowStaysVisible(vm, page) {
   const send = page.getByRole("button", { name: "Send prompt", exact: true });
   const names = ["one.txt", "two.txt", "three.txt", "four.txt", "five.txt"];
 
+  await page.evaluate(() => localStorage.setItem("hq.remote.appearance", "light"));
   await page.goto(vm.base + "/ui#agent/" + key);
   await box.waitFor();
   await box.fill("Read these composer files.");
+  await page.reload();
+  await page.locator('html[data-theme="nord"] #task-send-prompt:enabled').waitFor();
+  assert.equal(await box.inputValue(), "Read these composer files.");
+  const colors = await send.evaluate(button => {
+    const { backgroundColor, color } = getComputedStyle(button);
+    return { backgroundColor, color };
+  });
+  assert.deepEqual(colors, { backgroundColor: "rgb(136, 192, 208)", color: "rgb(46, 52, 64)" });
 
   async function assertSendFullyVisible(label) {
     assert(await send.evaluate((button, dockText) => {
