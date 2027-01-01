@@ -388,6 +388,17 @@ module TnextCatalogViews
       byId("project-new-agent").href = "#project/" + encodeURIComponent(key) + "/agent/new";
     }
 
+    function rankedCatalogRows(rows, query) {
+      const matches = [];
+      for (const row of rows) {
+        const fields = JSON.parse(row.dataset.searchFields);
+        const rank = query ? fields.findIndex(value => value?.toLowerCase().includes(query)) : 0;
+        if (rank >= 0) matches.push({ row, rank });
+      }
+      matches.sort((a, b) => a.rank - b.rank || a.row.dataset.searchOrder - b.row.dataset.searchOrder);
+      return matches.map(match => match.row);
+    }
+
     function mountAgentCatalog({ request, receive, state }) {
       const byId = id => document.getElementById(id);
       const details = document.querySelector(".catalog-project-templates");
@@ -457,11 +468,9 @@ module TnextCatalogViews
       function localResults() {
         const query = filter.value.trim().toLowerCase();
         if (!query && baseline) return baseline;
-        const fields = row => JSON.parse(row.dataset.searchFields);
-        const rank = row => query ? fields(row).findIndex(value => value?.toLowerCase().includes(query)) : 0;
-        const matches = [...cachedRows.values()].filter(row => rank(row) >= 0 &&
+        const eligible = [...cachedRows.values()].filter(row =>
           row.matches(directory ? ".catalog-project" : ".catalog-agent"));
-        matches.sort((a, b) => rank(a) - rank(b) || a.dataset.searchOrder - b.dataset.searchOrder);
+        const matches = rankedCatalogRows(eligible, query);
         if (archived()) matches.splice(archiveLimit);
         const output = document.createElement("div");
         if (matches.length) {

@@ -156,83 +156,44 @@ module TnextAgentSwitcherBrowser
       let navigated = false;
       let origin;
       let flight;
-      let timer;
-      let baseline;
-      const loaded = new Map();
-      let settledPath = "";
+      const snapshots = new Map();
       let rendered = "";
       let badgeVersion = 0;
 
-      function restoreTree() {
-        if (!baseline || owner || !baseline.delegated_count) {
-          if (baseline) paint(baseline);
-          return;
-        }
-        const tree = document.createElement("template");
-        tree.innerHTML = baseline.tree || baseline.html;
+      function render() {
+        const snapshot = snapshots.get(owner);
+        if (!snapshot) return;
+        const { reply, tree, roots } = snapshot;
+        const query = input.value.trim().toLowerCase();
+        const matches = query ? rankedCatalogRows(roots.keys(), query) : [];
+        const groups = new Set(matches.map(row => roots.get(row)));
+        const output = tree.cloneNode(false);
         let hiddenBelow = Infinity;
         let allExpanded = true;
-        for (const row of tree.content.querySelectorAll("[data-depth]")) {
+        for (const [row, root] of roots) {
+          if (query && !groups.has(root)) continue;
           const depth = Number(row.dataset.depth);
-          if (depth > hiddenBelow) {
-            row.remove();
-            continue;
-          }
+          if (depth > hiddenBelow) continue;
           hiddenBelow = Infinity;
-          const branch = row.querySelector("[data-switcher-branch]");
-          if (!branch) continue;
-          const open = overrides.get(branch.dataset.switcherBranch) ?? expanded;
-          branch.setAttribute("aria-expanded", String(open));
-          branch.ariaLabel = branch.ariaLabel.replace(/^\w+/, open ? "Collapse" : "Expand");
-          if (!open) {
-            hiddenBelow = depth;
-            allExpanded = false;
-          }
-        }
-        paint({ ...baseline, html: tree.innerHTML, expanded: allExpanded });
-      }
-
-      function localSearch() {
-        clearTimeout(timer);
-        flight?.controller.abort();
-        flight = null;
-        settledPath = "";
-        retry.hidden = true;
-        const query = input.value.trim().toLowerCase();
-        if (!query && baseline) {
-          restoreTree();
-        } else {
-          const matches = new Set();
-          let group;
-          let first;
-          let bestRank = Infinity;
-          for (const row of loaded.values()) {
-            if (!Number(row.style.getPropertyValue("--switcher-depth"))) group = row;
-            const fields = JSON.parse(row.dataset.searchFields);
-            const rank = fields.findIndex(field => field?.toLowerCase().includes(query));
-            if (rank < 0) continue;
-            matches.add(group);
-            if (rank < bestRank || (rank === bestRank && Number(row.dataset.searchOrder) < Number(first.dataset.searchOrder))) {
-              first = row;
-              bestRank = rank;
+          const copy = row.cloneNode(true);
+          const branch = copy.querySelector("[data-switcher-branch]");
+          if (branch) {
+            const open = Boolean(query) || (overrides.get(branch.dataset.switcherBranch) ?? expanded);
+            branch.disabled = Boolean(query);
+            branch.setAttribute("aria-expanded", String(open));
+            branch.ariaLabel = branch.ariaLabel.replace(/^\w+/, open ? "Collapse" : "Expand");
+            if (!open) {
+              hiddenBelow = depth;
+              allExpanded = false;
             }
           }
-          const output = document.createElement("div");
-          let visible = false;
-          for (const row of loaded.values()) {
-            if (!Number(row.style.getPropertyValue("--switcher-depth"))) visible = matches.has(row);
-            if (visible) {
-              const copy = row.cloneNode(true);
-              const branch = copy.querySelector("[data-switcher-branch]");
-              if (branch) branch.disabled = true;
-              output.append(copy);
-            }
-          }
-          list.innerHTML = rendered = output.innerHTML;
-          select(first?.querySelector("a").dataset.switcherAgent || "");
+          output.append(copy);
         }
-        status.textContent = "Searching…";
-        timer = setTimeout(load, 120);
+        const html = query && !matches.length
+          ? '<p class="switcher-empty" role="status">No matching agents</p>'
+          : output.outerHTML;
+        paint({ ...reply, html, expanded: allExpanded && reply.delegated_count > 0,
+          first_key: matches[0]?.querySelector("a").dataset.switcherAgent });
       }
 
       function showBadge(count) {
@@ -249,8 +210,13 @@ module TnextAgentSwitcherBrowser
         showBadge(projects?.reduce((sum, project) => sum + (Number(project.unread_agent_count) || 0), 0) || 0);
         if (trigger.disabled) {
           hint.hidden = true;
-          close(false);
+          invalidate();
         }
+      }
+
+      function invalidate() {
+        snapshots.clear();
+        close(false);
       }
 
       async function refreshBadge() {
@@ -278,16 +244,7 @@ module TnextAgentSwitcherBrowser
         }
       }
 
-      function path() {
-        const open = [], shut = [];
-        for (const [key, value] of overrides) (value ? open : shut).push(key);
-        return endpoint + "&" + new URLSearchParams({ q: input.value, linked: owner,
-          expanded: String(Number(expanded)), open: open.join(","), shut: shut.join(",") });
-      }
-
       function paint(reply) {
-        ++badgeVersion;
-        showBadge(reply.unread_count);
         byId("switcher-title").textContent = reply.owner ? `${reply.title} / ${reply.owner}` : reply.title;
         expand.hidden = Boolean(reply.owner);
         back.hidden = !reply.owner;
@@ -309,47 +266,44 @@ module TnextAgentSwitcherBrowser
       }
 
       function load() {
-        clearTimeout(timer);
-        timer = null;
-        const url = path();
-        if (flight?.url === url) return flight.done;
-        flight?.controller.abort();
+        if (flight) return;
+        const url = owner ? endpoint + "&" + new URLSearchParams({ linked: owner }) : endpoint + "&expanded=1";
         const controller = new AbortController();
-        const pending = { url, controller };
+        const pending = { controller };
         flight = pending;
         retry.hidden = true;
-        pending.done = request(url, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]) })
+        request(url, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]) })
           .then(reply => {
-            if (flight !== pending || panel.hidden || url !== path()) return;
-            if (!input.value.trim()) baseline = reply;
-            paint(reply);
-            const previous = new Map(loaded);
-            loaded.clear();
+            if (flight !== pending || panel.hidden) return;
+            if (Boolean(reply.owner) !== Boolean(owner)) throw new Error("Agent scope changed");
             const source = document.createElement("template");
-            source.innerHTML = reply.tree || reply.html;
-            for (const row of source.content.querySelectorAll("[data-search-fields]")) {
-              loaded.set(row.querySelector("a").dataset.switcherAgent, row.cloneNode(true));
+            source.innerHTML = reply.html;
+            const tree = source.content.firstElementChild;
+            if (!tree || !tree.matches(".switcher-rows, .switcher-empty")) throw new Error("Invalid agent list");
+            const roots = new Map();
+            let root;
+            for (const row of tree.children) {
+              if (row.dataset.depth === "0") root = row;
+              if (!root || !row.hasAttribute("data-search-fields")) throw new Error("Invalid agent row");
+              roots.set(row, root);
             }
-            for (const [key, row] of previous) {
-              if (!loaded.has(key) && input.value.trim()) loaded.set(key, row);
-            }
-            settledPath = url;
+            snapshots.set(owner, { reply, tree, roots });
+            ++badgeVersion;
+            showBadge(reply.unread_count);
+            render();
             status.textContent = "";
           })
           .catch(() => {
-            if (flight !== pending || panel.hidden || url !== path()) return;
-            status.textContent = input.value.trim() ? "Incomplete results. Could not load agents." : "Could not load agents.";
+            if (flight !== pending || panel.hidden) return;
+            status.textContent = "Could not load agents.";
             retry.hidden = false;
           })
           .finally(() => { if (flight === pending) flight = null; });
-        return pending.done;
       }
 
-      function reset(nextOwner = owner) {
-        if (owner !== nextOwner) {
-          baseline = null;
-          loaded.clear();
-        }
+      function reset(nextOwner) {
+        flight?.controller.abort();
+        flight = null;
         owner = nextOwner;
         input.value = "";
         clear.hidden = true;
@@ -357,11 +311,12 @@ module TnextAgentSwitcherBrowser
         input.placeholder = input.getAttribute("aria-label");
         selected = "";
         navigated = false;
-        settledPath = "";
         list.innerHTML = rendered = "";
         live.textContent = "";
-        restoreTree();
-        status.textContent = "Loading agents…";
+        expand.hidden = back.hidden = true;
+        byId("switcher-title").textContent = owner ? "Linked agents" : "Agents";
+        render();
+        status.textContent = snapshots.has(owner) ? "" : "Loading agents…";
         input.focus({ preventScroll: true });
         void load();
       }
@@ -381,9 +336,7 @@ module TnextAgentSwitcherBrowser
         if (panel.hidden) return;
         panel.hidden = true;
         status.textContent = "";
-        clearTimeout(timer);
-        baseline = null;
-        loaded.clear();
+        list.innerHTML = rendered = "";
         trigger.setAttribute("aria-expanded", "false");
         flight?.controller.abort();
         flight = null;
@@ -395,14 +348,13 @@ module TnextAgentSwitcherBrowser
         origin = null;
       }
 
-      function enter() {
-        const url = path();
-        const choose = () => {
-          if (!panel.hidden && url === settledPath && url === path())
-            rows().find(row => row.dataset.switcherAgent === selected)?.click();
-        };
-        if (url === settledPath) choose();
-        else void load().then(choose);
+      function clearSearch() {
+        input.value = "";
+        clear.hidden = true;
+        selected = "";
+        navigated = false;
+        render();
+        input.focus({ preventScroll: true });
       }
 
       trigger.addEventListener("click", () => {
@@ -410,28 +362,30 @@ module TnextAgentSwitcherBrowser
         else { close(); location.hash = "#now"; }
       });
       back.addEventListener("click", () => reset(""));
-      clear.addEventListener("click", () => reset());
+      clear.addEventListener("click", clearSearch);
       retry.addEventListener("click", () => { input.focus({ preventScroll: true }); void load(); });
       input.addEventListener("input", () => {
         selected = "";
         navigated = false;
         clear.hidden = !input.value;
-        localSearch();
+        render();
       });
-      byId("switcher-search").addEventListener("submit", event => { event.preventDefault(); enter(); });
+      byId("switcher-search").addEventListener("submit", event => {
+        event.preventDefault();
+        rows().find(row => row.dataset.switcherAgent === selected)?.click();
+      });
       expand.addEventListener("click", () => {
         expanded = expand.getAttribute("aria-expanded") !== "true";
         overrides.clear();
-        void load();
+        render();
       });
       list.addEventListener("click", event => {
         const branch = event.target.closest("[data-switcher-branch]");
         const link = event.target.closest("[data-switcher-link]");
         const row = event.target.closest("[data-switcher-agent]");
-        if ((branch || link || row) && settledPath !== path()) { event.preventDefault(); return; }
         if (branch) {
           overrides.set(branch.dataset.switcherBranch, branch.getAttribute("aria-expanded") !== "true");
-          void load();
+          render();
         } else if (link) reset(link.dataset.switcherLink);
         else if (row) close(row.hash === location.hash);
       });
@@ -447,7 +401,7 @@ module TnextAgentSwitcherBrowser
           open();
         } else if (!panel.hidden && event.key === "Escape") {
           event.preventDefault();
-          if (input.value) reset();
+          if (input.value) clearSearch();
           else close();
         } else if (!panel.hidden && event.altKey && event.key === "ArrowRight") {
           const row = event.target.closest("[data-switcher-agent]");
@@ -457,15 +411,15 @@ module TnextAgentSwitcherBrowser
         } else if (!panel.hidden && event.target === input && ["ArrowDown", "ArrowUp"].includes(event.key)) {
           event.preventDefault();
           const visible = rows();
-          if (!visible.length || settledPath !== path()) return;
+          if (!visible.length) return;
           const index = visible.findIndex(row => row.dataset.switcherAgent === selected);
           const next = index + visible.length + (event.key === "ArrowDown" ? 1 : -1);
           select(visible[next % visible.length].dataset.switcherAgent, true);
         }
       });
       addEventListener("hashchange", () => close(false));
-      setInterval(() => { if (!panel.hidden && !document.hidden && !timer) void load(); }, 2000);
-      return { update, refreshBadge };
+      setInterval(() => { if (!panel.hidden && !document.hidden) void load(); }, 2000);
+      return { update, refreshBadge, invalidate };
     }
   JS
 end
