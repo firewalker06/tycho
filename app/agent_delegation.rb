@@ -229,7 +229,7 @@ module TnextAgentDelegation
     !TnextAgentRunPlatform.lock(path, File::LOCK_EX | File::LOCK_NB) { true }
   end
 
-  def agent_with_links(record, projects, snapshot = records, events = {})
+  def agent_with_links(record, projects, snapshot = records, events = {}, catalog: false)
     agent = public_agent(record, events)
     style = TnextResponseStyle.saved_override(record)
     template = TnextProjectDefaults.template(project_for(projects, record["project_key"]), record["template_key"])
@@ -237,8 +237,11 @@ module TnextAgentDelegation
     agent["response_style_mode"] = TnextResponseStyle.mode(style, template && template["response_style"])
     child_records = snapshot.select { |child| child.dig("delegation_edge", "parent_key") == record["key"] }
     edge = record["delegation_edge"]
-    parent = edge && delegation_reference(edge["parent_key"], edge, projects)
-    children = child_records.map { |child| delegation_reference(child["key"], child["delegation_edge"], projects) }
+    if edge
+      key = edge["parent_key"]
+      parent = delegation_reference(key, edge, projects, catalog ? @state.catalog_parent(key) : read_record(key))
+    end
+    children = child_records.map { |child| delegation_reference(child["key"], child["delegation_edge"], projects, child) }
     agent.merge("delegation" => { "server_id" => delegation_server_id, "parent" => parent, "children" => children })
   end
 
@@ -249,9 +252,21 @@ module TnextAgentDelegation
     end
     reference.merge!("key" => key, "agent_key" => key, "relationship_id" => edge["id"],
                      "state" => visible ? (record["archived"] ? "archived" : "active") : (record ? "hidden" : "missing"))
-    reference.merge!("name" => record["name"], "project_key" => record["project_key"],
-                     "project_name" => visible["name"], "status" => agent_status(record)) if visible
+    if visible
+      status = record.key?("has_inquiry") ? reference_status(record) : agent_status(record)
+      reference.merge!("name" => record["name"], "project_key" => record["project_key"],
+                       "project_name" => visible["name"], "status" => status)
+    end
     reference
+  end
+
+  def reference_status(record)
+    pending = !record["pending_inquiry_answer_id"].nil?
+    if record["has_inquiry"] == 1 && !record["archived"] && !record["archive_requested_at"] && !pending &&
+        record["phase"] == "finished" && record["result"] == "input_required"
+      inquiry = { "dismissed" => record["inquiry_dismissed"] == 1 }
+    end
+    agent_status(record, inquiry, pending)
   end
 
   def delegated_children(record, snapshot)

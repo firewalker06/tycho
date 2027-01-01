@@ -731,6 +731,11 @@ async function trial(browser, vm, width, height) {
       await button("Next").press("Enter");
       await page.getByText("Page 2 · 2 agents shown").waitFor();
       check(width, "archive-second-page-length", await archivedRows.count(), 2);
+      const prompts = (await vm.api("/settings/managed-prompts")).managed_prompts;
+      await vm.api("/settings/managed-prompts", { revision: prompts.revision, prompts: { run_output: "Custom output" } }, "PATCH");
+      await delay(1000);
+      assert.deepEqual(reads, ["2"]);
+      await page.getByText("Page 2 · 2 agents shown").waitFor();
       await button("Agents").click();
       await page.locator("[data-agent-select]").first().waitFor();
       await button("Archived").click();
@@ -752,6 +757,23 @@ async function trial(browser, vm, width, height) {
       assert.deepEqual(reads, ["2", "1", "1", "1", "1"]);
       await filter.fill("");
       await page.getByText("Page 1 · 25 agents shown").waitFor();
+      const stale = Promise.withResolvers();
+      const release = Promise.withResolvers();
+      const fresh = await vm.create("Archived during a request");
+      await page.route(archiveRequest, async route => {
+        const response = await route.fetch();
+        stale.resolve();
+        await release.promise;
+        await route.fulfill({ response });
+      }, { times: 1 });
+      const beforeRefresh = reads.length;
+      await page.locator('[data-page="refresh"]').click();
+      await stale.promise;
+      await vm.api("/agents/" + fresh.key + "/archive", {});
+      await delay(1000);
+      release.resolve();
+      await page.getByRole("link", { name: fresh.name, exact: true }).waitFor();
+      assert.deepEqual(reads.slice(beforeRefresh), ["1", "1"]);
 
       const working = await vm.create("Archive with an unanswered inquiry", {
         project_key: "inquiry", prompt: "Lifecycle inquiry task"

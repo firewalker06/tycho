@@ -34,10 +34,16 @@ class TnextLocalState
     "CREATE INDEX catalog_children ON documents (json_extract(#{AGENT_JSON}, '$.delegation_edge.parent_key')) WHERE kind = 'agent'",
     "CREATE INDEX archive_order ON documents (#{ARCHIVE_ACTIVITY} DESC, key, #{ARCHIVE_PROJECT}, #{ARCHIVE_NAME}, " \
       "json_extract(#{AGENT_JSON}, '$.result')) WHERE #{ARCHIVE_SCOPE}",
+  ], [
+    "CREATE TABLE archive_names (key TEXT PRIMARY KEY, name TEXT NOT NULL)",
+    "CREATE INDEX archive_names_order ON archive_names (name, key)",
+    *%w[INSERT UPDATE DELETE].map { |operation| "DROP TRIGGER IF EXISTS archive_#{operation.downcase}" },
     *%w[INSERT UPDATE DELETE].map do |operation|
       row = operation == "DELETE" ? "OLD" : "NEW"
+      condition = "#{row}.kind = 'agent' AND json_extract(CASE WHEN json_valid(#{row}.body) THEN #{row}.body END, '$.archived') = 1"
+      relevant = "#{row}.kind = 'settings' AND #{row}.key IN ('catalog', 'connected-servers')"
       "CREATE TRIGGER archive_#{operation.downcase} AFTER #{operation} ON documents " \
-        "WHEN #{row}.kind = 'agent' AND json_extract(CASE WHEN json_valid(#{row}.body) THEN #{row}.body END, '$.archived') = 1 BEGIN " \
+        "WHEN (#{condition}) OR (#{relevant}) BEGIN " \
         "INSERT INTO revisions (kind, revision) VALUES ('archive', 1) ON CONFLICT (kind) DO UPDATE SET revision = revision + 1; END"
     end
   ]].freeze
@@ -82,6 +88,11 @@ class TnextLocalState
 
   def migrate(db, version)
     MIGRATIONS[version].each { |statement| db.statement_rows(statement) }
+    if version == 3
+      db.statement_rows("SELECT key, #{ARCHIVE_NAME} FROM documents WHERE #{ARCHIVE_SCOPE}").each do |key, name|
+        db.statement_rows("INSERT INTO archive_names VALUES (?, ?)", [key, name.downcase])
+      end
+    end
     db.statement_rows("PRAGMA user_version = #{version + 1}")
   end
   private :migrate
@@ -113,8 +124,8 @@ class TnextLocalState
 
   # The archive index holds the fields needed for ranking. Only the
   # selected keys are used to read full documents.
-  def archive_keys(projects, query, size, offset)
-    return [[], 0] if projects.empty?
+  def archive_keys(projects, query, size, offset, include_total: true)
+    return [[], 0, false] if projects.empty?
 
     keys = projects.map { |project| project["key"] }
     slots = keys.map { "?" }.join(", ")
@@ -128,39 +139,67 @@ class TnextLocalState
       end
       project_rank = matches.map { |_, priority| "WHEN ? THEN #{priority}" }.join(" ")
       fallback = matches.empty? ? "4" : "CASE #{ARCHIVE_PROJECT} #{project_rank} ELSE 4 END"
-      rank = "CASE WHEN instr(lower(#{ARCHIVE_NAME}), ?) > 0 THEN 0 ELSE #{fallback} END"
+      rank = "CASE WHEN instr(folded.name, ?) > 0 THEN 0 ELSE #{fallback} END"
       keys = [search] + matches.map(&:first) + keys
     end
     order = case query["sort"]
-            when "agent_name_asc", "alphabetical" then "lower(name), key"
-            when "agent_name_desc" then "lower(name) DESC, key DESC"
+            when "agent_name_asc", "alphabetical" then "name, key"
+            when "agent_name_desc" then "name DESC, key DESC"
             when "agent_updated_asc", "updated_asc" then "activity, key"
             when "relevancy" then "result IS 'no_action_needed', activity DESC, key"
             else "activity DESC, key"
             end
-    source = "FROM (SELECT key, #{ARCHIVE_ACTIVITY} AS activity, #{ARCHIVE_NAME} AS name, " \
+    by_name = order.start_with?("name")
+    names = by_name || !rank.empty?
+    name = names ? "folded.name" : "NULL"
+    tables = if by_name && rank.empty?
+               "archive_names folded INDEXED BY archive_names_order CROSS JOIN documents USING (key)"
+             elsif names
+               "documents INDEXED BY archive_order JOIN archive_names folded USING (key)"
+             else
+               "documents INDEXED BY archive_order"
+             end
+    source = "FROM (SELECT key, #{ARCHIVE_ACTIVITY} AS activity, #{name} AS name, " \
              "json_extract(#{AGENT_JSON}, '$.result') AS result, #{rank.empty? ? '0' : rank} AS priority " \
-             "FROM documents INDEXED BY archive_order WHERE #{scope})"
+             "FROM #{tables} WHERE #{scope})"
     unless rank.empty?
       source += " WHERE priority < 4"
       order = "priority, #{order}"
     end
-    total = query("SELECT count(*) #{source}", keys).first.first.to_i
-    rows = query("SELECT key #{source} ORDER BY #{order} LIMIT ? OFFSET ?", keys + [size, offset])
-    [rows.map(&:first), total]
+    total = query("SELECT count(*) #{source}", keys).first.first.to_i if include_total
+    rows = query("SELECT key #{source} ORDER BY #{order} LIMIT ? OFFSET ?", keys + [size + 1, offset])
+    [rows.first(size).map(&:first), total, rows.size > size]
   end
 
   def catalog_children(keys)
     return [] if keys.empty?
 
     slots = keys.map { "?" }.join(", ")
-    query("SELECT body FROM documents WHERE kind = 'agent' AND json_extract(#{AGENT_JSON}, '$.delegation_edge.parent_key') IN (#{slots}) ORDER BY rowid", keys)
-      .map { |row| JSON.parse(row.first) }
+    catalog_references("json_extract(#{AGENT_JSON}, '$.delegation_edge.parent_key') IN (#{slots})", keys)
   end
+
+  def catalog_parent(key)
+    catalog_references("key = ?", [key]).first
+  end
+
+  def catalog_references(condition, keys)
+    fields = %w[project_key name phase result delegation_edge pending_inquiry_answer_id]
+    columns = fields.map { |field| "'#{field}', json_extract(#{AGENT_JSON}, '$.#{field}')" }
+    flags = %w[archived clone_pending project_hidden_at_archive archive_requested_at]
+    columns += flags.map { |field| "'#{field}', nullif(json_extract(#{AGENT_JSON}, '$.#{field}'), 0)" }
+    columns << "'inquiry_dismissed', json_extract(#{AGENT_JSON}, '$.inquiry.dismissed')"
+    columns << "'has_inquiry', json_type(#{AGENT_JSON}, '$.inquiry') = 'object'"
+    sql = "SELECT json_object('key', key, #{columns.join(', ')}) FROM documents WHERE kind = 'agent' AND #{condition} ORDER BY rowid"
+    query(sql, keys).map { |row| JSON.parse(row.first) }
+  end
+  private :catalog_references
 
   def write(kind, key, value)
     transaction = begin_write
     query("INSERT INTO documents (kind, key, body) VALUES (?, ?, ?) ON CONFLICT (kind, key) DO UPDATE SET body = excluded.body", [kind, key, JSON.generate(value)])
+    if kind == "agent" && value["archived"]
+      query("REPLACE INTO archive_names (key, name) VALUES (?, ?)", [key, (value["name"] || key).downcase])
+    end
     increment_revision(kind)
     commit_write(transaction)
     value
@@ -171,6 +210,7 @@ class TnextLocalState
   def delete(kind, key)
     transaction = begin_write
     query("DELETE FROM documents WHERE kind = ? AND key = ?", [kind, key])
+    query("DELETE FROM archive_names WHERE key = ?", [key]) if kind == "agent"
     increment_revision(kind)
     commit_write(transaction)
   ensure

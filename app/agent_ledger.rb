@@ -89,7 +89,14 @@ class TnextAgentLedger
 
   def agents_view
     @search_order = sorted_agents(@agents).map { |agent| agent["key"] }.each_with_index.to_h unless @archived
-    ordered = matching_agents(@agents)
+    # Each archive owner applies search and ordering before slicing its page.
+    # Preserve the owner's order, including classic archive date ties.
+    paged = @archived && @servers.any? { |server| server.key?("archive_more") }
+    ordered = if paged && @agents.map { |agent| agent["server_key"] }.uniq.size <= 1
+                @agents
+              else
+                matching_agents(@agents)
+              end
     count = ordered.length
     if @archived
       remaining = @agents.group_by { |agent| agent["server_key"] }.transform_values(&:size)

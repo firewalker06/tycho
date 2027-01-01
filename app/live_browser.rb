@@ -128,9 +128,9 @@ module TnextLiveBrowser
         fallbackAt = 0;
         retryDelay = 500;
         schedule();
-        if (first || catalog || schedules || archive) {
+        if (first || catalog || schedules || archive !== undefined) {
           queue({ catalog: pending.catalog || catalog, schedules: pending.schedules || schedules,
-            archive: archive || pending.archive, catchUp: pending.catchUp || first });
+            archive: archive ?? pending.archive, catchUp: pending.catchUp || first });
         }
       }
 

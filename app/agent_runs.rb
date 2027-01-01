@@ -253,14 +253,14 @@ class TnextAgentRuns
   end
 
   def archive_revision
-    Digest::SHA256.hexdigest(JSON.generate(@state.revisions(%w[settings archive])))
+    @state.revisions(["archive"]).first.to_i
   end
 
   def archive_page(projects, query)
     size = query.fetch("per_page", TnextAgentLedger::PAGE_SIZE).to_i.clamp(1, TnextAgentLedger::PAGE_SIZE)
     page = [query["page"].to_i, 1].max
     offset = (page - 1) * size
-    keys, total = @state.archive_keys(projects, query, size, offset)
+    keys, total, more = @state.archive_keys(projects, query, size, offset, include_total: query["include_total"] != "false")
     visible = projects.to_h { |project| [project["key"], true] }
     agents = keys.filter_map do |key|
       record = read_record(key)
@@ -269,14 +269,14 @@ class TnextAgentRuns
     end
     { "agents" => catalog_links(agents, projects),
       "pagination" => { "page" => page, "per_page" => size, "total" => total,
-                        "next_page" => offset + size < total ? page + 1 : nil } }
+                        "next_page" => more ? page + 1 : nil }.compact }
   end
 
   def catalog_links(selected, projects)
     # A child can be archived, hidden or on another page. Load only the
     # direct links of the selected parents, regardless of their state.
     children = @state.catalog_children(selected.map { |record| record["key"] })
-    selected.map { |record| agent_with_links(reconcile(record), projects, children) }
+    selected.map { |record| agent_with_links(reconcile(record), projects, children, catalog: true) }
   end
   private :catalog_links
 
@@ -413,13 +413,14 @@ class TnextAgentRuns
     [503, { "error" => "Could not read agent results. Try again." }]
   end
 
-  def agent_status(record, inquiry = active_inquiry(record))
+  def agent_status(record, inquiry = active_inquiry(record), pending = nil)
     return "running" if ACTIVE_PHASES.include?(record["phase"].to_s)
     return "idle" if record["phase"] == "idle"
     return "succeeded" if %w[success no_action_needed].include?(record["result"])
     return "awaiting-input" if inquiry && !inquiry["dismissed"]
     return "inquiry-dismissed" if inquiry
-    return "awaiting-input" if pending_inquiry_answer(record)
+    pending = pending_inquiry_answer(record) if pending.nil?
+    return "awaiting-input" if pending
 
     record["result"].to_s
   end

@@ -353,7 +353,7 @@ class TnextConnectedServers
     health = @status[key] || (peer["snapshot"] ? "stale" : "offline")
     { "key" => key, "name" => peer["name"], "icon" => peer["icon"], "url" => peer["url"],
       "local" => false, "status" => health, "stale" => health != "online" && !snapshot.empty?,
-      "version" => snapshot["version"], "instance" => snapshot["instance"],
+      "version" => snapshot["version"], "instance" => snapshot["instance"], "archive_sort" => snapshot["archive_sort"] == true,
       "update" => { "available" => health == "online" && snapshot["update"] == true },
       "auth_configured" => !!(peer["token_env"] || peer["credential"] || peer["token"]) }
   end
@@ -412,7 +412,7 @@ class TnextConnectedServers
     owner = server.fetch("key")
     page = offset / ARCHIVE_PAGE_SIZE + 1
     params = URI.encode_www_form("page" => page.to_s, "per_page" => ARCHIVE_PAGE_SIZE.to_s,
-                                 "q" => query["q"].to_s, "sort" => query["sort"].to_s)
+                                 "q" => query["q"].to_s, "sort" => query["sort"].to_s, "include_total" => "false")
     response = forward(owner, "GET", "/agents/archived", params, "application/json", "", supplied)
     payload = response.json
     entries = payload["agents"]
@@ -450,6 +450,7 @@ class TnextConnectedServers
     update = control["update"].is_a?(Hash) ? control["update"] : {}
     { "projects" => rows(payload["projects"], PROJECT_FIELDS, value),
       "agents" => rows(payload["agents"], AGENT_FIELDS + ["delegation"], value),
+      "archive_sort" => payload["archive_sort"] == true,
       "version" => public_value(build["version"] || payload["version"] || control["version"], value).to_s,
       "instance" => public_value(control["instance"], value).to_s, "update" => update["available"] == true }
   rescue TnextPeerHTTP::Error

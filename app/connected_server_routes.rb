@@ -61,7 +61,7 @@ module TnextConnectedServerRoutes
     case path
     when "/resources"
       resources = catalog.agents.map { |agent| agent.slice(*TnextConnectedServers::AGENT_FIELDS, "delegation") }
-      return local.merge("schema_version" => 1, "server" => lifecycle.metadata, "agents" => resources)
+      return local.merge("schema_version" => 1, "server" => lifecycle.metadata, "agents" => resources, "archive_sort" => true)
     when "/activity"
       activity = { "schema_version" => 1, "ready" => true,
                    "unread_count" => agents.count { |agent| agent["unread"] }, "agents" => agents }

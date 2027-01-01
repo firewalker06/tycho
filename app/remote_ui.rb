@@ -951,7 +951,7 @@ class TnextUI
         const replace = Boolean(force || catalog || scheduleChanged);
         const focused = !document.hidden && document.hasFocus();
         const jobs = [];
-        const archiveChanged = archive && browse.archiveChanged(archive);
+        const archiveChanged = archive !== undefined && browse.archiveChanged(archive);
         if (force || archiveChanged) browse.invalidateArchive();
         if (browse.archived()) {
           if (force || archiveChanged) jobs.push(browse.reloadArchive());
@@ -1033,7 +1033,7 @@ class TnextUI
           lastRows.set(rows, data.html);
         }
         rows.hidden = !data.html;
-        showNotice();
+        showNotice(data.archive_error, Boolean(data.archive_error));
         if (view === "agents") {
           lifecycle?.syncSelection();
           if (focusedRow?.isConnected && document.activeElement !== focusedRow) focusedRow.focus({ preventScroll: true });

@@ -336,12 +336,16 @@ module TnextHost
     owned = peers.resources({ "agents" => local.agents, "projects" => local.projects })
     if archived
       archive_revision = runs.archive_revision
-      positions = TnextAgentLedger.archive_positions(owned.fetch("servers"), query)
+      servers = owned.fetch("servers")
+      filter = query["server"].to_s
+      restricted = servers.any? { |server| !server["local"] && !server["archive_sort"] && (filter.empty? || filter == server["key"]) }
+      query = query.merge("sort" => "agent_updated_desc") if restricted
+      positions = TnextAgentLedger.archive_positions(servers, query)
       if positions.key?("local")
         projects = local.projects + TnextProjectCatalog.retained_archive_projects(TnextProjectCatalog.read_state(catalog_path))
         offset = positions.fetch("local")
         size = TnextConnectedServers::ARCHIVE_PAGE_SIZE
-        page = runs.archive_page(projects, query.merge("page" => offset / size + 1, "per_page" => size))
+        page = runs.archive_page(projects, query.merge("page" => offset / size + 1, "per_page" => size, "include_total" => "false"))
         owned.fetch("servers").first.merge!("archived_agents" => page.fetch("agents").drop(offset % size),
                                             "archive_projects" => projects,
                                             "archive_more" => !page.dig("pagination", "next_page").nil?)
@@ -381,6 +385,7 @@ module TnextHost
     if archived
       ledger.paginate_archive(payload, positions)
       payload["archive_revision"] = archive_revision
+      payload["results"] += " · Newest first" if restricted
     end
     payload["project_overview"] = TnextCatalogViews.project_overview(payload["project"]) if payload["project"]
     servers = catalog.servers
