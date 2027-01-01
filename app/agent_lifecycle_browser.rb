@@ -213,6 +213,7 @@ module TnextAgentLifecycleBrowser
           if (reply.archived.length) {
             invalidateArchive();
             agentChanged();
+            announceAction("Archive complete.");
             if (hash !== location.hash) refreshAgent();
           }
           if (hash !== location.hash) return;
@@ -225,7 +226,7 @@ module TnextAgentLifecycleBrowser
           selection.clear();
           for (const key of reply.failed_keys) selection.add(key);
           selecting = selection.size > 0;
-          result.textContent = `Archived ${reply.archived.length}. ${messages}`.trim();
+          result.textContent = messages;
           syncSelection();
           if (mode === "single") {
             location.hash = "#agents";

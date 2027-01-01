@@ -103,6 +103,13 @@ module TnextHost
     warning = address.warning
     access = digest.empty? && !warning ? "anonymous loopback" : address.auth_status
     message = "Tycho Next listening on #{address.server_origin}\nAccess: #{access}\nRemote UI available at #{address.ui_url}"
+    if RUBY_ENGINE == "ruby"
+      seconds = ENV.delete("TYCHO_PROFILE_SECONDS")
+      if seconds && seconds != "0"
+        require_relative "server_profiler"
+        TnextServerProfiler.start(state_dir, seconds)
+      end
+    end
     puts message
     puts "Server PID: #{Process.pid}"
     warn warning if warning

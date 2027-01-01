@@ -32,6 +32,14 @@ end
 gate("allow-session") if prompt.include?("Continue from a fresh context.") && File.exist?("hold-handoff")
 puts JSON.generate(type: "thread.started", thread_id: session)
 puts JSON.generate(type: "turn.started")
+if prompt.include?("[profile-stream]")
+  600.times do |index|
+    break if File.exist?("release")
+
+    puts JSON.generate(type: "item.completed", item: {type: "agent_message", id: index.to_s, text: "Fixture output"})
+    sleep 0.05
+  end
+end
 if prompt.include?("[hold]")
   puts JSON.generate(type: "item.completed", item: {type: "agent_message", id: "live", text: "Fixture live output"})
   gate("release")

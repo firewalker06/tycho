@@ -16,6 +16,7 @@ add.call("observations", "node", "--test", "test/unit/observation_test.cjs")
 add.call("queue", "node", "test/http/queue_http.cjs", ruby, File.expand_path("app/server.rb"))
 add.call("agent-titles", ruby, "test/http/agent_titles_test.rb")
 add.call("inquiry-answer-view", ruby, "test/unit/inquiry_answer_view_test.rb")
+add.call("server-profiler", ruby, "test/http/server_profiler_test.rb")
 add.call("project-creation", ruby, "test/http/project_creation_test.rb")
 # Keep diagnostic output out of the machine-readable observations.
 add.call("lifecycle", "sh", "-c", 'exec "$1" test/http/lifecycle.rb --observe > "$2"',

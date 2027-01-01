@@ -254,9 +254,10 @@ module TnextProjectChangeBrowser
       metadata.addEventListener("click", async event => {
         const button = event.target.closest("[data-project-copy]");
         if (!button || !button.dataset.projectCopy) return;
+        feedback.textContent = "";
         try {
           await navigator.clipboard.writeText(button.dataset.projectCopy);
-          if (button.isConnected) button.textContent = "Copied";
+          confirmCopy(button);
         } catch {
           feedback.textContent = "Could not copy the revision.";
         }

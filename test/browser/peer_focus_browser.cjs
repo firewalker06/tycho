@@ -459,7 +459,10 @@ async function check(browser, fixture, original, width, height, audit, editOutag
       assert.equal(peer.readFocus().sections[0].items[0].completed, true);
 
       await focus.getByRole("heading", { name: "Completed", exact: true }).waitFor();
-      if (!original) await focus.getByText("Focus saved.", { exact: true }).waitFor();
+      if (!original) {
+        await page.locator("#action-announcement").filter({ hasText: "Focus saved." }).waitFor();
+        assert.equal(await focus.locator("[data-focus-status]").boundingBox(), null);
+      }
       peer.seedRemovedReference();
       const readsBefore = peer.requests.filter(entry => entry.method === "GET" && entry.pathname === peer.focusPath).length;
       async function refreshFocus() {

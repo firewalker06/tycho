@@ -223,8 +223,8 @@ async function run(browser, target, product, width, scenario, output) {
     const response = await holdFragment(page, vm.origin, commentFragment, held);
     postReleased.resolve();
     assert.equal(await response.arrived, 200);
-    const message = scenario === "saved" ? "GitHub confirmed the previous comment." : "Comment posted to GitHub.";
-    await status.getByText(message, {exact:true}).waitFor();
+    await field.waitFor({ state: "hidden" });
+    assert.equal(await status.boundingBox(), null);
     if (scenario === "route") {
       const picker = queue.locator("[data-review-picker]");
       if (await picker.isVisible()) {

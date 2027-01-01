@@ -353,7 +353,7 @@ async function check(send, version, width, height) {
     assert.deepEqual(waiting.locations, offline.locations);
     await evaluate(upload, "window.releaseUpload()");
     const confirmed = await waitFor(upload, state => !state.disabled && !state.files.length);
-    assert.deepEqual(confirmed.locations, ["Saved on the host"]);
+    assert.deepEqual(confirmed.locations, []);
     await send("browsingContext.reload", { context: upload, wait: "complete" });
     const refreshed = await waitFor(upload, state => state.ready && !state.disabled);
     assert.deepEqual(refreshed.locations, confirmed.locations);

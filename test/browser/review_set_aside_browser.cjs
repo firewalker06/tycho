@@ -272,8 +272,8 @@ async function trial(browser, scenario, kind) {
         assert(await reopen.isDisabled());
       } else {
         assert.equal(responseStatus, confirming ? 200 : 201);
-        await status.filter({ hasText: confirming ? "GitHub confirmed the previous comment" : "Comment posted to GitHub" }).waitFor();
         await field.waitFor({ state: "hidden" });
+        assert.equal(await status.boundingBox(), null);
         assert(await reopen.isEnabled());
       }
       result.summarySettled = await summaryState();

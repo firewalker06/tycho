@@ -256,6 +256,48 @@ async function trial(browser, vm, width, height) {
   const confirm = () => page.locator(original ? "[data-confirmation-accept]" : "#agent-archive-confirmation [type=submit]");
   const dismiss = () => page.locator(original ? "[data-confirmation-cancel]" : '#agent-archive-confirmation [data-lifecycle="cancel"]');
   const client = Math.floor(width);
+  async function confirmAfterNavigation(agent, tab) {
+    const path = vm.origin + "/ui/fragments/agents/archive-review/confirm";
+    const pending = Promise.withResolvers();
+    const row = page.getByRole("link", { name: agent.name, exact: true });
+    const select = name => page.locator('[data-catalog-tab="' + name + '"]').click();
+    const announcement = page.locator("#action-announcement").filter({ hasText: "Archive complete." });
+    await announcement.waitFor({ state: "hidden" });
+    await page.route(path, async route => {
+      await pending.promise;
+      await route.continue();
+    }, { times: 1 });
+    try {
+      await Promise.all([page.waitForRequest(path), confirm().click()]);
+      await page.evaluate(() => { location.hash = "#agents"; });
+      await row.waitFor();
+      if (tab === "archived") {
+        await select("archived");
+        await row.waitFor({ state: "hidden" });
+        await page.locator(".catalog-agent > a").first().waitFor();
+      }
+      const refresh = page.waitForRequest(request => {
+        const url = new URL(request.url());
+        return url.pathname === "/ui/fragments/catalog" &&
+          (url.searchParams.get("archived") === "true") === (tab === "archived");
+      });
+      pending.resolve();
+      await Promise.all([refresh, announcement.waitFor()]);
+      await row.waitFor({ state: tab === "archived" ? "visible" : "hidden" });
+      assert.equal(await page.locator('[data-catalog-tab="' + tab + '"]').getAttribute("aria-pressed"), "true");
+      assert.doesNotMatch(await page.locator("#agent-bulk-result").textContent(), /Archived \d/);
+      if (tab === "agents") {
+        await capture("late-archive-agents");
+        await select("archived");
+      }
+      await row.waitFor();
+      assert.equal(await row.count(), 1);
+      if (tab === "archived") await capture("late-archive-archived");
+      await select("agents");
+      await row.waitFor({ state: "hidden" });
+      assert.equal(page.url(), where("#agents"));
+    } finally { pending.resolve(); }
+  }
   async function rejectWhilePending(url, method, action, pending) {
     const held = Promise.withResolvers();
     const matches = request => request.url() === url && request.method() === method;
@@ -665,7 +707,8 @@ async function trial(browser, vm, width, height) {
     }
     await open(routeFor(guarded) + "/archive");
     await button("Archive selected").click();
-    await confirm().click();
+    if (original) await confirm().click();
+    else await confirmAfterNavigation(guarded, "agents");
     await until("stopped and archived", async () => (await vm.detail(guarded.key)).archived === true);
     check(width, "confirmed-running-archive-keeps-run", (await vm.detail(guarded.key)).current_run_id, running.current_run_id);
     if (!original) check(width, "archive-preserves-unperformed-prompt",
@@ -722,12 +765,15 @@ async function trial(browser, vm, width, height) {
       await confirm().waitFor();
       await vm.api("/agents/" + bulkB.key + "/messages", { prompt: "Changed after preview", start: false, client_request_id: randomUUID() });
       await confirm().click();
-      await page.getByText(/Archived 1.*Lifecycle bulk B/).waitFor();
+      const outcome = page.locator("#agent-bulk-result");
+      await outcome.filter({ hasText: "Lifecycle bulk B" }).waitFor();
+      assert.doesNotMatch(await outcome.textContent(), /Archived \d/);
       check(width, "bulk-partial-keeps-failed-selection", await active(bulkB.key) && await archived(bulkA.key));
       await page.getByRole("link", { name: bulkA.name, exact: true }).waitFor({ state: "hidden" });
       const failed = page.locator('[data-agent-select][value="' + bulkB.key + '"]');
       check(width, "bulk-partial-focuses-failed-selection", await failed.evaluate(input =>
         input.checked && input === document.activeElement));
+      await capture("partial-archive");
       const showArchived = button("Archived").filter({ visible: true });
       if (await showArchived.count()) await showArchived.click();
       await page.getByRole("link", { name: bulkA.name, exact: true }).waitFor();
@@ -775,7 +821,7 @@ async function trial(browser, vm, width, height) {
       await open(routeFor(archiveParent) + "/archive");
       await page.getByRole("checkbox", { name: late.name, exact: true }).uncheck();
       await button("Archive selected").click();
-      await confirm().click();
+      await confirmAfterNavigation(archiveParent, "archived");
       await page.waitForURL(where("#agents"));
       await page.getByRole("link", { name: late.name, exact: true }).waitFor();
       await page.getByRole("link", { name: archiveParent.name, exact: true }).waitFor({ state: "hidden" });
@@ -1005,6 +1051,15 @@ async function trial(browser, vm, width, height) {
       await page.getByText("Tycho will archive the saved answer without running it.", { exact: true }).waitFor();
       await confirm().click();
       await until("saved answer archive", async () => await archived(held.waiting.key));
+      await page.waitForURL(where("#agents"));
+      await page.getByRole("link", { name: bulkB.name, exact: true }).waitFor();
+      await page.getByRole("link", { name: held.waiting.name, exact: true }).waitFor({ state: "hidden" });
+      assert.equal(await page.locator("#agent-bulk-result").boundingBox(), null);
+      await capture("single-archive");
+      await page.reload();
+      await page.getByRole("link", { name: bulkB.name, exact: true }).waitFor();
+      assert.equal(await page.getByRole("link", { name: held.waiting.name, exact: true }).count(), 0);
+      assert.equal(await page.locator("#agent-bulk-result").boundingBox(), null);
       await vm.api(held.route + "/start", {}, "POST", 409);
       const heldArchive = await vm.detail(held.waiting.key);
       const heldHistory = (await vm.conversation(held.waiting.key)).conversation;

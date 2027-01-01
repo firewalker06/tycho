@@ -118,6 +118,8 @@ module TnextReviewQueueBrowser
         const restored = !memory.has(key);
         const state = memory.get(key) || { reviewed: [], tab: "code", lines: {}, draft: null, unconfirmed: [],
           ...saved(key), posting: false };
+        // Only unconfirmed submissions need a persistent status across reloads.
+        if (state.postStatus && !state.unconfirmed.length) state.postStatus = "";
         memory.set(key, state);
         if (root.dataset.full !== "true" || root.dataset.current === "true") {
           preferred.set(prKey, file);
@@ -465,12 +467,14 @@ module TnextReviewQueueBrowser
         if (!source || button.disabled) return;
         button.disabled = true;
         const status = query(view.root, "[data-review-private-status]");
+        status.textContent = "Adding reference…";
         try {
           const result = await request(api(view, "draft-context"), {
             method: "POST", body: JSON.stringify({ kind, ...source })
           });
           stageContext(view.agent, result.context);
-          status.textContent = kind === "code" ? "Code reference added to the Tycho draft." : "Reference added to the Tycho draft.";
+          status.textContent = "";
+          announceAction(kind === "code" ? "Code reference added to the Tycho draft." : "Reference added to the Tycho draft.");
         } catch (error) {
           status.textContent = error.message;
         } finally {
@@ -631,7 +635,8 @@ module TnextReviewQueueBrowser
           }
           if (!result.comment?.id) throw new Error("GitHub did not confirm the post.");
           view.state.draft = null;
-          view.state.postStatus = confirming ? "GitHub confirmed the previous comment." : "Comment posted to GitHub.";
+          view.state.postStatus = "";
+          announceAction(confirming ? "GitHub confirmed the previous comment." : "Comment posted to GitHub.");
           if (current?.key === view.key) void readThreads(current);
         } catch (error) {
           if (restoring && !error.details?.uncertain) {

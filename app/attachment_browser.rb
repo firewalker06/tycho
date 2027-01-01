@@ -437,7 +437,7 @@ module TnextAttachmentBrowser
             URL.revokeObjectURL(url);
           }
         }
-        async function copyImage(viewer, status) {
+        async function copyImage(viewer, status, control) {
           if (!navigator.clipboard?.write || typeof ClipboardItem !== "function") {
             showStatus(status, "Image copy is unavailable in this browser.");
             return;
@@ -448,7 +448,7 @@ module TnextAttachmentBrowser
             const png = imageClipboardBlob(viewer);
             const write = navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
             await Promise.all([png, write]);
-            showStatus(status, "Copied image to clipboard.");
+            confirmCopy(control, "Copied image to clipboard.");
           } catch {
             showStatus(status, "Could not copy image.");
           }
@@ -597,7 +597,7 @@ module TnextAttachmentBrowser
             } else if ("deleteAttachment" in data || data.removeFile) {
               await remove(control, viewer);
             } else if ("copyImage" in data) {
-              await copyImage(viewer, status);
+              await copyImage(viewer, status, control);
             } else if ("copyTarget" in data || "copyContent" in data || "copyCode" in data) {
               const value = "copyCode" in data ? control.closest(".attachment-code").querySelector("code").textContent :
                 "copyContent" in data ? viewer.querySelector("[data-copy-source]").textContent :
@@ -608,7 +608,8 @@ module TnextAttachmentBrowser
                 menu.open = false;
                 if (menu.contains(document.activeElement)) menu.querySelector("summary").focus({ preventScroll: true });
               }
-              showStatus(status, "Copied.");
+              showStatus(status, "");
+              confirmCopy(control.closest(".attachment-actions")?.querySelector("summary") || control);
             } else if ("chartToggle" in data) {
               toggleChart(control);
             } else if ("documentAnchor" in data) {
