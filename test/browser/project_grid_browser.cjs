@@ -50,6 +50,8 @@ async function sample(browser, host, width) {
     await agents.first().waitFor();
     assert.equal(await cards.count(), 0);
     await capture("agents");
+    const toggle = page.getByRole("button", { name: "Select agents", exact: true });
+    await toggle.press("Space");
     const checkbox = agents.first().getByRole("checkbox");
     if (width === 390) await checkbox.tap();
     else await checkbox.press("Space");
@@ -64,6 +66,13 @@ async function sample(browser, host, width) {
     assert.equal(await page.locator("#agent-selection").innerText(), "6 selected");
     await page.getByRole("button", { name: "Deselect all" }).click();
     await page.getByRole("button", { name: "Done" }).click();
+    assert(await toggle.evaluate(node => node === document.activeElement));
+    assert.equal(await checkbox.isVisible(), false);
+    await toggle.click();
+    await checkbox.check();
+    await toggle.click();
+    assert.equal(await checkbox.isVisible(), false);
+    assert.equal(await page.locator("[data-agent-select]:checked").count(), 0);
     const actionsMenu = agents.first().locator(".catalog-row-menu summary");
     if (width === 390) await actionsMenu.tap();
     else await actionsMenu.press("Enter");
@@ -71,8 +80,12 @@ async function sample(browser, host, width) {
     await capture("menu");
     await page.keyboard.press("Escape");
     assert(await actionsMenu.evaluate(node => node === document.activeElement));
+    await toggle.click();
+    await checkbox.check();
     await projectsTab.click();
     await cards.nth(59).waitFor();
+    assert.equal(await toggle.isVisible(), false);
+    assert.equal(await page.locator("#agent-select-toggle").getAttribute("aria-pressed"), "false");
     await page.evaluate(() => document.fonts.ready);
     if (process.env.GRID_EVIDENCE) await page.screenshot({
       path: path.join(process.env.GRID_EVIDENCE, "after-" + width + ".png") });

@@ -330,6 +330,7 @@ async function trial(browser, vm, width, height) {
 
       const parentBox = page.getByRole("checkbox", { name: "Select " + edited.name, exact: true });
       const childBox = tree.getByRole("checkbox", { name: "Select " + child.name, exact: true });
+      await button("Select agents").press("Enter");
       await parentBox.press("Space");
       const box = await parentBox.boundingBox();
       const toggle = await caret.boundingBox();
@@ -632,6 +633,7 @@ async function trial(browser, vm, width, height) {
       if (original) await menu.click();
     };
     if (!original) {
+      await button("Select agents").click();
       await menu.first().check();
       await button("Select all visible").click();
       check(width, "bulk-select-visible", await page.locator("[data-agent-select]:checked:visible").count(),
@@ -670,7 +672,11 @@ async function trial(browser, vm, width, height) {
       await confirm().click();
       await page.getByText(/Archived 1.*Lifecycle bulk B/).waitFor();
       check(width, "bulk-partial-keeps-failed-selection", await active(bulkB.key) && await archived(bulkA.key));
-      const showArchived = button("Archived agents").filter({ visible: true });
+      await page.getByRole("link", { name: bulkA.name, exact: true }).waitFor({ state: "hidden" });
+      const failed = page.locator('[data-agent-select][value="' + bulkB.key + '"]');
+      check(width, "bulk-partial-focuses-failed-selection", await failed.evaluate(input =>
+        input.checked && input === document.activeElement));
+      const showArchived = button("Archived").filter({ visible: true });
       if (await showArchived.count()) await showArchived.click();
       await page.getByRole("link", { name: bulkA.name, exact: true }).waitFor();
       check(width, "archived-catalog-omits-active-agent", await page.getByRole("link", { name: bulkB.name, exact: true }).count(), 0);
@@ -716,15 +722,70 @@ async function trial(browser, vm, width, height) {
         await vm.api("/agents/" + saved.key + "/archive", {});
       }
       await open("#agents");
-      if (!await page.locator('[name="agent-catalog-state"][value="archived"]').isChecked()) {
-        await button("Archived agents").filter({ visible: true }).click();
+      if (await page.locator('[data-catalog-tab="archived"]').getAttribute("aria-pressed") !== "true") {
+        await button("Archived").filter({ visible: true }).click();
       }
-      await button("Load more archived agents").waitFor();
+      await page.getByText("Page 1 · 25 agents shown").waitFor();
+      const controls = page.locator(".archive-pages button");
+      assert.deepEqual(await controls.allTextContents(), ["Previous", "Next", "Refresh"]);
+      assert(await controls.evaluateAll(buttons => buttons.every(button =>
+        button.offsetTop === buttons[0].offsetTop && button.offsetHeight >= 44 && button.offsetWidth >= 44 &&
+        button.scrollWidth <= button.clientWidth && button.querySelector('svg[aria-hidden="true"]')
+      )), "archive controls fit in one row with 44px targets and decorative icons");
       const archivedRows = page.locator(".catalog-agent > a");
       check(width, "archive-first-page-length", await archivedRows.count(), 25);
-      await button("Load more archived agents").click();
-      await until("second archive page", async () => await archivedRows.count() > 25);
-      check(width, "archive-second-page-length", await archivedRows.count(), 27);
+      const reads = [];
+      const archiveRequest = url => url.pathname === "/ui/fragments/catalog" && url.searchParams.get("archived") === "true";
+      page.on("request", request => {
+        const url = new URL(request.url());
+        if (archiveRequest(url)) reads.push(url.searchParams.get("page"));
+      });
+      await button("Next").press("Enter");
+      await page.getByText("Page 2 · 2 agents shown").waitFor();
+      check(width, "archive-second-page-length", await archivedRows.count(), 2);
+      const prompts = (await vm.api("/settings/managed-prompts")).managed_prompts;
+      await vm.api("/settings/managed-prompts", { revision: prompts.revision, prompts: { run_output: "Custom output" } }, "PATCH");
+      await delay(1000);
+      assert.deepEqual(reads, ["2"]);
+      await page.getByText("Page 2 · 2 agents shown").waitFor();
+      await button("Agents").click();
+      await button("Select agents").waitFor();
+      await button("Archived").click();
+      await page.getByText("Page 2 · 2 agents shown").waitFor();
+      assert.deepEqual(reads, ["2"]);
+      await button("Previous").click();
+      await page.getByText("Page 1 · 25 agents shown").waitFor();
+      assert.deepEqual(reads, ["2", "1"]);
+      const filter = page.locator("#filter");
+      await filter.fill("Archive page fixture 1");
+      await page.getByText("Page 1 · 11 agents shown").waitFor();
+      assert.deepEqual(reads, ["2", "1", "1"]);
+      await page.route(archiveRequest, route => route.fulfill({ status: 503 }), { times: 1 });
+      await page.locator('[data-page="refresh"]').click();
+      await page.locator("#catalog-retry").waitFor();
+      assert.deepEqual(reads, ["2", "1", "1", "1"]);
+      await page.locator("#catalog-retry").click();
+      await page.getByText("Page 1 · 11 agents shown").waitFor();
+      assert.deepEqual(reads, ["2", "1", "1", "1", "1"]);
+      await filter.fill("");
+      await page.getByText("Page 1 · 25 agents shown").waitFor();
+      const stale = Promise.withResolvers();
+      const release = Promise.withResolvers();
+      const fresh = await vm.create("Archived during a request");
+      await page.route(archiveRequest, async route => {
+        const response = await route.fetch();
+        stale.resolve();
+        await release.promise;
+        await route.fulfill({ response });
+      }, { times: 1 });
+      const beforeRefresh = reads.length;
+      await page.locator('[data-page="refresh"]').click();
+      await stale.promise;
+      await vm.api("/agents/" + fresh.key + "/archive", {});
+      await delay(1000);
+      release.resolve();
+      await page.getByRole("link", { name: fresh.name, exact: true }).waitFor();
+      assert.deepEqual(reads.slice(beforeRefresh), ["1", "1"]);
 
       const working = await vm.create("Archive with an unanswered inquiry", {
         project_key: "inquiry", prompt: "Lifecycle inquiry task"

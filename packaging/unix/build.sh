@@ -18,8 +18,14 @@ case "$target" in
     if [ "$arch" = x64 ]; then arch=amd64; fi
     docker build --platform "linux/$arch" -f packaging/unix/Dockerfile \
       -o "type=local,dest=$work/package/bin" "$work/source"
-    reported=$(docker run --rm --network none --platform "linux/$arch" \
-      -v "$work/package/bin/tycho:/tycho:ro" debian:trixie-slim /tycho --version)
+    run_installed() {
+      docker run --rm --network none --platform "linux/$arch" \
+        -v "$work/package/bin/tycho:/tycho:ro" debian:trixie-slim /tycho "$@"
+    }
+    reported=$(run_installed --version)
+    run_installed --icon-licenses > "$work/notices"
+    grep -Fq 'Copyright (c) 2026 Lucide Icons and Contributors' "$work/notices"
+    grep -Fq 'Copyright (c) 2013-present Cole Bemis' "$work/notices"
     ;;
   *) exit 1 ;;
 esac

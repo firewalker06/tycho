@@ -59,16 +59,17 @@ function checkGeometry(m, width, theme) {
   const left = desktop ? 169 + (m.route === "now" ? Math.max(0, (width - 1248) / 2) : 0) : 0;
   const right = desktop ? width - 1 - (m.route === "now" ? Math.max(0, (width - 1248) / 2) : 0) : width;
   const tall = width === 320 && m.route === "now";
+  const wrapped = mode !== "--original" && width <= 390 && m.route === "agents";
   function near(value, expected, label) {
     assert(Math.abs(value - expected) <= 2, width + " " + m.route + " " + label + ": " + value + " vs " + expected);
   }
   near(m.header.x, left, "header left");
   near(m.header.x + m.header.width, right, "header right");
-  near(m.header.height, tall ? 86.6 : 65, "header height");
+  near(m.header.height, wrapped ? 78 : tall ? 86.6 : 65, "header height");
   near(m.title.x, desktop ? left + 67 : width === 320 ? 70 : 74, "title left");
   near(m.title.y - m.header.y, 10, "title top");
   near(m.subtitle.y - m.title.y - m.title.height, 4, "subtitle gap");
-  near(m.subtitle.height, 18.4, "subtitle line height");
+  near(m.subtitle.height, wrapped ? 31.2 : 18.4, "subtitle line height");
   near(m.logo.x, m.title.x - (desktop ? 44 : 48), "logo left");
   near(m.logo.height, 32, "logo height");
   const expectedColor = theme === "dark" ? [76, 67, 101, 255] : desktop ? [188, 212, 224, 255] : [229, 233, 240, 255];

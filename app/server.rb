@@ -294,7 +294,7 @@ module TnextHost
         projects = projects + TnextProjectCatalog.retained_archive_projects(TnextProjectCatalog.read_state(catalog_path),
           route[1] == "archived" ? nil : route[1])
       end
-      query = request.path.include?("/conversation") ? query_params(request.query) : {}
+      query = request.path.include?("/conversation") || request.path.delete_suffix("/") == "/agents/archived" ? query_params(request.query) : {}
       status, payload = runs.dispatch(request.method, request.path, body, projects, query, schedules)
       if request.method == "POST" && (input = %r{\A/agents/([^/]+)/(?:messages|prompt|inquiries/[^/]+/answer)/?\z}.match(request.path))
         id = payload.dig("answer_receipt", "client_request_id") || payload.dig("queue_entry", "id")
@@ -331,13 +331,26 @@ module TnextHost
   end
 
   def self.write_catalog_fragment(client, query, catalog_path, runs, peers, schedules, supplied)
-    local = TnextAgentCatalog.new(catalog_path, runs)
-    owned = peers.resources({ "agents" => local.agents, "projects" => local.projects,
-                              "archived_agents" => local.archived_agents, "archive_projects" => local.archive_projects })
-    archived = query["view"] == "agents" && query["archived"] == "true"
+    archived = query["view"] == "agents" && query["tab"] != "projects" && query["archived"] == "true"
+    local = TnextAgentCatalog.new(catalog_path, runs, archive: archived)
+    owned = peers.resources({ "agents" => local.agents, "projects" => local.projects })
     if archived
-      limit = [query["limit"].to_i, TnextConnectedServers::ARCHIVE_PAGE_SIZE].max
-      owned = peers.include_archives(owned, query["server"].to_s, query["q"].to_s, limit, supplied)
+      archive_revision = runs.archive_revision
+      servers = owned.fetch("servers")
+      filter = query["server"].to_s
+      restricted = servers.any? { |server| !server["local"] && !server["archive_sort"] && (filter.empty? || filter == server["key"]) }
+      query = query.merge("sort" => "agent_updated_desc") if restricted
+      positions = TnextAgentLedger.archive_positions(servers, query)
+      if positions.key?("local")
+        projects = local.projects + TnextProjectCatalog.retained_archive_projects(TnextProjectCatalog.read_state(catalog_path))
+        offset = positions.fetch("local")
+        size = TnextConnectedServers::ARCHIVE_PAGE_SIZE
+        page = runs.archive_page(projects, query.merge("page" => offset / size + 1, "per_page" => size, "include_total" => "false"))
+        owned.fetch("servers").first.merge!("archived_agents" => page.fetch("agents").drop(offset % size),
+                                            "archive_projects" => projects,
+                                            "archive_more" => !page.dig("pagination", "next_page").nil?)
+      end
+      owned = peers.include_archives(owned, query["server"].to_s, query, positions, supplied)
     end
     catalog = TnextOwnedCatalog.new(owned)
     if query["view"] == "projects"
@@ -356,7 +369,7 @@ module TnextHost
       write_json(client, 200, TnextAgentSwitcherView.new(catalog, query, schedule_rows).render)
       return
     end
-    ledger = TnextAgentLedger.new(catalog, query["sort"], query["q"], archived, query["limit"], query["server"])
+    ledger = TnextAgentLedger.new(catalog, query["sort"], query["q"], archived, query["page"], query["server"])
     payload = case query["view"]
     when "now"
       begin
@@ -368,6 +381,11 @@ module TnextHost
     when "agents" then query["tab"] == "projects" ? ledger.directory_view : ledger.agents_view
     when "project" then ledger.project_view(query["key"])
     else raise RequestError.new(400)
+    end
+    if archived
+      ledger.paginate_archive(payload, positions)
+      payload["archive_revision"] = archive_revision
+      payload["results"] += " · Newest first" if restricted
     end
     payload["project_overview"] = TnextCatalogViews.project_overview(payload["project"]) if payload["project"]
     servers = catalog.servers

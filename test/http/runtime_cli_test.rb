@@ -2,6 +2,7 @@
 
 require_relative "../support/local_state"
 require_relative "../../app/state_logs"
+require_relative "../../app/lucide_license"
 
 require "set"
 require "zlib"
@@ -157,6 +158,7 @@ def verify_arguments(command)
     assert(out.include?("Start the web host in the foreground"))
     assert(out.start_with?("Usage: tycho "))
     assert(out.include?("serve [--daemon]"))
+    assert(out.include?("--icon-licenses"))
     equal("", err)
   end
   [%w[serve], %w[serve restart], %w[update], %w[doctor], %w[harness], %w[harness list],
@@ -166,6 +168,10 @@ def verify_arguments(command)
    %w[appearance images list], %w[appearance images upload], %w[appearance images remove]].each do |args|
     assert(invoke(command, *args, "--help", env: env).first.start_with?("Usage:"))
   end
+  # The installed executable must provide both notices without the source tree.
+  notices, err = invoke(command, "--icon-licenses", env: env)
+  equal("", err)
+  equal(TnextLucideLicense::TEXT, notices.gsub("\r\n", "\n"))
   default_version = invoke(command, "--version", env: env)
   equal("", default_version.last)
   assert(default_version.first.match?(/\A(?:0[.]18[.]0|[0-9a-f]{8,64})\n\z/))

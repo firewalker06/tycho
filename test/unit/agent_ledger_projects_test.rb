@@ -96,3 +96,35 @@ check("unnamed agent matches displayed key", [unnamed], %w[#agent/older], query:
 catalog = TnextOwnedCatalog.new("servers" => [unnamed])
 reply = TnextAgentSwitcherView.new(catalog, { "q" => "older" }).render
 raise "Missing unnamed agent" unless reply["first_key"] == "older" && reply["html"].include?('data-search-fields="[&quot;older&quot;')
+
+# The classic peer orders equal timestamps by its own archive sequence.
+# The first page consumes just 24 rows from its first 25-row window.
+north = 27.downto(1).map { |i| retained.merge("key" => format("r%02d", i), "archived_at" => "2026-01-01T00:00:00Z") }
+host = [retained.merge("key" => "recent", "archived_at" => "2026-01-02T00:00:00Z")]
+streams = { "local" => host, "north" => north }
+read_page = lambda do |page, cursor|
+  positions = TnextAgentLedger.archive_positions(streams.keys.map { |key| { "key" => key } },
+                                                 { "page" => page, "cursor" => cursor })
+  windows = positions.map do |owner, offset|
+    rows = streams.fetch(owner)
+    boundary = (offset / 25 + 1) * 25
+    server(owner, [zeta], [], rows[offset...boundary]).merge("archive_more" => boundary < rows.size)
+  end
+  ledger = TnextAgentLedger.new(TnextOwnedCatalog.new("servers" => windows), "agent_updated_desc", "", true, page)
+  reply = ledger.agents_view
+  ledger.paginate_archive(reply, positions)
+  links = reply.fetch("html").scan(/href="(#agent\/[^"]+)" aria-label=/).flatten
+  [links, reply["next_cursor"]]
+end
+pages = []
+cursor = nil
+3.times do |index|
+  links, cursor = read_page.call(index + 1, cursor)
+  pages << [links, cursor]
+end
+expected = ["#agent/recent"] + north.map { |row| "#agent/north%2F#{row['key']}" }
+raise "Mixed pages lost or repeated rows: #{pages.inspect}" unless pages.flat_map(&:first) == expected
+raise "Wrong window boundaries" unless pages.map { |links, _| links.size } == [25, 1, 2] && cursor.nil?
+raise "Wrong peer offset" unless JSON.parse(pages.first.last) == { "north" => 24 }
+raise "Previous page changed" unless read_page.call(2, pages.first.last) == pages[1] && read_page.call(1, nil) == pages[0]
+puts "PASS mixed archive: 28 unique links, 25/1/2 rows, previous pages restored"

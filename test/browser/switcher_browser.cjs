@@ -230,6 +230,7 @@ async function checkMobileBulkMenu(page, panel, search, activate) {
   const menu = page.locator("#agent-catalog-actions");
   const row = page.getByRole("checkbox", { name: "Select Coordinator", exact: true });
   for (const openWithPointer of [false, true]) {
+    await page.getByRole("button", { name: "Select agents", exact: true }).click();
     if (openWithPointer) await activate(row);
     else await row.press("Space");
     assert(await row.isChecked());
@@ -241,7 +242,9 @@ async function checkMobileBulkMenu(page, panel, search, activate) {
     await focused(row);
     assert(await row.isChecked());
     await menu.getByRole("button", { name: "Done" }).click();
-    assert(!await row.isChecked());
+    await focused(page.getByRole("button", { name: "Select agents", exact: true }));
+    assert.equal(await row.isVisible(), false);
+    assert.equal(await page.locator("[data-agent-select]:checked").count(), 0);
   }
 }
 

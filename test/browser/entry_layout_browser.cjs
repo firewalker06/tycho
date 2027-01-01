@@ -16,7 +16,7 @@ const phone = { width: 390, height: 844 };
 // The catalog uses the approved project grid from issue 609.
 const catalogCases = [
   [desktop, { x: 169, y: 232, width: 1258, height: 54 }],
-  [phone, { x: 12, y: 275, width: 366, height: 118 }],
+  [phone, { x: 12, y: 225, width: 366, height: 118 }],
 ];
 const phoneCard = { x: 18, y: 18, width: 354 };
 const tolerance = 2;
@@ -71,10 +71,10 @@ async function checkCatalog(page, sample, expected) {
   sample.actions.push("search");
   await filter.fill("");
   await page.locator('[data-catalog-tab="agents"]').click();
-  await page.getByRole("button", { name: "Archived agents", exact: true }).click();
+  await page.getByRole("button", { name: "Archived", exact: true }).click();
   await page.getByText("No archived agents", { exact: true }).waitFor();
   sample.actions.push("Archived");
-  await page.getByRole("button", { name: "Active agents", exact: true }).click();
+  await page.getByRole("button", { name: "Agents", exact: true }).click();
   await page.locator('[data-catalog-tab="projects"]').click();
   await rows.last().waitFor();
   assert.deepEqual(await rows.allTextContents(), names);

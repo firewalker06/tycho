@@ -12,7 +12,7 @@ class TnextConnectedServers
   ICONS = %w[server computer].freeze
   MAX_PEERS = 32
   RETRY_SECONDS = 30
-  ARCHIVE_PAGE_SIZE = 25
+  ARCHIVE_PAGE_SIZE = TnextAgentLedger::PAGE_SIZE
   PROJECT_FIELDS = %w[key name path group status agent model reasoning_effort agent_count unread_agent_count running_agent_count].freeze
   AGENT_FIELDS = %w[key project_key name status phase created_at updated_at finished_at started_at
                     unread running awaiting_input blocked last_result agent model reasoning_effort scheduled schedule_key].freeze
@@ -59,15 +59,15 @@ class TnextConnectedServers
     end
   end
 
-  def include_archives(snapshot, filter, query, limit, supplied = "")
+  def include_archives(snapshot, filter, query, positions, supplied = "")
     servers = snapshot.fetch("servers")
-    requested = servers.reject { |server| server["local"] || (!filter.empty? && server["key"] != filter) }
+    requested = servers.select { |server| !server["local"] && positions.key?(server["key"]) }
     updates = {}
     workers = requested.map do |server|
       Thread.new do
         owner = server.fetch("key")
         update = if server["status"] == "online"
-                   archive_pages(server, query, limit, filter == owner ? supplied : "")
+                   archive_page(server, query, positions.fetch(owner), filter == owner ? supplied : "")
                  else
                    { "archive_error" => "#{server['name']} is unavailable." }
                  end
@@ -353,7 +353,7 @@ class TnextConnectedServers
     health = @status[key] || (peer["snapshot"] ? "stale" : "offline")
     { "key" => key, "name" => peer["name"], "icon" => peer["icon"], "url" => peer["url"],
       "local" => false, "status" => health, "stale" => health != "online" && !snapshot.empty?,
-      "version" => snapshot["version"], "instance" => snapshot["instance"],
+      "version" => snapshot["version"], "instance" => snapshot["instance"], "archive_sort" => snapshot["archive_sort"] == true,
       "update" => { "available" => health == "online" && snapshot["update"] == true },
       "auth_configured" => !!(peer["token_env"] || peer["credential"] || peer["token"]) }
   end
@@ -408,37 +408,29 @@ class TnextConnectedServers
     raise error
   end
 
-  def archive_pages(server, query, limit, supplied)
+  def archive_page(server, query, offset, supplied)
     owner = server.fetch("key")
-    page = 1
-    entries = []
-    next_page = nil
-    loop do
-      params = URI.encode_www_form("page" => page.to_s, "per_page" => ARCHIVE_PAGE_SIZE.to_s, "q" => query)
-      response = forward(owner, "GET", "/agents/archived", params, "application/json", "", supplied)
-      payload = response.json
-      rows = payload["agents"]
-      unless response.status == 200 && rows.is_a?(Array)
-        return { "archive_error" => payload["error"] || "#{server['name']} could not return archived agents." }
-      end
-
-      entries.concat(rows)
-      next_page = payload["pagination"].is_a?(Hash) ? payload["pagination"]["next_page"] : nil
-      break unless next_page == page + 1 && page * ARCHIVE_PAGE_SIZE < limit
-
-      page = next_page
+    page = offset / ARCHIVE_PAGE_SIZE + 1
+    params = URI.encode_www_form("page" => page.to_s, "per_page" => ARCHIVE_PAGE_SIZE.to_s,
+                                 "q" => query["q"].to_s, "sort" => query["sort"].to_s, "include_total" => "false")
+    response = forward(owner, "GET", "/agents/archived", params, "application/json", "", supplied)
+    payload = response.json
+    entries = payload["agents"]
+    unless response.status == 200 && entries.is_a?(Array) && entries.size <= ARCHIVE_PAGE_SIZE
+      return { "archive_error" => "#{server['name']} could not return archived agents." }
     end
 
+    next_page = payload["pagination"].is_a?(Hash) ? payload["pagination"]["next_page"] : nil
+    entries = entries.drop(offset % ARCHIVE_PAGE_SIZE)
     peer = @lock.synchronize { find(owner) }
-    clean = rows(entries.uniq { |row| row.is_a?(Hash) ? row["key"] : nil },
-                 AGENT_FIELDS + %w[archived_at], TnextConnectedServers.credential(peer, supplied))
+    clean = rows(entries, AGENT_FIELDS + %w[archived_at], TnextConnectedServers.credential(peer, supplied))
     projects = clean.map { |row| row["project_key"] }.uniq.filter_map do |key|
       { "key" => key, "name" => key } if key.is_a?(String) && !key.empty?
     end
     { "archived_agents" => clean.map { |row| row.merge("archived" => true) },
       "archive_projects" => projects, "archive_more" => next_page == page + 1 }
-  rescue Error => error
-    { "archive_error" => error.message }
+  rescue Error, JSON::ParserError, IOError
+    { "archive_error" => "#{server['name']} could not return archived agents." }
   end
 
   def fetch_snapshot(peer, value)
@@ -458,6 +450,7 @@ class TnextConnectedServers
     update = control["update"].is_a?(Hash) ? control["update"] : {}
     { "projects" => rows(payload["projects"], PROJECT_FIELDS, value),
       "agents" => rows(payload["agents"], AGENT_FIELDS + ["delegation"], value),
+      "archive_sort" => payload["archive_sort"] == true,
       "version" => public_value(build["version"] || payload["version"] || control["version"], value).to_s,
       "instance" => public_value(control["instance"], value).to_s, "update" => update["available"] == true }
   rescue TnextPeerHTTP::Error

@@ -122,12 +122,16 @@ module TnextLiveBrowser
         const first = !ready;
         const catalog = revision.catalog !== update.catalog;
         const schedules = revision.schedules !== update.schedules;
+        const archive = revision.archive !== update.archive ? update.archive : undefined;
         revision = update;
         ready = true;
         fallbackAt = 0;
         retryDelay = 500;
         schedule();
-        if (first || catalog || schedules) queue({ catalog: pending.catalog || catalog, schedules: pending.schedules || schedules, catchUp: pending.catchUp || first });
+        if (first || catalog || schedules || archive !== undefined) {
+          queue({ catalog: pending.catalog || catalog, schedules: pending.schedules || schedules,
+            archive: archive ?? pending.archive, catchUp: pending.catchUp || first });
+        }
       }
 
       async function connect() {

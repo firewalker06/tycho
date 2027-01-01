@@ -5,6 +5,7 @@ require "json"
 require "securerandom"
 require "time"
 require_relative "agent_reads"
+require_relative "agent_ledger"
 require_relative "harness_registry"
 require_relative "harness_adapters"
 require_relative "attachments"
@@ -175,6 +176,9 @@ class TnextAgentRuns
     if parts.length == 2 || parts[2] == "archived"
       return [201, { "agent" => agent_with_links(with_lifecycle_lock { create(body, projects) }, projects) }] if method == "POST"
 
+      if parts[2] == "archived" && !query.empty?
+        return [200, archive_page(projects, query)]
+      end
       return [200, { "agents" => catalog_agents(projects, parts[2] == "archived") }]
     end
 
@@ -235,14 +239,46 @@ class TnextAgentRuns
     [503, { "error" => "Could not read or save agent runs. Try again." }]
   end
 
+  def saved_agent?(key)
+    key.is_a?(String) && @state.agent_exists?(key)
+  end
+
   def catalog_agents(projects, archived = false)
     visible_keys = projects.to_h { |project| [project["key"], true] }
-    snapshot = records
-    snapshot.select { |record| visible_keys[record["project_key"]] && !record["clone_pending"] && !record["project_hidden_at_archive"] &&
-        (record["archived"] == true) == archived }
-      .sort_by { |agent| [agent["created_at"].to_s, agent["key"]] }.reverse
-      .map { |record| agent_with_links(reconcile(record), projects, snapshot) }
+    selected = @state.catalog_records(archived).select do |record|
+      visible_keys[record["project_key"]] && !record["clone_pending"] && !record["project_hidden_at_archive"]
+    end
+    selected.sort_by! { |agent| [agent["created_at"].to_s, agent["key"]] }
+    catalog_links(selected.reverse, projects)
   end
+
+  def archive_revision
+    @state.revisions(["archive"]).first.to_i
+  end
+
+  def archive_page(projects, query)
+    size = query.fetch("per_page", TnextAgentLedger::PAGE_SIZE).to_i.clamp(1, TnextAgentLedger::PAGE_SIZE)
+    page = [query["page"].to_i, 1].max
+    offset = (page - 1) * size
+    keys, total, more = @state.archive_keys(projects, query, size, offset, include_total: query["include_total"] != "false")
+    visible = projects.to_h { |project| [project["key"], true] }
+    agents = keys.filter_map do |key|
+      record = read_record(key)
+      record if record && record["archived"] && visible[record["project_key"]] &&
+                !record["clone_pending"] && !record["project_hidden_at_archive"]
+    end
+    { "agents" => catalog_links(agents, projects),
+      "pagination" => { "page" => page, "per_page" => size, "total" => total,
+                        "next_page" => more ? page + 1 : nil }.compact }
+  end
+
+  def catalog_links(selected, projects)
+    # A child can be archived, hidden or on another page. Load only the
+    # direct links of the selected parents, regardless of their state.
+    children = @state.catalog_children(selected.map { |record| record["key"] })
+    selected.map { |record| agent_with_links(reconcile(record), projects, children, catalog: true) }
+  end
+  private :catalog_links
 
   def stored_run_count
     records.sum { |record| record["run_count"].to_i }
@@ -377,13 +413,14 @@ class TnextAgentRuns
     [503, { "error" => "Could not read agent results. Try again." }]
   end
 
-  def agent_status(record, inquiry = active_inquiry(record))
+  def agent_status(record, inquiry = active_inquiry(record), pending = nil)
     return "running" if ACTIVE_PHASES.include?(record["phase"].to_s)
     return "idle" if record["phase"] == "idle"
     return "succeeded" if %w[success no_action_needed].include?(record["result"])
     return "awaiting-input" if inquiry && !inquiry["dismissed"]
     return "inquiry-dismissed" if inquiry
-    return "awaiting-input" if pending_inquiry_answer(record)
+    pending = pending_inquiry_answer(record) if pending.nil?
+    return "awaiting-input" if pending
 
     record["result"].to_s
   end

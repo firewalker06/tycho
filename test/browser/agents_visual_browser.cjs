@@ -228,6 +228,12 @@ async function sample(browser, vm, original, size, theme, empty) {
     if (!original && !preview) {
       assert.equal(metrics.viewport[0], width);
       assert(metrics.overflow <= 1, "catalog fits the viewport");
+      const tabs = page.locator(".catalog-tabs button");
+      assert.deepEqual(await tabs.allTextContents(), ["Agents", "Projects", "Archived"]);
+      assert(await tabs.evaluateAll(buttons => buttons.every(button =>
+        button.offsetTop === buttons[0].offsetTop && button.offsetHeight >= 44 && button.offsetWidth >= 44 &&
+        button.scrollWidth <= button.clientWidth && button.querySelector('svg[aria-hidden="true"]')
+      )), "catalog tabs fit in one row with 44px targets and decorative icons");
       assert.equal(metrics.nodes.catalog[0].text.includes("2 agents in 1 project"), true);
       assert(!metrics.nodes.project.length, "the flat sort displays the agent grid");
       assert.equal(metrics.nodes.agent.length, 2);
@@ -240,8 +246,18 @@ async function sample(browser, vm, original, size, theme, empty) {
       assert.equal(metrics.nodes.name[0].size, 13);
       assert.equal(metrics.nodes.name[0].weight, 700);
       assert.equal(metrics.nodes.name[0].color, theme === "dark" ? "rgb(189, 194, 219)" : "rgb(76, 86, 106)");
-      assert(metrics.nodes.sort[0].box[2] >= 44);
-      assert.equal(metrics.nodes.collection[0].offset[1], width >= 900 ? 154 : 200);
+      const sort = locate("sort");
+      const selection = page.getByRole("button", { name: "Select agents", exact: true });
+      assert.equal(await sort.innerText(), "");
+      assert.equal(await sort.getAttribute("title"), "Relevancy");
+      assert.equal(await sort.getAttribute("aria-label"), "Sort agents: Relevancy");
+      assert.equal(await selection.getAttribute("aria-pressed"), "false");
+      assert.equal(await page.locator("[data-agent-select]:visible").count(), 0);
+      const controls = await page.locator(".project-filter, .project-sort summary, #agent-select-toggle")
+        .evaluateAll(nodes => nodes.map(node => [node.getBoundingClientRect().top, node.offsetWidth, node.offsetHeight]));
+      assert(controls.every(([top, w, h]) => top === controls[0][0] && w >= 44 && h === 44));
+      assert.deepEqual(controls.slice(1).map(([, w]) => w), [44, 44]);
+      assert.equal(metrics.nodes.collection[0].offset[1], width >= 900 ? 154 : 150);
       if (width >= 1440) {
         assert.equal(metrics.nodes.agent[0].box[1], metrics.nodes.agent[1].box[1]);
         assert(Math.abs(metrics.nodes.agent[0].box[2] - (metrics.nodes.collection[0].box[2] - 50) / 3) <= 1);
@@ -433,19 +449,30 @@ async function sample(browser, vm, original, size, theme, empty) {
       await page.locator('[data-catalog-tab="agents"]').click();
       await search.fill("Atlas queue audit");
       await locate("agent").waitFor();
-      await page.getByRole("checkbox", { name: "Select Atlas queue audit", exact: true }).check();
-      await page.locator('[data-lifecycle="preview"]').click();
+      await page.getByRole("button", { name: "Select agents", exact: true }).press("Space");
+      await page.getByRole("checkbox", { name: "Select Atlas queue audit", exact: true }).press("Space");
+      await page.locator('[data-lifecycle="preview"]').press("Enter");
       const confirmation = page.getByRole("dialog", { name: "Archive selected agents?" });
-      await confirmation.getByRole("button", { name: "Archive agents", exact: true }).click();
+      await confirmation.getByRole("button", { name: "Archive agents", exact: true }).press("Enter");
       await confirmation.waitFor({ state: "hidden" });
       await page.getByText("No matches", { exact: true }).waitFor();
+      assert(await page.locator("#agent-select-toggle").evaluate(node => node === document.activeElement));
 
-      await page.getByRole("button", { name: "Archived agents", exact: true }).filter({ visible: true }).click();
+      await page.getByRole("button", { name: "Archived", exact: true }).filter({ visible: true }).click();
       await page.getByText("Atlas queue audit", { exact: true }).filter({ visible: true }).waitFor();
       await capture(page, tag + "-archive", s, "catalog", catalogMetrics);
       await locate("agent").click();
       await page.getByRole("heading", { name: "Atlas queue audit", exact: true }).waitFor();
       assert.equal(await page.getByRole("button", { name: "Send prompt", exact: true }).isVisible(), false);
+
+      await page.goto(vm.base + "/ui#agents");
+      await page.locator('[data-catalog-tab="agents"]').click();
+      await page.getByRole("button", { name: "Select agents", exact: true }).press("Space");
+      await page.getByRole("button", { name: "Select all visible", exact: true }).click();
+      await page.locator('[data-lifecycle="preview"]').press("Enter");
+      await confirmation.getByRole("button", { name: "Archive agents", exact: true }).press("Enter");
+      await page.getByText("No agents", { exact: true }).waitFor();
+      assert(await search.evaluate(node => node === document.activeElement));
     });
     results[tag + "-flow"].pageErrors = browserErrors;
     if (!preview) {

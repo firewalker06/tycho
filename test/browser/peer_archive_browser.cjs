@@ -61,6 +61,8 @@ async function checkPeerArchive({ page, base, api, peers, local, file, original,
       await phoneAction(page.locator("[data-toggle-bulk-archive]:visible").first());
     } else if (original) {
       await menu.click();
+    } else {
+      await button("Select agents").click();
     }
   }
 
@@ -90,19 +92,39 @@ async function checkPeerArchive({ page, base, api, peers, local, file, original,
     assert.ok([...first.agents, ...second.agents].every(row => row.name.startsWith("North ")));
     report("original broker archive pages returned 25 and 2 North records");
   } else {
-    await button("Archived agents").filter({ visible: true }).click();
+    const archiveRequests = () => north.requests.filter(request => request.pathname === "/agents/archived");
+    assert.equal(archiveRequests().length, 0);
+    // The classic owner ignores sort parameters. The host must keep its
+    // archive-date order across the boundary even with an old saved sort.
+    await page.locator(".project-sort summary").click();
+    await page.getByRole("radio", { name: "Agents oldest update" }).check();
+    await button("Archived").click();
+    assert.equal(await page.locator(".project-sort").isVisible(), false);
     const archivedRows = page.locator("#catalog-results .catalog-agent > a");
-    await button("Load more archived agents").waitFor();
+    await page.getByText("Page 1 · 25 agents shown · Newest first").waitFor();
     assert.equal(await archivedRows.count(), 25);
-    await button("Load more archived agents").click();
-    await archivedRows.nth(26).waitFor();
-    assert.equal(await archivedRows.count(), 27);
+    const names = await archivedRows.evaluateAll(rows => rows.map(row => row.getAttribute("aria-label")));
+    await button("Next").click();
+    await page.getByText("Page 2 · 2 agents shown · Newest first").waitFor();
+    assert.equal(await archivedRows.count(), 2);
+    names.push(...await archivedRows.evaluateAll(rows => rows.map(row => row.getAttribute("aria-label"))));
+    assert.deepEqual(names, Array.from({ length: 27 }, (_, index) => "North Archive " + (index + 1)));
     assert.ok((await archivedRows.evaluateAll(nodes => nodes.map(node => decodeURIComponent(node.hash))))
       .every(hash => hash.startsWith("#agent/" + north.owner + "/")));
-    assert.ok(north.requests.some(request => request.pathname === "/agents/archived" && request.page === "2" && request.authenticated));
+    assert.deepEqual(archiveRequests().map(request => request.page), ["1", "2"]);
+    assert.ok(archiveRequests().every(request => request.authenticated));
+    await button("Agents").click();
+    await button("Select agents").waitFor();
+    await button("Archived").click();
+    await page.getByText("Page 2 · 2 agents shown · Newest first").waitFor();
+    assert.equal(archiveRequests().length, 2);
+    await button("Previous").click();
+    await page.getByText("Page 1 · 25 agents shown · Newest first").waitFor();
+    assert.deepEqual(archiveRequests().map(request => request.page), ["1", "2", "1"]);
     assert.ok(!south.requests.some(request => request.pathname === "/agents/archived"));
+    await button("Agents").filter({ visible: true }).click();
     await page.locator(".project-sort summary").click();
-    await button("Active agents").filter({ visible: true }).click();
+    await page.getByRole("radio", { name: "Agents latest update" }).check();
     report("loaded North archive pages in the ledger with zero South archive requests");
   }
 
@@ -222,6 +244,37 @@ async function checkPeerArchive({ page, base, api, peers, local, file, original,
     assert.ok(attempt < 39, "The successful receipts from the partial archive did not reach the ledgers");
     await delay(100);
   }
+  let duringOutage;
+  if (!original) {
+    const reads = () => requests.filter(request => {
+      const url = new URL(request.url);
+      return url.pathname === "/ui/fragments/catalog" && url.searchParams.get("archived") === "true";
+    }).length;
+    const peerReads = () => north.requests.filter(request => request.pathname === "/agents/archived").length;
+    const warning = page.locator("#catalog-status").filter({ hasText: "South" });
+    const retry = page.locator("#catalog-retry");
+    const before = [reads(), peerReads()];
+    await button("Archived").click();
+    await page.getByRole("link", { name: later.name, exact: true }).waitFor();
+    await warning.waitFor();
+    await retry.waitFor();
+    await delay(3500);
+    assert.deepEqual([reads(), peerReads()], before.map(count => count + 1), "Idle partial page");
+    ({ agent: duringOutage } = await api("/agents", "POST", { project_key: "atlas", agent: "codex",
+      template_key: "custom", name: "Weekly report", prompt: "Weekly report", start: false }, [201]));
+    await api("/agents/" + duringOutage.key + "/archive", "POST", {}, [200]);
+    const reportLink = page.getByRole("link", { name: duringOutage.name, exact: true });
+    await reportLink.waitFor();
+    report("Partial page after local archive. Catalog reads " + (reads() - before[0]) +
+      ", North reads " + (peerReads() - before[1]) + ", visible new links " + await reportLink.count());
+    assert.deepEqual([reads(), peerReads()], before.map(count => count + 2), "One replacement page");
+    assert.equal(await reportLink.count(), 1);
+    assert.ok(await warning.isVisible() && await retry.isVisible());
+    await delay(3500);
+    assert.deepEqual([reads(), peerReads()], before.map(count => count + 2), "Idle replacement page");
+    await button("Agents").click();
+    await button("Select agents").waitFor();
+  }
   await south.restart();
   await api(peerPath(south) + "/resources/refresh", "POST", { force: true }, [202]);
   assert.equal(await ledger(peerPath(south), local.key), false);
@@ -257,9 +310,37 @@ async function checkPeerArchive({ page, base, api, peers, local, file, original,
   if (original) {
     await page.goto(base + "/ui#agent/" + encodeURIComponent(scopedKey(north)));
   } else {
+    await filter("");
+    await button("Archived").click();
+    const readPage = async number => {
+      await page.getByText(new RegExp("^Page " + number + " · ")).waitFor();
+      return page.locator("#catalog-results .catalog-agent > a").evaluateAll(rows =>
+        rows.map(row => decodeURIComponent(row.hash).slice("#agent/".length)));
+    };
+    const pages = [await readPage(1)];
+    while (await button("Next").isEnabled()) {
+      assert.ok(pages.length < 10, "Mixed archive pagination must terminate");
+      await button("Next").click();
+      pages.push(await readPage(pages.length + 1));
+    }
+    const links = pages.flat();
+    assert.equal(new Set(links).size, links.length);
+    assert.ok(pages.every(rows => rows.length <= 25));
+    for (const peer of peers) {
+      const expected = [local.key, ...peer === north ? [north.childKey] : [],
+        ...Array.from({ length: 27 }, (_, index) => "archive-" + (index + 1))];
+      assert.deepEqual(links.filter(key => key.startsWith(peer.owner + "/")).sort(),
+        expected.map(key => scopedKey(peer, key)).sort());
+      assert.deepEqual(links.filter(key => key.startsWith(peer.owner + "/archive-")),
+        expected.filter(key => key.startsWith("archive-")).map(key => scopedKey(peer, key)));
+    }
+    assert.deepEqual(links.filter(key => !key.includes("/")).sort(), [local.key, later.key, duringOutage.key].sort());
+    for (let index = pages.length - 2; index >= 0; index--) {
+      await button("Previous").click();
+      assert.deepEqual(await readPage(index + 1), pages[index]);
+    }
+    report("All servers returned " + links.length + " unique links and restored each previous page");
     await filter(north.owner);
-    await page.locator(".project-sort summary").click();
-    await button("Archived agents").filter({ visible: true }).click();
     await page.getByRole("link", { name: "North agent refreshed", exact: true }).click();
     await page.getByText("Archived session.", { exact: true }).waitFor();
     await api(peerPath(north) + "/agents/archive", "POST", { keys: [local.key, scopedKey(south)] }, [400]);
