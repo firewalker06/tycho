@@ -3,14 +3,27 @@
 require_relative "agent_ledger"
 
 module TnextCatalogViews
-  SORT_ICONS = [
-    "m3 13 5-5 4 2h4l5-4 2 2-7 7h-5l-3 3-5-3m4-2 4-2",
-    "M3 17V7m-3 7 3 3 3-3 M10 11l3-6 3 6m-5-2h4m2 4h5l-5 6h5",
-    "M3 17V7m-3 7 3 3 3-3 M12 5h5l-5 6h5m-5 8 3-6 3 6m-5-2h4",
-    "M19 11a8 8 0 1 0-8 8m0-12v5l4 2m4 0v8m-3-3 3 3 3-3",
-    "M19 11a8 8 0 1 0-8 8m0-12v5l4 2m4 0v8m-3-5 3-3 3 3",
-    "M5 4v16m-3-3 3 3 3-3 M10 4h12 M10 8h9 M10 12h6",
-    "M5 20V4m-3 3 3-3 3 3 M10 20h6 M10 16h9 M10 12h12"
+  ICONS = {
+    copy: '<path d="M8 8h12v12H8z M16 4H4v12"></path>',
+
+    # Lucide (https://lucide.dev/icons/), licensed under docs/LUCIDE-LICENSE.txt.
+    chevron_left: '<path d="m15 18-6-6 6-6" />',
+    chevron_right: '<path d="m9 18 6-6-6-6" />',
+    refresh_cw: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" />',
+    bot: '<path d="M12 8V4H8" /><rect width="16" height="12" x="4" y="8" rx="2" /><path d="M2 14h2" /><path d="M20 14h2" /><path d="M15 13v2" /><path d="M9 13v2" />',
+    folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />',
+    archive: '<rect width="20" height="5" x="2" y="3" rx="1" /><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" /><path d="M10 12h4" />',
+    search: '<path d="m21 21-4.34-4.34" /><circle cx="11" cy="11" r="8" />',
+    arrow_down_a_z: '<path d="m3 16 4 4 4-4" /><path d="M7 20V4" /><path d="M20 8h-5" /><path d="M15 10V6.5a2.5 2.5 0 0 1 5 0V10" /><path d="M15 14h5l-5 6h5" />',
+    arrow_down_z_a: '<path d="m3 16 4 4 4-4" /><path d="M7 4v16" /><path d="M15 4h5l-5 6h5" /><path d="M15 20v-3.5a2.5 2.5 0 0 1 5 0V20" /><path d="M20 18h-5" />',
+    arrow_down_wide_narrow: '<path d="m3 16 4 4 4-4" /><path d="M7 20V4" /><path d="M11 4h10" /><path d="M11 8h7" /><path d="M11 12h4" />',
+    arrow_up_wide_narrow: '<path d="m3 8 4-4 4 4" /><path d="M7 4v16" /><path d="M11 12h10" /><path d="M11 16h7" /><path d="M11 20h4" />',
+    list_filter: '<path d="M2 5h20" /><path d="M6 12h12" /><path d="M9 19h6" />',
+  }.freeze
+
+  SORT_ICONS = %i[
+    list_filter arrow_down_a_z arrow_down_z_a arrow_down_wide_narrow arrow_up_wide_narrow
+    arrow_down_a_z arrow_down_z_a
   ].freeze
 
   def self.sort_choices
@@ -20,21 +33,21 @@ module TnextCatalogViews
     end.join
   end
 
-  def self.icon(path)
-    %(<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="#{path}"></path></svg>)
+  def self.icon(name)
+    %(<svg class="icon" aria-hidden="true" viewBox="0 0 24 24">#{ICONS.fetch(name)}</svg>)
   end
 
   def self.catalog
     <<~HTML
       <section id="catalog" aria-label="Managed agents" hidden>
         <div class="catalog-tabs" role="group" aria-label="Browse">
-          <button type="button" data-catalog-tab="agents" aria-pressed="true">Agents</button>
-          <button type="button" data-catalog-tab="projects" aria-pressed="false">Projects</button>
-          <button type="button" data-catalog-tab="archived" aria-pressed="false">Archived</button>
+          <button type="button" data-catalog-tab="agents" aria-pressed="true">#{icon(:bot)}Agents</button>
+          <button type="button" data-catalog-tab="projects" aria-pressed="false">#{icon(:folder)}Projects</button>
+          <button type="button" data-catalog-tab="archived" aria-pressed="false">#{icon(:archive)}Archived</button>
         </div>
         <div class="project-toolbar">
           <label class="project-filter">
-            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.35-4.35"></path></svg>
+            #{icon(:search)}
             <input type="search" id="filter" placeholder="Filter agents and projects" aria-label="Filter agents and projects" aria-describedby="results">
           </label>
           <select id="catalog-server" aria-label="Filter by server" hidden><option value="">All servers</option></select>
@@ -53,9 +66,9 @@ module TnextCatalogViews
         </div>
         <p id="results" role="status"></p>
         <nav class="archive-pages" aria-label="Archived agents" hidden>
-          <button type="button" data-page="previous">Previous</button>
-          <button type="button" data-page="next">Next</button>
-          <button type="button" data-page="refresh">Refresh</button>
+          <button type="button" data-page="previous">#{icon(:chevron_left)}Previous</button>
+          <button type="button" data-page="next">Next#{icon(:chevron_right)}</button>
+          <button type="button" data-page="refresh">#{icon(:refresh_cw)}Refresh</button>
         </nav>
         #{TnextAgentLifecycleViews::CATALOG_CONTROLS}
         <p id="agent-bulk-result" role="status"></p>
@@ -104,7 +117,7 @@ module TnextCatalogViews
       <dd>
         <span id="#{id}"></span>
         <button type="button" data-project-detail-copy="#{id}" aria-label="Copy #{label}" title="Copy #{label}" disabled>
-          #{icon("M8 8h12v12H8z M16 4H4v12")}
+          #{icon(:copy)}
         </button>
       </dd>
     HTML
@@ -211,7 +224,7 @@ module TnextCatalogViews
     #catalog #filter { width: 100%; min-width: 0; height: 42px; padding: 0; border: 0; border-radius: 0;
       outline: 0; background: transparent; color: var(--ink); font: inherit; }
     #catalog #filter::placeholder { color: var(--muted); opacity: .78; }
-    #catalog-server { min-height: 42px; max-width: 220px; }
+    #catalog-server { min-height: 44px; max-width: 220px; }
     #catalog .project-sort { position: relative; }
     #catalog .project-sort > summary {
       display: flex; gap: 6px; min-height: 44px; align-items: center; padding: 0 10px;
@@ -230,7 +243,7 @@ module TnextCatalogViews
     #catalog .catalog-toolbar-menu label[hidden] { display: none; }
     #catalog .catalog-toolbar-menu fieldset { display: grid; gap: 2px; min-width: 0; border: 0; margin: 0; padding: 0; }
     #catalog .catalog-toolbar-menu label {
-      position: relative; display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 9px;
+      position: relative; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 9px;
       border: 0; border-radius: 6px; background: transparent; color: var(--ink); text-align: left; cursor: pointer;
     }
     #catalog .catalog-toolbar-menu label:hover, #catalog #agent-catalog-actions button:hover,
@@ -292,7 +305,12 @@ module TnextCatalogViews
     #catalog .empty-panel a:hover { text-decoration: underline; }
     #catalog [data-catalog-tab="archived"][aria-pressed="false"] { color: var(--muted); border-color: var(--subtle-border); }
     #catalog .archive-pages:not([hidden]) { display: flex; gap: 6px; }
-    #catalog .archive-pages button { min-height: 44px; padding: 0 10px; }
+    #catalog :is(.catalog-tabs, .archive-pages) button {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      min-width: 44px; min-height: 44px; white-space: nowrap;
+    }
+    #catalog :is(.catalog-tabs, .archive-pages) .icon { width: 16px; height: 16px; flex: none; }
+    #catalog .archive-pages button { padding: 0 10px; }
     #catalog .archive-pages button:last-child { margin-left: auto; }
     #catalog .archive-pages button:disabled { color: var(--muted); cursor: default; }
     #catalog .catalog-agent-name strong > span:last-child { overflow-wrap: anywhere; }
@@ -369,7 +387,7 @@ module TnextCatalogViews
       #catalog .project-sort { margin-left: auto; }
       #catalog .project-sort .catalog-toolbar-menu { right: 0; }
       #catalog .catalog-toolbar-menu { width: min(300px, calc(100vw - 24px)); max-height: 70dvh; overflow-y: auto; }
-      #catalog .catalog-toolbar-menu label, #catalog .catalog-toolbar-menu button { min-height: 42px; font-weight: 700; }
+      #catalog .catalog-toolbar-menu label, #catalog .catalog-toolbar-menu button { min-height: 44px; font-weight: 700; }
       #catalog .catalog-toolbar-menu label .icon { width: 18px; height: 18px; visibility: visible; color: var(--muted); }
       #catalog .catalog-toolbar-menu label:has(:checked) { background: transparent; }
       #catalog .catalog-toolbar-menu label:has(:checked) small { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
@@ -377,6 +395,9 @@ module TnextCatalogViews
 
       #catalog-server { max-width: 120px; font-size: 13px; }
       #catalog .project-sort > summary { padding-inline: 8px; }
+    }
+    @media (max-width: 380px) {
+      #catalog :is(.catalog-tabs, .archive-pages) button { padding-inline: 6px; gap: 4px; font-size: 14px; }
     }
   CSS
 

@@ -228,6 +228,12 @@ async function sample(browser, vm, original, size, theme, empty) {
     if (!original && !preview) {
       assert.equal(metrics.viewport[0], width);
       assert(metrics.overflow <= 1, "catalog fits the viewport");
+      const tabs = page.locator(".catalog-tabs button");
+      assert.deepEqual(await tabs.allTextContents(), ["Agents", "Projects", "Archived"]);
+      assert(await tabs.evaluateAll(buttons => buttons.every(button =>
+        button.offsetTop === buttons[0].offsetTop && button.offsetHeight >= 44 && button.offsetWidth >= 44 &&
+        button.scrollWidth <= button.clientWidth && button.querySelector('svg[aria-hidden="true"]')
+      )), "catalog tabs fit in one row with 44px targets and decorative icons");
       assert.equal(metrics.nodes.catalog[0].text.includes("2 agents in 1 project"), true);
       assert(!metrics.nodes.project.length, "the flat sort displays the agent grid");
       assert.equal(metrics.nodes.agent.length, 2);

@@ -720,6 +720,12 @@ async function trial(browser, vm, width, height) {
         await button("Archived").filter({ visible: true }).click();
       }
       await page.getByText("Page 1 · 25 agents shown").waitFor();
+      const controls = page.locator(".archive-pages button");
+      assert.deepEqual(await controls.allTextContents(), ["Previous", "Next", "Refresh"]);
+      assert(await controls.evaluateAll(buttons => buttons.every(button =>
+        button.offsetTop === buttons[0].offsetTop && button.offsetHeight >= 44 && button.offsetWidth >= 44 &&
+        button.scrollWidth <= button.clientWidth && button.querySelector('svg[aria-hidden="true"]')
+      )), "archive controls fit in one row with 44px targets and decorative icons");
       const archivedRows = page.locator(".catalog-agent > a");
       check(width, "archive-first-page-length", await archivedRows.count(), 25);
       const reads = [];
