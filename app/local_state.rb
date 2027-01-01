@@ -188,6 +188,10 @@ class TnextLocalState
     flags = %w[archived clone_pending project_hidden_at_archive archive_requested_at]
     columns += flags.map { |field| "'#{field}', nullif(json_extract(#{AGENT_JSON}, '$.#{field}'), 0)" }
     columns << "'inquiry_dismissed', json_extract(#{AGENT_JSON}, '$.inquiry.dismissed')"
+    answer_id = "json_extract(#{AGENT_JSON}, '$.pending_inquiry_answer_id')"
+    columns << "'has_pending_answer', CASE WHEN #{answer_id} IS NOT NULL THEN EXISTS (" \
+               "SELECT 1 FROM json_each(#{AGENT_JSON}, '$.queue_entries') AS entry " \
+               "WHERE entry.type = 'object' AND json_extract(entry.value, '$.id') = #{answer_id}) ELSE 0 END"
     columns << "'has_inquiry', json_type(#{AGENT_JSON}, '$.inquiry') = 'object'"
     columns << "'invalid_inquiry', json_type(#{AGENT_JSON}, '$.inquiry') NOT IN ('null', 'false') AND (" \
                "json_type(#{AGENT_JSON}, '$.inquiry') != 'object' OR " \

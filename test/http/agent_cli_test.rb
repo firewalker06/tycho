@@ -154,10 +154,23 @@ class AgentCliFixture
       equal(503, @host.response("/agents/#{parent}").first)
       assert(json("status", parent, "--json", status: 1).fetch("error").include?("HTTP 503"))
     end
-    state.save_agent(finished.merge("inquiry" => { "id" => "new", "fields" => [] }))
+    valid = finished.merge("inquiry" => { "id" => "new", "fields" => [] })
+    state.save_agent(valid)
+    check_child_status(parent, "awaiting-input")
+
+    pending = valid.merge("pending_inquiry_answer_id" => "answer")
+    state.save_agent(pending.merge("queue_entries" => []))
+    check_child_status(parent, "input_required")
+    state.save_agent(pending.merge("queue_entries" => [{ "id" => "other", "state" => "saved" }]))
+    check_child_status(parent, "input_required")
+    state.save_agent(pending.merge("queue_entries" => [{ "id" => "answer", "state" => "saved" }]))
+    check_child_status(parent, "awaiting-input")
+  end
+
+  def check_child_status(parent, expected)
     code, body = @host.response("/agents/#{parent}")
     equal(200, code)
-    equal("awaiting-input", body.dig("agent", "delegation", "children", 0, "status"))
+    equal(expected, body.dig("agent", "delegation", "children", 0, "status"))
     equal(body, json("status", parent, "--json"))
   end
 

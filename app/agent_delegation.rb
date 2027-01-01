@@ -264,14 +264,14 @@ module TnextAgentDelegation
   end
 
   def reference_status(record, validate_inquiry)
-    pending = !record["pending_inquiry_answer_id"].nil?
-    if !record["archived"] && !record["archive_requested_at"] && !pending &&
+    # An answer ID suppresses the inquiry even when its queue entry is missing.
+    if !record["archived"] && !record["archive_requested_at"] && !record["pending_inquiry_answer_id"] &&
         record["phase"] == "finished" && record["result"] == "input_required"
       raise IOError, "Invalid saved inquiry" if validate_inquiry && record["invalid_inquiry"] == 1
 
       inquiry = { "dismissed" => record["inquiry_dismissed"] == 1 } if record["has_inquiry"] == 1
     end
-    agent_status(record, inquiry, pending)
+    agent_status(record, inquiry, record["has_pending_answer"] == 1)
   end
 
   def delegated_children(record, snapshot)
