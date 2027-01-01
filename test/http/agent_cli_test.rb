@@ -6,6 +6,7 @@ require "set"
 require "time"
 require_relative "../support/assertions"
 require_relative "../support/isolated_host"
+require_relative "../../app/agent_runs"
 
 include Assertions
 
@@ -101,6 +102,65 @@ class AgentCliFixture
       equal(200, code)
       agent = body.fetch("agent")
       agent if agent[field] == value
+    end
+  end
+
+  def status_reads
+    state = TnextStateFixture.open(@host.state)
+    runs = TnextAgentRuns.new(@host.state.to_s, "codex", [])
+    projects = TnextProjectCatalog.read(@host.state / "catalog.json").fetch("projects")
+    parent = json("create", "fixture", "Parent", "--json").dig("agent", "key")
+    child = json("create", "fixture", "Child", "--parent-agent", parent, "--json").dig("agent", "key")
+    standalone = json("create", "fixture", "Standalone", "--json").dig("agent", "key")
+    linked = state.read("agent", child)
+    archived = "fixture-agent-#{'a' * 24}"
+    hidden = "fixture-agent-#{'b' * 24}"
+    orphan = "fixture-agent-#{'c' * 24}"
+    state.save_agent(linked.merge("key" => archived, "archived" => true))
+    state.save_agent(linked.merge("key" => hidden, "archived" => true, "project_hidden_at_archive" => true))
+    state.save_agent(linked.merge("key" => orphan, "delegation_edge" => linked["delegation_edge"].merge("parent_key" => MISSING_AGENT)))
+
+    targets = { parent: parent, child: child, standalone: standalone, archived: archived,
+                orphan: orphan, hidden: hidden, missing: MISSING_AGENT }
+    before = measure_status(runs, projects, targets, 0)
+    300.times do |index|
+      key = "fixture-agent-#{(index + 1).to_s.rjust(24, '0')}"
+      state.save_agent("key" => key, "project_key" => "fixture", "name" => "Unrelated", "phase" => "idle",
+                       "archived" => index >= 10, "history" => Array.new(64, { "prompt" => "x" * 1024 }))
+    end
+    after = measure_status(runs, projects, targets, 300)
+    equal(before, after)
+    targets.each do |name, key|
+      code, body = @host.response("/agents/#{key}")
+      equal(after.fetch(name).first, [code, body])
+      if code == 200
+        equal(body, json("status", key, "--json"))
+      else
+        equal(404, code)
+        assert(json("status", key, "--json", status: 1).fetch("error").include?("HTTP 404"))
+      end
+    end
+    children = after.fetch(:parent).first.last.dig("agent", "delegation", "children")
+    equal(%w[active archived hidden], children.map { |ref| ref["state"] })
+    equal("missing", after.fetch(:orphan).first.last.dig("agent", "delegation", "parent", "state"))
+    equal([1, 1, 1, 1, 1, 1, 0], after.values.map(&:last))
+  end
+
+  def measure_status(runs, projects, targets, unrelated)
+    documents = 0
+    reads = TracePoint.new(:return) do |event|
+      next unless event.method_id == :statement_rows
+      sql = event.binding.local_variable_get(:sql)
+      next unless sql.start_with?("SELECT body FROM documents")
+      documents += event.return_value.size if event.binding.local_variable_get(:values).first == "agent"
+    end
+    targets.to_h do |name, key|
+      documents = 0
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      response = reads.enable { runs.dispatch("GET", "/agents/#{key}", nil, projects, {}) }
+      elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+      puts "Status #{name} with #{unrelated} unrelated agents: #{documents} documents, #{(elapsed * 1000).round(2)} ms"
+      [name, [response, documents]]
     end
   end
 
@@ -477,6 +537,7 @@ unless Gem.win_platform?
       fixture.local_continuation
       fixture.queue_and_finalize
       fixture.minimal_requests
+      fixture.status_reads
     end
   end
 end

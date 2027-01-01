@@ -229,7 +229,8 @@ class TnextAgentRuns
       return [200, conversation(record, query, projects)]
     end
 
-    [200, { "agent" => agent_with_links(record, projects, records, live_run_events(record)) }]
+    children = @state.catalog_children([record["key"]])
+    [200, { "agent" => agent_with_links(record, projects, children, live_run_events(record), catalog: true) }]
   rescue RequestError => error
     payload = { "error" => error.message }
     payload["details"] = error.details if error.details
