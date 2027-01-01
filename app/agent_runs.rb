@@ -229,7 +229,8 @@ class TnextAgentRuns
       return [200, conversation(record, query, projects)]
     end
 
-    [200, { "agent" => agent_with_links(record, projects, records, live_run_events(record)) }]
+    children = @state.catalog_children([record["key"]], status: true)
+    [200, { "agent" => agent_with_links(record, projects, children, live_run_events(record), references: :status) }]
   rescue RequestError => error
     payload = { "error" => error.message }
     payload["details"] = error.details if error.details
@@ -276,7 +277,7 @@ class TnextAgentRuns
     # A child can be archived, hidden or on another page. Load only the
     # direct links of the selected parents, regardless of their state.
     children = @state.catalog_children(selected.map { |record| record["key"] })
-    selected.map { |record| agent_with_links(reconcile(record), projects, children, catalog: true) }
+    selected.map { |record| agent_with_links(reconcile(record), projects, children, references: :catalog) }
   end
   private :catalog_links
 
@@ -407,6 +408,11 @@ class TnextAgentRuns
     snapshot = records
     agent = agent_with_links(record, projects, snapshot, events)
     agent["template_name"] = TnextProjectDefaults.template(project, record["template_key"])&.fetch("name")
+    agent["inquiry_fields_by_id"] = {}
+    all_runs(record).each do |run|
+      inquiry = run["inquiry"]
+      agent["inquiry_fields_by_id"][inquiry["id"]] = inquiry["fields"] if inquiry.is_a?(Hash) && inquiry["id"]
+    end
     @attachments.add_file_sizes(agent["attachments"], record["workspace"])
     [200, [agent, run_blocks(record, projects, events, snapshot), project["name"] || project["key"]]]
   rescue JSON::ParserError, SystemCallError, IOError

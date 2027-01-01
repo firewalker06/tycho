@@ -458,14 +458,12 @@ module TnextCatalogViews
 
         const key = details.dataset.projectKey;
         copyStatus.textContent = "";
-        let message;
         try {
           await navigator.clipboard.writeText(button.value);
-          message = "Copied to clipboard";
+          if (details.dataset.projectKey === key) confirmCopy(button);
         } catch {
-          message = "Copy failed";
+          if (details.dataset.projectKey === key) copyStatus.textContent = "Copy failed";
         }
-        if (details.dataset.projectKey === key) copyStatus.textContent = message;
       });
       const filter = byId("filter");
       const sort = document.querySelector(".project-sort");

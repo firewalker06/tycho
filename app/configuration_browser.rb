@@ -4,6 +4,7 @@ module TnextConfigurationBrowser
   STYLE = <<~CSS
     .configuration-card { min-width: 0; border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin: 10px 0; }
     .configuration-card h3 { margin: 0 0 8px; font-size: 1rem; }
+    .configuration-card [role="status"]:empty { display: none; }
     .configuration-card [role="alert"] { color: var(--ink); }
     .configuration-card label { display: grid; gap: 4px; margin-bottom: 8px; }
     .configuration-card textarea, .configuration-card input { max-width: 100%; min-height: 44px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; color: var(--ink); background: var(--canvas); font: inherit; }
@@ -58,7 +59,11 @@ module TnextConfigurationBrowser
         try {
           const result = await request(url, { method, body: data === undefined ? undefined : JSON.stringify(data) });
           controls.forEach(control => { control.disabled = false; });
-          if (card.isConnected) feedback(card, "status", applied(result));
+          if (card.isConnected) {
+            const message = applied(result);
+            feedback(card, "status", method === "GET" ? message : "");
+            if (method !== "GET") announceAction(message);
+          }
         } catch (error) {
           feedback(card, "status", "");
           feedback(card, "error", error.message);

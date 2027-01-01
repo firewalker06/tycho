@@ -262,7 +262,8 @@ async function changes(page, vm, parent, revision) {
     await readText(revision + " on fixture"), await readText("2 dirty files in this workspace")],
   [vm.workspace, "fixture", revision + " on fixture", "2 dirty files in this workspace"]);
   await button(gitInfo, "Copy").click();
-  await button(gitInfo, "Copied").waitFor();
+  await gitInfo.locator("[data-project-copy][data-copy-confirmed]").waitFor();
+  await button(gitInfo, "Copy").waitFor();
   browserFact("project.commit_clipboard", await page.evaluate(() => navigator.clipboard.readText()), revision);
   fs.writeFileSync(path.join(vm.workspace, "late.txt"), "Late status sample\n");
   const updated = visible(gitInfo, 3 + " dirty files in this workspace");

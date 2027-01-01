@@ -73,7 +73,6 @@ module TnextAppearanceView
             <h4 id="theme-gallery-heading">Themes</h4>
             <p>Photo themes include their photo. <a href="/theme-photos/CREDITS.txt" target="_blank" rel="noopener">Photo credits</a></p>
             <div data-theme-gallery role="list" aria-labelledby="theme-gallery-heading"></div>
-            <p data-theme-removal-result role="status"></p>
             <details id="custom-theme-editor">
               <summary>Edit or import theme JSON</summary>
               <label for="custom-theme-json">Theme JSON</label>

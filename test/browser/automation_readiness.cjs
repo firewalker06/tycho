@@ -228,7 +228,7 @@ async function trial(browser, width, height) {
         }
         assert(await actions.locator(":scope > summary").evaluate(summary => document.activeElement === summary));
         await refresh.click();
-        await feedback.filter({ hasText: /^Harnesses refreshed\.$/ }).waitFor();
+        await page.locator("#action-announcement").filter({ hasText: "Harnesses refreshed." }).waitFor();
         await closedClaudeBadge.waitFor();
         assert.equal(await row.getAttribute("open"), null);
       }

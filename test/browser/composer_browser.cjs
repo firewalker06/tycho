@@ -135,9 +135,18 @@ async function checkSendRowStaysVisible(vm, page) {
   const send = page.getByRole("button", { name: "Send prompt", exact: true });
   const names = ["one.txt", "two.txt", "three.txt", "four.txt", "five.txt"];
 
+  await page.evaluate(() => localStorage.setItem("hq.remote.appearance", "light"));
   await page.goto(vm.base + "/ui#agent/" + key);
   await box.waitFor();
   await box.fill("Read these composer files.");
+  await page.reload();
+  await page.locator('html[data-theme="nord"] #task-send-prompt:enabled').waitFor();
+  assert.equal(await box.inputValue(), "Read these composer files.");
+  const colors = await send.evaluate(button => {
+    const { backgroundColor, color } = getComputedStyle(button);
+    return { backgroundColor, color };
+  });
+  assert.deepEqual(colors, { backgroundColor: "rgb(136, 192, 208)", color: "rgb(46, 52, 64)" });
 
   async function assertSendFullyVisible(label) {
     assert(await send.evaluate((button, dockText) => {
@@ -389,6 +398,14 @@ async function check(browser, width) {
     if (!original) {
       try {
         await delayed;
+        const pending = page.locator("#task-send-prompt");
+        assert.equal(await pending.innerText(), "Sending…");
+        assert(await pending.isDisabled());
+        if (process.env.COMPOSER_CAPTURES) {
+          await page.screenshot({ path: path.join(process.env.COMPOSER_CAPTURES, width + "-sending.png") });
+        }
+        await composer.evaluate(form => form.requestSubmit());
+        assert.equal(sends, 1);
         await box.fill("Keep the next draft.");
       } finally {
         releaseSend();
@@ -414,6 +431,8 @@ async function check(browser, width) {
       assert.equal(incoming.length, 1);
       assert.deepEqual(incoming[0].metadata.attachments.map(item => item.title), [...filenames].reverse());
       const message = page.locator(".task-message").filter({ hasText: "Read these composer files." });
+      await message.waitFor();
+      assert.equal(await message.count(), 1);
       for (const name of filenames) {
         await message.getByText(name, { exact: true }).waitFor();
         assert.equal(await message.getByText(name, { exact: true }).count(), 1);
@@ -425,15 +444,17 @@ async function check(browser, width) {
     }
     if (!original) {
       await composer.locator("#task-upload-list").waitFor({ state: "hidden" });
-      const uploads = composer.locator("#task-upload-status li");
-      assert.equal(await uploads.count(), filenames.length);
-      for (const name of filenames) {
-        await uploads.filter({ hasText: name }).getByText("Saved on the host").waitFor();
+      const uploads = composer.locator("#task-upload-status");
+      assert.equal(await uploads.locator("li").count(), 0);
+      assert.equal(await uploads.boundingBox(), null);
+      if (process.env.COMPOSER_CAPTURES) {
+        await page.screenshot({ path: path.join(process.env.COMPOSER_CAPTURES, width + "-sent.png") });
       }
       await page.reload();
       await box.waitFor();
       assert.equal(await box.inputValue(), "Keep the next draft.");
       assert.equal(await composer.locator("#task-upload-error").textContent(), "");
+      assert.equal(await uploads.boundingBox(), null);
       await checkLegacyFileWarning(vm, page);
       await checkSendRowStaysVisible(vm, page);
     } else {

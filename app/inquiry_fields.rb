@@ -50,7 +50,7 @@ module TnextInquiryFields
     return nil if key.empty? || key == FEEDBACK
 
     label = item["label"].to_s.strip
-    label = key.split(/[\s_-]+/).map(&:capitalize).join(" ") if label.empty?
+    label = field_label(key) if label.empty?
     type = item["input_type"].to_s.strip.downcase
     type = "multiline" if %w[textarea text_area long_text].include?(type)
     type = "text" unless TYPES.include?(type)
@@ -61,6 +61,10 @@ module TnextInquiryFields
       "key" => key, "label" => label, "input_type" => type, "options" => options,
       "required" => item["required"] == true, "description" => item["description"].to_s.strip
     }
+  end
+
+  def self.field_label(key)
+    key.split(/[\s_-]+/).map(&:capitalize).join(" ")
   end
 
   def self.schema_fields(schema)

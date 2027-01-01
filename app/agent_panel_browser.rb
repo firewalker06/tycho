@@ -118,10 +118,10 @@ module TnextAgentPanelBrowser
       display: flex; flex-direction: column; height: 100%; min-height: 0;
     }
     [data-panel-workspace] #task-conversation-settings { max-height: 50%; overflow-y: auto; }
-    [data-panel-workspace] #task-conversation:not(:has([data-inquiry-editor]:not([hidden]))) {
+    [data-panel-workspace] #task-conversation {
       flex: 1; display: flex; flex-direction: column; min-height: 0;
     }
-    [data-panel-workspace] #task-conversation:not(:has([data-inquiry-editor]:not([hidden]))) .task-conversation-scroll {
+    [data-panel-workspace] #task-conversation > .task-conversation-scroll {
       flex: 1; min-height: 0; max-height: none;
     }
     [data-panel-workspace] [data-agent-dock-slot] { min-width: 0; grid-column: 1; grid-row: 2; }
@@ -149,6 +149,9 @@ module TnextAgentPanelBrowser
     [data-panel-workspace] :is(#task-upload-error, #task-speech-status, #task-agent-status):empty { display: none; }
     [data-panel-workspace] #task-send-prompt { border-color: var(--accent); background: var(--accent);
       color: var(--canvas); font-weight: 700; flex: 0 0 auto; }
+    :root[data-theme="nord"] [data-panel-workspace] #task-send-prompt:enabled {
+      border-color: var(--border); background: #88c0d0; color: var(--ink);
+    }
     @media (max-width: 899px) {
       #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) > main { padding-top: 14px; }
       #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) .header-row { min-height: 69px; gap: 10px; }

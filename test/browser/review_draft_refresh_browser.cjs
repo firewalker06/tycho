@@ -110,7 +110,7 @@ async function trial(browser, kind, changed, theme) {
     const stagedContext = changed && kind === "discussion" && theme === "light";
     if (stagedContext) {
       await queue.getByRole("button", { name: "Add code to Tycho Conversation", exact: true }).click();
-      await queue.getByText("Code reference added to the Tycho draft.", { exact: true }).waitFor();
+      await page.locator("#action-announcement").filter({ hasText: "Code reference added to the Tycho draft." }).waitFor();
     }
     await openEditor(kind, 91);
     const draft = "Amber unsent " + kind + " stays with its original target.";

@@ -42,8 +42,11 @@ async function checkGrid(grid, columns) {
     }
     const copy = region.getByRole("button", { name: "Copy Workspace" });
     await copy.click();
-    await page.getByText("Copied to clipboard", { exact: true }).waitFor();
+    await page.locator("#action-announcement").filter({ hasText: "Copied to clipboard" }).waitFor();
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), host.workspace);
+    assert.equal(await page.locator("[data-conversation-feedback]").boundingBox(), null);
+    assert.equal(await copy.getAttribute("data-copy-confirmed"), "");
+    await page.locator("[data-copy-confirmed]").waitFor({ state: "detached" });
     assert(await region.evaluate(node => node.scrollTop > 0));
     await copy.press("Enter");
     host.write("release-initial", "");

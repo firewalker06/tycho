@@ -4,7 +4,8 @@ module TnextInquiryBrowser
   STYLE = <<~'CSS'
     [data-inquiry-surface] { --inquiry-attention: #ffb86b; }
     :root[data-appearance="light"] [data-inquiry-surface] { --inquiry-attention: #925316; }
-    #task-conversation:has([data-inquiry-editor]:not([hidden])) { display: flex; flex-direction: column; min-height: calc(100dvh - 145px); }
+    #task-conversation:has([data-inquiry-editor]:not([hidden])) { display: flex; flex-direction: column; }
+    #task-conversation:has([data-inquiry-editor]:not([hidden])):not([data-panel-workspace] *) { min-height: calc(100dvh - 145px); }
     #task-conversation:has([data-inquiry-editor]:not([hidden])) > [data-inquiry-surface] { margin-top: auto; }
     .inquiry-panel, .inquiry-recovery, .inquiry-dismissed { margin: 16px 0; }
     .inquiry-panel, .inquiry-recovery { border: 1px solid var(--border); border-radius: 9px; background: var(--panel); padding: 11px; }
@@ -13,14 +14,13 @@ module TnextInquiryBrowser
     .inquiry-banner, .inquiry-actions, .inquiry-dismissed { display: flex; align-items: center; gap: 10px; }
     .inquiry-banner, .inquiry-mobile-header { background: color-mix(in srgb, var(--inquiry-attention) 12%, var(--panel)); border: 1px solid color-mix(in srgb, var(--inquiry-attention) 55%, var(--border)); border-radius: 8px; }
     .inquiry-banner { padding: 7px 8px 7px 12px; min-height: 52px; }
-    .inquiry-banner p { flex: 1; margin: 0; color: var(--ink); }
+    .inquiry-banner p { flex: 1; margin: 0; color: var(--ink); overflow-wrap: anywhere; }
     .inquiry-mark { display: grid; place-items: center; flex: 0 0 24px; height: 24px; border: 2px solid; border-radius: 42%; font-weight: 800; color: var(--inquiry-attention); }
     .inquiry-fields { display: grid; align-content: start; gap: 7px; max-height: min(40dvh, 332px); min-height: 0; overflow: auto; }
     .inquiry-panel[data-expanded="true"] .inquiry-fields { max-height: 68dvh; }
     @media (min-width: 900px) {
-      #task-conversation:has([data-inquiry-editor]:not([hidden])) { height: calc(100dvh - 145px); }
-      #task-conversation:has([data-inquiry-editor]:not([hidden])) > #task-messages { min-height: 0; overflow: auto; }
-      [data-inquiry-surface] { inline-size: min(100%, 28rem); flex: none; }
+      #task-conversation:has([data-inquiry-editor]:not([hidden])):not([data-panel-workspace] *) { height: calc(100dvh - 145px); }
+      [data-inquiry-surface] { flex: none; }
       [data-inquiry-editor] { margin-block: 8px; }
     }
     .inquiry-field { display: grid; align-content: start; gap: 6px; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; min-width: 0; }
@@ -59,6 +59,10 @@ module TnextInquiryBrowser
     [data-inquiry-file-error] { color: var(--error, #d64d62); }
     .inquiry-recovery p { margin: 0 0 6px; }
     .inquiry-recovery pre, .inquiry-answer-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0; }
+    .task-settings-grid.inquiry-answer-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr)); }
+    .inquiry-answer-grid .task-setting { padding: 8px 9px; min-width: 0; align-content: start; }
+    .inquiry-answer-grid dd { white-space: pre-wrap; }
+    .inquiry-answer-grid dd ul { margin: 0; padding-inline-start: 18px; }
     #inquiry-dialog { color: var(--ink); background: var(--panel); border: 0;
       padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
                max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
@@ -68,18 +72,17 @@ module TnextInquiryBrowser
     #inquiry-dialog .inquiry-banner, #inquiry-dialog .inquiry-footer { flex: none; }
     #inquiry-dialog .inquiry-dialog-close { display: inline-block; }
     #inquiry-dialog .inquiry-desktop-expand { display: none; }
+    [data-panel-workspace] #task-conversation > [data-inquiry-surface]:has([data-inquiry-editor]:not([hidden])),
+    [data-panel-workspace] #task-conversation [data-inquiry-editor]:not([hidden]) {
+      display: flex; flex-direction: column; min-height: 0; flex-shrink: 1;
+    }
+    [data-panel-workspace] #task-conversation #inquiry-inline { min-height: 0; overflow-y: auto; }
+    @media (min-width: 900px) {
+      [data-panel-workspace] #inquiry-inline:not([hidden]) { display: flex; flex-direction: column; }
+      [data-panel-workspace] #inquiry-inline :is(.inquiry-banner, .inquiry-footer) { flex: none; }
+      [data-panel-workspace] #inquiry-inline .inquiry-fields { min-height: 64px; }
+    }
     @media (max-width: 899px) {
-      [data-panel-workspace] #task-conversation:has([data-inquiry-editor]:not([hidden])) {
-        flex: 1; min-height: 0;
-      }
-      [data-panel-workspace] #task-conversation:has([data-inquiry-editor]:not([hidden])) > .task-conversation-scroll {
-        flex: 1; max-height: none;
-      }
-      [data-panel-workspace] #task-conversation > [data-inquiry-surface]:has([data-inquiry-editor]:not([hidden])),
-      [data-panel-workspace] #task-conversation [data-inquiry-editor]:not([hidden]) {
-        display: flex; flex-direction: column; min-height: 0;
-      }
-      [data-panel-workspace] #task-conversation #inquiry-inline { min-height: 0; overflow-y: auto; }
       [data-panel-workspace] #task-conversation #inquiry-inline .inquiry-desktop-expand { align-self: flex-start; }
       [data-panel-workspace] #task-conversation .inquiry-mobile-header { flex: none; }
     }
@@ -95,7 +98,7 @@ module TnextInquiryBrowser
   CSS
 
   SCRIPT = <<~'JS'
-    window.mountInquiry = function ({ fragment, request, refresh, controls }) {
+    window.mountInquiry = function ({ fragment, request, refresh, controls, agentChanged }) {
       const mobile = matchMedia("(max-width: 640px)");
       const fullScreen = matchMedia("(max-width: 899px)");
       const prefix = "tycho-next.inquiry:";
@@ -304,7 +307,7 @@ module TnextInquiryBrowser
           recovery.querySelector('[data-inquiry-action="retry"]').hidden = !uncertain || Boolean(blocked);
         }
         const error = panel.querySelector("[data-inquiry-lifecycle-error]");
-        error.textContent = actionErrors.get(key) || "";
+        error.textContent = actionErrors.get(key) || (!busy && uncertain && entry.error) || "";
         error.hidden = !error.textContent;
       }
 
@@ -339,6 +342,7 @@ module TnextInquiryBrowser
             files.delete(entry.key + "/" + entry.id);
             fileErrors.delete(entry.key + "/" + entry.id);
             write(panel, null);
+            agentChanged();
           } else if (bound(reply.answer_rejection, entry)) {
             const latestDraft = drafts.get(entry.key + "/" + entry.id) || entry.draft;
             write(panel, { ...entry, state: "rejected", draft: latestDraft, error: reply.error, errors: reply.field_errors });
@@ -356,8 +360,8 @@ module TnextInquiryBrowser
           if (visible?.dataset.key === entry.key) {
             update(visible);
             controls();
-            await refresh(entry.key);
           }
+          await refresh(entry.key);
         }
       }
 
@@ -422,7 +426,7 @@ module TnextInquiryBrowser
         const panel = surface();
         const { key, id, server } = panel.dataset;
         const previous = read(panel);
-        if (!id || !server || sending.has(key) || readingFiles.has(draftKey(panel)) ||
+        if (!id || !server || sending.has(key) || confirmed.has(draftKey(panel)) || readingFiles.has(draftKey(panel)) ||
             previous && previous.state !== "rejected") return;
         const { answer, firstError } = collect(event.target, true);
         if (firstError) { firstError.focus(); return; }

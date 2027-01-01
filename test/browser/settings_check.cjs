@@ -321,7 +321,7 @@ async function appearance(page, expectRoot, vm) {
   const guide = page.locator("[data-theme-guide]");
   await guide.waitFor();
   await page.getByRole("button", { name: "Copy agent guide", exact: true }).click();
-  await page.getByText("Agent guide copied.", { exact: true }).waitFor();
+  await page.locator("#action-announcement").filter({ hasText: "Agent guide copied." }).waitFor();
   const clipboard = await page.evaluate(() => navigator.clipboard.readText());
   const guideReceipt = [await guide.isVisible(), clipboard === (await guide.textContent()).trim(), clipboard.includes("/appearance/images")];
   see("appearance.guide", guideReceipt, [true, true, true]);
@@ -350,7 +350,7 @@ async function appearance(page, expectRoot, vm) {
   assert.equal(await choice("Probe Plum (dark)").count(), 0);
   await editor.fill(JSON.stringify(sample));
   await save.click();
-  await page.getByText("Saved Probe Plum for dark mode.", { exact: true }).waitFor();
+  await page.locator("#action-announcement").filter({ hasText: "Saved Probe Plum for dark mode." }).waitFor();
   await page.getByRole("button", { name: "Load dark JSON", exact: true }).click();
   const roundTrip = JSON.parse(await editor.inputValue());
   await choice("Probe Plum (dark)").click();
@@ -472,7 +472,7 @@ async function settingsMenu(page, vm) {
   await use("Refresh", "/projects");
   assert(!requests.includes("/setup/harnesses/refresh"));
   await use("Refresh harness catalogs", "/setup/harnesses/refresh");
-  await page.getByText("Harnesses refreshed.", { exact: true }).waitFor();
+  await page.locator("#action-announcement").filter({ hasText: "Harnesses refreshed." }).waitFor();
   assert.equal(requests.filter(path => path === "/setup/harnesses/refresh").length, 1);
   assert.equal(await page.locator('[aria-current="location"]').innerText(), "Automation");
 

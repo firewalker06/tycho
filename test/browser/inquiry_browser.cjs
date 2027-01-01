@@ -464,6 +464,44 @@ async function runTrial(browser, root, source, width, height) {
     const firstOpen = await formGeometry();
     await title.fill("Atlas");
     await capture("inline");
+    if (!original && width === 1440) {
+      const checkPanel = async kind => {
+        await page.locator("#agent-pane-" + kind).waitFor();
+        await page.locator("#agent-pane-conversation").waitFor();
+        assert.equal(await title.inputValue(), "Atlas");
+        const bounds = await form.evaluate(node => {
+          const conversation = node.closest("#task-conversation").getBoundingClientRect();
+          const panel = node.closest("[data-inquiry-editor]").getBoundingClientRect();
+          const question = node.querySelector(".inquiry-banner").getBoundingClientRect();
+          const send = node.querySelector("button[type=submit]").getBoundingClientRect();
+          const pane = node.closest("[data-agent-pane]").getBoundingClientRect();
+          return {
+            left: Math.round(panel.left - conversation.left),
+            right: Math.round(conversation.right - panel.right),
+            questionVisible: question.top >= pane.top && question.bottom <= pane.bottom,
+            sendVisible: send.top >= pane.top && send.bottom <= pane.bottom,
+          };
+        });
+        assert.deepEqual(bounds, { left: 0, right: 0, questionVisible: true, sendVisible: true }, kind);
+      };
+      await page.setViewportSize({ width: 1360, height });
+      await checkPanel("conversation");
+      await page.locator("#task-summary-link").click();
+      await checkPanel("summary");
+      await capture("summary");
+      await page.setViewportSize({ width: 900, height: 500 });
+      await checkPanel("summary");
+      await capture("short");
+      await page.locator("#task-focus-toggle").click();
+      await checkPanel("focus");
+      await capture("focus");
+      await page.setViewportSize({ width, height });
+      await checkPanel("focus");
+      await page.locator("#task-focus-toggle").click();
+      await page.locator("#task-summary-link").click();
+      await page.locator("#agent-pane-summary").waitFor({ state: "hidden" });
+      await checkPanel("conversation");
+    }
     const expand = page.getByRole("button", { name: /Open full-screen inquiry|Expand answer editor to panel height/ });
     await expand.focus();
     await page.keyboard.press("Enter");
@@ -644,6 +682,7 @@ async function runTrial(browser, root, source, width, height) {
     };
     await submit.click();
     await page.getByText("Failed to submit answer, retry or remove").first().waitFor({ state: "attached" });
+    if (!original) await page.getByRole("alert").getByText("Answer permission is required.").waitFor();
     await ensureInquiryOpen();
     await retry.click();
     await waitFor(() => failures.length === 2, "The browser Retry did not replay the request");
@@ -713,6 +752,27 @@ async function runTrial(browser, root, source, width, height) {
     // On phone, keep the last conversation snapshot until the operator retries.
     // Desktop exercises automatic recovery from the canonical answer instead.
     const retryAfterLoss = !original && width === 390;
+    async function holdRefresh(key) {
+      const refresh = Promise.withResolvers();
+      await page.route(origin + "/ui/fragments/agents/" + encodeURIComponent(key) + "*", async route => {
+        await refresh.promise;
+        await route.continue();
+      });
+      return refresh.resolve;
+    }
+    async function assertAcceptedBeforeRefresh(key) {
+      // A fresh conversation could otherwise clear a stale answer from storage.
+      await page.waitForFunction(() => {
+        const recovery = document.querySelector(".inquiry-recovery");
+        return recovery && (recovery.hidden || recovery.getAttribute("aria-busy") === "false");
+      });
+      const saved = await page.evaluate(key => localStorage.getItem("tycho-next.inquiry:" + key), key);
+      assert.equal(saved, null, "An accepted answer must clear the saved intent before refresh");
+      assert(!await retry.isVisible());
+      assert(!await page.locator("[data-inquiry-lifecycle-error]").isVisible());
+      assert(!await form.isVisible());
+      await capture("accepted-before-refresh");
+    }
     const fragment = origin + "/ui/fragments" + agentPath;
     if (retryAfterLoss) {
       const snapshot = await context.request.get(fragment, { headers });
@@ -731,6 +791,7 @@ async function runTrial(browser, root, source, width, height) {
       await holdResponse;
       await route.abort("connectionreset");
     });
+    let releaseRefresh;
     try {
       await expand.click();
       if (width === 390) await page.getByRole("dialog", { name: "Full-screen inquiry" }).waitFor();
@@ -752,23 +813,45 @@ async function runTrial(browser, root, source, width, height) {
       assert.deepEqual(Buffer.from(requests[0].attachments[0].content_base64, "base64"), attachmentBytes);
       await form.waitFor({ state: "hidden" });
       await page.getByText(/Sending answer/).filter({ visible: true }).first().waitFor();
+      if (!original) {
+        await form.evaluate(node => node.requestSubmit());
+        assert.equal(requests.length, 1);
+      }
       await capture("pending");
       await waitFor(() => launches().length === 2, "Answer never reached the adapter");
       const savedResult = page.getByText("Inquiry resume received.", { exact: true }).filter({ visible: true }).first();
       assert(!await savedResult.isVisible());
+      const checkAnswer = async () => {
+        const card = page.locator("[data-answer-id]");
+        await card.waitFor();
+        assert.equal(await card.count(), 1);
+        assert.deepEqual(await card.locator("dt").allTextContents(),
+          ["Project title", "Extra notes", "Ratio", "Item count", "Allowed", "City", "Regions", "Feedback"]);
+        assert.deepEqual(await card.locator("dd").allInnerTexts(),
+          ["Atlas", submitted.notes, "1.25", "1", "No", "Tokyo", "Jakarta, Indonesia\nTokyo", submitted.user_feedback]);
+        assert.deepEqual(await card.locator("dd li").allTextContents(), submitted.regions);
+        assert.equal(await card.locator("[data-copy-text]").getAttribute("data-copy-text"), JSON.stringify(submitted, null, 2));
+      };
       release();
       if (retryAfterLoss) {
         await retry.waitFor();
         await page.reload();
         await retry.waitFor();
         assert.equal(requests.length, 1, "Reload must not resubmit an uncertain answer");
+        await page.unroute(fragment + "*");
+        releaseRefresh = await holdRefresh(response.agent.key);
         const [reply] = await Promise.all([page.waitForResponse(origin + answerPath), retry.click()]);
         assert.equal(reply.status(), 200);
         const { answer_receipt: receipt } = await reply.json();
         assert.deepEqual(requests[1], requests[0], "Retry must preserve the request ID, answer and file");
         assert.equal(receipt.replayed, true);
         assert.equal(receipt.run_id, resumedRunId);
-        await page.unroute(fragment + "*");
+        await assertAcceptedBeforeRefresh(response.agent.key);
+        releaseRefresh();
+      }
+      if (!original) {
+        await checkAnswer();
+        await capture("submitted");
       }
       if (original) {
         releaseWorker();
@@ -786,6 +869,22 @@ async function runTrial(browser, root, source, width, height) {
       }
       await page.reload();
       await savedResult.waitFor();
+      if (!original) {
+        await checkAnswer();
+        const card = page.locator("[data-answer-id]");
+        await card.evaluate(node => node.scrollIntoView({ block: "start" }));
+        await capture("answer");
+        if (width === 1440) {
+          await page.setViewportSize({ width: 900, height });
+          await page.waitForFunction(() => document.querySelector("[data-agent-workspace]")?.dataset.panelSlots === "2");
+        }
+        const positions = await card.locator("dt").evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().left));
+        assert.equal(new Set(positions).size, 1, "Fields must stack in a narrow Conversation panel");
+        if (width === 1440) {
+          await page.setViewportSize({ width, height });
+          await page.waitForFunction(() => document.querySelector("[data-agent-workspace]")?.dataset.panelSlots === "3");
+        }
+      }
       await retry.waitFor({ state: "hidden" });
       assert.equal(requests.length, retryAfterLoss ? 2 : 1, "Only explicit Retry may repeat a POST");
       const after = await detail();
@@ -872,7 +971,11 @@ async function runTrial(browser, root, source, width, height) {
         acceptedCount: JSON.parse(payload.answer).count, answerStatus: status, startResult: body.answer_receipt.start_result,
         replyLost: true, replayStatus, stableReceiptRunId: true,
         browserReplay: requests.length > 1 }));
-    } finally { release(); releaseWorker(); }
+    } finally {
+      releaseRefresh?.();
+      release();
+      releaseWorker();
+    }
 
     assert.deepEqual(pageErrors, []);
     console.log(JSON.stringify({ width, height, waiting: true, answerNext: true, expanded: true,
@@ -890,14 +993,21 @@ async function runTrial(browser, root, source, width, height) {
         template_key: "custom", agent: harness, start: true, client_request_id: randomUUID(),
       });
       assert(createdStatus >= 200 && createdStatus < 300);
+      let releaseRefresh;
       try {
         await page.goto(origin + "/ui#agent/" + encodeURIComponent(created.agent.key));
         await title.waitFor();
         await expand.click();
         await fillAnswer();
+        if (!original) releaseRefresh = await holdRefresh(created.agent.key);
         const delivered = page.waitForResponse(reply => reply.request().method() === "POST" && reply.url().endsWith("/answer"));
         await submit.click();
         assert.equal((await delivered).status(), 200);
+        if (!original) {
+          await assertAcceptedBeforeRefresh(created.agent.key);
+          releaseRefresh();
+          await page.locator('[data-agent-result][data-running="true"]').waitFor();
+        }
         await waitFor(() => launches().length === 4, "The delayed result fixture did not resume");
         const result = page.getByText("Inquiry resume received.", { exact: true }).filter({ visible: true }).first();
         assert(!await result.isVisible());
@@ -912,7 +1022,10 @@ async function runTrial(browser, root, source, width, height) {
         await capture("delayed-result");
         console.log(JSON.stringify({ width, delayedResultBeforeReload: true, original,
           loadNewMessages: original, runCount: active.agent.run_count }));
-      } finally { fs.writeFileSync(releasePath, ""); }
+      } finally {
+        releaseRefresh?.();
+        fs.writeFileSync(releasePath, "");
+      }
     }
   } catch (error) {
     if (process.env.INQUIRY_EVIDENCE) {

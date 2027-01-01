@@ -177,10 +177,11 @@ async function trial(browser, vm, key, secondId, width, height, theme) {
     const code = review.locator("[data-review-row]").filter({ hasText: "fixture_one" });
     await code.locator("[data-review-line]").click();
     await review.locator('[data-review-private="code"]').click();
-    await review.getByText("Code reference added to the Tycho draft.", { exact: true }).waitFor();
+    await page.locator("#action-announcement").filter({ hasText: "Code reference added to the Tycho draft." }).waitFor();
     const stageThread = thread.locator('[data-review-private="inline"]');
     await stageThread.click();
-    await review.getByText("Reference added to the Tycho draft.", { exact: true }).waitFor();
+    await page.locator("#action-announcement").filter({ hasText: /^Reference added to the Tycho draft\.$/ }).waitFor();
+    assert.equal(await review.locator("[data-review-private-status]").boundingBox(), null);
     const openDraft = review.getByRole("link", { name: "Open draft", exact: true });
     await openDraft.press("Enter");
 
@@ -233,9 +234,9 @@ async function trial(browser, vm, key, secondId, width, height, theme) {
     await secondThread.waitFor();
     await second.locator("[data-review-row]").filter({ hasText: "const fixture = 1;" }).locator("[data-review-line]").click();
     await second.locator('[data-review-private="code"]').click();
-    await second.getByText("Code reference added to the Tycho draft.", { exact: true }).waitFor();
+    await page.locator("#action-announcement").filter({ hasText: "Code reference added to the Tycho draft." }).waitFor();
     await secondThread.locator('[data-review-private="inline"]').click();
-    await second.getByText("Reference added to the Tycho draft.", { exact: true }).waitFor();
+    await page.locator("#action-announcement").filter({ hasText: /^Reference added to the Tycho draft\.$/ }).waitFor();
     await second.getByRole("link", { name: "Open draft", exact: true }).press("Enter");
     await page.waitForFunction(() => document.activeElement?.id === "task-turn-prompt");
     assert.equal(await refs.count(), 4);

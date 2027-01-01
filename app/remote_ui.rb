@@ -236,6 +236,7 @@ class TnextUI
               </section>
             </main>
           </div>
+          <div id="action-announcement" role="status" class="sr-only"></div>
           <script src="/ui-helpers.js?v=#{version}" data-shell-asset></script>
           <script src="/ui.js?v=#{version}" data-shell-asset></script>
         </body>
@@ -360,6 +361,7 @@ class TnextUI
     button { min-height: 42px; padding: 0 12px; background: var(--panel); cursor: pointer; }
     button:disabled { cursor: wait; opacity: .5; }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    [data-copy-confirmed] { box-shadow: inset 0 0 0 2px var(--theme-success, var(--accent)); }
     .sr-only {
       position: absolute;
       width: 1px;
@@ -599,6 +601,30 @@ class TnextUI
   CSS
 
   SCRIPT = <<~'JS'
+    const announceAction = (() => {
+      const region = document.getElementById("action-announcement");
+      let timer;
+      return text => {
+        clearTimeout(timer);
+        region.textContent = "";
+        timer = setTimeout(() => {
+          region.textContent = text;
+          timer = setTimeout(() => { region.textContent = ""; }, 2400);
+        }, 0);
+      };
+    })();
+
+    const confirmCopy = (() => {
+      const timers = new WeakMap();
+      return (control, message = "Copied to clipboard") => {
+        if (!control.isConnected) return;
+        announceAction(message);
+        clearTimeout(timers.get(control));
+        control.setAttribute("data-copy-confirmed", "");
+        timers.set(control, setTimeout(() => control.removeAttribute("data-copy-confirmed"), 1800));
+      };
+    })();
+
     (() => {
       const byId = (id) => document.getElementById(id);
       const tokenKey = "hq.remote.token";
@@ -678,12 +704,17 @@ class TnextUI
       const showWelcome = mountWelcome(requestTask, addProject);
       const heading = byId("title");
       const subtitle = byId("connection-text");
+      function agentChanged() {
+        switcher.refresh();
+        if (browse.selected()) browse.refresh(true);
+      }
+
       let tasks, review, schedules, changes, lifecycle, showWorkspace, showProjectCreation, showProjectVisibility, notification;
       const featureMounts = {
         agent() {
           tasks = window.TnextTaskViews.mount({
             request: requestTask, rawRequest: requestResource, heading, subtitle,
-            activityChanged: () => live.reschedule(), agentRead: switcher.refreshBadge,
+            activityChanged: () => live.reschedule(), agentRead: switcher.refreshBadge, agentChanged,
             projectHref: projectHash, refreshShell: () => live.manual()
           });
           tasks.panels.register("review", {
@@ -695,7 +726,7 @@ class TnextUI
         },
         lifecycle() {
           lifecycle = mountAgentLifecycle({
-            request: requestTask, refreshCatalog: browse.refresh, invalidateArchive: browse.invalidateArchive, refreshAgent: () => tasks?.refresh(true),
+            request: requestTask, agentChanged, invalidateArchive: browse.invalidateArchive, refreshAgent: () => tasks?.refresh(true),
             title: heading, subtitle
           });
           lifecycle.syncSelection();

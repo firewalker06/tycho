@@ -62,6 +62,64 @@ directory or its parent if the directory is named `bin`. A source export without
 `.git` can provide the full commit ID in `.source-commit`. If no revision is
 available, the version is `0.18.0`.
 
+## Server profiling
+
+Use CRuby 4.0.10 from a source checkout. The compiled host skips this option.
+Stop the existing host before you use its state directory. Set `TYCHO_STATE_DIR`
+as described above. Start a foreground server with a one-time capture.
+
+```sh
+TYCHO_PROFILE_SECONDS=30 ruby app/server.rb serve
+```
+
+Use 1 to 300 seconds. The host prints the path to a new private
+`server-profile-*.jsonl` file in the state directory. The capture stops at
+the time limit or after 50,000 events. The server continues to run. Use
+Ctrl+C to stop the host and end a capture early. Start the host again with
+`ruby app/server.rb serve` to use the default mode. Set
+`TYCHO_PROFILE_SECONDS=0` to disable profiling explicitly. Use the variable
+only on the command line for the session you want to measure.
+
+The file contains one JSON object per line. It uses fixed route labels and
+Ruby source locations. It omits agent keys, queries, tokens, prompts,
+transcripts and request bodies. Keep the checkout at the captured revision
+when you look up a source line.
+
+- `start` gives the Unix time in milliseconds. All other times are monotonic
+  milliseconds relative to this start. Add them to `unix_ms` to compare with
+  a client log.
+- For a `phase`, subtract `start_ms` from `end_ms`. Match the `loop` number
+  to see the queue check, push poll, peer update and wait before an HTTP
+  request. Some passes skip the queue or push check. The wait includes idle
+  time and any nested `refresh` that reads live revisions.
+- The `http` phase covers request reading, routing and the handler's response
+  work. The `request` number identifies one handler. Measure latency at the
+  client from send to receipt. It can include time before the server accepts
+  the connection, network time and transfer time.
+- Match `sample` events by loop, phase and start time. The first entry in
+  `sites` is the innermost sampled line in the application. Samples show where
+  the server thread was at intervals of about 10 ms, including waits. A sample
+  count alone does not measure CPU time. Short calls can fall between samples.
+- `stop` gives the reason and any phases still in progress. A forced process
+  exit can leave a partial last line. Profiling adds overhead.
+
+To check the effect of profiling, run the synthetic load on macOS from the
+repository root. It uses isolated state and a fake provider. The optional
+second argument sets the capture duration for each measured host.
+
+```sh
+ruby test/runners/profile_load.rb 50
+ruby test/runners/profile_load.rb 50 0
+ruby test/runners/profile_load.rb 50 30
+```
+
+Each row gives the number of additional saved runs per active agent, the
+activity, requests per path and host CPU as a percentage of one core.
+The three groups of latency measurements give median, p95 and maximum in
+milliseconds for `/`, `/agents` and one agent's status. Each case has 300
+archived agents, six active agents and a live connection. Four workers stream
+output until the fixture releases them together.
+
 ## Background startup
 
 Set `TYCHO_STATE_DIR` to an existing private directory. Run `bin/tycho serve --daemon`

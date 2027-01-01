@@ -219,6 +219,14 @@ module TnextAgentSwitcherBrowser
         close(false);
       }
 
+      function refresh() {
+        snapshots.clear();
+        if (panel.hidden) return refreshBadge();
+        flight?.controller.abort();
+        flight = null;
+        load();
+      }
+
       async function refreshBadge() {
         if (trigger.disabled) return;
         const version = ++badgeVersion;
@@ -425,7 +433,7 @@ module TnextAgentSwitcherBrowser
       });
       addEventListener("hashchange", () => close(false));
       setInterval(() => { if (!panel.hidden && !document.hidden) void load(); }, 2000);
-      return { update, refreshBadge, invalidate };
+      return { update, refreshBadge, refresh, invalidate };
     }
   JS
 end
