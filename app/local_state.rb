@@ -6,12 +6,14 @@ require_relative "sqlite_database"
 
 class TnextLocalState
   DATABASE_NAME = "state.sqlite3"
-  ARCHIVE_SCOPE = "kind = 'agent' AND json_extract(body, '$.archived') = 1 AND " \
-                  "coalesce(json_extract(body, '$.clone_pending'), 0) = 0 AND coalesce(json_extract(body, '$.project_hidden_at_archive'), 0) = 0"
-  ARCHIVE_PROJECT = "json_extract(body, '$.project_key')"
-  ARCHIVE_NAME = "coalesce(json_extract(body, '$.name'), key)"
-  ARCHIVE_ACTIVITY = "coalesce(json_extract(body, '$.archived_at'), json_extract(body, '$.updated_at'), " \
-                     "json_extract(body, '$.finished_at'), json_extract(body, '$.started_at'), json_extract(body, '$.created_at'), '')"
+  # Invalid documents must remain readable by backup verification and recovery.
+  AGENT_JSON = "CASE WHEN json_valid(body) THEN body END"
+  ARCHIVE_SCOPE = "kind = 'agent' AND json_extract(#{AGENT_JSON}, '$.archived') = 1 AND " \
+                  "coalesce(json_extract(#{AGENT_JSON}, '$.clone_pending'), 0) = 0 AND coalesce(json_extract(#{AGENT_JSON}, '$.project_hidden_at_archive'), 0) = 0"
+  ARCHIVE_PROJECT = "json_extract(#{AGENT_JSON}, '$.project_key')"
+  ARCHIVE_NAME = "coalesce(json_extract(#{AGENT_JSON}, '$.name'), key)"
+  ARCHIVE_ACTIVITY = "coalesce(json_extract(#{AGENT_JSON}, '$.archived_at'), json_extract(#{AGENT_JSON}, '$.updated_at'), " \
+                     "json_extract(#{AGENT_JSON}, '$.finished_at'), json_extract(#{AGENT_JSON}, '$.started_at'), json_extract(#{AGENT_JSON}, '$.created_at'), '')"
   MIGRATIONS = [[
     "CREATE TABLE documents (kind TEXT NOT NULL, key TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (kind, key))",
     "CREATE TABLE revisions (kind TEXT PRIMARY KEY, revision INTEGER NOT NULL)",
@@ -28,14 +30,14 @@ class TnextLocalState
     # Support document scans in insertion order within each kind.
     "CREATE INDEX documents_kind ON documents (kind)"
   ], [
-    "CREATE INDEX catalog_agents ON documents (coalesce(json_extract(body, '$.archived'), 0)) WHERE kind = 'agent'",
-    "CREATE INDEX catalog_children ON documents (json_extract(body, '$.delegation_edge.parent_key')) WHERE kind = 'agent'",
+    "CREATE INDEX catalog_agents ON documents (coalesce(json_extract(#{AGENT_JSON}, '$.archived'), 0)) WHERE kind = 'agent'",
+    "CREATE INDEX catalog_children ON documents (json_extract(#{AGENT_JSON}, '$.delegation_edge.parent_key')) WHERE kind = 'agent'",
     "CREATE INDEX archive_order ON documents (#{ARCHIVE_ACTIVITY} DESC, key, #{ARCHIVE_PROJECT}, #{ARCHIVE_NAME}, " \
-      "json_extract(body, '$.result')) WHERE #{ARCHIVE_SCOPE}",
+      "json_extract(#{AGENT_JSON}, '$.result')) WHERE #{ARCHIVE_SCOPE}",
     *%w[INSERT UPDATE DELETE].map do |operation|
       row = operation == "DELETE" ? "OLD" : "NEW"
       "CREATE TRIGGER archive_#{operation.downcase} AFTER #{operation} ON documents " \
-        "WHEN #{row}.kind = 'agent' AND json_extract(#{row}.body, '$.archived') = 1 BEGIN " \
+        "WHEN #{row}.kind = 'agent' AND json_extract(CASE WHEN json_valid(#{row}.body) THEN #{row}.body END, '$.archived') = 1 BEGIN " \
         "INSERT INTO revisions (kind, revision) VALUES ('archive', 1) ON CONFLICT (kind) DO UPDATE SET revision = revision + 1; END"
     end
   ]].freeze
@@ -105,7 +107,7 @@ class TnextLocalState
 
   def catalog_records(archived)
     flag = archived ? 1 : 0
-    query("SELECT body FROM documents WHERE kind = 'agent' AND coalesce(json_extract(body, '$.archived'), 0) = #{flag} ORDER BY rowid")
+    query("SELECT body FROM documents WHERE kind = 'agent' AND coalesce(json_extract(#{AGENT_JSON}, '$.archived'), 0) = #{flag} ORDER BY rowid")
       .map { |row| JSON.parse(row.first) }
   end
 
@@ -137,7 +139,7 @@ class TnextLocalState
             else "activity DESC, key"
             end
     source = "FROM (SELECT key, #{ARCHIVE_ACTIVITY} AS activity, #{ARCHIVE_NAME} AS name, " \
-             "json_extract(body, '$.result') AS result, #{rank.empty? ? '0' : rank} AS priority " \
+             "json_extract(#{AGENT_JSON}, '$.result') AS result, #{rank.empty? ? '0' : rank} AS priority " \
              "FROM documents INDEXED BY archive_order WHERE #{scope})"
     unless rank.empty?
       source += " WHERE priority < 4"
@@ -152,7 +154,7 @@ class TnextLocalState
     return [] if keys.empty?
 
     slots = keys.map { "?" }.join(", ")
-    query("SELECT body FROM documents WHERE kind = 'agent' AND json_extract(body, '$.delegation_edge.parent_key') IN (#{slots}) ORDER BY rowid", keys)
+    query("SELECT body FROM documents WHERE kind = 'agent' AND json_extract(#{AGENT_JSON}, '$.delegation_edge.parent_key') IN (#{slots}) ORDER BY rowid", keys)
       .map { |row| JSON.parse(row.first) }
   end
 
