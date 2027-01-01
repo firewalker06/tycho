@@ -42,7 +42,7 @@ async function create(vm, project, name, parent, start = false) {
   return body.agent.key;
 }
 
-async function seed(vm, longLabels) {
+async function setup(vm, longLabels) {
   const catalog = path.join(vm.root, "state", "catalog.json");
   const config = path.join(vm.root, "hq.yml");
   const birchWorkspace = path.join(vm.root, "birch");
@@ -57,6 +57,9 @@ async function seed(vm, longLabels) {
   await vm.start();
   const { projects } = await vm.json("/projects");
   assert.deepEqual(projects.map(project => project.key).sort(), ["atlas", "birch"]);
+}
+
+async function seed(vm, longLabels) {
   const parent = await create(vm, "atlas", "Coordinator");
   const child = await create(vm, "atlas", "Needle child", parent);
   // A direct Start keeps the tree link and prevents a callback from updating the parent during the sort check.
@@ -242,12 +245,142 @@ async function checkMobileBulkMenu(page, panel, search, activate) {
   }
 }
 
+function switcherCatalog(url) {
+  return url.pathname === "/ui/fragments/catalog" &&
+    url.searchParams.get("view") === "switcher" && !url.searchParams.has("summary");
+}
+
+async function checkEmptyList(page, panel, search) {
+  const empty = panel.getByText("No agents", { exact: true });
+  await page.keyboard.press("Control+k");
+  await empty.waitFor();
+  await search.fill("missing");
+  await panel.getByText("No matching agents", { exact: true }).waitFor();
+  await panel.locator("#switcher-clear").click();
+  await empty.waitFor();
+  await page.keyboard.press("Escape");
+  const release = Promise.withResolvers();
+  await page.route(switcherCatalog, async route => {
+    await release.promise;
+    await route.continue().catch(() => {});
+  }, { times: 1 });
+  try {
+    const started = page.waitForRequest(request => switcherCatalog(new URL(request.url())));
+    await page.keyboard.press("Control+k");
+    await started;
+    assert(await empty.isVisible(), "The saved empty list displays its status before refresh");
+  } finally {
+    release.resolve();
+  }
+  await page.keyboard.press("Escape");
+}
+
+async function checkLinkedChanges(vm, page, panel, search) {
+  const owner = await create(vm, "atlas", "Link owner");
+  const active = await create(vm, "atlas", "Match A", owner);
+  const archived = await create(vm, "atlas", "Match Z", owner);
+  const archive = key => vm.json("/agents/" + key + "/archive", 200, { method: "POST", data: {} });
+  await archive(archived);
+  await create(vm, "atlas", "Newer agent");
+  const row = key => panel.locator(`[data-switcher-agent="${key}"]`);
+  const openLinked = async () => {
+    await page.keyboard.press("Control+k");
+    await panel.locator(`[data-switcher-link="${owner}"]`).press("Enter");
+    await row(archived).waitFor();
+    await search.fill("match");
+  };
+  await openLinked();
+  assert.equal(await row(active).getAttribute("aria-current"), "true", "Tied matches follow the linked list order");
+  await search.press("Enter");
+  await page.waitForURL(url => url.hash === agentHash(active));
+  await page.getByRole("heading", { name: "Match A", exact: true, level: 1 }).waitFor();
+  await panel.waitFor({ state: "hidden" });
+
+  await openLinked();
+  await archive(owner);
+  await panel.getByText("Agents", { exact: true }).waitFor();
+  await row(active).waitFor();
+  assert.equal(await row(owner).count(), 0);
+  assert.equal(await row(archived).count(), 0);
+  assert.equal(await panel.locator("#switcher-retry").isVisible(), false);
+  await page.keyboard.press("Escape");
+}
+
+async function checkSavedSearch(vm, page, panel, search, ids, requests) {
+  const row = key => panel.locator(`[data-switcher-agent="${key}"]`);
+  const selected = () => panel.locator('[aria-current="true"]').getAttribute("data-switcher-agent");
+  const retry = panel.getByRole("button", { name: "Retry" });
+  const added = await create(vm, "birch", "Atlas helper");
+  const release = Promise.withResolvers();
+  await page.route(switcherCatalog, async route => {
+    await release.promise;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    const started = page.waitForRequest(request => switcherCatalog(new URL(request.url())));
+    await page.keyboard.press("Control+k");
+    await started;
+    assert(await row(ids.parent).isVisible(), "Reopen displays the saved list before the refresh");
+    assert.equal(await row(added).count(), 0);
+    const count = requests.length;
+    await search.fill("Birch");
+    await search.fill("  aTLAS  ");
+    assert(await row(ids.child).isVisible(), "Search includes collapsed agents");
+    assert.equal(await row(ids.other).count(), 0);
+    assert.equal(requests.length, count);
+    release.resolve();
+    await row(added).waitFor();
+    assert.equal(await search.inputValue(), "  aTLAS  ");
+    assert.equal(await selected(), added, "An agent name outranks a project name");
+  } finally {
+    release.resolve();
+  }
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await vm.json("/agents/" + added + "/archive", 200, { method: "POST", data: {} });
+  await page.route(switcherCatalog, route => route.fulfill({ status: 503 }), { times: 1 });
+  await page.keyboard.press("Control+k");
+  await retry.waitFor();
+  await search.fill("Atlas");
+  assert.equal(await selected(), added);
+  assert(await retry.isVisible(), "Search keeps retry available");
+  await retry.click();
+  await row(added).waitFor({ state: "detached" });
+  assert.equal(await search.inputValue(), "Atlas");
+  assert(await row(ids.child).isVisible());
+  assert.equal(await retry.isVisible(), false);
+  const result = await selected();
+  const matches = await panel.locator("[data-switcher-agent]").evaluateAll(rows => rows.map(row => row.hash).sort());
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Agents" }).click();
+  const filter = page.locator("#filter");
+  await filter.waitFor();
+  const response = page.waitForResponse(reply => {
+    const params = new URL(reply.url()).searchParams;
+    return params.get("view") === "agents" && params.get("q") === "Atlas";
+  });
+  await filter.fill("Atlas");
+  await response;
+  await page.locator("#results").filter({ hasText: "match" }).waitFor();
+  const agents = await page.locator(".catalog-agent > a").evaluateAll(rows => rows.map(row => row.hash));
+  assert.equal(agentHash(result), agents[0], "The first selection agrees with the Agents page");
+  assert.deepEqual(matches, agents.sort(), "The switcher finds the same Atlas agents");
+
+  await page.evaluate(() => dispatchEvent(new StorageEvent("storage", { key: "hq.remote.token" })));
+  await page.route(switcherCatalog, route => route.fulfill({ status: 503 }), { times: 1 });
+  await page.keyboard.press("Control+k");
+  await retry.waitFor();
+  assert.equal(await panel.locator("[data-switcher-agent]").count(), 0, "A new credential context starts empty");
+  await retry.click();
+  await row(ids.parent).waitFor();
+  await page.keyboard.press("Escape");
+}
+
 async function checkPendingNavigation(page, panel, search, navigate, destination) {
   const responseReady = Promise.withResolvers();
   const release = Promise.withResolvers();
   const delivered = Promise.withResolvers();
-  const matches = url => url.pathname === "/ui/fragments/catalog" &&
-    url.searchParams.get("view") === "switcher" && url.searchParams.get("q") === "Nothing pending";
   const hold = async route => {
     try {
       const response = await route.fetch();
@@ -260,14 +393,13 @@ async function checkPendingNavigation(page, panel, search, navigate, destination
       delivered.resolve();
     }
   };
-  await page.route(matches, hold, { times: 1 });
+  await page.route(switcherCatalog, hold, { times: 1 });
   try {
+    const started = page.waitForRequest(request => switcherCatalog(new URL(request.url())));
     await page.keyboard.press("Control+k");
-    await Promise.all([
-      page.waitForRequest(request => matches(new URL(request.url()))),
-      search.fill("Nothing pending")
-    ]);
+    await started;
     assert((await responseReady.promise).ok());
+    await search.fill("Nothing pending");
     await focused(search);
     await navigate();
     await page.waitForURL(url => url.hash === "#schedules");
@@ -279,11 +411,11 @@ async function checkPendingNavigation(page, panel, search, navigate, destination
     assert.equal(new URL(page.url()).hash, "#schedules");
   } finally {
     release.resolve();
-    await page.unroute(matches, hold);
+    await page.unroute(switcherCatalog, hold);
   }
 }
 
-async function check(browser, vm, ids, width, height) {
+async function check(browser, vm, width, height) {
   const context = await browserContext(browser, vm.base, width, height, width < 400 ? { colorScheme: "light", reducedMotion: "no-preference" } : {});
   try {
     await context.addInitScript(token => localStorage.setItem("hq.remote.token", token), vm.token);
@@ -291,6 +423,11 @@ async function check(browser, vm, ids, width, height) {
     page.setDefaultTimeout(18000);
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
+    const requests = [];
+    page.on("request", request => {
+      const params = new URL(request.url()).searchParams;
+      if (params.get("view") === "switcher" && !params.has("summary")) requests.push(params);
+    });
     const trigger = page.locator(original ? "#header-mark" : "#agent-switcher-trigger");
     const panel = page.locator(original ? "#unread-agents-panel" : "#agent-switcher");
     const search = panel.getByRole("searchbox");
@@ -308,6 +445,12 @@ async function check(browser, vm, ids, width, height) {
       return row?.getAttribute("aria-current") === "true" || row?.getAttribute("aria-selected") === "true";
     }, { attr: field, key: value });
 
+    if (!original) {
+      await goto("#now");
+      await heading("Needs attention").waitFor();
+      await checkEmptyList(page, panel, search);
+    }
+    const ids = await seed(vm, width === 320);
     await goto("#now");
     await heading("Needs attention").waitFor();
     await nav("Now").focus();
@@ -411,28 +554,11 @@ async function check(browser, vm, ids, width, height) {
 
     if (!original) {
       const expand = panel.locator("#switcher-expand");
-      const endpoint = "**/ui/fragments/catalog?view=switcher&*";
-      let release;
-      const held = new Promise(resolve => { release = resolve; });
-      const intercept = async route => {
-        await held;
-        await route.continue().catch(() => {});
-      };
-      await page.route(endpoint, intercept);
-      try {
-        const started = page.waitForRequest(request => new URL(request.url()).searchParams.get("expanded") === "1");
-        await activate(expand);
-        await started;
-        await search.fill("Birch");
-        await search.fill("");
-        assert.equal(await expand.getAttribute("aria-expanded"), "true");
-        assert(await row(ids.child).isVisible());
-      } finally {
-        release();
-        await page.unroute(endpoint, intercept);
-      }
-      await page.locator("#switcher-status").filter({ hasText: "Searching…" }).waitFor({ state: "hidden" });
-      await row(ids.child).waitFor();
+      await activate(expand);
+      await search.fill("Birch");
+      await search.fill("");
+      assert.equal(await expand.getAttribute("aria-expanded"), "true");
+      assert(await row(ids.child).isVisible());
       await activate(expand);
       await row(ids.child).waitFor({ state: "hidden" });
     }
@@ -446,6 +572,7 @@ async function check(browser, vm, ids, width, height) {
     assert.deepEqual(await roots(), [ids.other], "Project search selects Birch's agent");
     await search.fill("nothing-matches");
     await panel.getByText("No matching agents", { exact: true }).waitFor();
+
     await page.keyboard.press("Escape");
     assert.equal(await search.inputValue(), "");
     await row(ids.other).waitFor();
@@ -483,47 +610,34 @@ async function check(browser, vm, ids, width, height) {
     await panel.getByText(/Linked agents/, { exact: false }).first().waitFor();
     await row(ids.child).waitFor();
     assert.deepEqual(await roots(), [ids.child]);
+    if (!original) {
+      await search.fill("Birch");
+      await panel.getByText("No matching agents", { exact: true }).waitFor();
+      await search.fill("  NEEDLE  ");
+      await match(keyAttr, ids.child);
+    }
     await activate(panel.getByRole("button", { name: "Show all agents", exact: true }));
     await search.waitFor();
     if (!original) {
       await row(ids.parent).waitFor();
-      const endpoint = "**/ui/fragments/catalog?view=switcher&*";
-      let release;
-      const held = new Promise(resolve => { release = resolve; });
-      const intercept = async route => {
-        if (new URL(route.request().url()).searchParams.get("q") !== "Needle child") return route.continue();
-        await held;
-        await route.continue();
-      };
-      await page.route(endpoint, intercept);
-      try {
-        const started = page.waitForRequest(request => new URL(request.url()).searchParams.get("q") === "Needle child");
-        await search.fill("Needle child");
-        await started;
-        assert.equal(await row(ids.child).getAttribute("aria-current"), "true");
-        await search.press("Enter");
-        assert(await panel.isVisible());
-        release();
-        await page.waitForURL(url => url.hash === agentHash(ids.child));
-      } finally {
-        release();
-        await page.unroute(endpoint, intercept);
-      }
+      const before = requests.length;
+      await search.fill("Needle child");
+      await search.press("Backspace");
+      await panel.locator("#switcher-clear").click();
+      await search.fill("Needle child");
+      assert.equal(await row(ids.child).getAttribute("aria-current"), "true");
+      await search.press("Enter");
+      await page.waitForURL(url => url.hash === agentHash(ids.child));
+      assert.equal(requests.length, before, "Typing, deleting, clearing and submitting use the saved list");
       await heading("Needle child").waitFor();
       await activate(trigger);
       await row(ids.parent).waitFor();
     }
     await search.fill("Needle child");
-    if (!original) await page.locator("#switcher-status").filter({ hasText: "Searching…" }).waitFor({ state: "hidden" });
     await match(keyAttr, ids.child);
     assert.deepEqual(await roots(), [ids.parent, ids.child]);
     await page.keyboard.press("ArrowUp");
     await match(keyAttr, ids.parent);
-    if (!original) {
-      const refresh = await page.waitForResponse(response => new URL(response.url()).searchParams.get("q") === "Needle child");
-      await refresh.finished();
-      assert.equal(await row(ids.parent).getAttribute("aria-current"), "true");
-    }
     await page.keyboard.press("ArrowDown");
     await match(keyAttr, ids.child);
     await page.keyboard.press("Enter");
@@ -617,7 +731,10 @@ async function check(browser, vm, ids, width, height) {
       await page.keyboard.press("Escape");
       await panel.waitFor({ state: "hidden" });
       if (width < 400) await checkDelegatedLayout(vm, panel, trigger);
+      await checkSavedSearch(vm, page, panel, search, ids, requests);
+      await checkLinkedChanges(vm, page, panel, search);
     }
+    assert.deepEqual(requests.filter(params => params.has("q")), [], "No search requests");
     assert.deepEqual(errors, []);
     console.log(`${mode} ${width}x${height} passed logo, shortcuts, tree, search, sort, unread, focus, source routes and geometry`);
   } finally { await context.close(); }
@@ -641,8 +758,10 @@ async function main() {
     const profiles = original ? [[1440, 900], [390, 844]] : [[1440, 900], [390, 844], [320, 568]];
     for (const [width, height] of profiles) {
       const vm = await fixture(original ? "--reference" : mode, product);
-      try { await check(browser, vm, await seed(vm, width === 320), width, height); }
-      finally { try { await vm.stop(); } finally { fs.rmSync(vm.root, { recursive: true, force: true }); } }
+      try {
+        await setup(vm, width === 320);
+        await check(browser, vm, width, height);
+      } finally { try { await vm.stop(); } finally { fs.rmSync(vm.root, { recursive: true, force: true }); } }
     }
   } finally {
     try { await browser?.close(); } finally { fs.rmSync(root, { recursive: true, force: true }); }

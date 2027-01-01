@@ -1356,6 +1356,7 @@ class TnextUI
         const value = token.value.trim();
         sessionToken = value;
         credentialVersion += 1;
+        switcher.invalidate();
         try { localStorage.setItem(tokenKey, value); } catch {}
         load(value);
       });
@@ -1391,6 +1392,7 @@ class TnextUI
       addEventListener("storage", event => {
         if (event.key !== tokenKey && event.key !== null) return;
         credentialVersion++;
+        switcher.invalidate();
         live.stop();
         void load(credential());
       });
