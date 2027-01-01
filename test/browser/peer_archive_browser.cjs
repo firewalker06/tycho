@@ -242,11 +242,34 @@ async function checkPeerArchive({ page, base, api, peers, local, file, original,
     assert.ok(attempt < 39, "The successful receipts from the partial archive did not reach the ledgers");
     await delay(100);
   }
+  let duringOutage;
   if (!original) {
+    const reads = () => requests.filter(request => {
+      const url = new URL(request.url);
+      return url.pathname === "/ui/fragments/catalog" && url.searchParams.get("archived") === "true";
+    }).length;
+    const peerReads = () => north.requests.filter(request => request.pathname === "/agents/archived").length;
+    const warning = page.locator("#catalog-status").filter({ hasText: "South" });
+    const retry = page.locator("#catalog-retry");
+    const before = [reads(), peerReads()];
     await button("Archived").click();
     await page.getByRole("link", { name: later.name, exact: true }).waitFor();
-    await page.locator("#catalog-status").filter({ hasText: "South" }).waitFor();
-    await page.locator("#catalog-retry").waitFor();
+    await warning.waitFor();
+    await retry.waitFor();
+    await delay(3500);
+    assert.deepEqual([reads(), peerReads()], before.map(count => count + 1), "Idle partial page");
+    ({ agent: duringOutage } = await api("/agents", "POST", { project_key: "atlas", agent: "codex",
+      template_key: "custom", name: "Weekly report", prompt: "Weekly report", start: false }, [201]));
+    await api("/agents/" + duringOutage.key + "/archive", "POST", {}, [200]);
+    const reportLink = page.getByRole("link", { name: duringOutage.name, exact: true });
+    await reportLink.waitFor();
+    report("Partial page after local archive. Catalog reads " + (reads() - before[0]) +
+      ", North reads " + (peerReads() - before[1]) + ", visible new links " + await reportLink.count());
+    assert.deepEqual([reads(), peerReads()], before.map(count => count + 2), "One replacement page");
+    assert.equal(await reportLink.count(), 1);
+    assert.ok(await warning.isVisible() && await retry.isVisible());
+    await delay(3500);
+    assert.deepEqual([reads(), peerReads()], before.map(count => count + 2), "Idle replacement page");
     await button("Agents").click();
     await selected(scopedKey(south)).waitFor();
   }
@@ -309,7 +332,7 @@ async function checkPeerArchive({ page, base, api, peers, local, file, original,
       assert.deepEqual(links.filter(key => key.startsWith(peer.owner + "/archive-")),
         expected.filter(key => key.startsWith("archive-")).map(key => scopedKey(peer, key)));
     }
-    assert.deepEqual(links.filter(key => !key.includes("/")).sort(), [local.key, later.key].sort());
+    assert.deepEqual(links.filter(key => !key.includes("/")).sort(), [local.key, later.key, duringOutage.key].sort());
     for (let index = pages.length - 2; index >= 0; index--) {
       await button("Previous").click();
       assert.deepEqual(await readPage(index + 1), pages[index]);

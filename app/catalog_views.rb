@@ -731,7 +731,9 @@ module TnextCatalogViews
       return { select, refresh, dismissMenus, archived, invalidateArchive, reloadArchive: change,
         archiveChanged(revision) {
           archiveRevision = revision;
-          return archivePage && archivePage.data.archive_revision < revision;
+          // A partial page still needs live updates while it is visible.
+          const page = archived() ? current : archivePage;
+          return page && page.data.archive_revision < revision;
         },
         selected: () => Boolean(view) };
     }
