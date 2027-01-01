@@ -464,6 +464,44 @@ async function runTrial(browser, root, source, width, height) {
     const firstOpen = await formGeometry();
     await title.fill("Atlas");
     await capture("inline");
+    if (!original && width === 1440) {
+      const checkPanel = async kind => {
+        await page.locator("#agent-pane-" + kind).waitFor();
+        await page.locator("#agent-pane-conversation").waitFor();
+        assert.equal(await title.inputValue(), "Atlas");
+        const bounds = await form.evaluate(node => {
+          const conversation = node.closest("#task-conversation").getBoundingClientRect();
+          const panel = node.closest("[data-inquiry-editor]").getBoundingClientRect();
+          const question = node.querySelector(".inquiry-banner").getBoundingClientRect();
+          const send = node.querySelector("button[type=submit]").getBoundingClientRect();
+          const pane = node.closest("[data-agent-pane]").getBoundingClientRect();
+          return {
+            left: Math.round(panel.left - conversation.left),
+            right: Math.round(conversation.right - panel.right),
+            questionVisible: question.top >= pane.top && question.bottom <= pane.bottom,
+            sendVisible: send.top >= pane.top && send.bottom <= pane.bottom,
+          };
+        });
+        assert.deepEqual(bounds, { left: 0, right: 0, questionVisible: true, sendVisible: true }, kind);
+      };
+      await page.setViewportSize({ width: 1360, height });
+      await checkPanel("conversation");
+      await page.locator("#task-summary-link").click();
+      await checkPanel("summary");
+      await capture("summary");
+      await page.setViewportSize({ width: 900, height: 500 });
+      await checkPanel("summary");
+      await capture("short");
+      await page.locator("#task-focus-toggle").click();
+      await checkPanel("focus");
+      await capture("focus");
+      await page.setViewportSize({ width, height });
+      await checkPanel("focus");
+      await page.locator("#task-focus-toggle").click();
+      await page.locator("#task-summary-link").click();
+      await page.locator("#agent-pane-summary").waitFor({ state: "hidden" });
+      await checkPanel("conversation");
+    }
     const expand = page.getByRole("button", { name: /Open full-screen inquiry|Expand answer editor to panel height/ });
     await expand.focus();
     await page.keyboard.press("Enter");

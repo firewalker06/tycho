@@ -4,7 +4,8 @@ module TnextInquiryBrowser
   STYLE = <<~'CSS'
     [data-inquiry-surface] { --inquiry-attention: #ffb86b; }
     :root[data-appearance="light"] [data-inquiry-surface] { --inquiry-attention: #925316; }
-    #task-conversation:has([data-inquiry-editor]:not([hidden])) { display: flex; flex-direction: column; min-height: calc(100dvh - 145px); }
+    #task-conversation:has([data-inquiry-editor]:not([hidden])) { display: flex; flex-direction: column; }
+    #task-conversation:has([data-inquiry-editor]:not([hidden])):not([data-panel-workspace] *) { min-height: calc(100dvh - 145px); }
     #task-conversation:has([data-inquiry-editor]:not([hidden])) > [data-inquiry-surface] { margin-top: auto; }
     .inquiry-panel, .inquiry-recovery, .inquiry-dismissed { margin: 16px 0; }
     .inquiry-panel, .inquiry-recovery { border: 1px solid var(--border); border-radius: 9px; background: var(--panel); padding: 11px; }
@@ -13,14 +14,13 @@ module TnextInquiryBrowser
     .inquiry-banner, .inquiry-actions, .inquiry-dismissed { display: flex; align-items: center; gap: 10px; }
     .inquiry-banner, .inquiry-mobile-header { background: color-mix(in srgb, var(--inquiry-attention) 12%, var(--panel)); border: 1px solid color-mix(in srgb, var(--inquiry-attention) 55%, var(--border)); border-radius: 8px; }
     .inquiry-banner { padding: 7px 8px 7px 12px; min-height: 52px; }
-    .inquiry-banner p { flex: 1; margin: 0; color: var(--ink); }
+    .inquiry-banner p { flex: 1; margin: 0; color: var(--ink); overflow-wrap: anywhere; }
     .inquiry-mark { display: grid; place-items: center; flex: 0 0 24px; height: 24px; border: 2px solid; border-radius: 42%; font-weight: 800; color: var(--inquiry-attention); }
     .inquiry-fields { display: grid; align-content: start; gap: 7px; max-height: min(40dvh, 332px); min-height: 0; overflow: auto; }
     .inquiry-panel[data-expanded="true"] .inquiry-fields { max-height: 68dvh; }
     @media (min-width: 900px) {
-      #task-conversation:has([data-inquiry-editor]:not([hidden])) { height: calc(100dvh - 145px); }
-      #task-conversation:has([data-inquiry-editor]:not([hidden])) > #task-messages { min-height: 0; overflow: auto; }
-      [data-inquiry-surface] { inline-size: min(100%, 28rem); flex: none; }
+      #task-conversation:has([data-inquiry-editor]:not([hidden])):not([data-panel-workspace] *) { height: calc(100dvh - 145px); }
+      [data-inquiry-surface] { flex: none; }
       [data-inquiry-editor] { margin-block: 8px; }
     }
     .inquiry-field { display: grid; align-content: start; gap: 6px; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; min-width: 0; }
@@ -68,18 +68,17 @@ module TnextInquiryBrowser
     #inquiry-dialog .inquiry-banner, #inquiry-dialog .inquiry-footer { flex: none; }
     #inquiry-dialog .inquiry-dialog-close { display: inline-block; }
     #inquiry-dialog .inquiry-desktop-expand { display: none; }
+    [data-panel-workspace] #task-conversation > [data-inquiry-surface]:has([data-inquiry-editor]:not([hidden])),
+    [data-panel-workspace] #task-conversation [data-inquiry-editor]:not([hidden]) {
+      display: flex; flex-direction: column; min-height: 0; flex-shrink: 1;
+    }
+    [data-panel-workspace] #task-conversation #inquiry-inline { min-height: 0; overflow-y: auto; }
+    @media (min-width: 900px) {
+      [data-panel-workspace] #inquiry-inline:not([hidden]) { display: flex; flex-direction: column; }
+      [data-panel-workspace] #inquiry-inline :is(.inquiry-banner, .inquiry-footer) { flex: none; }
+      [data-panel-workspace] #inquiry-inline .inquiry-fields { min-height: 64px; }
+    }
     @media (max-width: 899px) {
-      [data-panel-workspace] #task-conversation:has([data-inquiry-editor]:not([hidden])) {
-        flex: 1; min-height: 0;
-      }
-      [data-panel-workspace] #task-conversation:has([data-inquiry-editor]:not([hidden])) > .task-conversation-scroll {
-        flex: 1; max-height: none;
-      }
-      [data-panel-workspace] #task-conversation > [data-inquiry-surface]:has([data-inquiry-editor]:not([hidden])),
-      [data-panel-workspace] #task-conversation [data-inquiry-editor]:not([hidden]) {
-        display: flex; flex-direction: column; min-height: 0;
-      }
-      [data-panel-workspace] #task-conversation #inquiry-inline { min-height: 0; overflow-y: auto; }
       [data-panel-workspace] #task-conversation #inquiry-inline .inquiry-desktop-expand { align-self: flex-start; }
       [data-panel-workspace] #task-conversation .inquiry-mobile-header { flex: none; }
     }
