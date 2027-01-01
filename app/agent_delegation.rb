@@ -239,7 +239,7 @@ module TnextAgentDelegation
     edge = record["delegation_edge"]
     if edge
       key = edge["parent_key"]
-      relative = references == :full ? read_record(key) : @state.catalog_parent(key)
+      relative = references == :full ? read_record(key) : @state.catalog_parent(key, status: references == :status)
       parent = delegation_reference(key, edge, projects, relative, validate_inquiry: references == :status)
     end
     children = child_records.map do |child|
@@ -271,7 +271,10 @@ module TnextAgentDelegation
 
       inquiry = { "dismissed" => record["inquiry_dismissed"] == 1 } if record["has_inquiry"] == 1
     end
-    agent_status(record, inquiry, record["has_pending_answer"] == 1)
+    # Catalog links use the saved ID alone. A direct status read also checks the queue.
+    pending = !record["pending_inquiry_answer_id"].nil?
+    pending = record["has_pending_answer"] == 1 if record.key?("has_pending_answer")
+    agent_status(record, inquiry, pending)
   end
 
   def delegated_children(record, snapshot)

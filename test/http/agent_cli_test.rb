@@ -158,6 +158,7 @@ class AgentCliFixture
     state.save_agent(valid)
     check_child_status(parent, "awaiting-input")
 
+    state.save_agent(state.read("agent", parent).merge("archived" => true))
     pending = valid.merge("pending_inquiry_answer_id" => "answer")
     state.save_agent(pending.merge("queue_entries" => []))
     check_child_status(parent, "input_required")
@@ -172,6 +173,14 @@ class AgentCliFixture
     equal(200, code)
     equal(expected, body.dig("agent", "delegation", "children", 0, "status"))
     equal(body, json("status", parent, "--json"))
+    return unless body.dig("agent", "archived")
+
+    ["/agents/archived", "/agents/archived?page=1"].each do |path|
+      code, listing = @host.response(path)
+      equal(200, code)
+      archived = listing.fetch("agents").find { |agent| agent["key"] == parent }
+      equal("awaiting-input", archived.dig("delegation", "children", 0, "status"))
+    end
   end
 
   def measure_status(runs, projects, targets, unrelated)

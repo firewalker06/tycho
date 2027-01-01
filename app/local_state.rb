@@ -171,32 +171,34 @@ class TnextLocalState
     [rows.first(size).map(&:first), total, rows.size > size]
   end
 
-  def catalog_children(keys)
+  def catalog_children(keys, status: false)
     return [] if keys.empty?
 
     slots = keys.map { "?" }.join(", ")
-    catalog_references("json_extract(#{AGENT_JSON}, '$.delegation_edge.parent_key') IN (#{slots})", keys)
+    catalog_references("json_extract(#{AGENT_JSON}, '$.delegation_edge.parent_key') IN (#{slots})", keys, status)
   end
 
-  def catalog_parent(key)
-    catalog_references("key = ?", [key]).first
+  def catalog_parent(key, status: false)
+    catalog_references("key = ?", [key], status).first
   end
 
-  def catalog_references(condition, keys)
+  def catalog_references(condition, keys, status)
     fields = %w[project_key name phase result delegation_edge pending_inquiry_answer_id]
     columns = fields.map { |field| "'#{field}', json_extract(#{AGENT_JSON}, '$.#{field}')" }
     flags = %w[archived clone_pending project_hidden_at_archive archive_requested_at]
     columns += flags.map { |field| "'#{field}', nullif(json_extract(#{AGENT_JSON}, '$.#{field}'), 0)" }
     columns << "'inquiry_dismissed', json_extract(#{AGENT_JSON}, '$.inquiry.dismissed')"
-    answer_id = "json_extract(#{AGENT_JSON}, '$.pending_inquiry_answer_id')"
-    columns << "'has_pending_answer', CASE WHEN #{answer_id} IS NOT NULL THEN EXISTS (" \
-               "SELECT 1 FROM json_each(#{AGENT_JSON}, '$.queue_entries') AS entry " \
-               "WHERE entry.type = 'object' AND json_extract(entry.value, '$.id') = #{answer_id}) ELSE 0 END"
     columns << "'has_inquiry', json_type(#{AGENT_JSON}, '$.inquiry') = 'object'"
-    columns << "'invalid_inquiry', json_type(#{AGENT_JSON}, '$.inquiry') NOT IN ('null', 'false') AND (" \
-               "json_type(#{AGENT_JSON}, '$.inquiry') != 'object' OR " \
-               "json_type(#{AGENT_JSON}, '$.inquiry.fields') IS NOT 'array' OR " \
-               "json_extract(#{AGENT_JSON}, '$.inquiry.id') IS NOT json_extract(#{AGENT_JSON}, '$.current_run_id'))"
+    if status
+      answer_id = "json_extract(#{AGENT_JSON}, '$.pending_inquiry_answer_id')"
+      columns << "'has_pending_answer', CASE WHEN #{answer_id} IS NOT NULL THEN EXISTS (" \
+                 "SELECT 1 FROM json_each(#{AGENT_JSON}, '$.queue_entries') AS entry " \
+                 "WHERE entry.type = 'object' AND json_extract(entry.value, '$.id') = #{answer_id}) ELSE 0 END"
+      columns << "'invalid_inquiry', json_type(#{AGENT_JSON}, '$.inquiry') NOT IN ('null', 'false') AND (" \
+                 "json_type(#{AGENT_JSON}, '$.inquiry') != 'object' OR " \
+                 "json_type(#{AGENT_JSON}, '$.inquiry.fields') IS NOT 'array' OR " \
+                 "json_extract(#{AGENT_JSON}, '$.inquiry.id') IS NOT json_extract(#{AGENT_JSON}, '$.current_run_id'))"
+    end
     sql = "SELECT json_object('key', key, #{columns.join(', ')}) FROM documents WHERE kind = 'agent' AND #{condition} ORDER BY rowid"
     query(sql, keys).map { |row| JSON.parse(row.first) }
   end
