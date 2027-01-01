@@ -756,19 +756,34 @@ async function runTrial(browser, root, source, width, height) {
       await waitFor(() => launches().length === 2, "Answer never reached the adapter");
       const savedResult = page.getByText("Inquiry resume received.", { exact: true }).filter({ visible: true }).first();
       assert(!await savedResult.isVisible());
+      const checkAnswer = async () => {
+        const card = page.locator("[data-answer-id]");
+        await card.waitFor();
+        assert.equal(await card.count(), 1);
+        assert.deepEqual(await card.locator("dt").allTextContents(),
+          ["Project title", "Extra notes", "Ratio", "Item count", "Allowed", "City", "Regions", "Feedback"]);
+        assert.deepEqual(await card.locator("dd").allInnerTexts(),
+          ["Atlas", submitted.notes, "1.25", "1", "No", "Tokyo", "Jakarta, Indonesia\nTokyo", submitted.user_feedback]);
+        assert.deepEqual(await card.locator("dd li").allTextContents(), submitted.regions);
+        assert.equal(await card.locator("[data-copy-text]").getAttribute("data-copy-text"), JSON.stringify(submitted, null, 2));
+      };
       release();
       if (retryAfterLoss) {
         await retry.waitFor();
         await page.reload();
         await retry.waitFor();
         assert.equal(requests.length, 1, "Reload must not resubmit an uncertain answer");
+        await page.unroute(fragment + "*");
         const [reply] = await Promise.all([page.waitForResponse(origin + answerPath), retry.click()]);
         assert.equal(reply.status(), 200);
         const { answer_receipt: receipt } = await reply.json();
         assert.deepEqual(requests[1], requests[0], "Retry must preserve the request ID, answer and file");
         assert.equal(receipt.replayed, true);
         assert.equal(receipt.run_id, resumedRunId);
-        await page.unroute(fragment + "*");
+      }
+      if (!original) {
+        await checkAnswer();
+        await capture("submitted");
       }
       if (original) {
         releaseWorker();
@@ -786,6 +801,22 @@ async function runTrial(browser, root, source, width, height) {
       }
       await page.reload();
       await savedResult.waitFor();
+      if (!original) {
+        await checkAnswer();
+        const card = page.locator("[data-answer-id]");
+        await card.evaluate(node => node.scrollIntoView({ block: "start" }));
+        await capture("answer");
+        if (width === 1440) {
+          await page.setViewportSize({ width: 900, height });
+          await page.waitForFunction(() => document.querySelector("[data-agent-workspace]")?.dataset.panelSlots === "2");
+        }
+        const positions = await card.locator("dt").evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().left));
+        assert.equal(new Set(positions).size, 1, "Fields must stack in a narrow Conversation panel");
+        if (width === 1440) {
+          await page.setViewportSize({ width, height });
+          await page.waitForFunction(() => document.querySelector("[data-agent-workspace]")?.dataset.panelSlots === "3");
+        }
+      }
       await retry.waitFor({ state: "hidden" });
       assert.equal(requests.length, retryAfterLoss ? 2 : 1, "Only explicit Retry may repeat a POST");
       const after = await detail();

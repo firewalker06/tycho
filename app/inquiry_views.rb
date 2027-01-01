@@ -1,17 +1,53 @@
 # frozen_string_literal: true
 
+require "json"
 require_relative "result_markdown"
+require_relative "inquiry_fields"
 require_relative "attachment_views"
 
 class TnextInquiryViews
-  def self.answer_content(text, attachments)
+  def self.answer_content(text, attachments, fields = nil)
     files = Array(attachments).select { |item| item["type"] == "file" }
     details = files.map do |file|
       row = file["id"] ? TnextAttachmentViews.row(file, true) : TnextResultHTML.escape(file["title"])
       %(<li>#{row}</li>)
     end.join
     names = files.empty? ? "" : %(<ul class="inquiry-file-names" aria-label="Answer attachments">#{details}</ul>)
-    %(<pre class="inquiry-answer-text">#{TnextResultHTML.escape(text)}</pre>#{names})
+    content = answer_grid(text, fields) || %(<pre class="inquiry-answer-text">#{TnextResultHTML.escape(text)}</pre>)
+    content + names
+  end
+
+  def self.answer_grid(text, fields)
+    values = JSON.parse(text)
+    return unless values.is_a?(Hash)
+
+    labels = {}
+    Array(fields).each do |field|
+      labels[field["key"]] = field["label"] if field.is_a?(Hash)
+    end
+    labels[TnextInquiryFields::FEEDBACK] = "Feedback"
+    rows = (labels.keys | values.keys).filter_map do |key|
+      value = values[key]
+      next if value.nil? || value == [] || (value.is_a?(String) && value.strip.empty?)
+
+      label = labels[key].to_s.strip
+      label = TnextInquiryFields.field_label(key) if label.empty?
+      %(<div class="task-setting"><dt>#{TnextResultHTML.escape(label)}</dt><dd>#{answer_value(value)}</dd></div>)
+    end
+    %(<dl class="task-settings-grid inquiry-answer-grid">#{rows.join}</dl>)
+  rescue JSON::ParserError
+    nil
+  end
+
+  def self.answer_value(value)
+    case value
+    when true then "Yes"
+    when false then "No"
+    when Array
+      items = value.map { |item| %(<li>#{TnextResultHTML.escape(item)}</li>) }
+      %(<ul>#{items.join}</ul>)
+    else TnextResultHTML.escape(value)
+    end
   end
 
   def initialize(agent)
