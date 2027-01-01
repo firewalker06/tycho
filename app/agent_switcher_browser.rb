@@ -167,7 +167,7 @@ module TnextAgentSwitcherBrowser
         const query = input.value.trim().toLowerCase();
         const matches = query ? rankedCatalogRows(roots.keys(), query) : [];
         const groups = new Set(matches.map(row => roots.get(row)));
-        const output = tree.cloneNode(false);
+        const output = tree.cloneNode(roots.size === 0);
         let hiddenBelow = Infinity;
         let allExpanded = true;
         for (const [row, root] of roots) {
@@ -275,6 +275,12 @@ module TnextAgentSwitcherBrowser
         request(url, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]) })
           .then(reply => {
             if (flight !== pending || panel.hidden) return;
+            if (owner && reply.owner === null) {
+              snapshots.delete(owner);
+              snapshots.delete("");
+              reset("");
+              return;
+            }
             if (Boolean(reply.owner) !== Boolean(owner)) throw new Error("Agent scope changed");
             const source = document.createElement("template");
             source.innerHTML = reply.html;

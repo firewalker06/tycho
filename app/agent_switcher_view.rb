@@ -14,7 +14,6 @@ class TnextAgentSwitcherView < TnextAgentLedger
     index_schedules(schedules)
     @params = params
     @ordered = sorted_agents(@agents)
-    @search_order = @ordered.map { |agent| agent["key"] }.each_with_index.to_h
     @agents_by_key = @ordered.to_h { |agent| [agent["key"], agent] }
     @children = {}
     @parents = {}
@@ -35,6 +34,8 @@ class TnextAgentSwitcherView < TnextAgentLedger
 
     owner = @agents_by_key[@params["linked"]]
     matches = matching_agents(owner ? links(owner) : @ordered)
+    scope = owner ? matches : @ordered
+    @search_order = scope.map { |agent| agent["key"] }.each_with_index.to_h
     groups = owner ? matches.map { |agent| [[agent, 0]] } : delegation_groups
     match_keys = matches.to_h { |agent| [agent["key"], true] }
     rows = groups.select { |entries| entries.any? { |agent, _| match_keys.key?(agent["key"]) } }

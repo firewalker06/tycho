@@ -42,7 +42,7 @@ async function create(vm, project, name, parent, start = false) {
   return body.agent.key;
 }
 
-async function seed(vm, longLabels) {
+async function setup(vm, longLabels) {
   const catalog = path.join(vm.root, "state", "catalog.json");
   const config = path.join(vm.root, "hq.yml");
   const birchWorkspace = path.join(vm.root, "birch");
@@ -57,6 +57,9 @@ async function seed(vm, longLabels) {
   await vm.start();
   const { projects } = await vm.json("/projects");
   assert.deepEqual(projects.map(project => project.key).sort(), ["atlas", "birch"]);
+}
+
+async function seed(vm, longLabels) {
   const parent = await create(vm, "atlas", "Coordinator");
   const child = await create(vm, "atlas", "Needle child", parent);
   // A direct Start keeps the tree link and prevents a callback from updating the parent during the sort check.
@@ -242,20 +245,79 @@ async function checkMobileBulkMenu(page, panel, search, activate) {
   }
 }
 
-async function checkSavedSearch(vm, page, panel, search, ids, requests) {
-  const catalog = url => url.pathname === "/ui/fragments/catalog" &&
+function switcherCatalog(url) {
+  return url.pathname === "/ui/fragments/catalog" &&
     url.searchParams.get("view") === "switcher" && !url.searchParams.has("summary");
+}
+
+async function checkEmptyList(page, panel, search) {
+  const empty = panel.getByText("No agents", { exact: true });
+  await page.keyboard.press("Control+k");
+  await empty.waitFor();
+  await search.fill("missing");
+  await panel.getByText("No matching agents", { exact: true }).waitFor();
+  await panel.locator("#switcher-clear").click();
+  await empty.waitFor();
+  await page.keyboard.press("Escape");
+  const release = Promise.withResolvers();
+  await page.route(switcherCatalog, async route => {
+    await release.promise;
+    await route.continue().catch(() => {});
+  }, { times: 1 });
+  try {
+    const started = page.waitForRequest(request => switcherCatalog(new URL(request.url())));
+    await page.keyboard.press("Control+k");
+    await started;
+    assert(await empty.isVisible(), "The saved empty list displays its status before refresh");
+  } finally {
+    release.resolve();
+  }
+  await page.keyboard.press("Escape");
+}
+
+async function checkLinkedChanges(vm, page, panel, search) {
+  const owner = await create(vm, "atlas", "Link owner");
+  const active = await create(vm, "atlas", "Match A", owner);
+  const archived = await create(vm, "atlas", "Match Z", owner);
+  const archive = key => vm.json("/agents/" + key + "/archive", 200, { method: "POST", data: {} });
+  await archive(archived);
+  await create(vm, "atlas", "Newer agent");
+  const row = key => panel.locator(`[data-switcher-agent="${key}"]`);
+  const openLinked = async () => {
+    await page.keyboard.press("Control+k");
+    await panel.locator(`[data-switcher-link="${owner}"]`).press("Enter");
+    await row(archived).waitFor();
+    await search.fill("match");
+  };
+  await openLinked();
+  assert.equal(await row(active).getAttribute("aria-current"), "true", "Tied matches follow the linked list order");
+  await search.press("Enter");
+  await page.waitForURL(url => url.hash === agentHash(active));
+  await page.getByRole("heading", { name: "Match A", exact: true, level: 1 }).waitFor();
+  await panel.waitFor({ state: "hidden" });
+
+  await openLinked();
+  await archive(owner);
+  await panel.getByText("Agents", { exact: true }).waitFor();
+  await row(active).waitFor();
+  assert.equal(await row(owner).count(), 0);
+  assert.equal(await row(archived).count(), 0);
+  assert.equal(await panel.locator("#switcher-retry").isVisible(), false);
+  await page.keyboard.press("Escape");
+}
+
+async function checkSavedSearch(vm, page, panel, search, ids, requests) {
   const row = key => panel.locator(`[data-switcher-agent="${key}"]`);
   const selected = () => panel.locator('[aria-current="true"]').getAttribute("data-switcher-agent");
   const retry = panel.getByRole("button", { name: "Retry" });
   const added = await create(vm, "birch", "Atlas helper");
   const release = Promise.withResolvers();
-  await page.route(catalog, async route => {
+  await page.route(switcherCatalog, async route => {
     await release.promise;
     await route.continue();
   }, { times: 1 });
   try {
-    const started = page.waitForRequest(request => catalog(new URL(request.url())));
+    const started = page.waitForRequest(request => switcherCatalog(new URL(request.url())));
     await page.keyboard.press("Control+k");
     await started;
     assert(await row(ids.parent).isVisible(), "Reopen displays the saved list before the refresh");
@@ -276,7 +338,7 @@ async function checkSavedSearch(vm, page, panel, search, ids, requests) {
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await vm.json("/agents/" + added + "/archive", 200, { method: "POST", data: {} });
-  await page.route(catalog, route => route.fulfill({ status: 503 }), { times: 1 });
+  await page.route(switcherCatalog, route => route.fulfill({ status: 503 }), { times: 1 });
   await page.keyboard.press("Control+k");
   await retry.waitFor();
   await search.fill("Atlas");
@@ -306,7 +368,7 @@ async function checkSavedSearch(vm, page, panel, search, ids, requests) {
   assert.deepEqual(matches, agents.sort(), "The switcher finds the same Atlas agents");
 
   await page.evaluate(() => dispatchEvent(new StorageEvent("storage", { key: "hq.remote.token" })));
-  await page.route(catalog, route => route.fulfill({ status: 503 }), { times: 1 });
+  await page.route(switcherCatalog, route => route.fulfill({ status: 503 }), { times: 1 });
   await page.keyboard.press("Control+k");
   await retry.waitFor();
   assert.equal(await panel.locator("[data-switcher-agent]").count(), 0, "A new credential context starts empty");
@@ -319,8 +381,6 @@ async function checkPendingNavigation(page, panel, search, navigate, destination
   const responseReady = Promise.withResolvers();
   const release = Promise.withResolvers();
   const delivered = Promise.withResolvers();
-  const matches = url => url.pathname === "/ui/fragments/catalog" &&
-    url.searchParams.get("view") === "switcher" && !url.searchParams.has("summary");
   const hold = async route => {
     try {
       const response = await route.fetch();
@@ -333,9 +393,9 @@ async function checkPendingNavigation(page, panel, search, navigate, destination
       delivered.resolve();
     }
   };
-  await page.route(matches, hold, { times: 1 });
+  await page.route(switcherCatalog, hold, { times: 1 });
   try {
-    const started = page.waitForRequest(request => matches(new URL(request.url())));
+    const started = page.waitForRequest(request => switcherCatalog(new URL(request.url())));
     await page.keyboard.press("Control+k");
     await started;
     assert((await responseReady.promise).ok());
@@ -351,11 +411,11 @@ async function checkPendingNavigation(page, panel, search, navigate, destination
     assert.equal(new URL(page.url()).hash, "#schedules");
   } finally {
     release.resolve();
-    await page.unroute(matches, hold);
+    await page.unroute(switcherCatalog, hold);
   }
 }
 
-async function check(browser, vm, ids, width, height) {
+async function check(browser, vm, width, height) {
   const context = await browserContext(browser, vm.base, width, height, width < 400 ? { colorScheme: "light", reducedMotion: "no-preference" } : {});
   try {
     await context.addInitScript(token => localStorage.setItem("hq.remote.token", token), vm.token);
@@ -385,6 +445,12 @@ async function check(browser, vm, ids, width, height) {
       return row?.getAttribute("aria-current") === "true" || row?.getAttribute("aria-selected") === "true";
     }, { attr: field, key: value });
 
+    if (!original) {
+      await goto("#now");
+      await heading("Needs attention").waitFor();
+      await checkEmptyList(page, panel, search);
+    }
+    const ids = await seed(vm, width === 320);
     await goto("#now");
     await heading("Needs attention").waitFor();
     await nav("Now").focus();
@@ -666,6 +732,7 @@ async function check(browser, vm, ids, width, height) {
       await panel.waitFor({ state: "hidden" });
       if (width < 400) await checkDelegatedLayout(vm, panel, trigger);
       await checkSavedSearch(vm, page, panel, search, ids, requests);
+      await checkLinkedChanges(vm, page, panel, search);
     }
     assert.deepEqual(requests.filter(params => params.has("q")), [], "No search requests");
     assert.deepEqual(errors, []);
@@ -691,8 +758,10 @@ async function main() {
     const profiles = original ? [[1440, 900], [390, 844]] : [[1440, 900], [390, 844], [320, 568]];
     for (const [width, height] of profiles) {
       const vm = await fixture(original ? "--reference" : mode, product);
-      try { await check(browser, vm, await seed(vm, width === 320), width, height); }
-      finally { try { await vm.stop(); } finally { fs.rmSync(vm.root, { recursive: true, force: true }); } }
+      try {
+        await setup(vm, width === 320);
+        await check(browser, vm, width, height);
+      } finally { try { await vm.stop(); } finally { fs.rmSync(vm.root, { recursive: true, force: true }); } }
     }
   } finally {
     try { await browser?.close(); } finally { fs.rmSync(root, { recursive: true, force: true }); }
