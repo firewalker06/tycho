@@ -229,7 +229,7 @@ module TnextAgentDelegation
     !TnextAgentRunPlatform.lock(path, File::LOCK_EX | File::LOCK_NB) { true }
   end
 
-  def agent_with_links(record, projects, snapshot = records, events = {}, catalog: false)
+  def agent_with_links(record, projects, snapshot = records, events = {}, references: :full)
     agent = public_agent(record, events)
     style = TnextResponseStyle.saved_override(record)
     template = TnextProjectDefaults.template(project_for(projects, record["project_key"]), record["template_key"])
@@ -239,13 +239,16 @@ module TnextAgentDelegation
     edge = record["delegation_edge"]
     if edge
       key = edge["parent_key"]
-      parent = delegation_reference(key, edge, projects, catalog ? @state.catalog_parent(key) : read_record(key))
+      relative = references == :full ? read_record(key) : @state.catalog_parent(key, status: references == :status)
+      parent = delegation_reference(key, edge, projects, relative, validate_inquiry: references == :status)
     end
-    children = child_records.map { |child| delegation_reference(child["key"], child["delegation_edge"], projects, child) }
+    children = child_records.map do |child|
+      delegation_reference(child["key"], child["delegation_edge"], projects, child, validate_inquiry: references == :status)
+    end
     agent.merge("delegation" => { "server_id" => delegation_server_id, "parent" => parent, "children" => children })
   end
 
-  def delegation_reference(key, edge, projects, record = read_record(key))
+  def delegation_reference(key, edge, projects, record = read_record(key), validate_inquiry: false)
     visible = agent_project(record, projects)
     reference = edge.select do |field, _|
       %w[connected owner ownership_generation ownership_changed_at connection_changed_at].include?(field)
@@ -253,19 +256,24 @@ module TnextAgentDelegation
     reference.merge!("key" => key, "agent_key" => key, "relationship_id" => edge["id"],
                      "state" => visible ? (record["archived"] ? "archived" : "active") : (record ? "hidden" : "missing"))
     if visible
-      status = record.key?("has_inquiry") ? reference_status(record) : agent_status(record)
+      status = record.key?("has_inquiry") ? reference_status(record, validate_inquiry) : agent_status(record)
       reference.merge!("name" => record["name"], "project_key" => record["project_key"],
                        "project_name" => visible["name"], "status" => status)
     end
     reference
   end
 
-  def reference_status(record)
-    pending = !record["pending_inquiry_answer_id"].nil?
-    if record["has_inquiry"] == 1 && !record["archived"] && !record["archive_requested_at"] && !pending &&
+  def reference_status(record, validate_inquiry)
+    # An answer ID suppresses the inquiry even when its queue entry is missing.
+    if !record["archived"] && !record["archive_requested_at"] && !record["pending_inquiry_answer_id"] &&
         record["phase"] == "finished" && record["result"] == "input_required"
-      inquiry = { "dismissed" => record["inquiry_dismissed"] == 1 }
+      raise IOError, "Invalid saved inquiry" if validate_inquiry && record["invalid_inquiry"] == 1
+
+      inquiry = { "dismissed" => record["inquiry_dismissed"] == 1 } if record["has_inquiry"] == 1
     end
+    # Catalog links use the saved ID alone. A direct status read also checks the queue.
+    pending = !record["pending_inquiry_answer_id"].nil?
+    pending = record["has_pending_answer"] == 1 if record.key?("has_pending_answer")
     agent_status(record, inquiry, pending)
   end
 
