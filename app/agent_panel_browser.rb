@@ -118,10 +118,10 @@ module TnextAgentPanelBrowser
       display: flex; flex-direction: column; height: 100%; min-height: 0;
     }
     [data-panel-workspace] #task-conversation-settings { max-height: 50%; overflow-y: auto; }
-    [data-panel-workspace] #task-conversation:not(:has([data-inquiry-editor]:not([hidden]))) {
+    [data-panel-workspace] #task-conversation {
       flex: 1; display: flex; flex-direction: column; min-height: 0;
     }
-    [data-panel-workspace] #task-conversation:not(:has([data-inquiry-editor]:not([hidden]))) .task-conversation-scroll {
+    [data-panel-workspace] #task-conversation > .task-conversation-scroll {
       flex: 1; min-height: 0; max-height: none;
     }
     [data-panel-workspace] [data-agent-dock-slot] { min-width: 0; grid-column: 1; grid-row: 2; }
