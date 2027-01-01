@@ -555,10 +555,13 @@ async function exercise(width) {
           await menu(target, "Schedule actions").click();
           await menuItem(target, label).click();
         };
+        const commandStatus = page.locator("#schedule-command-status");
         await rowAction("daily", "Refresh session");
-        await page.locator("#action-announcement").filter({ hasText: "Schedule updated." }).waitFor();
-        assert.equal(await page.locator("#schedule-command-status").boundingBox(), null);
-        await until("fresh session first result", async () => (await schedule()).last_status === "succeeded");
+        await commandStatus.waitFor({ state: "hidden" });
+        await until("fresh session first result", async () => {
+          const current = await schedule();
+          return current.last_target_key !== firstKey && current.last_status === "succeeded";
+        });
         const fresh = await currentKey("daily");
         const fifth = (await log())[4];
         check(width, "refresh creates a new Tycho and native session", [fresh !== firstKey, fifth.resume, fifth.session !== firstRun.session],
@@ -593,8 +596,8 @@ async function exercise(width) {
         check(width, "cancel archive retains the current session", await currentKey("daily"), active);
         await button(mainRow, "Archive Daily fixture session").click();
         await button(scheduleConfirmation(), "Archive session").click();
-        await page.locator("#action-announcement").filter({ hasText: "Schedule updated." }).waitFor();
-        assert.equal(await page.locator("#schedule-command-status").boundingBox(), null);
+        await commandStatus.waitFor({ state: "hidden" });
+        await mainRow.getByRole("link", { name: "Open scheduled session" }).waitFor({ state: "hidden" });
         check(width, "archive resets active link and run count", [await currentKey("daily"), (await schedule()).run_count], [null, 0]);
         const archived = await api("/agents/" + active);
         check(width, "archive stops and keeps the active run", [archived.agent.status, archived.agent.archived], ["stopped", true]);
@@ -607,12 +610,11 @@ async function exercise(width) {
         await agentScheduleMenu().click();
         await menuItem(page, "Remove schedule").click();
         await button(scheduleConfirmation(), "Remove schedule").click();
-        await page.locator("#action-announcement").filter({ hasText: "Schedule updated." }).waitFor();
-        assert.equal(await page.locator("#schedule-command-status").boundingBox(), null);
+        await commandStatus.waitFor({ state: "hidden" });
+        await agentScheduleMenu().waitFor({ state: "hidden" });
         check(width, "removal leaves the active process running", (await api("/agents/" + detached)).agent.running, true);
         await writeFile(join(workspace, "release"), "");
         await result("Fixture result 7 (success).");
-        await agentScheduleMenu().waitFor({ state: "hidden" });
         check(width, "detached conversation is editable", await page.getByRole("form", { name: "Send an instruction" }).isVisible(), true);
         await api("/schedules/daily", "GET", undefined, 404);
         check(width, "removal retained the Markdown input file", await readFile(messagePath, "utf8"), "Hold fixture. Continue after removal.");
@@ -627,9 +629,8 @@ async function exercise(width) {
         check(width, "archive all retains all three active definitions", (await api("/schedules")).schedules.length, 3);
         await rowAction("bulk", "Delete schedule");
         await button(scheduleConfirmation(), "Delete schedule").click();
-        await page.locator("#action-announcement").filter({ hasText: "Schedule updated." }).waitFor();
-        assert.equal(await page.locator("#schedule-command-status").boundingBox(), null);
         await row("bulk").waitFor({ state: "hidden" });
+        assert.equal(await commandStatus.boundingBox(), null);
         await api("/schedules/paused/archive", "POST");
         await row("paused").waitFor({ state: "hidden" });
         const records = (await api("/schedules?include_archived=true")).schedules;

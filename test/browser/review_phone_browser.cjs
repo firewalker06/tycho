@@ -180,7 +180,7 @@ async function trial(browser, vm, key, secondId, width, height, theme) {
     await page.locator("#action-announcement").filter({ hasText: "Code reference added to the Tycho draft." }).waitFor();
     const stageThread = thread.locator('[data-review-private="inline"]');
     await stageThread.click();
-    await page.locator("#action-announcement").filter({ hasText: "Reference added to the Tycho draft." }).waitFor();
+    await page.locator("#action-announcement").filter({ hasText: /^Reference added to the Tycho draft\.$/ }).waitFor();
     assert.equal(await review.locator("[data-review-private-status]").boundingBox(), null);
     const openDraft = review.getByRole("link", { name: "Open draft", exact: true });
     await openDraft.press("Enter");
@@ -236,7 +236,7 @@ async function trial(browser, vm, key, secondId, width, height, theme) {
     await second.locator('[data-review-private="code"]').click();
     await page.locator("#action-announcement").filter({ hasText: "Code reference added to the Tycho draft." }).waitFor();
     await secondThread.locator('[data-review-private="inline"]').click();
-    await page.locator("#action-announcement").filter({ hasText: "Reference added to the Tycho draft." }).waitFor();
+    await page.locator("#action-announcement").filter({ hasText: /^Reference added to the Tycho draft\.$/ }).waitFor();
     await second.getByRole("link", { name: "Open draft", exact: true }).press("Enter");
     await page.waitForFunction(() => document.activeElement?.id === "task-turn-prompt");
     assert.equal(await refs.count(), 4);

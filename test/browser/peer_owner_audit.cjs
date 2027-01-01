@@ -60,12 +60,13 @@ async function auditPeerOwners({ page, base, api, peers, local, file, original, 
   await page.goto(base + "/ui#schedules");
   await page.reload();
   const row = page.locator('[data-live-row="schedule:owner-audit"]');
-  const scheduleActions = row.getByLabel(original ? "Schedule actions" : "Schedule actions for Owner audit schedule", { exact: true });
+  const scheduleActions = row.getByLabel("Schedule actions", { exact: true });
   await scheduleActions.click();
   const ran = page.waitForResponse(response => new URL(response.url()).pathname === "/schedules/" + schedule + "/run" &&
     response.request().method() === "POST");
   await visibleText("Run now").click();
   assert.ok([200, 202].includes((await ran).status()));
+  if (!original) await page.locator("#schedule-command-status").waitFor({ state: "hidden" });
   await row.getByLabel("Open scheduled session", { exact: true }).click();
   const scheduled = (await api("/schedules/" + schedule)).schedule;
   assert.ok(scheduled.last_target_key && scheduled.last_target_key !== local.key);
