@@ -164,6 +164,8 @@ module TnextAgentLifecycleBrowser
         const button = mode === "bulk" ? menu.querySelector('[data-lifecycle="preview"]') :
           fragment.querySelector("[data-archive-agent] button");
         const label = button.textContent;
+        const delegatesToLock = [...fragment.querySelectorAll('[data-archive-agent] input[name="selected_delegate"]:enabled')];
+        delegatesToLock.forEach(input => input.disabled = true);
         button.disabled = true;
         button.textContent = "Preparing archive…";
         failure.textContent = "";
@@ -179,6 +181,7 @@ module TnextAgentLifecycleBrowser
           if (hash === location.hash) failure.textContent = error.message;
         } finally {
           pendingPreview = false;
+          delegatesToLock.forEach(input => input.disabled = false);
           button.textContent = label;
           button.disabled = false;
           if (mode === "bulk") syncSelection();

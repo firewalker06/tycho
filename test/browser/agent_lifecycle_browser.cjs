@@ -532,9 +532,13 @@ async function trial(browser, vm, width, height) {
       await page.waitForURL(where(routeFor(parent) + "/archive"));
     }
     const shortLandscape = !original && width === 390;
-    if (shortLandscape) {
-      await page.setViewportSize({ width: 740, height: 320 });
-      await page.route(vm.origin + "/ui/fragments/agents/archive-review", async route => {
+    if (!original) {
+      if (shortLandscape) await page.setViewportSize({ width: 740, height: 320 });
+      const previewPath = vm.origin + "/ui/fragments/agents/archive-review";
+      const previewReady = Promise.withResolvers();
+      await page.route(previewPath, async route => {
+        await previewReady.promise;
+        if (!shortLandscape) return route.continue();
         const reply = await route.fetch();
         const data = await reply.json();
         const rows = Array.from({ length: 16 }, (_, i) => "<li>Selected agent " + (i + 1) + "</li>").join("");
@@ -542,8 +546,17 @@ async function trial(browser, vm, width, height) {
         data.html = data.html.replace("</ul>", rows + "</ul>");
         await route.fulfill({ response: reply, json: data });
       }, { times: 1 });
-      await button("Archive selected").focus();
-      await page.keyboard.press("Enter");
+      const delegate = page.getByRole("checkbox", { name: child.name, exact: true });
+      try {
+        const requested = page.waitForRequest(previewPath);
+        await button("Archive selected").focus();
+        await page.keyboard.press("Enter");
+        await requested;
+        assert(await delegate.isDisabled());
+        await capture("preparing-archive");
+      } finally { previewReady.resolve(); }
+      await confirm().waitFor();
+      assert(await delegate.isEnabled());
     } else await button("Archive selected").click();
     await confirm().waitFor();
     if (!original) {

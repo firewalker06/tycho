@@ -95,7 +95,7 @@ module TnextInquiryBrowser
   CSS
 
   SCRIPT = <<~'JS'
-    window.mountInquiry = function ({ fragment, request, refresh, controls }) {
+    window.mountInquiry = function ({ fragment, request, refresh, controls, agentChanged }) {
       const mobile = matchMedia("(max-width: 640px)");
       const fullScreen = matchMedia("(max-width: 899px)");
       const prefix = "tycho-next.inquiry:";
@@ -335,11 +335,11 @@ module TnextInquiryBrowser
           if (read(panel)?.body?.client_request_id !== entry.body.client_request_id) return;
           if (bound(reply.answer_receipt, entry) && reply.answer_receipt.accepted === true) {
             confirmed.add(entry.key + "/" + entry.id);
-            agentChanged();
             drafts.delete(entry.key + "/" + entry.id);
             files.delete(entry.key + "/" + entry.id);
             fileErrors.delete(entry.key + "/" + entry.id);
             write(panel, null);
+            agentChanged();
           } else if (bound(reply.answer_rejection, entry)) {
             const latestDraft = drafts.get(entry.key + "/" + entry.id) || entry.draft;
             write(panel, { ...entry, state: "rejected", draft: latestDraft, error: reply.error, errors: reply.field_errors });

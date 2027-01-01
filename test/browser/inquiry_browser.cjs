@@ -714,6 +714,19 @@ async function runTrial(browser, root, source, width, height) {
     // On phone, keep the last conversation snapshot until the operator retries.
     // Desktop exercises automatic recovery from the canonical answer instead.
     const retryAfterLoss = !original && width === 390;
+    async function assertAcceptedBeforeRefresh(key) {
+      // A fresh conversation could otherwise clear a stale answer from storage.
+      await page.waitForFunction(() => {
+        const recovery = document.querySelector(".inquiry-recovery");
+        return recovery && (recovery.hidden || recovery.getAttribute("aria-busy") === "false");
+      });
+      const saved = await page.evaluate(key => localStorage.getItem("tycho-next.inquiry:" + key), key);
+      assert.equal(saved, null, "An accepted answer must clear the saved intent before refresh");
+      assert(!await retry.isVisible());
+      assert(!await page.locator("[data-inquiry-lifecycle-error]").isVisible());
+      assert(!await form.isVisible());
+      await capture("accepted-before-refresh");
+    }
     const fragment = origin + "/ui/fragments" + agentPath;
     if (retryAfterLoss) {
       const snapshot = await context.request.get(fragment, { headers });
@@ -773,6 +786,7 @@ async function runTrial(browser, root, source, width, height) {
         assert.deepEqual(requests[1], requests[0], "Retry must preserve the request ID, answer and file");
         assert.equal(receipt.replayed, true);
         assert.equal(receipt.run_id, resumedRunId);
+        await assertAcceptedBeforeRefresh(response.agent.key);
         await page.unroute(fragment + "*");
       }
       if (original) {
@@ -895,16 +909,24 @@ async function runTrial(browser, root, source, width, height) {
         template_key: "custom", agent: harness, start: true, client_request_id: randomUUID(),
       });
       assert(createdStatus >= 200 && createdStatus < 300);
+      const refresh = Promise.withResolvers();
       try {
         await page.goto(origin + "/ui#agent/" + encodeURIComponent(created.agent.key));
         await title.waitFor();
         await expand.click();
         await fillAnswer();
+        if (!original) {
+          await page.route(origin + "/ui/fragments/agents/" + encodeURIComponent(created.agent.key) + "*", async route => {
+            await refresh.promise;
+            await route.continue();
+          });
+        }
         const delivered = page.waitForResponse(reply => reply.request().method() === "POST" && reply.url().endsWith("/answer"));
         await submit.click();
         assert.equal((await delivered).status(), 200);
         if (!original) {
-          await form.waitFor({ state: "hidden" });
+          await assertAcceptedBeforeRefresh(created.agent.key);
+          refresh.resolve();
           await page.locator('[data-agent-result][data-running="true"]').waitFor();
         }
         await waitFor(() => launches().length === 4, "The delayed result fixture did not resume");
@@ -921,7 +943,10 @@ async function runTrial(browser, root, source, width, height) {
         await capture("delayed-result");
         console.log(JSON.stringify({ width, delayedResultBeforeReload: true, original,
           loadNewMessages: original, runCount: active.agent.run_count }));
-      } finally { fs.writeFileSync(releasePath, ""); }
+      } finally {
+        refresh.resolve();
+        fs.writeFileSync(releasePath, "");
+      }
     }
   } catch (error) {
     if (process.env.INQUIRY_EVIDENCE) {
