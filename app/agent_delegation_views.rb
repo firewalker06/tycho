@@ -146,8 +146,8 @@ module TnextAgentDelegationViews
       "#{heading}#{delegation_report_body(report)}"
     end.join
     <<~HTML
-      <li class="delegation-result" data-delegation-event="delegation_callback">
-        <div class="delegation-heading"><span class="delegation-brand">Delegated agent</span>#{time}<strong>#{escape(name)}</strong>#{open}</div>
+      <li class="conversation-report delegation-result" data-delegation-event="delegation_callback">
+        <div class="delegation-heading"><span class="delegation-brand">Delegated</span>#{time}<strong>#{escape(name)}</strong>#{open}</div>
         #{body}
       </li>
     HTML
