@@ -81,6 +81,7 @@ module TnextAgentSwitcherBrowser
       flex: 1; min-width: 0; display: grid; grid-template-columns: 42px minmax(0, 1fr); align-items: center;
       gap: 10px; min-height: 58px; padding: 7px 10px; border-radius: 7px; text-decoration: none;
     }
+    .switcher-row a:has(+ button) { padding-inline-end: 0; }
     .switcher-row a:is(:hover, [aria-current]) { background: var(--selected); }
     .switcher-row button {
       width: 44px; min-width: 44px; padding: 2px; display: flex; align-items: center; justify-content: center;
