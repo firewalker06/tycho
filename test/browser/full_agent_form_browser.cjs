@@ -23,7 +23,7 @@ async function exercise(browser, product, width, height) {
   const vm = await fixture(target, product, { configure({ root, state, workspace, env }) {
     const configured = { key: "atlas", name: "Atlas", path: workspace, agent: "codex", model: "gpt-5",
       reasoning_effort: "medium", response_style: "Use precise language.", sandbox_mode: "workspace-write",
-      agent_templates: [{ key: "custom", name: "Custom", prompt: "", sandbox_mode: "workspace-write" }] };
+      agent_templates: [{ key: "custom", name: "Custom", prompt: original ? "" : quickText, sandbox_mode: "workspace-write" }] };
     const config = JSON.stringify({ projects: [configured] });
     writeCatalog(path.join(state, "catalog.json"), config);
     if (original) {
@@ -223,10 +223,15 @@ async function exercise(browser, product, width, height) {
     await openFromProject();
     await openOptions();
     assert.equal(await name.inputValue(), "");
-    assert.equal(await prompt.inputValue(), "");
+    assert.equal(await prompt.inputValue(), original ? "" : quickText);
     assert.deepEqual([posts.length, await count()], [0, 0]);
 
-    await prompt.fill("Create without running.");
+    if (width === 390 || original) {
+      await prompt.fill(quickText + "\nLast edi");
+      await prompt.press("End");
+      await prompt.press("t");
+    }
+    const savedPrompt = await prompt.inputValue();
     await name.fill("Idle fixture " + width);
     const idleResponse = await submit(form, /^Create$/);
     assert.equal(idleResponse.status(), 201);
@@ -240,6 +245,19 @@ async function exercise(browser, product, width, height) {
     if (!original) assert.equal(storedIdle.sandbox_mode, "workspace-write");
     assert.equal(storedIdle.running, false);
     assert.equal(storedIdle.run_count, 0);
+    if (!original) {
+      assert.equal(storedIdle.prompt, savedPrompt);
+      await page.reload();
+      await page.getByText(savedPrompt, { exact: true }).waitFor();
+      assert.equal(await page.getByText(savedPrompt, { exact: true }).count(), 1);
+      if (process.env.IDLE_CAPTURE) await page.screenshot({ path: path.join(process.env.IDLE_CAPTURE, width + ".png") });
+      const route = "/agents/" + encodeURIComponent(idle.key);
+      await vm.json(route + "/start", 200, { method: "POST", data: {} });
+      await vm.completed(idle.key);
+      await page.reload();
+      await page.getByText(savedPrompt, { exact: true }).waitFor({ state: "attached" });
+      assert.equal(await page.getByText(savedPrompt, { exact: true }).count(), 1);
+    }
 
     await page.goto(vm.base + "/ui" + fullHash);
     await prompt.fill(quickText);

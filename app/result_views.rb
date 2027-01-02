@@ -164,7 +164,8 @@ class TnextResultViews
   def conversation_grouped?(block, index)
     return false if metadata(block)["delegation_callback"]
 
-    grouped?(block) || (index.positive? && index == @initial_context_end && block["kind"] == "message" && block["role"] == "user")
+    grouped?(block) || (@agent["run_count"] != 0 && index.positive? && index == @initial_context_end &&
+      block["kind"] == "message" && block["role"] == "user")
   end
 
   def grouped?(block)
