@@ -11,6 +11,8 @@ preserves the code from before v0.18.0. Development on that branch has ended.
 
 ## Installation
 
+See the [installation guide](docs/UNIX_INSTALL.md) for scripted and manual installation on Linux and Windows.
+
 If you use an earlier version, stop the old service, [back up your state](docs/LOCAL_STATE.md#back-up)
 and follow the [migration guide](docs/CLI.md#environment-migration).
 
