@@ -376,7 +376,7 @@ module TnextPromptQueue
   def queue_selection_restriction(record, batch)
     return "Wait for the agent to finish." if TnextAgentRunHistory::ACTIVE_PHASES.include?(record["phase"])
     return "Answer the inquiry to process queued messages." if current_inquiry(record)
-    return "Process the saved answer first." if pending_inquiry_answer(record)
+    return "Process the saved answer first." if batch && pending_inquiry_answer(record)
     return "Restore the queue workspace to process messages." unless queue_workspace_available?(record)
     return "Resolve context replacement before processing messages." if record["context_pending_at"] || record["context_replacement_recovery"]
     return unless batch

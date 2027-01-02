@@ -205,7 +205,18 @@ module TnextAgentPanelBrowser
     @media (min-width: 900px) and (max-width: 1099px) {
       #app:has(#task-agent-view[data-panel-workspace]:not([hidden])) > main { padding-bottom: 0; }
     }
-    [data-panel-workspace] #task-agent-dock:has([data-task-queue][open]) { max-height: min(80dvh, 680px); }
+    [data-panel-workspace] #task-agent-dock:has([data-task-queue][open]) {
+      display: flex; flex-direction: column; max-height: min(80dvh, 680px);
+    }
+    [data-panel-workspace] #task-agent-dock:has([data-task-queue][open]) > :not(#task-queue-panel) { flex-shrink: 0; }
+    [data-panel-workspace] #task-queue-panel:has([data-task-queue][open]),
+    [data-panel-workspace] [data-task-queue][open],
+    [data-panel-workspace] [data-task-queue][open]::details-content,
+    [data-panel-workspace] .task-queue-body {
+      display: flex; flex-direction: column; min-height: 0;
+    }
+    [data-panel-workspace] .task-queue-list { min-height: 0; }
+    [data-panel-workspace] .task-queue-body > :not(.task-queue-list) { flex-shrink: 0; }
   CSS
 
   SCRIPT = <<~'JS'
