@@ -10,17 +10,9 @@ require_relative "server_views"
 class TnextNowView
   include TnextAgentRoles
 
-  STATUS = {
-    "Answer required" => ["warning", '<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3 M12 17h.01"/>'],
-    "Running" => ["active", %(<path d="#{TnextCatalogIcons::PATHS.fetch(:running)}"/>)],
-    "Blocked" => ["danger", '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>'],
-    "Unread" => ["warning", '<path d="M12.7 3H4a2 2 0 0 0-2 2v16.286a.71.71 0 0 0 1.212.502l2.202-2.202A2 2 0 0 1 6.828 19H20a2 2 0 0 0 2-2v-4.7"/><circle cx="19" cy="6" r="3"/>'],
-  }.freeze
-  CHECK = '<path d="M20 6 9 17l-5-5"/>'
-  PAUSE = '<rect width="4" height="16" x="14" y="4" rx="1"/><rect width="4" height="16" x="6" y="4" rx="1"/>'
-
   def initialize(catalog, schedules)
     @catalog = catalog
+    @server_count = catalog.servers.length
     @projects = catalog.projects.to_h { |project| [project["key"], project] }
     index_schedules(schedules)
   end
@@ -30,8 +22,8 @@ class TnextNowView
     trees = delegation_trees(agents)
     waiting = trees.select { |agent, _| agent["awaiting_input"] }
     blocked = trees.select { |agent, _| agent["blocked"] }
-    running = trees.select { |agent, _| agent["running"] }
-    unread = trees.select { |agent, _| agent["unread"] && status(agent) == "Unread" }
+    running, inactive = trees.partition { |agent, children| agent["running"] || children.any? { |child| child["running"] } }
+    unread = inactive.select { |agent, _| agent["unread"] && !agent["awaiting_input"] && !agent["blocked"] }
     html = attention_card(waiting) +
       section("Now", "highest priority", waiting + blocked) +
       section("Unread", "new activity", unread) +
@@ -98,7 +90,6 @@ class TnextNowView
 
       descendants = []
       collect(agent, by_parent, visited, descendants)
-      agent = agent.merge("running" => true) if descendants.any? { |child| child["running"] }
       [agent, descendants]
     end
   end
@@ -111,20 +102,6 @@ class TnextNowView
       descendants << child
       collect(child, by_parent, visited, descendants)
     end
-  end
-
-  def status(agent)
-    return "Answer required" if agent["awaiting_input"]
-    return "Running" if agent["running"]
-    return "Blocked" if agent["blocked"]
-    return "Unread" if agent["unread"]
-
-    return "No action" if agent["last_result"] == "no action"
-
-    value = agent["status"].to_s
-    return "Idle" if value.empty?
-
-    value.tr("_-", " ").split.map(&:capitalize).join(" ")
   end
 
   def attention_card(waiting)
@@ -176,49 +153,26 @@ class TnextNowView
 
   def row(agent, running_children: 0, orchestrator: false, delegated: false)
     key = escape(agent.fetch("key"))
-    label = status(agent)
-    intent, artwork = status_art(label)
+    icon, label = TnextCatalogIcons.status(agent)
     count = %(<span class="now-running-count" aria-label="#{running_children} delegated agents running">#{running_children}</span>) if running_children.positive?
     <<~HTML
       <button class="agent-row" type="button" data-open-agent="#{key}" data-live-row="agent:#{key}"
         aria-label="Open #{escape(name(agent))}, #{escape(label)}#{', delegated agent' if delegated}">
-        <span class="agent-row-status"><span class="now-status" data-intent="#{intent}" role="img" aria-label="#{escape(label)}" title="#{escape(label)}">#{icon(artwork)}</span>#{count}</span>
+        <span class="agent-row-status"><span class="catalog-row-mark" data-status="#{icon}" data-tone="#{%w[Succeeded Partial].include?(label) ? 'success' : 'default'}" role="img" aria-label="#{escape(label)}" title="#{escape(label)}">#{TnextCatalogIcons.draw(icon)}</span>#{count}</span>
         <span class="now-row-title">
-          <strong><span class="now-name">#{roles(agent, orchestrator)}<span class="agent-name-label">#{escape(name(agent))}</span></span></strong>
+          <strong>#{roles(agent, orchestrator)}<span class="agent-name-label">#{escape(name(agent))}</span></strong>
           <span class="agent-block-subtitle">#{metadata(agent)}</span>
         </span>
       </button>
     HTML
   end
 
-  def status_art(label)
-    STATUS.fetch(label) do
-      case label
-      when "Failed", "Error", "Cancelled", "Canceled" then STATUS.fetch("Blocked")
-      when "Paused", "Stopped" then ["warning", PAUSE]
-      when "Succeeded", "Success", "Completed", "Partial" then ["success", CHECK]
-      else ["neutral", CHECK]
-      end
-    end
-  end
-
   def metadata(agent)
     project = @projects[agent["project_key"]]
     date = escape(updated(agent))
-    fields = [%(<time datetime="#{date}" data-now-age>n/a</time>), escape((project && project["name"]) || agent["project_key"] || "Project")]
-    if @catalog.servers.length > 1
-      owner = escape(agent["server_name"])
-      fields << %(<span class="now-harness" title="#{owner}">#{TnextServerIcons.draw(agent['server_local'] ? 'home' : agent['server_icon'])}#{owner}</span>)
-    end
-    harness = agent["agent"].to_s
-    mark = TnextCatalogIcons::HARNESS_LOGOS[harness]
-    fields << if mark
-                %(<span class="now-harness"><span class="now-harness-mark" aria-hidden="true" data-harness="#{harness}" style="--now-harness-url:url('/harness-logos/#{mark}')"></span><span>#{escape(harness)}</span></span>)
-              else
-                escape(harness)
-              end
-    fields.concat(%w[model reasoning_effort].map { |field| escape(agent[field]) })
-    fields.reject(&:empty?).join(" / ")
+    age = %(<time datetime="#{date}" data-now-age>n/a</time>)
+    project_name = (project && project["name"]) || agent["project_key"] || "Project"
+    metadata_fields([age], agent, escape(project_name))
   end
 
   def icon(artwork)

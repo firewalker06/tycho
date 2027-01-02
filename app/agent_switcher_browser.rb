@@ -78,51 +78,17 @@ module TnextAgentSwitcherBrowser
       .switcher-rows { --switcher-indent: 6px; }
     }
     .switcher-row a {
-      flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between;
-      gap: 10px; padding: 10px; border-radius: 7px; text-decoration: none; color: var(--ink);
+      flex: 1; min-width: 0; display: grid; grid-template-columns: 42px minmax(0, 1fr); align-items: center;
+      gap: 10px; min-height: 58px; padding: 7px 10px; border-radius: 7px; text-decoration: none;
     }
+    .switcher-row a:has(+ button) { padding-inline-end: 0; }
     .switcher-row a:is(:hover, [aria-current]) { background: var(--selected); }
-    .switcher-label { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
-    .switcher-label strong { display: flex; align-items: center; gap: 4px; line-height: 1.25; }
-    .switcher-label strong > span { min-width: 0; }
-    .switcher-row .agent-role, .switcher-status-icon { flex: none; display: inline-flex; }
-    .switcher-row .agent-role .icon { width: 14px; height: 14px; }
-    .switcher-status-icon { width: 42px; height: 42px; align-items: center; justify-content: center; color: var(--muted); }
-    .switcher-status-icon .icon { width: 20px; height: 20px; }
-    .switcher-status { display: grid; text-align: end; max-width: 40%; overflow-wrap: anywhere; }
-    .switcher-row [data-status="running"], .switcher-row [data-intent="active"] { color: var(--accent); }
-    .switcher-row [data-status="waiting"], .switcher-row [data-status="unread"],
-    .switcher-row [data-intent="warning"] { color: var(--theme-warning, var(--accent)); }
-    .switcher-row [data-status="blocked"], .switcher-row [data-status="failed"],
-    .switcher-row [data-intent="danger"] { color: var(--theme-danger, var(--muted)); }
-    .switcher-row [data-intent="success"] { color: var(--theme-success, var(--accent)); }
-    .switcher-row [data-intent="info"] { color: var(--theme-info, var(--muted)); }
-    .switcher-row .switcher-unread { color: var(--accent); font-weight: 750; }
     .switcher-row button {
       width: 44px; min-width: 44px; padding: 2px; display: flex; align-items: center; justify-content: center;
       border: 0; border-inline-start: 1px solid var(--border); border-radius: 0; background: transparent;
     }
     .switcher-row button[data-switcher-branch] { width: 56px; min-width: 56px; padding: 6px 10px; gap: 6px; }
     .switcher-row button[aria-expanded="true"] svg { transform: rotate(180deg); }
-    @media (max-width: 480px) {
-      .switcher-row a:has(+ button) {
-        container-type: inline-size;
-        display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; row-gap: 2px;
-      }
-      .switcher-row a:has(+ button) .switcher-label { display: contents; }
-      .switcher-row a:has(+ button) strong { font-size: 14px; }
-      .switcher-row a:has(+ button) .switcher-label small { grid-column: 2 / -1; overflow-wrap: anywhere; }
-      .switcher-row a:has(+ button) .switcher-status-icon { grid-row: span 2; }
-      .switcher-row a:has(+ button) .switcher-status { grid-column: 3; grid-row: 1; max-width: 64px; }
-    }
-    @container (max-width: 210px) {
-      .switcher-row a:has(+ button) strong { grid-column: 2 / -1; flex-wrap: wrap; }
-      .switcher-row a:has(+ button) strong > span:last-child { flex: 1 1 5em; }
-      .switcher-row a:has(+ button) .switcher-status-icon { grid-row: span 3; }
-      .switcher-row a:has(+ button) .switcher-status {
-        grid-column: 2 / -1; grid-row: 3; max-width: none; text-align: start;
-      }
-    }
   CSS
 
   SCRIPT = <<~'JS'
