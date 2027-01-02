@@ -156,32 +156,24 @@ class TnextAgentSwitcherView < TnextAgentLedger
     orchestrator = @children.key?(agent["key"]) || (children.is_a?(Array) && children.any? { |child| reference_key(agent, child) })
     identity = roles(agent, orchestrator)
     icon, label = TnextCatalogIcons.status(agent)
-    status = status_text(agent, icon, label)
+    status = [label]
+    status << "Unread" if agent["unread"] && !agent["archived"] && icon != :unread
+    status = escape(status.join(", "))
     linked = unless links(agent).empty?
                %(<button type="button" data-switcher-link="#{key}" aria-label="Show linked agents for #{name}" title="Show linked agents (Alt+Right)">#{LINK_ICON}</button>)
              end
     disclosure = if count > 0
-                   label = "#{expanded ? 'Collapse' : 'Expand'} delegated agents for #{name} (#{count})"
-                   %(<button type="button" data-switcher-branch="#{key}" aria-expanded="#{expanded}" aria-label="#{label}" #{'disabled' unless @query.empty?}>#{GROUP_ICON}<span>#{count}</span></button>)
+                   disclosure_label = "#{expanded ? 'Collapse' : 'Expand'} delegated agents for #{name} (#{count})"
+                   %(<button type="button" data-switcher-branch="#{key}" aria-expanded="#{expanded}" aria-label="#{disclosure_label}" #{'disabled' unless @query.empty?}>#{GROUP_ICON}<span>#{count}</span></button>)
                  end
     <<~HTML.chomp
       <li #{search_fields(project, agent)} class="switcher-row" data-depth="#{depth}" style="--switcher-depth:#{[depth, 4].min}">
         <a href="#{escape(agent_href(agent))}" data-switcher-agent="#{key}">
-          <span class="switcher-status-icon" data-status="#{icon}">#{TnextCatalogIcons.draw(icon)}</span>
+          <span class="switcher-status-icon catalog-row-mark" data-status="#{icon}" data-tone="#{%w[Succeeded Partial].include?(label) ? 'success' : 'default'}" role="img" aria-label="#{status}" title="#{status}">#{TnextCatalogIcons.draw(icon)}</span>
           <span class="switcher-label"><strong>#{identity}<span>#{name}</span></strong><small>#{subtitle}</small></span>
-          <span class="switcher-status">#{status}</span>
         </a>
         #{linked}#{disclosure}
       </li>
     HTML
-  end
-
-  def status_text(agent, icon, label)
-    unread = '<small class="switcher-unread">Unread</small>' if agent["unread"] && !agent["archived"]
-    return unread if icon == :unread
-
-    result = agent["last_result"]
-    label = result if icon == :check && result.is_a?(String) && !result.empty?
-    "<small>#{escape(label)}</small>#{unread}"
   end
 end

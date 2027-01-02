@@ -176,7 +176,10 @@ module TnextServerViews
     .server-confirm { max-width: min(420px, calc(100vw - 28px)); background: var(--panel); color: var(--ink); border: 1px solid var(--subtle-border); border-radius: 10px; padding: 16px; }
     .server-confirm h3 { margin: 0; }
     .server-confirm::backdrop { background: rgb(0 0 0 / 60%); }
-    .catalog-project-link .catalog-owner, .catalog-agent-name .catalog-owner { display: inline-flex; margin-inline-start: 8px; }
+    .catalog-project-link .catalog-owner { display: inline-flex; margin-inline-start: 8px; }
+    :is(.catalog-agent-name, .switcher-label, .now-row-title) .catalog-owner {
+      display: inline-flex; flex-wrap: nowrap; font-size: inherit;
+    }
     .catalog-owner .server-icon { width: 14px; height: 14px; }
     #catalog-server { max-width: 100%; font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--subtle-border); border-radius: 6px; padding: 8px; }
   CSS

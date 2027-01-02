@@ -99,10 +99,10 @@ async function checkDelegatedLayout(vm, panel, trigger) {
     assert.equal(await row.locator("button").count(), 2);
     const layout = await link.evaluate(el => {
       const name = el.querySelector("strong > span:last-child").getBoundingClientRect();
-      const status = el.querySelector(".switcher-status").getBoundingClientRect();
+      const status = el.querySelector(".switcher-label small").getBoundingClientRect();
       const mark = el.querySelector(".switcher-status-icon").getBoundingClientRect();
       const title = el.querySelector("strong").getBoundingClientRect();
-      return { nameWidth: name.width, separated: name.right <= status.left || name.bottom <= status.top,
+      return { nameWidth: name.width, separated: name.bottom <= status.top,
         inset: mark.left - el.closest("li").getBoundingClientRect().left,
         gap: title.left - mark.right, slot: mark.width, overflow: el.scrollWidth - el.clientWidth };
     });
@@ -504,8 +504,8 @@ async function check(browser, vm, width, height) {
       assert.equal(layout.searchInset, 35);
       assert(Math.abs(layout.listOffset - 146) <= 1, JSON.stringify(layout));
       if (width >= 390) {
-        assert.equal(layout.height, 64);
-        assert.equal(await row(ids.parent).evaluate(el => el.closest("li").getBoundingClientRect().height), 64);
+        assert.equal(layout.height, 60);
+        assert.equal(await row(ids.parent).evaluate(el => el.closest("li").getBoundingClientRect().height), 60);
       }
       const coordinator = row(ids.parent);
       const report = row(ids.reader);
@@ -518,9 +518,10 @@ async function check(browser, vm, width, height) {
       assert.notEqual(await statusIcon(idle).innerHTML(), await statusIcon(report).innerHTML());
       assert.equal(await statusIcon(report).getAttribute("aria-hidden"), "true");
       const linkName = (await report.ariaSnapshot()).split("\n")[0];
-      assert.match(linkName, /link "Recent report .*Unread"/);
+      assert.match(linkName, /link "Unread Recent report .*"/);
       assert.equal(linkName.match(/Unread/g).length, 1);
-      assert.match(await idle.innerText(), /\d+s \/ Birch(?:Project)* \/ codex\s+never run/i);
+      assert.match(await idle.innerText(), /\d+s \/ Birch(?:Project)* \/ codex/i);
+      assert.equal(await idle.locator(".switcher-status-icon").getAttribute("aria-label"), "Never run");
       assert(await idle.evaluate(el => el.scrollWidth <= el.clientWidth && el.closest("section").scrollWidth <= el.closest("section").clientWidth),
         "The name, metadata and status fit inside the switcher");
       const age = idle.locator("time");

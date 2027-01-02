@@ -47,7 +47,7 @@ async function checkPeerDelegation({ page, base, api, peers, local, original, wi
     const status = source.locator(".switcher-status-icon");
     await status.locator("svg").waitFor();
     assert.equal(await status.getAttribute("data-status"), "unknown");
-    assert.match(await source.innerText(), /Unknown status/);
+    assert.equal(await status.getAttribute("aria-label"), "Unknown status");
     assert.equal(await source.locator(".catalog-harness").count(), 0);
     await source.getByRole("img", { name: "Subagent" }).waitFor();
     const before = await status.innerHTML();
@@ -57,7 +57,7 @@ async function checkPeerDelegation({ page, base, api, peers, local, original, wi
     await source.getByRole("img", { name: "Scheduled agent" }).waitFor();
     assert.equal(await status.getAttribute("data-status"), "running");
     assert.notEqual(await status.innerHTML(), before);
-    assert.match(await source.innerText(), /Running\s+Unread/);
+    assert.equal(await status.getAttribute("aria-label"), "Running, Unread");
     assert(await source.evaluate(el => el === document.activeElement));
   }
   const showLinks = original ? source.locator("[data-show-linked-agents]") :
@@ -71,7 +71,7 @@ async function checkPeerDelegation({ page, base, api, peers, local, original, wi
   assert.match(await target.innerText(), /North agent/);
   if (!original) {
     assert.equal(await target.locator(".switcher-status-icon").getAttribute("data-status"), "archived");
-    assert.match(await target.innerText(), /Archived/);
+    assert.equal(await target.locator(".switcher-status-icon").getAttribute("aria-label"), "Archived");
   }
   report("The linked list contains only North's owner-qualified parent.");
   const detailPath = ownerPath(north) + (original ? detail : "/ui/fragments" + detail);
