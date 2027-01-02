@@ -1742,6 +1742,17 @@ module TnextTaskViews
           conversationSettings().hidden = true;
           headerTrigger.focus({ preventScroll: true });
         });
+        view.addEventListener("keydown", event => {
+          if (event.key !== "Tab" || event.defaultPrevented) return;
+          const settings = event.target.closest("#task-conversation-settings");
+          if (!settings || getComputedStyle(settings).position !== "fixed") return;
+          const buttons = settings.querySelectorAll("button:enabled");
+          const first = buttons[0], last = buttons[buttons.length - 1];
+          if (event.shiftKey ? event.target === first || event.target.id === "task-settings-title" : event.target === last) {
+            event.preventDefault();
+            (event.shiftKey ? last : first).focus();
+          }
+        });
         headerCopy.addEventListener("click", async () => {
           const key = agentRoute(current)?.key;
           if (!key) return;

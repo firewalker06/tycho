@@ -40,6 +40,15 @@ async function checkGrid(grid, columns) {
       await page.getByRole("menuitem", { name: "Conversation settings" }).press("Enter");
       await region.getByRole("img", { name: "Running" }).waitFor();
       assert(await close.isVisible());
+      if (width === 375) {
+        const last = region.locator("button:enabled").last();
+        await page.keyboard.press("Shift+Tab");
+        assert(await last.evaluate(button => button === document.activeElement));
+        await page.keyboard.press("Tab");
+        assert(await close.evaluate(button => button === document.activeElement));
+        await page.keyboard.press("Shift+Tab");
+        assert(await last.evaluate(button => button === document.activeElement));
+      }
       assert.equal(await dock.boundingBox(), null);
       const bounds = await region.boundingBox();
       const expected = width === 375 ? { x: 0, y: 0, width, height: 450 } :
@@ -54,6 +63,7 @@ async function checkGrid(grid, columns) {
       }));
       await close.click();
       assert.equal(page.url(), route);
+      assert(await page.locator("#task-conversation-actions summary").evaluate(node => node === document.activeElement));
       assert(await page.locator("#task-conversation").isVisible());
       assert.deepEqual(await dock.boundingBox(), dockBounds);
     }

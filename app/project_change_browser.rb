@@ -68,9 +68,22 @@ module TnextProjectChangeBrowser
     .project-diff-line.removed { background: color-mix(in srgb, #dd5d71 18%, transparent); }
     .project-diff-file .project-diff-note { margin: 8px 12px; }
     #app[data-agent-diff] #task-agent-view { display: none; }
+    #app[data-agent-diff] #task-agent-view:not([hidden]):has(#task-conversation-settings:not([hidden])) {
+      display: block; visibility: hidden;
+    }
+    @media (max-width: 999px) {
+      #app[data-agent-diff]:has(#task-conversation-settings:not([hidden])) { visibility: hidden; }
+      #app[data-agent-diff] #task-conversation-settings:not([hidden]) {
+        position: fixed; z-index: 20; padding: 0 12px 12px;
+      }
+    }
     @media (min-width: 1000px) {
       #app[data-agent-diff] > main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
       #app[data-agent-diff] #task-agent-view:not([hidden]) { display: block; min-width: 0; }
+      #app[data-agent-diff] #task-agent-view:has(#task-conversation-settings:not([hidden])) {
+        position: sticky; top: var(--shell-header-height);
+        height: calc(100dvh - var(--shell-header-height) - 24px);
+      }
     }
   CSS
 

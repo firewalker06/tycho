@@ -118,8 +118,9 @@ module TnextAgentPanelBrowser
       display: flex; flex-direction: column; height: 100%; min-height: 0;
     }
     [data-panel-workspace] [data-agent-pane="conversation"] [data-panel-payload] { position: relative; }
-    [data-panel-workspace] #task-conversation-settings:not([hidden]) {
-      position: absolute; inset: 0; overflow-y: auto; background: var(--canvas); z-index: 3;
+    #task-conversation-settings:not([hidden]) {
+      position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain;
+      visibility: visible; background: var(--canvas); z-index: 3;
     }
     #task-conversation-settings:not([hidden]) + #task-conversation { visibility: hidden; }
     .task-settings-header {
@@ -128,7 +129,8 @@ module TnextAgentPanelBrowser
     }
     .task-settings-header h2 { margin: 0; }
     @media (max-width: 899px) {
-      [data-panel-workspace] #task-conversation-settings:not([hidden]) {
+      #app:has(#task-conversation-settings:not([hidden])) { visibility: hidden; }
+      #task-conversation-settings:not([hidden]) {
         position: fixed; z-index: 20; padding: 0 12px 12px;
       }
     }
@@ -139,7 +141,7 @@ module TnextAgentPanelBrowser
       flex: 1; min-height: 0; max-height: none;
     }
     [data-panel-workspace] [data-agent-dock-slot] { min-width: 0; grid-column: 1; grid-row: 2; }
-    [data-panel-workspace] .agent-panel-grid:has(#task-conversation-settings:not([hidden])) [data-agent-dock-slot] {
+    .agent-panel-grid:has(#task-conversation-settings:not([hidden])) [data-agent-dock-slot] {
       display: none;
     }
     [data-panel-workspace] #task-agent-dock { overflow: auto; max-height: min(43dvh, 360px); }
