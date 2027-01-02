@@ -385,6 +385,10 @@ async function delegation(browser, fixture) {
     const childRow = page.getByRole("button", { name: "Open Index verification, Running, delegated agent", exact: true });
     await toggle.waitFor();
     assert.equal(await childRow.isVisible(), false);
+    if (mode !== "--original") {
+      const parent = page.getByRole("button", { name: "Open Search rollout, Never run", exact: true });
+      await parent.getByRole("img", { name: "Never run" }).waitFor();
+    }
     await page.getByLabel("1 delegated agents running").waitFor();
     await toggle.press("Enter");
     await childRow.waitFor();

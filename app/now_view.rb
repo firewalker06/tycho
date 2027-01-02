@@ -22,8 +22,8 @@ class TnextNowView
     trees = delegation_trees(agents)
     waiting = trees.select { |agent, _| agent["awaiting_input"] }
     blocked = trees.select { |agent, _| agent["blocked"] }
-    running = trees.select { |agent, _| agent["running"] }
-    unread = trees.select { |agent, _| agent["unread"] && status(agent) == "Unread" }
+    running, inactive = trees.partition { |agent, children| agent["running"] || children.any? { |child| child["running"] } }
+    unread = inactive.select { |agent, _| agent["unread"] && !agent["awaiting_input"] && !agent["blocked"] }
     html = attention_card(waiting) +
       section("Now", "highest priority", waiting + blocked) +
       section("Unread", "new activity", unread) +
@@ -90,7 +90,6 @@ class TnextNowView
 
       descendants = []
       collect(agent, by_parent, visited, descendants)
-      agent = agent.merge("running" => true) if descendants.any? { |child| child["running"] }
       [agent, descendants]
     end
   end
@@ -103,20 +102,6 @@ class TnextNowView
       descendants << child
       collect(child, by_parent, visited, descendants)
     end
-  end
-
-  def status(agent)
-    return "Answer required" if agent["awaiting_input"]
-    return "Running" if agent["running"]
-    return "Blocked" if agent["blocked"]
-    return "Unread" if agent["unread"]
-
-    return "No action" if agent["last_result"] == "no action"
-
-    value = agent["status"].to_s
-    return "Idle" if value.empty?
-
-    value.tr("_-", " ").split.map(&:capitalize).join(" ")
   end
 
   def attention_card(waiting)

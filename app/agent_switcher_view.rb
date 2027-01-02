@@ -163,8 +163,8 @@ class TnextAgentSwitcherView < TnextAgentLedger
                %(<button type="button" data-switcher-link="#{key}" aria-label="Show linked agents for #{name}" title="Show linked agents (Alt+Right)">#{LINK_ICON}</button>)
              end
     disclosure = if count > 0
-                   label = "#{expanded ? 'Collapse' : 'Expand'} delegated agents for #{name} (#{count})"
-                   %(<button type="button" data-switcher-branch="#{key}" aria-expanded="#{expanded}" aria-label="#{label}" #{'disabled' unless @query.empty?}>#{GROUP_ICON}<span>#{count}</span></button>)
+                   disclosure_label = "#{expanded ? 'Collapse' : 'Expand'} delegated agents for #{name} (#{count})"
+                   %(<button type="button" data-switcher-branch="#{key}" aria-expanded="#{expanded}" aria-label="#{disclosure_label}" #{'disabled' unless @query.empty?}>#{GROUP_ICON}<span>#{count}</span></button>)
                  end
     <<~HTML.chomp
       <li #{search_fields(project, agent)} class="switcher-row" data-depth="#{depth}" style="--switcher-depth:#{[depth, 4].min}">
