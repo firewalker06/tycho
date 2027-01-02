@@ -204,9 +204,11 @@ function assertScene(sample, width, theme, populated) {
     const name = sample.name[index];
     const meta = sample.meta[index];
     within(row.width, width >= 1440 ? (summary.width - 24) / 3 : summary.width, 2, "Row width");
-    within(row.height, 66, 2, "Row height");
-    within(row.y - summary.y, (width >= 1440 ? [110, 110, 220, 220, 331] : [110, 188, 298, 376, 487])[index], 2, "Row start");
-    within(name.x - row.x, index === 2 ? 83 : 63, 2, "Name inset");
+    within(row.height, mode === "--original" ? 66 : 58, 2, "Row height");
+    const offsets = width >= 1440 ? [110, 110, 220, 220, 331] : [110, 188, 298, 376, 487];
+    const previousRows = width >= 1440 ? Math.floor(index / 2) : index;
+    within(row.y - summary.y, offsets[index] - (mode === "--original" ? 0 : previousRows * 8), 2, "Row start");
+    within(name.x - row.x, (index === 2 ? 83 : 63) + (mode === "--original" ? 0 : 2), 2, "Name inset");
     assert.equal(row.hit, 3);
     assert.equal(row.backgroundColor, surface);
     assert.equal(row.borderTopColor, border);

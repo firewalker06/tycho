@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "catalog_icons"
+
 module TnextAgentRoles
   CALENDAR = '<path d="M8 2v4 M16 2v4 M21 14V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8 M3 10h18"/><path d="m16 20 2 2 4-4"/>'
   ORCHESTRATOR = '<path d="M10 10V5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5 M14 6a6 6 0 0 1 6 6v3 M4 15v-3a6 6 0 0 1 6-6"/><rect x="2" y="15" width="20" height="4" rx="1"/>'
@@ -7,6 +9,12 @@ module TnextAgentRoles
   TAKEOVER = '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.8 17 5 19 5a1 1 0 0 1 1 1z M6.376 18.91a6 6 0 0 1 11.249.003"/><circle cx="12" cy="11" r="4"/>'
 
   private
+
+  def harness_mark(harness)
+    logo = TnextCatalogIcons::HARNESS_LOGOS[harness]
+    image = %(<img src="/harness-logos/#{logo}" alt="" width="13" height="13">) if logo
+    %(<span class="catalog-harness">#{image}#{escape(harness)}</span>)
+  end
 
   def index_schedules(schedules)
     @schedule_by_target = schedules.each_with_object({}) do |schedule, index|

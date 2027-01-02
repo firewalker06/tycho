@@ -364,7 +364,7 @@ class TnextAgentLedger
             else
               ""
             end
-    return catalog_row(agent, project, name, check, tree, running, layout) unless layout == :now
+    return catalog_row(agent, project, name, check, tree, running) unless layout == :now
 
     description = [project["name"], agent["server_name"], status, agent["unread"] ? "Unread" : nil].compact.join(", ")
     <<~HTML
@@ -375,7 +375,7 @@ class TnextAgentLedger
     HTML
   end
 
-  def catalog_row(agent, project, name, check, tree, running, layout)
+  def catalog_row(agent, project, name, check, tree, running)
     href = escape(agent_href(agent))
     icon, status = TnextCatalogIcons.status(agent)
     meta = agent_metadata(agent, project["name"])
@@ -387,18 +387,11 @@ class TnextAgentLedger
       badge = %(<span class="delegated-running-count" aria-label="#{count}">#{running}</span>)
     end
     icons = roles(agent, !tree.empty?)
-    if layout == :grid
-      actions = %(<a href="#{escape(project_href(project))}">Open project</a>)
-      if !agent["archived"] && [nil, "online"].include?(agent["server_status"])
-        actions += %(<a href="#{href}/edit">Edit agent</a><a href="#{href}/clone">Clone agent</a><a href="#{href}/archive">Archive agent</a>)
-      end
-      menu = row_menu(name, href, "Open agent", actions)
-    end
     <<~HTML
       <li #{search_fields(project, agent)} class="catalog-agent" data-refresh-key="#{href}">#{check}<a href="#{href}" aria-label="#{escape(name)}" aria-description="#{escape(description)}">
         <span class="catalog-row-mark" data-status="#{icon}" data-tone="#{%w[Succeeded Partial].include?(status) ? 'success' : 'default'}" role="img" aria-label="#{status}" title="#{status}">#{TnextCatalogIcons.draw(icon)}<span class="sr-only">#{status}</span>#{badge}</span>
         <span class="catalog-agent-name"><strong>#{icons}<span>#{highlight(name)}</span></strong><small>#{meta}</small></span>
-      </a>#{menu}#{tree}</li>
+      </a>#{tree}</li>
     HTML
   end
 
@@ -416,8 +409,7 @@ class TnextAgentLedger
     meta << owner_mark(agent) if @server_count > 1
     harness = agent["agent"]
     if harness.is_a?(String) && !harness.empty?
-      logo = harness == "codex" ? '<img src="/harness-logos/openai-blossom-dark.svg" alt="" width="13" height="13">' : ""
-      meta << %(<span class="catalog-harness">#{logo}#{escape(harness)}</span>)
+      meta << harness_mark(harness)
     end
     meta.concat([agent["model"], agent["reasoning_effort"]].filter_map do |value|
       escape(value) if value.is_a?(String) && !value.empty?

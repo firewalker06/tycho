@@ -73,13 +73,25 @@ async function sample(browser, host, width) {
     await toggle.click();
     assert.equal(await checkbox.isVisible(), false);
     assert.equal(await page.locator("[data-agent-select]:checked").count(), 0);
-    const actionsMenu = agents.first().locator(".catalog-row-menu summary");
-    if (width === 390) await actionsMenu.tap();
-    else await actionsMenu.press("Enter");
-    await agents.first().getByRole("link", { name: "Open agent" }).waitFor();
-    await capture("menu");
-    await page.keyboard.press("Escape");
-    assert(await actionsMenu.evaluate(node => node === document.activeElement));
+    assert.equal(await agents.locator(".catalog-row-menu").count(), 0);
+    const row = agents.first();
+    for (const [title, metadata] of [[true, false], [false, true], [true, true]]) {
+      await row.evaluate((node, long) => {
+        const fields = node.querySelectorAll("strong > span:last-child, small");
+        fields.forEach((field, index) => {
+          field.textContent = long[index] ? "Long agent field ".repeat(40) : "Short";
+          const style = getComputedStyle(field);
+          assertField(style.whiteSpace === "nowrap" && style.textOverflow === "ellipsis");
+          assertField((field.scrollWidth > field.clientWidth) === long[index]);
+        });
+        function assertField(condition) {
+          if (!condition) throw new Error("Expected independent single-line truncation");
+        }
+      }, [title, metadata]);
+    }
+    await capture("long");
+    await page.reload();
+    await row.getByRole("link", { name: "Check release", exact: true }).waitFor();
     await toggle.click();
     await checkbox.check();
     await projectsTab.click();

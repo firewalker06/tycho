@@ -179,14 +179,14 @@ module TnextCatalogViews
     .catalog-now-section + .catalog-now-section { margin-top: 18px; }
     .catalog-now-section h2 { font-size: 15px; margin: 0 0 8px; }
     .catalog-pending { color: var(--muted); }
-    :is(#catalog, #project-details) {
+    :is(#catalog, #project-details, #now-agents, #agent-switcher) {
       --catalog-raised: color-mix(in srgb, var(--muted) 18%, var(--panel));
       --catalog-success: #50fa7b;
       --catalog-warning: #ffb86c;
       --catalog-danger: #ff5555;
       --catalog-info: #8be9fd;
     }
-    :root[data-appearance="light"] :is(#catalog, #project-details) {
+    :root[data-appearance="light"] :is(#catalog, #project-details, #now-agents, #agent-switcher) {
       --catalog-success: #3b672c;
       --catalog-warning: #834316;
       --catalog-danger: #992d40;
@@ -290,25 +290,34 @@ module TnextCatalogViews
     :is(#catalog, #project-details) .catalog-agent > a {
       display: grid; grid-template-columns: 42px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 58px;
       padding: 7px 10px 7px 12px; border-radius: inherit; text-align: left; }
-    :is(#catalog, #project-details) .catalog-agent-name { gap: 2px; min-width: 0; padding-inline-end: 10px; }
-    :is(#catalog, #project-details) .catalog-agent-name strong { font-size: 16px; font-weight: 700; line-height: 1.4; }
-    :is(#catalog, #project-details) .catalog-agent-name strong > span { color: var(--muted); font-size: 13px; }
-    :is(#catalog, #project-details) .catalog-agent-name small { display: block; color: var(--muted);
-      font-size: 13px; line-height: 19.6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    :is(.catalog-agent-name, .switcher-label, .now-row-title) {
+      display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0;
+      color: var(--muted); font-size: 13px; line-height: 1.5;
+    }
+    :is(.catalog-agent-name, .switcher-label, .now-row-title) strong {
+      display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; line-height: 1.4;
+    }
+    :is(.catalog-agent-name, .switcher-label, .now-row-title) :is(strong > span:last-child, small, .agent-block-subtitle) {
+      display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      font-size: 13px; color: var(--muted);
+    }
+    :is(.catalog-agent-name, .switcher-label, .now-row-title) .agent-role { display: flex; flex: none; }
+    :is(.catalog-agent-name, .switcher-label, .now-row-title) .agent-role .icon { width: 14px; height: 14px; }
+    :is(.catalog-agent-name, .switcher-label, .now-row-title) .agent-role { color: var(--accent); }
     .catalog-harness { display: inline; }
     .catalog-harness img { margin-right: 4px; vertical-align: -2px; }
     :root[data-appearance="light"] .catalog-harness img { filter: brightness(.28); }
     :is(.catalog-agent-name, .switcher-row) time.fresh { color: var(--theme-success, var(--catalog-success)); }
     :is(.catalog-agent-name, .switcher-row) time.recent { color: var(--theme-warning, var(--catalog-warning)); }
-    :is(#catalog, #project-details) .catalog-row-mark { display: grid; width: 42px; height: 42px; place-items: center; color: var(--muted); }
-    :is(#catalog, #project-details) .catalog-row-mark .icon { width: 21px; height: 21px; }
-    :is(#catalog, #project-details) .catalog-row-mark[data-status="unread"],
-    :is(#catalog, #project-details) .catalog-row-mark[data-status="waiting"] { color: var(--theme-warning, var(--catalog-warning)); }
-    :is(#catalog, #project-details) .catalog-row-mark[data-status="failed"],
-    :is(#catalog, #project-details) .catalog-row-mark[data-status="blocked"] { color: var(--theme-danger, var(--catalog-danger)); }
-    :is(#catalog, #project-details) .catalog-row-mark[data-tone="success"] { color: var(--theme-success, var(--catalog-success)); }
-    [data-appearance="light"] :is(#catalog, #project-details) .catalog-row-mark[data-tone="success"] { color: var(--ink); }
-    :is(#catalog, #project-details) .catalog-row-mark[data-status="running"] { color: var(--accent); }
+    .catalog-row-mark { display: grid; width: 42px; height: 42px; place-items: center; color: var(--muted); }
+    .catalog-row-mark .icon { width: 21px; height: 21px; }
+    .catalog-row-mark[data-status="unread"],
+    .catalog-row-mark[data-status="waiting"] { color: var(--theme-warning, var(--catalog-warning)); }
+    .catalog-row-mark[data-status="failed"],
+    .catalog-row-mark[data-status="blocked"] { color: var(--theme-danger, var(--catalog-danger)); }
+    .catalog-row-mark[data-tone="success"] { color: var(--theme-success, var(--catalog-success)); }
+    [data-appearance="light"] .catalog-row-mark[data-tone="success"] { color: var(--ink); }
+    .catalog-row-mark[data-status="running"] { color: var(--accent); }
     #catalog mark { padding: 0 1px; border-radius: 3px; color: inherit; background: var(--selected); }
     #catalog .empty-panel { border: 1px solid var(--subtle-border); background: var(--panel); }
     #catalog .empty-panel a { color: inherit; text-decoration: none; }
@@ -323,7 +332,6 @@ module TnextCatalogViews
     #catalog .archive-pages button { padding: 0 10px; }
     #catalog .archive-pages button:last-child { margin-left: auto; }
     #catalog .archive-pages button:disabled { color: var(--muted); cursor: default; }
-    #catalog .catalog-agent-name strong > span:last-child { overflow-wrap: anywhere; }
     #catalog .catalog-agent:has(> .catalog-delegates) > a { padding-inline-end: 0; }
     #catalog .catalog-agent:has(> .catalog-delegates) .catalog-agent-name { padding-inline-end: 0; }
     #project-details { display: grid; gap: 12px; }
@@ -386,13 +394,6 @@ module TnextCatalogViews
       #catalog .project-toolbar { --toolbar-gap: 6px; padding-block: 6px; }
       #catalog .catalog-tabs button { padding-inline: 10px; }
       #catalog-results > .catalog-agent-grid { padding: 6px; }
-      #catalog .catalog-agent > a { grid-template-columns: 28px minmax(0, 1fr); gap: 6px; padding-inline: 0 4px; }
-      #catalog .catalog-row-mark { width: 28px; }
-      #catalog .catalog-agent-name { padding-inline-end: 0; }
-      #catalog .catalog-agent-name strong { line-height: 1.35; }
-      #catalog .catalog-agent-name small { white-space: normal; overflow-wrap: anywhere; }
-      #catalog:not([data-selecting]) .catalog-agent > a,
-      #catalog .catalog-agent:not(:has(> .catalog-select)) > a { padding-inline-start: 10px; }
       #catalog .project-sort > summary { border-color: var(--border); }
       #catalog .catalog-toolbar-menu { width: min(300px, calc(100vw - 24px)); max-height: 70dvh; overflow-y: auto; }
       #catalog .catalog-toolbar-menu label, #catalog .catalog-toolbar-menu button { min-height: 44px; font-weight: 700; }

@@ -24,7 +24,6 @@ module TnextNowBrowser
       --now-brand: var(--theme-accent, #bd93f9);
       --now-inverse: var(--theme-inverse, #282a36);
       --now-brand-border: var(--now-brand);
-      --now-harness-color: white;
     }
     :root[data-appearance="light"] #now-agents {
       --now-warning: var(--theme-warning, #3b4252);
@@ -34,7 +33,6 @@ module TnextNowBrowser
       --now-brand: var(--theme-accent, #88c0d0);
       --now-inverse: var(--theme-inverse, #2e3440);
       --now-brand-border: var(--border);
-      --now-harness-color: var(--muted);
     }
     #now-agents .attention-summary {
       display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px;
@@ -63,29 +61,15 @@ module TnextNowBrowser
     #now-agents .section-label span { color: var(--muted); }
     #now-agents .now-grid { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 12px; min-width: 0; }
     #now-agents .agent-row {
-      display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px;
-      width: 100%; min-width: 0; min-height: 66px; padding: 10px; background: var(--panel); color: var(--ink); text-align: left;
+      display: grid; grid-template-columns: 42px minmax(0, 1fr); align-items: center; gap: 10px;
+      width: 100%; min-width: 0; min-height: 58px; padding: 7px 10px 7px 12px; background: var(--panel); color: var(--ink); text-align: left;
     }
     #now-agents .agent-row:focus-visible, #now-agents .now-tree-toggle:focus-visible { outline-offset: -3px; }
     #now-agents .agent-row-status {
       position: relative; display: grid; width: 42px; height: 42px; place-items: center;
     }
-    #now-agents .now-status { display: inline-flex; color: var(--muted); }
-    #now-agents .now-status > .icon { width: 20px; height: 20px; }
-    #now-agents .now-row-title { display: grid; min-width: 0; gap: 2px; color: var(--muted); }
-    #now-agents .now-row-title span { font-size: 13px; }
-    #now-agents .now-name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; vertical-align: middle; }
-    #now-agents .agent-name-label { min-width: 0; overflow-wrap: anywhere; }
-    #now-agents .agent-block-subtitle { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     #now-agents .now-harness { display: inline-flex; align-items: center; gap: .35em; vertical-align: middle; }
     #now-agents .now-harness .server-icon { width: 14px; height: 14px; }
-    #now-agents .now-harness-mark {
-      width: 16px; height: 16px; flex: none; background: var(--now-harness-color);
-      mask: var(--now-harness-url) center / contain no-repeat;
-    }
-    #now-agents .now-harness-mark[data-harness="opencode"] { mask-mode: luminance; }
-    #now-agents .agent-role { display: inline-flex; flex: none; }
-    #now-agents .agent-role > .icon { width: 14px; height: 14px; }
     #now-agents [data-intent="warning"], #now-agents time[data-age="recent"] { color: var(--now-warning); }
     #now-agents [data-intent="danger"] { color: var(--now-danger); }
     #now-agents [data-intent="active"] { color: var(--accent); }
