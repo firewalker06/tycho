@@ -675,6 +675,7 @@ async function run(browser, width, contextOnly = false) {
     await settings.getByRole("button", { name: "Copy Session ID", exact: true }).press("Enter");
     await page.locator("#action-announcement").filter({ hasText: "Copied to clipboard" }).waitFor();
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "synthetic-conversation-thread");
+    await settings.getByRole("button", { name: "Close", exact: true }).click();
     await page.locator("#task-copy-session").press("Enter");
     await page.locator("#action-announcement").filter({ hasText: "Session ID copied" }).waitFor();
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), agent.key);

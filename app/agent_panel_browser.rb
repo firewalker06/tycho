@@ -117,7 +117,23 @@ module TnextAgentPanelBrowser
     [data-panel-workspace] [data-agent-pane="conversation"] [data-panel-payload] {
       display: flex; flex-direction: column; height: 100%; min-height: 0;
     }
-    [data-panel-workspace] #task-conversation-settings { max-height: 50%; overflow-y: auto; }
+    [data-panel-workspace] [data-agent-pane="conversation"] [data-panel-payload] { position: relative; }
+    #task-conversation-settings:not([hidden]) {
+      position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 64px;
+      visibility: visible; background: var(--canvas); z-index: 3;
+    }
+    #task-conversation-settings:not([hidden]) + #task-conversation { visibility: hidden; }
+    .task-settings-header {
+      position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; background: var(--canvas); padding-block: 8px; z-index: 1;
+    }
+    .task-settings-header h2 { margin: 0; }
+    @media (max-width: 899px) {
+      #app:has(#task-conversation-settings:not([hidden])) { visibility: hidden; }
+      #task-conversation-settings:not([hidden]) {
+        position: fixed; z-index: 20; padding: 0 12px 12px;
+      }
+    }
     [data-panel-workspace] #task-conversation {
       flex: 1; display: flex; flex-direction: column; min-height: 0;
     }
@@ -125,6 +141,9 @@ module TnextAgentPanelBrowser
       flex: 1; min-height: 0; max-height: none;
     }
     [data-panel-workspace] [data-agent-dock-slot] { min-width: 0; grid-column: 1; grid-row: 2; }
+    .agent-panel-grid:has(#task-conversation-settings:not([hidden])) [data-agent-dock-slot] {
+      display: none;
+    }
     [data-panel-workspace] #task-agent-dock { overflow: auto; max-height: min(43dvh, 360px); }
     [data-panel-workspace] .agent-panel-grid:has(> [data-agent-pane="conversation"]:not([hidden]))
       #task-agent-dock:has(#task-composer:not([hidden]) :is(#task-review-context:not([hidden]), #task-upload-list-group:not([hidden]),

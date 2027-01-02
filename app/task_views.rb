@@ -1697,11 +1697,6 @@ module TnextTaskViews
           return panelPayload("conversation")?.body.querySelector("#task-conversation-settings");
         }
 
-        function updateSettingsLabel() {
-          byId("conversation-settings-label").textContent = conversationSettings()?.hidden === false
-            ? "Hide conversation settings" : "Conversation settings";
-        }
-
         function updateMenuDetails(result) {
           const { archived, projectKey, projectName, running, templateName, title, queued } = result.dataset;
           const busy = running === "true";
@@ -1769,7 +1764,6 @@ module TnextTaskViews
           headerLink("[data-conversation-edit]", base && originalPeer !== "true" ? base + "/edit" : "", running === "true");
           headerLink("[data-conversation-clone]", base && originalPeer !== "true" && running !== "true" ? base + "/clone" : "");
           headerAction("[data-agent-archive]").hidden = !base;
-          updateSettingsLabel();
           updateMenuDetails(result);
           const focused = document.activeElement;
           if (headerActions.open && focused.matches('[role="menuitem"]') && headerActions.contains(focused) &&
@@ -1814,11 +1808,24 @@ module TnextTaskViews
           const settings = conversationSettings();
           closeHeaderActions();
           if (!settings) return;
-          settings.hidden = !settings.hidden;
-          updateSettingsLabel();
-          if (!settings.hidden) {
-            panels.showConversation();
-            settings.querySelector("#task-settings-title")?.focus({ preventScroll: true });
+          panels.showConversation();
+          settings.hidden = false;
+          settings.querySelector("#task-settings-title").focus({ preventScroll: true });
+        });
+        view.addEventListener("click", event => {
+          if (!event.target.closest("[data-close-settings]")) return;
+          conversationSettings().hidden = true;
+          headerTrigger.focus({ preventScroll: true });
+        });
+        view.addEventListener("keydown", event => {
+          if (event.key !== "Tab" || event.defaultPrevented) return;
+          const settings = event.target.closest("#task-conversation-settings");
+          if (!settings || getComputedStyle(settings).position !== "fixed") return;
+          const buttons = settings.querySelectorAll("button:enabled");
+          const first = buttons[0], last = buttons[buttons.length - 1];
+          if (event.shiftKey ? event.target === first || event.target.id === "task-settings-title" : event.target === last) {
+            event.preventDefault();
+            (event.shiftKey ? last : first).focus();
           }
         });
         headerCopy.addEventListener("click", async () => {

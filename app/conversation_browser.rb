@@ -95,7 +95,6 @@ module TnextConversationBrowser
     .task-setting .settings-harness { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 13px; }
     .settings-harness-mark { width: 14px; height: 14px; background: currentColor; mask: var(--harness-mark) center / contain no-repeat; }
     @media (max-width: 380px) { .task-settings-grid { grid-template-columns: minmax(0, 1fr); } }
-    #task-conversation-settings { margin-block-end: 12px; }
     #task-conversation-actions .workspace-menu {
       z-index: 6; overflow: auto; width: min(308px, calc(100vw - 32px - var(--left) - var(--right)));
       max-height: calc(100dvh - max(85px + var(--top), var(--shell-header-height, 65px) + 8px) - var(--bottom));

@@ -406,7 +406,7 @@ async function checkConversationMenu(browser, vm, width, height) {
     const settings = page.getByRole("region", { name: "Conversation settings", exact: true });
     await menuAction("Conversation settings");
     await settings.waitFor();
-    await menuAction("Hide conversation settings");
+    await settings.getByRole("button", { name: "Close", exact: true }).click();
     await settings.waitFor({ state: "hidden" });
     check("settings-toggled", await settings.isVisible(), false);
     await menuAction("Open project");
@@ -422,6 +422,28 @@ async function checkConversationMenu(browser, vm, width, height) {
     const destination = new URL(page.url()).hash;
     check("diff-project", destination.split("?")[0], "#project/atlas/diff");
     check("diff-back-to", new URLSearchParams(destination.split("?")[1]).get("back_to"), hash.slice(1));
+    if (!reference) {
+      const diff = page.getByRole("region", { name: "Git diff", exact: true });
+      const panel = page.locator("#task-agent-view");
+      const before = await panel.boundingBox();
+      await menuAction("Conversation settings");
+      await settings.waitFor();
+      const bounds = await settings.boundingBox();
+      if (width < 1000) {
+        assert.deepEqual(bounds, { x: 0, y: 0, width, height });
+      } else {
+        assert.equal(bounds.x, before.x);
+        assert.equal(bounds.y, before.y);
+        assert.equal(bounds.width, before.width);
+        assert.equal(bounds.y + bounds.height, height - 12);
+        assert(await diff.isVisible());
+        assert.equal(await page.locator("#task-agent-dock").boundingBox(), null);
+      }
+      await settings.getByRole("button", { name: "Close", exact: true }).click();
+      assert.equal(new URL(page.url()).hash, destination);
+      assert(await diff.isVisible());
+      assert.deepEqual(await panel.boundingBox(), before);
+    }
     await (reference ? page.getByRole("button", { name: "Close detail view", exact: true }).or(back) : back.first()).click();
     await waitForHash(hash);
     check("diff-returns-to-conversation", new URL(page.url()).hash, hash);

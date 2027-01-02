@@ -27,11 +27,53 @@ async function checkGrid(grid, columns) {
     const page = await browser.newPage({ permissions: ["clipboard-read", "clipboard-write"] });
     await page.addInitScript(token => localStorage.setItem("hq.remote.token", token), host.token);
     await page.goto(host.base + "/ui#agent/" + key);
-    await page.locator("#task-conversation-actions summary").click();
-    await page.getByRole("menuitem", { name: "Conversation settings" }).press("Enter");
     const region = page.getByRole("region", { name: "Conversation settings" });
     const grid = region.locator("dl");
-    await region.getByRole("img", { name: "Running" }).waitFor();
+    const close = region.getByRole("button", { name: "Close", exact: true });
+    const dock = page.locator("#task-agent-dock");
+    await dock.waitFor();
+    const route = page.url();
+    for (const width of [375, 1280]) {
+      await page.setViewportSize({ width, height: 450 });
+      await page.evaluate(() => document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(resolve))));
+      const dockBounds = await dock.boundingBox();
+      await page.locator("#task-conversation-actions summary").click();
+      await page.getByRole("menuitem", { name: "Conversation settings" }).press("Enter");
+      await region.getByRole("img", { name: "Running" }).waitFor();
+      assert(await close.isVisible());
+      if (width === 375) {
+        const last = region.locator("button:enabled").last();
+        await page.keyboard.press("Shift+Tab");
+        assert(await last.evaluate(button => button === document.activeElement));
+        await page.setViewportSize({ width: 1280, height: 450 });
+        assert(await page.locator("#task-conversation-actions summary").isVisible());
+        await page.setViewportSize({ width, height: 450 });
+        assert(await last.evaluate(button => button === document.activeElement));
+        await page.keyboard.press("Tab");
+        assert(await close.evaluate(button => button === document.activeElement));
+        await page.keyboard.press("Shift+Tab");
+        assert(await last.evaluate(button => button === document.activeElement));
+      }
+      assert.equal(await dock.boundingBox(), null);
+      const bounds = await region.boundingBox();
+      const expected = width === 375 ? { x: 0, y: 0, width, height: 450 } :
+        await page.locator('[data-agent-pane="conversation"] [data-panel-payload]').boundingBox();
+      assert.deepEqual(bounds, expected);
+      if (width === 1280) assert.equal(bounds.y + bounds.height, dockBounds.y + dockBounds.height);
+      await region.evaluate(node => { node.scrollTop = node.scrollHeight; });
+      assert(await region.evaluate(node => node.scrollTop > 0));
+      assert(await close.evaluate(node => {
+        const rect = node.getBoundingClientRect();
+        return document.elementFromPoint(rect.x + 5, rect.y + 5) === node;
+      }));
+      await close.click();
+      assert.equal(page.url(), route);
+      assert(await page.locator("#task-conversation-actions summary").evaluate(node => node === document.activeElement));
+      assert(await page.locator("#task-conversation").isVisible());
+      assert.deepEqual(await dock.boundingBox(), dockBounds);
+    }
+    await page.locator("#task-conversation-actions summary").click();
+    await page.getByRole("menuitem", { name: "Conversation settings" }).click();
     const labels = await grid.locator("dt").allTextContents();
     assert.deepEqual(labels, labels.toSorted());
     assert(labels.includes("Run ID"));
@@ -55,6 +97,8 @@ async function checkGrid(grid, columns) {
     assert.equal(await grid.locator("dt").count(), labels.length);
     assert(await copy.evaluate(node => document.activeElement === node));
     assert(await region.evaluate(node => node.scrollTop > 0));
+    await close.click();
+    assert(await page.locator("#task-conversation").isVisible());
     const unreadKey = await host.create("Unread settings");
     await host.completed(unreadKey);
     const response = await host.request("/ui/fragments/agents/" + unreadKey);
