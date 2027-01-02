@@ -35,6 +35,7 @@ async function checkGrid(grid, columns) {
     const route = page.url();
     for (const width of [375, 1280]) {
       await page.setViewportSize({ width, height: 450 });
+      await page.evaluate(() => document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(resolve))));
       const dockBounds = await dock.boundingBox();
       await page.locator("#task-conversation-actions summary").click();
       await page.getByRole("menuitem", { name: "Conversation settings" }).press("Enter");
@@ -43,6 +44,10 @@ async function checkGrid(grid, columns) {
       if (width === 375) {
         const last = region.locator("button:enabled").last();
         await page.keyboard.press("Shift+Tab");
+        assert(await last.evaluate(button => button === document.activeElement));
+        await page.setViewportSize({ width: 1280, height: 450 });
+        assert(await page.locator("#task-conversation-actions summary").isVisible());
+        await page.setViewportSize({ width, height: 450 });
         assert(await last.evaluate(button => button === document.activeElement));
         await page.keyboard.press("Tab");
         assert(await close.evaluate(button => button === document.activeElement));

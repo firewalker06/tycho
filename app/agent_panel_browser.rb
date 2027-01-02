@@ -119,7 +119,7 @@ module TnextAgentPanelBrowser
     }
     [data-panel-workspace] [data-agent-pane="conversation"] [data-panel-payload] { position: relative; }
     #task-conversation-settings:not([hidden]) {
-      position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain;
+      position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 64px;
       visibility: visible; background: var(--canvas); z-index: 3;
     }
     #task-conversation-settings:not([hidden]) + #task-conversation { visibility: hidden; }
