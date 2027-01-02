@@ -113,7 +113,7 @@ module TnextPromptQueueViews
                end
     <<~HTML
       <li data-queue-entry="#{id}" data-version="#{escape(entry["updated_at"])}"
-          data-protected="#{entry["protected"] == true}">
+          data-protected="#{entry["protected"] == true}" data-queued="#{entry["state"] == "queued"}">
         #{selection}
         <details data-queue-row>
           <summary class="conversation-disclosure" id="queue-row-#{id}">
