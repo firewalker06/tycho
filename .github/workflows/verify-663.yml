@@ -1,4 +1,4 @@
-name: Verify Tycho release installation
+name: Check the exact manual installation examples
 on:
   push:
     branches: [verify-663-45238e40]
@@ -7,11 +7,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-2022
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        method: [scripted, manual]
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,66 +15,65 @@ jobs:
       - shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') { throw 'Expected x64' }
-          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'Local App Data'
-          New-Item -ItemType Directory -Path $env:LOCALAPPDATA | Out-Null
-          $command = Join-Path $env:LOCALAPPDATA 'Programs\Tycho\tycho.exe'
+          $command = "$env:LOCALAPPDATA\Programs\Tycho\tycho.exe"
           if (Test-Path $command) { throw 'Existing installation' }
-          if ('${{ matrix.method }}' -eq 'scripted') {
-            & .\packaging\windows\install.ps1 -Version v0.18.0
-          } else {
-            $guide = Get-Content -Raw docs/UNIX_INSTALL.md
-            $blocks = [regex]::Matches($guide, '(?s)\x60{3}powershell\r?\n(.*?)\x60{3}')
-            $name = 'Tycho-v0.18.0-windows-x64.exe'
-            foreach ($file in $name, "$name.sha256") {
-              Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/firewalker06/tycho/releases/download/v0.18.0/$file" -OutFile $file
-            }
-            $options = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="' + (Split-Path $command) + '"'
-            $manual = $blocks[1].Groups[1].Value.Replace(' -Wait -PassThru', ' -ArgumentList $options -Wait -PassThru')
-            Invoke-Expression $manual
+          $guide = Get-Content -Raw docs/UNIX_INSTALL.md
+          $blocks = [regex]::Matches($guide, '(?s)\x60{3}powershell\r?\n(.*?)\x60{3}')
+          $name = 'Tycho-v0.18.0-windows-x64.exe'
+          foreach ($file in $name, "$name.sha256") {
+            Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/firewalker06/tycho/releases/download/v0.18.0/$file" -OutFile $file
           }
-          $version = & $command --version
-          if ($LASTEXITCODE -or $version -ne '0.18.0') { throw "Wrong version $version" }
-          Write-Host "Verified $command version $version"
-  homebrew:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
+          $wizard = Start-Job -ScriptBlock {
+            Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+            $root = [Windows.Automation.AutomationElement]::RootElement
+            $scope = [Windows.Automation.TreeScope]::Children
+            $all = [Windows.Automation.Condition]::TrueCondition
+            $pattern = [Windows.Automation.InvokePattern]::Pattern
+            for ($i = 0; $i -lt 100; $i++) {
+              foreach ($window in $root.FindAll($scope, $all)) {
+                if ($window.Current.Name -notmatch '^Setup - Tycho') { continue }
+                foreach ($control in $window.FindAll([Windows.Automation.TreeScope]::Descendants, $all)) {
+                  if ($control.Current.Name -match '^(&?Next >|&?Install|&?Finish)$' -and $control.Current.IsEnabled) {
+                    Write-Output $control.Current.Name
+                    $control.GetCurrentPattern($pattern).Invoke()
+                    break
+                  }
+                }
+              }
+              Start-Sleep -Milliseconds 600
+            }
+          }
+          try {
+            Invoke-Expression $blocks[1].Groups[1].Value
+            $version = & $command --version
+            if ($LASTEXITCODE -or $version -ne '0.18.0') { throw "Wrong version $version" }
+            Write-Host "Verified $command version $version"
+          } finally {
+            Stop-Job $wizard
+            Receive-Job $wizard
+          }
+  linux:
     strategy:
-      fail-fast: false
       matrix:
-        answer: ['n', 'y']
+        include:
+          - runner: ubuntu-24.04
+            target: linux-x64
+          - runner: ubuntu-24.04-arm
+            target: linux-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - shell: bash
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: '1'
-          HOMEBREW_NO_INSTALL_CLEANUP: '1'
         run: |
           set -eu
-          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-          test -z "$(brew list --versions tycho || :)"
-          brew tap firewalker06/tycho
-          test "$(git -C "$(brew --repo firewalker06/tycho)" rev-parse HEAD)" = 03eb6a0b914719e2a16eb7dd3000c9e4292da5fb
-          brew install --force-bottle firewalker06/tycho/tycho
-          test "$(brew list --versions tycho)" = 'tycho 0.17.0'
-          command="$(brew --prefix)/bin/tycho"
-          test -x "$command"
-          mkdir -p ~/.tycho/config ~/.tycho/logs
-          printf 'projects: []\n' > ~/.tycho/config/hq.yml
-          printf 'user data\n' > ~/.tycho/logs/history
-          sha256sum ~/.tycho/config/hq.yml ~/.tycho/logs/history > "$RUNNER_TEMP/state"
-          printf '%s\n' '${{ matrix.answer }}' | sh packaging/unix/install.sh v0.18.0 2> "$RUNNER_TEMP/prompt"
-          grep -F 'Remove Homebrew Tycho 0.17.0' "$RUNNER_TEMP/prompt"
-          test "$(~/.local/bin/tycho --version)" = 0.18.0
-          sha256sum -c "$RUNNER_TEMP/state"
-          if [ '${{ matrix.answer }}' = y ]; then
-            test -z "$(brew list --versions tycho || :)"
-            test ! -e "$command" && test ! -L "$command"
-            echo 'Package and command removed'
-          else
-            test "$(brew list --versions tycho)" = 'tycho 0.17.0'
-            test -x "$command"
-            echo 'Package and command preserved'
-          fi
+          target=${{ matrix.target }}
+          name="Tycho-v0.18.0-$target.tar.gz"
+          for file in "$name" "$name.sha256"; do
+            curl -fsSL -o "$file" "https://github.com/firewalker06/tycho/releases/download/v0.18.0/$file"
+          done
+          sed -n '/^## Manual Linux installation/,/^## First start/p' docs/UNIX_INSTALL.md | sed -n '/^target=linux-x64$/,/^)/p' | sed "s/^target=linux-x64$/target=$target/" > "$RUNNER_TEMP/manual.sh"
+          sh "$RUNNER_TEMP/manual.sh"
+          test "$(~/.local/share/tycho-v0.18.0/bin/tycho --version)" = 0.18.0
