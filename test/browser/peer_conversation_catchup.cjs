@@ -260,7 +260,7 @@ async function checkCatchUp(browser, mode, executable, root, width, height, scen
     await peer.start(token);
     if (scenario === "retry") {
       await action(retry);
-      assert.equal(await status.textContent(), "Loading agent…");
+      assert.equal(await status.locator(".sr-only").textContent(), "Loading agent…");
       retryGate.resolve();
     } else if (scenario === "owner-switch") {
       await page.evaluate(hash => { location.hash = hash; }, peerHash);
