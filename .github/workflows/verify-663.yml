@@ -23,35 +23,11 @@ jobs:
           foreach ($file in $name, "$name.sha256") {
             Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/firewalker06/tycho/releases/download/v0.18.0/$file" -OutFile $file
           }
-          $wizard = Start-Job -ScriptBlock {
-            Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-            $root = [Windows.Automation.AutomationElement]::RootElement
-            $scope = [Windows.Automation.TreeScope]::Children
-            $all = [Windows.Automation.Condition]::TrueCondition
-            $pattern = [Windows.Automation.InvokePattern]::Pattern
-            for ($i = 0; $i -lt 100; $i++) {
-              foreach ($window in $root.FindAll($scope, $all)) {
-                if ($window.Current.Name -notmatch '^Setup - Tycho') { continue }
-                foreach ($control in $window.FindAll([Windows.Automation.TreeScope]::Descendants, $all)) {
-                  if ($control.Current.Name -match '^(&?Next >|&?Install|&?Finish)$' -and $control.Current.IsEnabled) {
-                    Write-Output $control.Current.Name
-                    $control.GetCurrentPattern($pattern).Invoke()
-                    break
-                  }
-                }
-              }
-              Start-Sleep -Milliseconds 600
-            }
-          }
-          try {
-            Invoke-Expression $blocks[1].Groups[1].Value
-            $version = & $command --version
-            if ($LASTEXITCODE -or $version -ne '0.18.0') { throw "Wrong version $version" }
-            Write-Host "Verified $command version $version"
-          } finally {
-            Stop-Job $wizard
-            Receive-Job $wizard
-          }
+          Invoke-Expression $blocks[1].Groups[1].Value
+          Invoke-Expression ($blocks[2].Groups[1].Value -split '\$env:TYCHO_STATE_DIR')[0]
+          $version = & $command --version
+          if ($LASTEXITCODE -or $version -ne '0.18.0') { throw "Wrong version $version" }
+          Write-Host "Verified $command version $version"
   linux:
     strategy:
       matrix:
