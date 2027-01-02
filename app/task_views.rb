@@ -1966,7 +1966,8 @@ module TnextTaskViews
           stop.textContent = stopping ? "Stopping…" : "Stop";
           stop.disabled = disabled || stopping;
           composer.hidden = !agent || readOnly || agent.recovery === "true" || inquiries.blocksComposer();
-          start.hidden = composer.hidden || agent?.canStart !== "true";
+          const hasDraft = Boolean(turnPrompt.value.trim() || files?.count || reviewContext.length);
+          start.hidden = composer.hidden || agent?.canStart !== "true" || hasDraft;
           start.disabled = disabled;
           const savedFiles = fragment.querySelector("[data-agent-extra-controls]");
           if (savedFiles) savedFiles.hidden = !composer.hidden || Boolean(selected?.attachment) || !savedFiles.childElementCount;

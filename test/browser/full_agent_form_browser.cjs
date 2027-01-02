@@ -256,7 +256,12 @@ async function exercise(browser, product, width, height) {
       assert.equal(await page.getByText(savedPrompt, { exact: true }).count(), 1);
       const start = page.getByRole("button", { name: "Run saved prompt", exact: true });
       await start.waitFor();
-      assert.equal(await page.locator("#task-turn-prompt").inputValue(), "");
+      const composer = page.locator("#task-turn-prompt");
+      assert.equal(await composer.inputValue(), "");
+      await composer.fill("A different instruction");
+      await start.waitFor({ state: "hidden" });
+      await composer.fill("");
+      await start.waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
       if (process.env.IDLE_CAPTURE) await page.screenshot({ path: path.join(process.env.IDLE_CAPTURE, width + ".png") });
       const route = "/agents/" + encodeURIComponent(idle.key);
