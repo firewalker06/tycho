@@ -27,20 +27,25 @@ async function checkGrid(grid, columns) {
     const page = await browser.newPage({ permissions: ["clipboard-read", "clipboard-write"] });
     await page.addInitScript(token => localStorage.setItem("hq.remote.token", token), host.token);
     await page.goto(host.base + "/ui#agent/" + key);
-    await page.locator("#task-conversation-actions summary").click();
-    await page.getByRole("menuitem", { name: "Conversation settings" }).press("Enter");
     const region = page.getByRole("region", { name: "Conversation settings" });
     const grid = region.locator("dl");
-    await region.getByRole("img", { name: "Running" }).waitFor();
-    assert(await region.getByRole("button", { name: "Close", exact: true }).isVisible());
     const close = region.getByRole("button", { name: "Close", exact: true });
+    const dock = page.locator("#task-agent-dock");
+    await dock.waitFor();
     const route = page.url();
     for (const width of [375, 1280]) {
       await page.setViewportSize({ width, height: 450 });
+      const dockBounds = await dock.boundingBox();
+      await page.locator("#task-conversation-actions summary").click();
+      await page.getByRole("menuitem", { name: "Conversation settings" }).press("Enter");
+      await region.getByRole("img", { name: "Running" }).waitFor();
+      assert(await close.isVisible());
+      assert.equal(await dock.boundingBox(), null);
       const bounds = await region.boundingBox();
       const expected = width === 375 ? { x: 0, y: 0, width, height: 450 } :
         await page.locator('[data-agent-pane="conversation"] [data-panel-payload]').boundingBox();
       assert.deepEqual(bounds, expected);
+      if (width === 1280) assert.equal(bounds.y + bounds.height, dockBounds.y + dockBounds.height);
       await region.evaluate(node => { node.scrollTop = node.scrollHeight; });
       assert(await region.evaluate(node => node.scrollTop > 0));
       assert(await close.evaluate(node => {
@@ -50,9 +55,10 @@ async function checkGrid(grid, columns) {
       await close.click();
       assert.equal(page.url(), route);
       assert(await page.locator("#task-conversation").isVisible());
-      await page.locator("#task-conversation-actions summary").click();
-      await page.getByRole("menuitem", { name: "Conversation settings" }).click();
+      assert.deepEqual(await dock.boundingBox(), dockBounds);
     }
+    await page.locator("#task-conversation-actions summary").click();
+    await page.getByRole("menuitem", { name: "Conversation settings" }).click();
     const labels = await grid.locator("dt").allTextContents();
     assert.deepEqual(labels, labels.toSorted());
     assert(labels.includes("Run ID"));

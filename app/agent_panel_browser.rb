@@ -139,6 +139,9 @@ module TnextAgentPanelBrowser
       flex: 1; min-height: 0; max-height: none;
     }
     [data-panel-workspace] [data-agent-dock-slot] { min-width: 0; grid-column: 1; grid-row: 2; }
+    [data-panel-workspace] .agent-panel-grid:has(#task-conversation-settings:not([hidden])) [data-agent-dock-slot] {
+      display: none;
+    }
     [data-panel-workspace] #task-agent-dock { overflow: auto; max-height: min(43dvh, 360px); }
     [data-panel-workspace] .agent-panel-grid:has(> [data-agent-pane="conversation"]:not([hidden]))
       #task-agent-dock:has(#task-composer:not([hidden]) :is(#task-review-context:not([hidden]), #task-upload-list-group:not([hidden]),
