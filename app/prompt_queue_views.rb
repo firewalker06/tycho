@@ -11,14 +11,19 @@ module TnextPromptQueueViews
     processing = queue["processing"]
     failure = queue["dispatch_error"]
     batch = queue["queue_work"]
+    selectable = !@agent["running"] && entries.any? { |entry| entry["state"] == "queued" }
+    restriction = queue["selection_restriction"]
     interrupted = processing["interrupted"] && !queue["blocked_by_inquiry"]
     paused = processing["state"] == "stopped"
     notice = paused ? "Queue paused." : processing["message"]
     reasons = [queue["pause_reason"], (processing["message"] if paused && !interrupted)].select { |reason| present?(reason) }.uniq
+    reasons << restriction if selectable && present?(restriction)
+    reasons << "Resume selected includes the unresolved batch." if selectable && batch && !restriction
     summary_reason = reasons.delete(processing["message"]) if paused && !interrupted
     recovery = queue_recovery_controls(queue, failure, batch, interrupted) if !@agent["running"] && batch
     <<~HTML
-      <details data-task-queue data-revision="#{queue["revision"]}" data-batch="#{escape(batch && batch["batch_id"])}" data-blocked-by-inquiry="#{queue['blocked_by_inquiry']}">
+      <details data-task-queue data-revision="#{queue["revision"]}" data-batch="#{escape(batch && batch["batch_id"])}" data-blocked-by-inquiry="#{queue['blocked_by_inquiry']}"
+          data-selection-restricted="#{!restriction.nil?}" data-unresolved="#{escape(JSON.generate(batch["unresolved_entry_ids"])) if batch}">
         <summary class="conversation-disclosure" id="queue-summary" aria-label="Queued messages" aria-describedby="queue-count queue-state">
           <strong id="queue-count">#{entries.length} queued</strong>
           <span id="queue-state" class="conversation-status" #{'role="alert"' if failure && notice == failure["message"]}>#{escape(notice)}</span>
@@ -27,7 +32,7 @@ module TnextPromptQueueViews
         </summary>
         <div class="task-queue-body">
           #{reasons.map { |reason| %(<p class="queue-reason">#{escape(reason)}</p>) }.join}
-          #{queue_selection(queue["can_resume"]) unless batch || @agent["running"]}
+          #{queue_selection(queue["can_resume"]) if selectable}
           #{recovery}
           <ol class="task-queue-list" id="queue-entries" tabindex="0" aria-label="Queue entries">#{entries.map { |entry| queue_entry(entry) }.join}</ol>
         </div>
@@ -86,7 +91,7 @@ module TnextPromptQueueViews
     id = escape(entry["id"])
     state = entry["state"].tr("_", " ")
     editable = entry["state"] == "queued" && !entry["protected"] && entry["source"] != "sleep_circuit_breaker_recovery"
-    selection = if entry["state"] == "queued" && !@agent["running"] && !@agent["prompt_queue"]["queue_work"]
+    selection = if entry["state"] == "queued" && !@agent["running"]
                   %(<label><input id="queue-select-#{id}" type="checkbox" data-queue-select aria-label="Select entry #{entry["position"]}"></label>)
                 end
     controls = if editable
@@ -108,7 +113,7 @@ module TnextPromptQueueViews
                end
     <<~HTML
       <li data-queue-entry="#{id}" data-version="#{escape(entry["updated_at"])}"
-          data-protected="#{entry["protected"] == true}">
+          data-protected="#{entry["protected"] == true}" data-queued="#{entry["state"] == "queued"}">
         #{selection}
         <details data-queue-row>
           <summary class="conversation-disclosure" id="queue-row-#{id}">
