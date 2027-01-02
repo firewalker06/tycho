@@ -302,11 +302,6 @@ module TnextAgentLifecycleViews
     .delegated-running-count { position: absolute; top: 0; left: calc(50% + 11px); display: grid; place-items: center;
       min-width: 18px; height: 18px; padding: 0 3px; border-radius: 999px; background: var(--accent); color: var(--canvas);
       font-size: 11px; font-weight: 700; line-height: 1; }
-    #catalog .catalog-agent-name strong:has(.agent-role) { min-width: 0; display: flex; align-items: start; gap: 6px; }
-    #catalog .catalog-agent-name strong > .agent-role { display: flex; color: var(--accent); }
-    #catalog .agent-role .icon { width: 14px; height: 14px; }
-    #catalog .agent-role ~ span:last-child { min-width: 0; overflow-wrap: anywhere; }
-    #catalog .catalog-agent-name strong > .agent-role { flex: none; margin-top: 2px; }
     #catalog .catalog-agent:has(> .catalog-select :checked) > a { background: var(--selected); }
     [data-conversation-links]:has(.agent-linked-actions) { max-height: min(38dvh, 320px); overflow: auto; margin-bottom: 8px; }
     .agent-linked-actions { border: 1px solid var(--border); border-radius: 8px; font-size: 14px; }

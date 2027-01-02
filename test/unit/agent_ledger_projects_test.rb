@@ -61,8 +61,18 @@ populated = server("local", [atlas, zeta], [older, newer], [retained])
   ["idle", "never run", "Never run", "default"]
 ].each do |status, result, label, tone|
   entry = older.merge("status" => status, "last_result" => result)
-  check("status color for #{label}", [server("local", [zeta], [entry])], ["#agent/older"],
-        message: %(data-tone="#{tone}" role="img" aria-label="#{label}"))
+  child = running.merge("key" => "child", "name" => "Child", "delegation" => { "parent" => { "key" => entry["key"] } })
+  catalog = TnextOwnedCatalog.new("servers" => [server("local", [zeta], [entry, child])])
+  agents = TnextAgentLedger.new(catalog, "", "").agents_view.fetch("html")
+  switcher = TnextAgentSwitcherView.new(catalog, {}).render.fetch("html")
+  now = TnextNowView.new(catalog, []).render.fetch("html")
+  mark = %(data-status="check" data-tone="#{tone}" role="img" aria-label="#{label}")
+  raise "Agents status for #{label}" unless agents.include?(mark)
+  raise "Switcher parent status for #{label}" unless switcher.include?(mark)
+  raise "Now parent status for #{label}" unless now.include?(mark)
+  raise "Missing running child for #{label}" unless now.include?("1 delegated agents running") &&
+    now.include?('aria-label="Running"') && now.include?('aria-label="Open Child, Running, delegated agent"')
+  puts "PASS parent status for #{label} with a running child"
 end
 check("agents omit empty projects", [populated], %w[#agent/newer #agent/older])
 check("agent search omits empty projects", [populated], %w[#agent/newer], query: "atlas")
