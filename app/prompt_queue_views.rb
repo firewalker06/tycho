@@ -165,9 +165,9 @@ module TnextPromptQueueViews
       HTML
     end.join
     <<~HTML
-      <li class="task-message" data-queue-read="#{escape(data["read_id"])}">
-        <p><strong>Read queue</strong> #{timestamp(block["created_at"])}</p>
-        <ol>#{rows}</ol>
+      <li class="conversation-report" data-queue-read="#{escape(data["read_id"])}">
+        <p class="delegation-heading"><span class="delegation-brand">Read queue</span>#{timestamp(block["created_at"])}</p>
+        <ol role="list">#{rows}</ol>
       </li>
     HTML
   end
