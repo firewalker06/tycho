@@ -11,40 +11,20 @@ preserves the code from before v0.18.0. Development on that branch has ended.
 
 ## Installation
 
-See the [installation guide](docs/UNIX_INSTALL.md) for scripted and manual installation on Linux and Windows.
-
 If you use an earlier version, stop the old service, [back up your state](docs/LOCAL_STATE.md#back-up)
 and follow the [migration guide](docs/CLI.md#environment-migration).
 
-### Windows x64
+Download [install.ps1](packaging/install.ps1) and open a terminal in its folder.
+On Linux, run `chmod +x install.ps1` once. On Windows, use Windows PowerShell.
+Run this command on either system.
 
-Download the installer and its `.sha256` file from [Tycho releases](https://github.com/firewalker06/tycho/releases).
-Open PowerShell in the download folder. For v0.18.0, run these commands.
-The last command starts the installer only if the SHA-256 hashes match.
-
-```powershell
-$name = 'Tycho-v0.18.0-windows-x64.exe'
-$expected = (Get-Content -Raw -LiteralPath "$name.sha256").Split(' ')[0]
-if ((Get-FileHash -LiteralPath $name -Algorithm SHA256).Hash -ne $expected) {
-    throw 'Checksum mismatch'
-}
-& ".\$name"
+```text
+./install.ps1
 ```
 
-The installer sets up Tycho for your user account. With the default
-installation path, start it in PowerShell as follows.
-
-```powershell
-$env:TYCHO_STATE_DIR = "$env:LOCALAPPDATA\Tycho\state"
-New-Item -ItemType Directory -Force -Path $env:TYCHO_STATE_DIR | Out-Null
-& "$env:LOCALAPPDATA\Programs\Tycho\tycho.exe" serve
-```
-
-### Linux ARM64 and x64
-
-See the [Linux installation guide](docs/UNIX_INSTALL.md) for supported systems,
-checksum verification and the standalone installer. It also covers Homebrew,
-upgrades and removal.
+The script selects Linux x64, Linux ARM64 or Windows x64 and checks the
+download before installation. See the [installation guide](docs/UNIX_INSTALL.md)
+for requirements, manual installation and first startup.
 
 ### Run from source on macOS and Linux
 

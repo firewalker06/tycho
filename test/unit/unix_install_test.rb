@@ -26,7 +26,7 @@ Dir.mktmpdir("tycho-install-") do |home|
   link = "#{home}/.local/bin/tycho"
   run = lambda do |version, success|
     env["VERSION"] = version
-    out, err, status = Open3.capture3(env, "packaging/unix/install.sh", version)
+    out, err, status = Open3.capture3(env, "packaging/install.ps1", version)
     raise "#{version} #{out} #{err}" unless status.success? == success
   end
 
@@ -57,6 +57,19 @@ Dir.mktmpdir("tycho-install-") do |home|
     File.write("#{directory}/#{name}.sha256", "#{digest}  #{name}\n")
     check.call(true)
   end
+  env["SYSTEM"] = "Linux"
+  env["CPU"] = "arm64"
+  env["VERSION"] = "v0.18.0"
+  name = "Tycho-v0.18.0-linux-arm64.tar.gz"
+  raise unless system("tar", "-czf", name, "bin", chdir: home)
+  File.write("#{home}/#{name}.sha256", "#{Digest::SHA256.file("#{home}/#{name}").hexdigest}  #{name}\n")
+  out, err, status = Open3.capture3(env, "sh", "packaging/install.ps1")
+  raise err unless status.success? && out.include?("Installed Tycho v0.18.0")
+  env["SYSTEM"] = "Darwin"
+  run.call("--uninstall", false)
+  raise unless File.symlink?(link)
+  env["SYSTEM"] = "Linux"
+  run.call("--uninstall", true)
   targets = { "linux-arm64" => %w[Linux aarch64],
               "linux-x64" => %w[Linux x86_64] }
   targets.each do |target, platform|
@@ -106,7 +119,7 @@ Dir.mktmpdir("tycho-install-") do |home|
   env["VERSION"] = "v1.0.0"
   env["HOMEBREW_NO_AUTOREMOVE"] = nil
   install = lambda do |answer, success|
-    out, err, status = Open3.capture3(env, "packaging/unix/install.sh", env["VERSION"], stdin_data: answer)
+    out, err, status = Open3.capture3(env, "packaging/install.ps1", env["VERSION"], stdin_data: answer)
     raise err unless status.success? == success
     raise if err.include?("[y/N]") != (success && env["BREW_VERSION"] == "0.17.0")
     raise if File.exist?("#{home}/removed") != (success && answer == "y\n" && env["BREW_VERSION"] == "0.17.0")
@@ -132,7 +145,10 @@ Dir.mktmpdir("tycho-install-") do |home|
   env["SYSTEM"] = "Linux"
   env["CPU"] = "unsupported"
   run.call("v1.0.0", false)
+  env["CPU"] = "x86_64"
   run.call("../invalid", false)
+  raise if Open3.capture3(env, "packaging/install.ps1", "v1.0.0", "extra").last.success?
+  raise if File.exist?(link)
   File.write(link, "other")
   run.call("--uninstall", false)
   raise unless File.read(link) == "other"

@@ -7,17 +7,31 @@ Before an upgrade, stop the old service and [back up state](LOCAL_STATE.md#back-
 Follow the [environment migration](CLI.md#environment-migration) and keep
 the same private state directory. Check the version before startup.
 
-## Windows x64
+## Automatic installation
 
-Use Windows PowerShell 5.1 on x64 Windows. For scripted installation,
-save the [PowerShell script](../packaging/windows/install.ps1) as
-install.ps1 and run it from its directory. It downloads the installer
-and checks its SHA-256 digest before installation. It installs Tycho in
-`%LOCALAPPDATA%\Programs\Tycho` without a prompt and checks the version there.
+Download [install.ps1](../packaging/install.ps1) from the Tycho repository.
+Save it as plain text with LF line endings. Open a terminal in its folder.
+On Linux, run `chmod +x install.ps1` once. On Windows, use Windows
+PowerShell 5.1 and follow your local script execution policy.
 
-```powershell
-.\install.ps1 -Version v0.18.0
+Run the same command on both systems.
+
+```text
+./install.ps1
 ```
+
+The script selects Linux x64, Linux ARM64 or Windows x64. It stops on
+other platforms. [macOS support](https://github.com/firewalker06/tycho/issues/610)
+is deferred. For an upgrade, pass the release tag as the first argument,
+for example `./install.ps1 v0.18.0`. The default is v0.18.0.
+
+The script checks the SHA-256 digest before installation and reports the
+installed version. On Linux it checks the executable before replacing the
+link in `~/.local/bin`. The files are under `~/.local/share/tycho-install`.
+On Windows it runs Setup without a prompt and checks the executable in
+`%LOCALAPPDATA%\Programs\Tycho`.
+
+## Windows x64
 
 For manual installation, download the Windows x64 installer and its
 .sha256 file into one directory. Open PowerShell there and run these commands.
@@ -58,19 +72,6 @@ Open the printed URL. Press Ctrl+C to stop the service.
   sha256sum or shasum. The CLI uses curl to contact the host.
 - Optional tools include Git for project changes and an agent CLI with
   provider access to run agents. See [CLI settings](CLI.md).
-
-## Standalone installation
-
-Save the [Linux script](../packaging/unix/install.sh) as install.sh.
-
-```sh
-version=v0.18.0
-sh install.sh "$version"
-```
-
-The installer checks the archive against its SHA-256 file before extraction.
-It checks the executable version before it changes the link in
-`~/.local/bin`. The files are under `~/.local/share/tycho-install`.
 
 ## Manual Linux installation
 
@@ -120,7 +121,7 @@ directory on each start. If you already use Tycho, set this variable to
 your existing private state directory.
 
 Stop the host before an upgrade. Repeat the installation with the new
-version. To remove the standalone installation, run `sh install.sh --uninstall`.
+version. To remove the standalone installation, run `./install.ps1 --uninstall`.
 The installer leaves the state directory in place.
 
 ## Homebrew
@@ -160,10 +161,14 @@ revision=ed535ef5a16b90fc5aabb6706d12caaabd57e834
 for target in linux-arm64 linux-x64; do
   packaging/unix/build.sh "$version" "$revision" "$target" build/unix || exit 1
 done
-cp packaging/unix/install.sh build/unix/
-(cd build/unix && shasum -a 256 install.sh > install.sh.sha256)
+cp packaging/install.ps1 build/unix/
+(cd build/unix && shasum -a 256 install.ps1 > install.ps1.sha256)
 ruby packaging/unix/formula.rb "$version" build/unix > build/unix/tycho.rb
 ```
+
+Update the default tag in both sections of `packaging/install.ps1` before
+copying it. Publish one `install.ps1` and its checksum with the Linux
+archives and Windows installer. Keep LF line endings.
 
 Generate the checksums and formula from the final archives. These commands
 only prepare files locally.
