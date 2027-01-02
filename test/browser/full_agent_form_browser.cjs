@@ -223,7 +223,8 @@ async function exercise(browser, product, width, height) {
     await openFromProject();
     await openOptions();
     assert.equal(await name.inputValue(), "");
-    assert.equal(await prompt.inputValue(), original ? "" : quickText);
+    await page.waitForFunction(value => document.querySelector('main textarea[name="prompt"]')?.value === value,
+      original ? "" : quickText);
     assert.deepEqual([posts.length, await count()], [0, 0]);
 
     if (width === 390 || original) {
@@ -232,6 +233,7 @@ async function exercise(browser, product, width, height) {
       await prompt.press("t");
     }
     const savedPrompt = await prompt.inputValue();
+    assert.equal(savedPrompt, width === 390 || original ? quickText + "\nLast edit" : quickText);
     await name.fill("Idle fixture " + width);
     const idleResponse = await submit(form, /^Create$/);
     assert.equal(idleResponse.status(), 201);
