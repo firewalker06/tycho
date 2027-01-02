@@ -103,6 +103,8 @@ async function history({ check, api, request, create, page, open, button, until,
     await settings.getByText("operator-fixture-session", { exact: true }).isVisible()],
   [true, true]);
 
+  await settings.getByRole("button", { name: "Close", exact: true }).click();
+
   const first = Number(await messages.getAttribute("data-first"));
   const end = Number(await messages.getAttribute("data-end"));
   const version = await messages.getAttribute("data-first-version");
