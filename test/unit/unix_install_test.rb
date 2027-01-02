@@ -67,6 +67,37 @@ Dir.mktmpdir("tycho-install-") do |home|
   File.write("#{home}/Tycho-v1.1.0-linux-x64.tar.gz.sha256", "invalid")
   raise if Open3.capture3(*formula).last.success?
 
+  File.write("#{tools}/brew", <<~SH, perm: 0o755)
+    #!/bin/sh
+    case "$*" in
+      "list --versions tycho") echo "tycho $BREW_VERSION" ;;
+      "uninstall tycho") touch "$HOME/removed" ;;
+      *) exit 1 ;;
+    esac
+  SH
+  env["VERSION"] = "v1.0.0"
+  install = lambda do |answer, success|
+    out, err, status = Open3.capture3(env, "packaging/unix/install.sh", env["VERSION"], stdin_data: answer)
+    raise err unless status.success? == success
+    raise if err.include?("[y/N]") != (success && env["BREW_VERSION"] == "0.17.0")
+    raise if File.exist?("#{home}/removed") != (success && answer == "y\n" && env["BREW_VERSION"] == "0.17.0")
+    raise unless File.read("#{home}/state") == "user data"
+    FileUtils.rm_f("#{home}/removed")
+  end
+  env["BREW_VERSION"] = "0.17.0"
+  install.call("n\n", true)
+  install.call("", true)
+  install.call("y\n", true)
+  env["VERSION"] = "v1.1.0"
+  install.call("y\n", false)
+  env["VERSION"] = "v9.9.9"
+  install.call("y\n", false)
+  env["VERSION"] = "v1.0.0"
+  %w[0.18.0 1.0.0 unknown].each do |version|
+    env["BREW_VERSION"] = version
+    install.call("y\n", true)
+  end
+  run.call("--uninstall", true)
   env["SYSTEM"] = "unsupported"
   run.call("v1.0.0", false)
   env["SYSTEM"] = "Linux"
