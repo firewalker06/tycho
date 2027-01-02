@@ -26,7 +26,7 @@ async function check(browser, mode, executable, root, width, height) {
   const errors = [];
   const page = await context.newPage();
   await page.clock.setFixedTime(new Date("2026-01-02T03:00:00Z"));
-  await page.addInitScript(() => localStorage.setItem("hq.remote.appearance", "light"));
+  await page.addInitScript(theme => localStorage.setItem("hq.remote.appearance", theme), width === 390 ? "dark" : "light");
   page.setDefaultTimeout(12000);
   page.on("pageerror", error => errors.push(error.stack || error.message));
   const retry = page.getByRole("button", { name: "Retry", exact: true });
@@ -39,7 +39,7 @@ async function check(browser, mode, executable, root, width, height) {
 
   async function capture(name) {
     if (!process.env.PEER_RECOVERY_CAPTURES) return;
-    assert.equal(await page.locator("html").getAttribute("data-appearance"), "light");
+    assert.equal(await page.locator("html").getAttribute("data-appearance"), width === 390 ? "dark" : "light");
     await page.screenshot({ path: path.join(process.env.PEER_RECOVERY_CAPTURES, width + "-" + name + ".png") });
   }
 
@@ -89,7 +89,27 @@ async function check(browser, mode, executable, root, width, height) {
       assert.equal(new URL(page.url()).hash, peerHash);
       assert.equal(await heading("Host Agent").count(), 0);
     };
+    const reader = status.locator("svg");
+    async function checkReader(name) {
+      await reader.waitFor();
+      assert.equal(await status.locator(".sr-only").textContent(), "Loading agent…");
+      assert.equal(await reader.getAttribute("aria-hidden"), "true");
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.waitForFunction(() => !document.querySelector("#task-agent-status svg").getAnimations({ subtree: true }).length);
+      await capture(name);
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.waitForFunction(() => document.querySelector(".fred-reader-lines").getAnimations().length === 1);
+    }
+
+    const first = Promise.withResolvers();
+    await page.route(isOwnerRead, async route => {
+      await first.promise;
+      await route.continue();
+    });
     await page.goto(host.base + "/ui" + peerHash);
+    try { await checkReader("first"); } finally { first.resolve(); }
+    await page.unrouteAll({ behavior: "wait" });
     await verifyPeer();
     await capture("jakarta");
     await input.fill(draft);
@@ -122,12 +142,13 @@ async function check(browser, mode, executable, root, width, height) {
     assert.equal(await heading("Host Agent").count(), 0);
     assert.equal((await savedDraft()).text, draft);
     assert.equal(await input.isVisible(), false);
+    assert.equal(await reader.count(), 0);
     await capture("outage");
 
     peerStarted = Promise.withResolvers();
     const recovered = page.waitForResponse(response => response.url() === ownerRead && response.ok());
     await retry.click();
-    assert.equal(await status.innerText(), "Loading agent…");
+    await checkReader("retry");
     try { await peer.start(token); } finally { peerStarted.resolve(); }
     await recovered;
     await verifyPeer();
