@@ -54,7 +54,8 @@ trap 'if [ "$(readlink "$link" || :)" != "$stage/bin/tycho" ]; then rm -rf "$sta
 trap 'exit 1' HUP INT TERM
 cd "$stage"
 for file in "$name" "$name.sha256"; do
-  curl -fsSL --proto '=https' --proto-redir '=https' -o "$file" "$url/$file"
+  curl -fsSL --proto '=https' --proto-redir '=https' -o "$file" "$url/$file" ||
+    fail "Cannot download $file"
 done
 if command -v sha256sum >/dev/null; then
   digest=$(sha256sum "$name")
@@ -69,4 +70,21 @@ ln -s "$stage/bin/tycho" next
 mv -f next "$link"
 trap - EXIT HUP INT TERM
 remove
+if command -v brew >/dev/null; then
+  package=$(brew list --versions tycho 2>/dev/null) || package=
+  old=$(printf '%s\n' "$package" | awk '
+    NF == 2 && $1 == "tycho" && $2 ~ /^0\.[0-9]+\.[0-9]+$/ {
+      split($2, parts, ".")
+      if (parts[2] < 18) print $2
+    }')
+  if [ -n "$old" ]; then
+    printf 'Remove Homebrew Tycho %s and its command? Other packages, state and settings stay intact. [y/N] ' "$old" >&2
+    if read -r answer && [ "$answer" = y ]; then
+      HOMEBREW_NO_AUTOREMOVE=1 brew uninstall tycho || fail "Homebrew removal failed. Installed at $link"
+    fi
+  fi
+  if [ -n "$package" ]; then
+    echo "Use $link directly or put $bin first on PATH to avoid command conflicts."
+  fi
+fi
 echo "Installed Tycho $version at $link"

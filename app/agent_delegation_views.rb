@@ -101,22 +101,30 @@ module TnextAgentDelegationViews
     time = timestamp(block["created_at"]).sub("<time ", "<time data-delegation-time ")
     return delegation_result(fields, time) if block["kind"] == "delegation_callback" || fields["delegation_callback"]
 
-    if fields["event"] == "agent_message_sent"
-      label = fields["delivery_status"] == "queued" ? "Queued" : "Sent"
+    if %w[agent_created agent_message_sent].include?(fields["event"])
+      label = if fields["event"] == "agent_created"
+                "Created"
+              elsif fields["delivery_status"] == "queued"
+                "Queued"
+              else
+                "Sent"
+              end
       project = reference["project_name"] || reference["project_key"]
       status = (reference["status"] || reference["state"]).to_s.tr("-_", "  ").capitalize
       subtitle = [status, project].compact.join(" · ")
       card = %(#{result_icon(:assistant)}<span><strong>#{escape(delegation_name(reference))}</strong><small>#{escape(subtitle)}</small></span>)
+      message = if present?(fields["message"])
+                  %(<div class="delegation-prompt"><span>Message</span><pre>#{escape(fields["message"])}</pre></div>)
+                end
       return <<~HTML
         <li class="delegation-send" data-delegation-event="delegation_event">
           <div class="delegation-heading"><span class="delegation-brand">#{label}</span>#{time}</div>
           #{delegation_link(reference, "delegation-card", card)}
-          <div class="delegation-prompt"><span>Message</span><pre>#{escape(fields["message"])}</pre></div>
+          #{message}
         </li>
       HTML
     end
-    label = fields["event"] == "agent_created" ? "Created" : "Delegated"
-    %(<li class="task-message" data-delegation-event="delegation_event"><p><strong>#{label}</strong> #{timestamp(block["created_at"])}</p>#{linked_reference(reference)}</li>)
+    %(<li class="task-message" data-delegation-event="delegation_event"><p><strong>Delegated</strong> #{timestamp(block["created_at"])}</p>#{linked_reference(reference)}</li>)
   end
 
   def delegation_name(reference)
@@ -146,8 +154,8 @@ module TnextAgentDelegationViews
       "#{heading}#{delegation_report_body(report)}"
     end.join
     <<~HTML
-      <li class="delegation-result" data-delegation-event="delegation_callback">
-        <div class="delegation-heading"><span class="delegation-brand">Delegated agent</span>#{time}<strong>#{escape(name)}</strong>#{open}</div>
+      <li class="conversation-report delegation-result" data-delegation-event="delegation_callback">
+        <div class="delegation-heading"><span class="delegation-brand">Delegated</span>#{time}<strong>#{escape(name)}</strong>#{open}</div>
         #{body}
       </li>
     HTML

@@ -44,6 +44,18 @@ if ["Initial turn", "Hold for worker loss", "Hold for explicit read", "Hold for 
     sleep 0.03
   end
 end
+if prompt.include?("Review the changes")
+  cutoff = Time.now + 90
+  while File.exist?("hold-selection")
+    abort "Fixture selection timed out" if Time.now > cutoff
+    sleep 0.03
+  end
+end
+if prompt.include?("Blocked report")
+  File.write(ARGV.fetch(ARGV.index("-o") + 1), JSON.generate(status: "blocked", summary: "Blocked by fixture"))
+  puts JSON.generate(type: "turn.completed")
+  exit
+end
 if prompt.include?("Protected fixture reply") && !File.exist?("protected-ready")
   puts JSON.generate(type: "turn.failed", error: { message: "Fixture rejected delivery" })
   exit 7
@@ -1004,6 +1016,106 @@ async function run(browser, label, options) {
     observe(label, "manual:selection-and-all-ordered", (await launches(workspace)).slice(-2).map(entry => entry.prompt).join(","),
       "Manual first,Manual second");
 
+    for (const mode of ["automatic", "explicit", "mixed"]) {
+      // A protected batch holds the report while six new prompts wait for selection.
+      const blocked = await create("Blocked queue " + mode, true);
+      const blockedPath = "/agents/" + blocked.key;
+      const blockedQueue = blockedPath + "/prompt-queue";
+      const current = async () => (await api(blockedPath)).agent;
+      await until("successful seed", async () => (await current()).status === "succeeded");
+      const waiting = [];
+      for (const prompt of ["Review the changes", "Check the tests", "Update the notes", "Check the build", "Review the PR", "Summarize results"]) {
+        const entry = await api(blockedPath + "/messages", 202, { prompt, start: false, delay: 3600 });
+        waiting.push(entry.queue_entry.id);
+      }
+      await page.goto(origin + "/ui#agent/" + blocked.key);
+      await panel.click();
+      const toolbar = list.locator("[data-queue-selection]");
+      const tools = list.locator("#queue-tools");
+      const checks = list.locator("[data-queue-select]");
+      const resumeSelected = list.locator("#queue-process-selected");
+      await tools.click();
+      await checks.first().check();
+      assert(await resumeSelected.isEnabled());
+      const icons = () => toolbar.locator("button:visible svg").evaluateAll(nodes => nodes.map(node => node.dataset.icon));
+      const successIcons = await icons();
+      if (capture && mode === "automatic") await page.screenshot({ path: join(capture, label + "-success.png") });
+
+      const reportEntry = enqueueHook(blocked, "enqueue_delegated_reply", "Blocked report", "blocked-report", report).queue_entry;
+      const held = await until("blocked protected report", async () => {
+        const agent = await current();
+        return agent.status === "blocked" && agent.prompt_queue;
+      });
+      assert.equal(held.processing.state, "failed");
+      assert.equal(held.can_resume, false);
+      assert.equal(held.queue_work.protected, true);
+      assert.deepEqual(held.queue_work.unresolved_entry_ids, [reportEntry.id]);
+      await page.reload();
+      await list.getByText("Could not process the queue.").waitFor();
+      const sendBounds = await page.locator("#task-send-prompt").evaluate(send => {
+        const box = send.getBoundingClientRect();
+        const dock = send.closest("#task-agent-dock").getBoundingClientRect();
+        return box.width > 0 && box.height > 0 && box.top >= dock.top && box.left >= 0 &&
+          box.right <= innerWidth && box.bottom <= Math.min(dock.bottom, innerHeight);
+      });
+      assert(sendBounds, "The full Send prompt button must fit below the blocked queue after reload");
+      if (capture && mode === "automatic") await page.screenshot({ path: join(capture, label + "-blocked.png") });
+      assert.equal(await checks.count(), 6);
+      assert(await checks.first().isChecked());
+      assert.deepEqual(await icons(), successIcons);
+      assert(await resumeSelected.isEnabled());
+      assert(await list.locator("#queue-discard").isDisabled());
+      const processPath = blockedQueue + "/process";
+      const hold = join(workspace, "hold-selection");
+      if (mode !== "automatic") await writeFile(hold, "");
+      const selected = page.waitForResponse(response => response.url() === origin + processPath &&
+        response.request().method() === "POST");
+      await resumeSelected.click();
+      const reply = await selected;
+      assert.equal(reply.status(), 200);
+      const payload = reply.request().postDataJSON();
+      assert.deepEqual(payload.entry_ids, [waiting[0]]);
+      assert.equal(payload.continue_batch, held.queue_work.batch_id);
+      assert.deepEqual((await reply.json()).processed_entry_ids, [waiting[0], reportEntry.id]);
+      if (mode !== "automatic") {
+        // Settle entries before the worker returns success, as an agent can do with queue-work complete.
+        await until("selection in progress", async () => (await current()).prompt_queue.queue_work?.state === "in_progress");
+        const dispositions = [{ entry_id: waiting[0], outcome: mode === "mixed" ? "needs_input" : "completed" }];
+        if (mode === "explicit") dispositions.push({ entry_id: reportEntry.id, outcome: "incorporated" });
+        const result = await api(blockedPath + "/queue-work/" + held.queue_work.batch_id + "/complete", 200, { dispositions });
+        assert.equal(result.accepted, true);
+        assert.deepEqual(result.unresolved_entry_ids, mode === "mixed" ? [reportEntry.id] : []);
+        await rm(hold);
+      }
+      const done = await until("single selected run", async () => {
+        const agent = await current();
+        return !agent.running && agent.status === "succeeded" && agent;
+      });
+      assert.deepEqual(done.prompt_queue.entries.map(entry => entry.id), waiting.slice(1));
+      assert.equal((await api(processPath, 200, payload)).replayed, true);
+      await page.reload();
+      await list.getByText("5 queued").waitFor();
+      const reason = mode === "mixed" ? "A queue entry needs input" : "The remaining prompts are paused after manual selection.";
+      assert.equal(done.prompt_queue.pause_reason, reason);
+      assert.equal(done.prompt_queue.processing.state, "stopped");
+      await list.getByText(reason, { exact: true }).waitFor();
+      assert.doesNotMatch(await list.innerText(), /The last run ended with status blocked/);
+      assert.equal(await checks.count(), 5);
+      assert.equal(await list.locator("[data-queue-select]:checked").count(), 0);
+      assert.equal((await current()).run_count, 3);
+      const deliveries = (await launches(workspace)).filter(turn => turn.prompt.includes(waiting[0]));
+      assert.equal(deliveries.length, 1);
+      assert(!deliveries[0].prompt.includes("Structured mixed fixture report"));
+      const reads = (await api(blockedPath + "/conversation")).conversation.filter(block =>
+        block.metadata?.queue_work_batch_id === held.queue_work.batch_id);
+      assert.equal(reads.length, 1);
+      const outcomes = reads[0].metadata.queue_work_dispositions;
+      assert.equal(outcomes[reportEntry.id].outcome, "incorporated");
+      assert.equal(outcomes[waiting[0]].outcome, mode === "mixed" ? "needs_input" : "completed");
+      console.log(label + ": " + mode + " completion left five prompts paused with the correct reason");
+      if (capture) await page.screenshot({ path: join(capture, label + "-" + mode + "-remaining.png") });
+    }
+
     const paused = await create("Resume queue", false);
     const pausedPath = "/agents/" + paused.key;
     const queued = await api(pausedPath + "/messages", 202, { prompt: "Wait until due", start: false, delay: 600 });
@@ -1081,6 +1193,7 @@ async function run(browser, label, options) {
     assert.deepEqual(errors, []);
     console.log(`${label}: drafts, FIFO, delay, lost message and edit response, host and worker loss, scheduled source, protected retry, partial result and manual discard passed`);
   } finally {
+    await rm(join(workspace, "hold-selection"), { force: true });
     await context?.close();
     await host?.stop();
     await writeFile(join(workspace, "release-Initial turn"), "");

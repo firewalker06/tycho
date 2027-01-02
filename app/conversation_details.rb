@@ -117,7 +117,10 @@ module TnextConversationDetails
       setting_field(label, value)
     end
     %(<section id="task-conversation-settings" aria-labelledby="task-settings-title" hidden>
-        <h2 id="task-settings-title" tabindex="-1">Conversation settings</h2>
+        <div class="task-settings-header">
+          <h2 id="task-settings-title" tabindex="-1">Conversation settings</h2>
+          <button type="button" class="ui-button" data-close-settings aria-label="Close">Close</button>
+        </div>
         <dl class="task-settings-grid">#{rows.join}</dl>
       </section>)
   end

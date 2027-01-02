@@ -23,7 +23,7 @@ async function exercise(browser, product, width, height) {
   const vm = await fixture(target, product, { configure({ root, state, workspace, env }) {
     const configured = { key: "atlas", name: "Atlas", path: workspace, agent: "codex", model: "gpt-5",
       reasoning_effort: "medium", response_style: "Use precise language.", sandbox_mode: "workspace-write",
-      agent_templates: [{ key: "custom", name: "Custom", prompt: "", sandbox_mode: "workspace-write" }] };
+      agent_templates: [{ key: "custom", name: "Custom", prompt: original ? "" : quickText, sandbox_mode: "workspace-write" }] };
     const config = JSON.stringify({ projects: [configured] });
     writeCatalog(path.join(state, "catalog.json"), config);
     if (original) {
@@ -223,10 +223,18 @@ async function exercise(browser, product, width, height) {
     await openFromProject();
     await openOptions();
     assert.equal(await name.inputValue(), "");
-    assert.equal(await prompt.inputValue(), "");
+    await page.waitForFunction(value => document.querySelector('main textarea[name="prompt"]')?.value === value,
+      original ? "" : quickText);
     assert.deepEqual([posts.length, await count()], [0, 0]);
 
-    await prompt.fill("Create without running.");
+    if (width === 390 || original) {
+      await prompt.fill("    " + quickText + "\nLast edi");
+      await prompt.press("End");
+      await prompt.press("t");
+      await prompt.press("Enter");
+    }
+    const savedPrompt = await prompt.inputValue();
+    assert.equal(savedPrompt, width === 390 || original ? "    " + quickText + "\nLast edit\n" : quickText);
     await name.fill("Idle fixture " + width);
     const idleResponse = await submit(form, /^Create$/);
     assert.equal(idleResponse.status(), 201);
@@ -240,6 +248,39 @@ async function exercise(browser, product, width, height) {
     if (!original) assert.equal(storedIdle.sandbox_mode, "workspace-write");
     assert.equal(storedIdle.running, false);
     assert.equal(storedIdle.run_count, 0);
+    if (!original) {
+      assert.equal(posts[0].prompt, savedPrompt);
+      assert.equal(storedIdle.prompt, savedPrompt);
+      await page.reload();
+      await page.getByText(savedPrompt, { exact: true }).waitFor();
+      assert.equal(await page.getByText(savedPrompt, { exact: true }).count(), 1);
+      const start = page.getByRole("button", { name: "Run saved prompt", exact: true });
+      await start.waitFor();
+      const composer = page.locator("#task-turn-prompt");
+      assert.equal(await composer.inputValue(), "");
+      await composer.fill("A different instruction");
+      await start.waitFor({ state: "hidden" });
+      await composer.fill("");
+      await start.waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+      if (process.env.IDLE_CAPTURE) await page.screenshot({ path: path.join(process.env.IDLE_CAPTURE, width + ".png") });
+      const route = "/agents/" + encodeURIComponent(idle.key);
+      const [response] = await Promise.all([
+        page.waitForResponse(reply => reply.url() === vm.base + route + "/start" && reply.request().method() === "POST"),
+        start.click(),
+      ]);
+      assert.equal(response.status(), 200);
+      const started = await vm.completed(idle.key);
+      assert.equal(started.run_count, 1);
+      const input = fs.readFileSync(path.join(vm.workspace, "fixture-input"), "utf8");
+      assert.equal(input.split(savedPrompt).length - 1, 1);
+      const { conversation } = await vm.json(route + "/conversation");
+      assert.deepEqual(conversation.filter(block => block.role === "user").map(block => block.content), [savedPrompt]);
+      await page.reload();
+      await page.getByText(savedPrompt, { exact: true }).waitFor({ state: "attached" });
+      assert.equal(await page.getByText(savedPrompt, { exact: true }).count(), 1);
+      assert.equal(await start.count(), 0);
+    }
 
     await page.goto(vm.base + "/ui" + fullHash);
     await prompt.fill(quickText);
@@ -263,7 +304,9 @@ async function exercise(browser, product, width, height) {
     assert.deepEqual(posts[2], posts[1]);
     assert.equal(posts[2].start, true);
     assert.equal(await count(), 2);
-    await vm.completed(lostKey);
+    const recovered = await vm.completed(lostKey);
+    assert.equal(recovered.run_count, 1);
+    assert.equal(recovered.prompt, quickText);
 
     console.log(JSON.stringify({ target, width, height, full_dialog: false, full_enter_posts: 0,
       back_and_reload_restore: true, cancel_posts: 0, idle_posts: 1, idle_runs: 0,

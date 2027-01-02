@@ -145,6 +145,7 @@ if inquiry
                 "inquiry" => { "message" => "Which fixture item should I check?", "fields" => [] })
 end
 File.write("fixture-launch", Process.pid.to_s)
+File.write("fixture-input", prompt, mode: "a")
 puts JSON.generate(type: "thread.started", thread_id: "attachment-fixture-session") unless prompt.include?("without session")
 puts JSON.generate(type: "turn.started")
 if File.exist?("split-context")

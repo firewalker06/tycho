@@ -71,6 +71,7 @@ class TnextResultViews
     panels = TnextAgentPanelViews.workspace(conversation_settings + conversation(known_history_version), summary(latest))
     <<~HTML
       <div data-agent-result data-running="#{@agent["running"] == true}" data-title="#{escape(title)}" data-subtitle="#{escape(subtitle)}"
+           data-can-start="#{@agent["status"] == "idle" && !@agent["prompt"].to_s.strip.empty? && !@agent["original_peer"]}"
            data-archived="#{@agent["archived"] == true}" data-original-peer="#{@agent["original_peer"] == true}" data-recovery="#{@agent["context_replacement_pending"] || !@agent["context_replacement_recovery"].nil?}"
            data-project-name="#{escape(@project_name)}" data-template-name="#{escape(@agent["template_name"] || @agent["template_key"])}"
            data-queued="#{@agent.dig("prompt_queue", "pending_count").to_i}"
@@ -164,7 +165,8 @@ class TnextResultViews
   def conversation_grouped?(block, index)
     return false if metadata(block)["delegation_callback"]
 
-    grouped?(block) || (index.positive? && index == @initial_context_end && block["kind"] == "message" && block["role"] == "user")
+    grouped?(block) || (@agent["run_count"] != 0 && index.positive? && index == @initial_context_end &&
+      block["kind"] == "message" && block["role"] == "user")
   end
 
   def grouped?(block)

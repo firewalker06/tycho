@@ -14,6 +14,7 @@ const evidence = process.env.TYCHO_DELEGATION_SCREENSHOTS;
 const before = process.env.TYCHO_DELEGATION_BASELINE === "1";
 
 const historyKey = "atlas-agent-000000000000000000001604";
+const longPrompt = "Check the release notes for " + "ReleaseCandidate".repeat(8);
 
 function seedHistory({ state, workspace }) {
   const stamp = "2025-01-01T12:00:00Z";
@@ -24,7 +25,12 @@ function seedHistory({ state, workspace }) {
     ],
   } };
   const started = { kind: "delegation_event", created_at: stamp, metadata: { event: "agent_started" } };
-  const transcript = [started, grouped];
+  const first = { id: "first", state: "completed", prompt: longPrompt };
+  const second = { id: "second", source: "schedule", state: "processing", prompt: "Verify the archive." };
+  const read = (id, entries) => ({ kind: "queue_read", created_at: stamp, metadata: {
+    read_id: id, prompt_queue_entries: entries,
+  } });
+  const transcript = [started, read("single", [first]), read("mixed", [first, second]), grouped];
   for (let index = 0; index < 51; index++) {
     transcript.push({ kind: "message", role: "assistant", content: "History marker " + index, created_at: stamp });
   }
@@ -38,6 +44,34 @@ function seedHistory({ state, workspace }) {
     phase: "finished", result: "success", summary: "History saved", current_run_id: randomUUID(), run_count: 1,
     prompt: "Review.", revision: 1, created_at: stamp, updated_at: stamp, started_at: stamp, finished_at: stamp, transcript };
   writeAgent(path.join(state, "agent-runs", historyKey + ".json"), JSON.stringify(agent));
+}
+
+async function checkReadQueue(page, group) {
+  const cards = page.locator("[data-queue-read]");
+  assert.equal(await cards.count(), 2);
+  const reference = await group.boundingBox();
+  for (const [index, count] of [1, 2].entries()) {
+    const card = cards.nth(index);
+    const rows = card.locator("[data-read-entry]");
+    assert.equal(await rows.count(), count);
+    assert.deepEqual(await rows.locator(".conversation-status").allTextContents(),
+      ["Queued message · completed", "Scheduled prompt · processing"].slice(0, count));
+    assert.deepEqual(await rows.locator(".task-markdown").allTextContents(),
+      [longPrompt, "Verify the archive."].slice(0, count));
+    const header = card.locator(".delegation-heading");
+    assert.equal(await header.locator(".delegation-brand").innerText(), "READ QUEUE");
+    assert.equal(await header.locator("time").getAttribute("datetime"), "2025-01-01T12:00:00Z");
+    const bounds = await card.boundingBox();
+    assert.equal(bounds.x, reference.x);
+    assert.equal(bounds.width, reference.width);
+    const left = (await header.boundingBox()).x;
+    for (const row of await rows.all()) {
+      assert.equal(await row.evaluate(el => getComputedStyle(el).listStyleType), "none");
+      assert.equal((await row.locator(".conversation-status").boundingBox()).x, left);
+      assert.equal((await row.locator(".task-markdown").boundingBox()).x, left);
+    }
+    assert(await card.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  }
 }
 
 async function checkHistory(page, base) {
@@ -55,6 +89,8 @@ async function checkHistory(page, base) {
   await older.press("Enter");
   const group = cards.filter({ hasText: "2 delegated agents" });
   await group.getByRole("heading", { name: "Review release" }).waitFor();
+  assert.equal(await group.locator(".delegation-brand").innerText(), "DELEGATED");
+  await checkReadQueue(page, group);
   await group.getByRole("heading", { name: "Check archive" }).waitFor();
   assert.equal(await group.getByRole("link", { name: "release notes" }).getAttribute("href"), "https://example.test/notes");
   assert.equal(await page.locator("#task-messages [data-delegation-event]").getByText("Started", { exact: true }).count(), 0);
@@ -74,7 +110,11 @@ async function checkHistory(page, base) {
   try {
     await vm.start();
     const parent = await vm.create("Release review", { start: false });
-    const child = await vm.create("Check tests", { start: false, parent_agent_key: parent });
+    const children = new Map();
+    for (const name of ["Check archive", "Verify" + "Release".repeat(10), "Check tests"]) {
+      children.set(name, await vm.create(name, { start: false, parent_agent_key: parent }));
+    }
+    const child = children.get("Check tests");
     const send = async (prompt, fields = {}) => {
       const response = await vm.request("/agents/" + child + "/messages", { method: "POST",
         data: { parent_agent_key: parent, prompt, start: true, client_request_id: randomUUID(), ...fields } });
@@ -104,11 +144,26 @@ async function checkHistory(page, base) {
       if (!legacy && !before) {
         const sent = page.locator(".delegation-send").filter({ hasText: message.split("\n")[0] });
         const queued = page.locator(".delegation-send").filter({ hasText: followup });
+        const created = page.locator(".delegation-send").filter({ has: page.locator(".delegation-brand", { hasText: "Created" }) });
         for (let attempt = 0; attempt < 2; attempt++) {
           await sent.waitFor();
+          assert.equal(await created.count(), children.size);
+          assert.equal(await created.locator(".delegation-prompt").count(), 0);
+          for (const [name, key] of children) {
+            const event = created.filter({ has: page.getByRole("link", { name: "Open subagent " + name, exact: true }) });
+            assert.equal(await event.locator(".delegation-brand").innerText(), "CREATED");
+            assert.match(await event.locator("time[data-delegation-time]").innerText(), /^\d+[smh]$/);
+            const card = event.locator(".delegation-card");
+            assert.equal(await card.getAttribute("href"), "#agent/" + key);
+            assert.equal(await card.locator("strong").textContent(), name);
+            assert.equal(await card.locator("small").textContent(), (key === child ? "Succeeded" : "Idle") + " · Atlas");
+            assert.equal(await card.locator("svg").count(), 1);
+            assert(await card.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+          }
           assert.equal(await sent.locator("pre").textContent(), message);
           assert.equal(await sent.locator(".delegation-brand").innerText(), "SENT");
           assert.equal(await queued.locator(".delegation-brand").innerText(), "QUEUED");
+          assert.equal(await report.locator(".delegation-brand").innerText(), "DELEGATED");
           assert.equal(await report.getByRole("link", { name: "Open subagent Check tests" }).count(), 1);
           assert.equal(await page.locator("#task-messages [data-delegation-event]").getByText("Started", { exact: true }).count(), 0);
           assert.equal(await sent.count(), 1);
@@ -119,6 +174,12 @@ async function checkHistory(page, base) {
         await open.focus();
         await open.press("Enter");
         await page.waitForURL(url => url.hash === "#agent/" + child);
+        for (const [name, key] of children) {
+          await page.goto(vm.base + "/ui#agent/" + parent);
+          const card = created.getByRole("link", { name: "Open subagent " + name, exact: true });
+          await card.click();
+          await page.waitForURL(url => url.hash === "#agent/" + key);
+        }
         await checkHistory(page, vm.base);
       }
       await page.close();

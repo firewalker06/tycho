@@ -83,6 +83,77 @@ module TnextTaskViews
       <section id="task-full-entry" aria-labelledby="title" hidden></section>
       #{TnextAgentCreationBrowser::VIEW}
       <section id="task-agent-view" aria-labelledby="title" hidden>
+        <template id="task-agent-loading">
+          <span class="sr-only">Loading agent…</span>
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 300" width="192" height="150" aria-hidden="true" focusable="false">
+            <style>
+              .fred-reader { transform-origin: 189px 208px; }
+              .fred-reader-lids { transform-origin: 189px 117px; }
+              @media (prefers-reduced-motion: no-preference) {
+                .fred-reader { animation: fred-reader-breathe 2.4s ease-in-out infinite; }
+                .fred-reader-eyes { animation: fred-reader-sweep 1.2s ease-in-out infinite; }
+                .fred-reader-lids { animation: fred-reader-blink 2.4s linear infinite; }
+                .fred-reader-lines { animation: fred-reader-lines 4.8s linear infinite; }
+                .fred-reader-glasses { animation: fred-reader-specs 4.8s ease-in-out infinite; }
+              }
+              @keyframes fred-reader-breathe { 0%, 100% { transform: none; } 50% { transform: scale(1.008, .985); } }
+              @keyframes fred-reader-sweep { 0%, 100% { transform: translate(-13px, 7px); } 72% { transform: translate(13px, 7px); } }
+              @keyframes fred-reader-lines { to { transform: translateY(-64px); } }
+              @keyframes fred-reader-specs { 0%, 60%, 84%, 100% { transform: none; } 68%, 76% { transform: translateY(5px); } }
+              @keyframes fred-reader-blink { 0%, 90%, 98%, 100% { transform: scaleY(1); } 94% { transform: scaleY(.1); } }
+            </style>
+            <defs>
+              <linearGradient id="fred-reader-navy" x1="0" y1="0" x2="0" y2="1">
+                <stop stop-color="#122657"/>
+                <stop offset="1" stop-color="#0c1735"/>
+              </linearGradient>
+              <clipPath id="fred-reader-scroll">
+                <rect x="128" y="166" width="122" height="62"/>
+              </clipPath>
+            </defs>
+            <g transform="translate(0 52)">
+              <g class="fred-reader">
+                <path d="M189 51C250 50 273 54 284 72C293 90 296 113 296 135C296 165 290 186 276 198C262 207 235 208 189 208C143 208 116 207 102 198C88 186 82 165 82 135C82 110 86 88 97 70C108 54 130 51 189 51Z" fill="url(#fred-reader-navy)" stroke="#080a18" stroke-width="6"/>
+                <path d="M134 63C112 63 95 74 95 97C96 102 99 99 101 95C108 82 118 76 133 67C136 65 136 63 134 63Z" fill="#4a5f9c"/>
+                <g transform="translate(0 -12)">
+                  <g>
+                    <path d="M131 92Q137 86 145 87" fill="none" stroke="#f9e8cc" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M234 87Q242 87 248 93" fill="none" stroke="#f9e8cc" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+                  </g>
+                  <g class="fred-reader-eyes">
+                    <g class="fred-reader-lids">
+                      <ellipse cx="145" cy="117" rx="9" ry="13" fill="#f9e8cc"/>
+                      <ellipse cx="234" cy="117" rx="9" ry="13" fill="#f9e8cc"/>
+                    </g>
+                  </g>
+                  <path d="M164 148Q189 170 214 148" fill="none" stroke="#f9e8cc" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+                  <g class="fred-reader-glasses" fill="#b2d8f5" fill-opacity=".12" stroke="#b2d8f5" stroke-width="5">
+                    <circle cx="147" cy="118" r="25"/>
+                    <circle cx="232" cy="118" r="25"/>
+                    <path d="M172 114Q189 104 207 114" fill="none" stroke-linecap="round"/>
+                  </g>
+                </g>
+              </g>
+              <rect x="126" y="164" width="126" height="68" fill="#f9e8cc" stroke="#080a18" stroke-width="5"/>
+              <g clip-path="url(#fred-reader-scroll)">
+                <g class="fred-reader-lines">
+                  <path d="M142 176H234" stroke="#9fb6dc" stroke-width="5" stroke-linecap="round"/>
+                  <path d="M142 192H222" stroke="#9fb6dc" stroke-width="5" stroke-linecap="round"/>
+                  <path d="M142 208H234" stroke="#9fb6dc" stroke-width="5" stroke-linecap="round"/>
+                  <path d="M142 224H196" stroke="#9fb6dc" stroke-width="5" stroke-linecap="round"/>
+                  <path d="M142 240H234" stroke="#9fb6dc" stroke-width="5" stroke-linecap="round"/>
+                  <path d="M142 256H222" stroke="#9fb6dc" stroke-width="5" stroke-linecap="round"/>
+                  <path d="M142 272H234" stroke="#9fb6dc" stroke-width="5" stroke-linecap="round"/>
+                  <path d="M142 288H196" stroke="#9fb6dc" stroke-width="5" stroke-linecap="round"/>
+                </g>
+              </g>
+              <rect x="112" y="155" width="154" height="16" rx="8" fill="#5f78ab" stroke="#080a18" stroke-width="5"/>
+              <rect x="112" y="225" width="154" height="16" rx="8" fill="#5f78ab" stroke="#080a18" stroke-width="5"/>
+              <rect x="97" y="149" width="30" height="28" rx="13" fill="#14265a" stroke="#080a18" stroke-width="5"/>
+              <rect x="251" y="149" width="30" height="28" rx="13" fill="#14265a" stroke="#080a18" stroke-width="5"/>
+            </g>
+          </svg>
+        </template>
         <p id="task-agent-status" role="status"></p>
         <p id="task-header-feedback" role="status"></p>
         <button id="task-agent-retry" type="button" hidden>Retry</button>
@@ -94,6 +165,7 @@ module TnextTaskViews
         #{TnextFocusViews.shell}
         <div id="task-agent-dock">
           <div class="task-turn-actions">
+            <button id="task-start" type="button" hidden>Run saved prompt</button>
             <button id="task-stop" type="button" hidden>Stop</button>
           </div>
           <div id="task-queue-panel">
@@ -185,6 +257,7 @@ module TnextTaskViews
 
   STYLE = TnextConversationBrowser::STYLE + TnextAgentCreationBrowser::STYLE + <<~CSS
     .task-turn-actions:has(button:not([hidden])) { display: flex; gap: 8px; margin-bottom: 12px; }
+    #task-start { min-height: 44px; font-weight: 600; }
     #task-composer { margin-top: 16px; display: grid; gap: 8px; }
     #task-review-context { display: grid; gap: 6px; max-height: 20dvh; overflow: auto; }
     #task-review-context details { border: 1px solid var(--border); border-radius: 8px; padding: 6px; }
@@ -398,6 +471,7 @@ module TnextTaskViews
     #task-options .task-project select { min-height: 34px; }
     .task-execution-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr); }
     #task-custom-model { grid-column: 1 / -1; }
+    #task-agent-status svg { display: block; max-width: 100%; height: auto; margin-inline: auto; }
     #task-form-status:empty, #task-form-error:empty, #task-agent-status:empty { display: none; }
     #task-form-error { color: var(--ink); }
     .task-form-footer { border-top: 1px solid var(--border); }
@@ -573,6 +647,7 @@ module TnextTaskViews
         const headerCopy = byId("task-copy-session");
         const headerFeedback = byId("task-header-feedback");
         const retryRead = byId("task-agent-retry");
+        const start = byId("task-start");
         const stop = byId("task-stop");
         const composer = byId("task-composer");
         const turnPrompt = composer.elements.namedItem("prompt");
@@ -965,9 +1040,9 @@ module TnextTaskViews
         form.addEventListener("submit", event => {
           event.preventDefault();
           if (!formActive() || !event.submitter || event.submitter.disabled) return;
-          const text = prompt.value.trim();
+          const text = prompt.value;
           const error = byId("task-form-error");
-          if (!text) {
+          if (!text.trim()) {
             error.textContent = "Prompt is required.";
             prompt.setAttribute("aria-invalid", "true");
             prompt.focus();
@@ -1114,7 +1189,7 @@ module TnextTaskViews
           if (!selected) return Boolean(formProject) || creating;
           if (!sameAgentRoute) {
             showControls();
-            agentStatus.textContent = selected.attachment ? "Loading attachment…" : "Loading agent…";
+            showLoading(selected);
           }
           updateHeader();
           void readAgent(selected, readGeneration);
@@ -1622,11 +1697,6 @@ module TnextTaskViews
           return panelPayload("conversation")?.body.querySelector("#task-conversation-settings");
         }
 
-        function updateSettingsLabel() {
-          byId("conversation-settings-label").textContent = conversationSettings()?.hidden === false
-            ? "Hide conversation settings" : "Conversation settings";
-        }
-
         function updateMenuDetails(result) {
           const { archived, projectKey, projectName, running, templateName, title, queued } = result.dataset;
           const busy = running === "true";
@@ -1694,7 +1764,6 @@ module TnextTaskViews
           headerLink("[data-conversation-edit]", base && originalPeer !== "true" ? base + "/edit" : "", running === "true");
           headerLink("[data-conversation-clone]", base && originalPeer !== "true" && running !== "true" ? base + "/clone" : "");
           headerAction("[data-agent-archive]").hidden = !base;
-          updateSettingsLabel();
           updateMenuDetails(result);
           const focused = document.activeElement;
           if (headerActions.open && focused.matches('[role="menuitem"]') && headerActions.contains(focused) &&
@@ -1739,11 +1808,24 @@ module TnextTaskViews
           const settings = conversationSettings();
           closeHeaderActions();
           if (!settings) return;
-          settings.hidden = !settings.hidden;
-          updateSettingsLabel();
-          if (!settings.hidden) {
-            panels.showConversation();
-            settings.querySelector("#task-settings-title")?.focus({ preventScroll: true });
+          panels.showConversation();
+          settings.hidden = false;
+          settings.querySelector("#task-settings-title").focus({ preventScroll: true });
+        });
+        view.addEventListener("click", event => {
+          if (!event.target.closest("[data-close-settings]")) return;
+          conversationSettings().hidden = true;
+          headerTrigger.focus({ preventScroll: true });
+        });
+        view.addEventListener("keydown", event => {
+          if (event.key !== "Tab" || event.defaultPrevented) return;
+          const settings = event.target.closest("#task-conversation-settings");
+          if (!settings || getComputedStyle(settings).position !== "fixed") return;
+          const buttons = settings.querySelectorAll("button:enabled");
+          const first = buttons[0], last = buttons[buttons.length - 1];
+          if (event.shiftKey ? event.target === first || event.target.id === "task-settings-title" : event.target === last) {
+            event.preventDefault();
+            (event.shiftKey ? last : first).focus();
           }
         });
         headerCopy.addEventListener("click", async () => {
@@ -1891,6 +1973,9 @@ module TnextTaskViews
           stop.textContent = stopping ? "Stopping…" : "Stop";
           stop.disabled = disabled || stopping;
           composer.hidden = !agent || readOnly || agent.recovery === "true" || inquiries.blocksComposer();
+          const hasDraft = Boolean(turnPrompt.value.trim() || files?.count || reviewContext.length);
+          start.hidden = composer.hidden || agent?.canStart !== "true" || hasDraft;
+          start.disabled = disabled;
           const savedFiles = fragment.querySelector("[data-agent-extra-controls]");
           if (savedFiles) savedFiles.hidden = !composer.hidden || Boolean(selected?.attachment) || !savedFiles.childElementCount;
           if (composer.hidden && editorKey) closeEditor(false);
@@ -2162,6 +2247,9 @@ module TnextTaskViews
           }
         }
 
+        start.addEventListener("click", () => void submitTurn({
+          action: "start", body: { client_request_id: crypto.randomUUID() }
+        }));
         stop.addEventListener("click", () => void submitTurn({
           action: "stop", body: { run_id: fragment.firstElementChild?.dataset.runId }
         }));
@@ -2417,10 +2505,18 @@ module TnextTaskViews
           return reloadAgent();
         }
 
+        function showLoading(selected) {
+          if (selected.attachment) {
+            agentStatus.textContent = "Loading attachment…";
+          } else {
+            agentStatus.replaceChildren(byId("task-agent-loading").content.cloneNode(true));
+          }
+        }
+
         retryRead.addEventListener("click", () => {
           const selected = agentRoute(current);
           if (!selected) return;
-          agentStatus.textContent = selected.attachment ? "Loading attachment…" : "Loading agent…";
+          showLoading(selected);
           reloadAgent();
         });
         document.addEventListener("visibilitychange", scheduleReading);

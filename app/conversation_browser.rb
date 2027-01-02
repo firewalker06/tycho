@@ -2,7 +2,7 @@
 
 module TnextConversationBrowser
   STYLE = <<~CSS
-    .delegation-send, .delegation-result { min-width: 0; overflow-wrap: anywhere; }
+    .delegation-send, .conversation-report { min-width: 0; overflow-wrap: anywhere; }
     .delegation-send { display: grid; gap: 10px; margin-inline-end: 28px; padding: 5px 8px; border-inline-start: 2px solid color-mix(in srgb, var(--accent) 64%, var(--border)); font-size: 12px; }
     .delegation-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; min-width: 0; color: var(--muted); font-size: 12px; }
     .delegation-brand, .delegation-prompt > span { font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
@@ -18,22 +18,25 @@ module TnextConversationBrowser
     .delegation-card[aria-disabled] { opacity: .72; }
     .delegation-card small, .delegation-prompt > span { color: var(--muted); }
     .delegation-prompt pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
-    .delegation-result { display: grid; gap: 5px; margin-inline-start: 28px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--accent) 70%, var(--border)); border-radius: 8px; background: color-mix(in srgb, var(--accent) 18%, var(--panel)); }
-    #task-messages > * + .delegation-result { margin-block-start: 24px; }
-    .delegation-result .delegation-heading { align-items: center; flex-wrap: nowrap; }
+    .conversation-report { display: grid; gap: 5px; margin-inline-start: 28px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--accent) 70%, var(--border)); border-radius: 8px; background: color-mix(in srgb, var(--accent) 18%, var(--panel)); }
+    #task-messages > * + .conversation-report { margin-block-start: 24px; }
+    .conversation-report .delegation-heading { align-items: center; flex-wrap: nowrap; }
+    [data-queue-read] > .delegation-heading { margin: 0; min-height: 24px; }
+    [data-queue-read] > ol { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+    [data-read-entry] { min-width: 0; }
     .delegation-heading strong { min-width: 0; }
     .delegation-heading .delegation-brand { flex: none; }
     .delegation-open { display: grid; place-items: center; flex: none; width: 24px; height: 24px; margin-inline-start: auto; border-radius: 5px; color: var(--muted); }
     .delegation-open svg { width: 15px; height: 15px; }
     .delegation-open[aria-disabled] { opacity: .5; }
     a:is(.delegation-card,.delegation-open):is(:hover,:focus-visible) { background: var(--panel-soft); color: var(--text); }
-    .delegation-result .task-markdown { min-width: 0; font-size: 14px; line-height: 1.55; }
+    .conversation-report .task-markdown { min-width: 0; font-size: 14px; line-height: 1.55; }
     @media (max-width: 640px) {
       .delegation-send { margin-inline-end: 0; }
       .delegation-card { width: 100%; }
     }
-    .delegation-result .task-markdown > :first-child { margin-top: 0; }
-    .delegation-result .task-markdown > :last-child { margin-bottom: 0; }
+    .conversation-report .task-markdown > :first-child { margin-top: 0; }
+    .conversation-report .task-markdown > :last-child { margin-bottom: 0; }
     .task-context-warning { position: relative; padding: 12px; margin-block-end: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
     [data-context-pressure] { margin: 12px 0; padding: 14px; border-color: var(--theme-warning, #c58d4b);
       background: color-mix(in srgb, var(--theme-warning, #c58d4b) 10%, var(--panel)); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 8px; }
@@ -92,7 +95,6 @@ module TnextConversationBrowser
     .task-setting .settings-harness { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 13px; }
     .settings-harness-mark { width: 14px; height: 14px; background: currentColor; mask: var(--harness-mark) center / contain no-repeat; }
     @media (max-width: 380px) { .task-settings-grid { grid-template-columns: minmax(0, 1fr); } }
-    #task-conversation-settings { margin-block-end: 12px; }
     #task-conversation-actions .workspace-menu {
       z-index: 6; overflow: auto; width: min(308px, calc(100vw - 32px - var(--left) - var(--right)));
       max-height: calc(100dvh - max(85px + var(--top), var(--shell-header-height, 65px) + 8px) - var(--bottom));

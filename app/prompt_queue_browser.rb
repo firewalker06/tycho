@@ -69,11 +69,12 @@ module TnextPromptQueueBrowser
         const locked = actionsLocked();
         const inputs = [...target.querySelectorAll("[data-queue-select]")];
         const selected = inputs.filter(input => input.checked);
-        const blocked = fullQueue()?.dataset.blockedByInquiry === "true";
+        const panel = fullQueue();
+        const blocked = panel?.dataset.blockedByInquiry === "true" || panel?.dataset.selectionRestricted === "true";
         const availability = {
           "process-selected": !blocked && selected.length > 0,
           "remove-selected": selected.length > 0 && selected.every(input => row(input).dataset.protected !== "true"),
-          "remove-all": inputs.length > 0 && inputs.every(input => row(input).dataset.protected !== "true")
+          "remove-all": !panel?.dataset.batch && inputs.length > 0 && inputs.every(input => row(input).dataset.protected !== "true")
         };
         const toggle = target.querySelector("#queue-tools");
         if (toggle) {
@@ -130,7 +131,8 @@ module TnextPromptQueueBrowser
         if (node) {
           node.open = view.open;
           const knownIds = rows().map(id);
-          view.selected = view.selected.filter(value => knownIds.includes(value));
+          const selectable = rows().filter(entry => entry.dataset.queued === "true").map(id);
+          view.selected = view.selected.filter(value => selectable.includes(value));
           view.expanded = Object.fromEntries(knownIds.map((entryId, index) =>
             [entryId, view.expanded?.[entryId] ?? (index === 0 || Boolean(view.edits[entryId]))]));
           for (const entry of rows()) {
@@ -232,6 +234,9 @@ module TnextPromptQueueBrowser
           const [verb, scope] = action.split("-");
           suffix = verb;
           base.entry_ids = scope === "all" ? rows().map(id) : [...view.selected];
+          if (action === "process-selected" && panel.dataset.batch) {
+            base.continue_batch = panel.dataset.batch;
+          }
         }
         if (["delete", "remove-selected", "remove-all", "discard"].includes(action)) {
           const discard = action === "discard";
@@ -253,7 +258,8 @@ module TnextPromptQueueBrowser
         if (action === "discard") {
           base.reason = "Discarded from the Remote UI";
         }
-        void submit({ action, suffix, method, entryId: id(entry), body: { ...base, ...fields } });
+        const unresolved = base.continue_batch ? JSON.parse(panel.dataset.unresolved) : [];
+        void submit({ action, suffix, method, entryId: id(entry), unresolved, body: { ...base, ...fields } });
       }
 
       async function submit(value) {
@@ -306,8 +312,9 @@ module TnextPromptQueueBrowser
         if (value.action === "delete") return result.deleted?.id === value.entryId;
         const ids = result.processed_entry_ids || result.removed_entry_ids;
         if (value.body.entry_ids) {
-          return Array.isArray(ids) && ids.length === value.body.entry_ids.length &&
-            value.body.entry_ids.every(id => ids.includes(id));
+          const expected = value.body.continue_batch ? value.body.expected_entry_ids.filter(id =>
+            value.body.entry_ids.includes(id) || value.unresolved.includes(id)) : value.body.entry_ids;
+          return Array.isArray(ids) && ids.length === expected.length && expected.every(id => ids.includes(id));
         }
         return result.batch?.batch_id === value.body.expected_batch_id;
       }

@@ -73,13 +73,7 @@ async function sample(browser, host, width) {
     await toggle.click();
     assert.equal(await checkbox.isVisible(), false);
     assert.equal(await page.locator("[data-agent-select]:checked").count(), 0);
-    const actionsMenu = agents.first().locator(".catalog-row-menu summary");
-    if (width === 390) await actionsMenu.tap();
-    else await actionsMenu.press("Enter");
-    await agents.first().getByRole("link", { name: "Open agent" }).waitFor();
-    await capture("menu");
-    await page.keyboard.press("Escape");
-    assert(await actionsMenu.evaluate(node => node === document.activeElement));
+    assert.equal(await agents.locator(".catalog-row-menu").count(), 0);
     await toggle.click();
     await checkbox.check();
     await projectsTab.click();

@@ -181,8 +181,10 @@ module TnextPromptQueueActions
     queue_changed unless body["continue_inquiry"] == (inquiry && inquiry["id"])
     queue_changed unless body["continue_batch"] == (batch && batch["id"])
     queue_conflict("Process the saved answer first") if pending_inquiry_answer(record)
-    unless inquiry || (batch && queue_batch_state(record, batch) == "blocked")
-      queue_conflict("There is no blocked batch or inquiry to continue")
+    unless inquiry
+      queue_conflict("There is no batch to continue") unless batch
+      restriction = queue_selection_restriction(record, batch)
+      queue_conflict(restriction) if restriction
     end
     require_inquiry_run_available(record)
     queue_conflict("Select queued messages") unless selected.all? { |entry| entry["state"] == "queued" }
@@ -204,7 +206,9 @@ module TnextPromptQueueActions
 
   def select_queue_entries(record, ordered_ids)
     record["queue_hold"] = queue_paused?(record)
-    record["queue_hold_reason"] ||= "The queue was paused before this selection" if record["queue_hold"]
+    # Explicit completion can clear the selected IDs before the run finishes.
+    # A later disposition can replace this reason with a request for input.
+    record["queue_hold_reason"] = "The remaining prompts are paused after manual selection." if record["queue_hold"]
     record["queue_only_ids"] = ordered_ids
   end
 

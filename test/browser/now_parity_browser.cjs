@@ -204,9 +204,11 @@ function assertScene(sample, width, theme, populated) {
     const name = sample.name[index];
     const meta = sample.meta[index];
     within(row.width, width >= 1440 ? (summary.width - 24) / 3 : summary.width, 2, "Row width");
-    within(row.height, 66, 2, "Row height");
-    within(row.y - summary.y, (width >= 1440 ? [110, 110, 220, 220, 331] : [110, 188, 298, 376, 487])[index], 2, "Row start");
-    within(name.x - row.x, index === 2 ? 83 : 63, 2, "Name inset");
+    within(row.height, mode === "--original" ? 66 : 60, 2, "Row height");
+    const offsets = width >= 1440 ? [110, 110, 220, 220, 331] : [110, 188, 298, 376, 487];
+    const previousRows = width >= 1440 ? Math.floor(index / 2) : index;
+    within(row.y - summary.y, offsets[index] - (mode === "--original" ? 0 : previousRows * 6), 2, "Row start");
+    within(name.x - row.x, (index === 2 ? 83 : 63) + (mode === "--original" ? 0 : 2), 2, "Name inset");
     assert.equal(row.hit, 3);
     assert.equal(row.backgroundColor, surface);
     assert.equal(row.borderTopColor, border);
@@ -217,6 +219,60 @@ function assertScene(sample, width, theme, populated) {
     assert.equal(meta.fontSize, "13px");
     assert.equal(meta.fontWeight, "400");
   }
+}
+
+async function compareAgentRows(page, agent) {
+  const destination = "#agent/" + encodeURIComponent(agent.key);
+  const selectors = {
+    now: `.agent-row[data-open-agent="${agent.key}"]`,
+    agents: `.catalog-agent > a[href="${destination}"]`,
+    switcher: `[data-switcher-agent="${agent.key}"]`,
+  };
+  let reference;
+  for (const [view, selector] of Object.entries(selectors)) {
+    await page.goto(new URL(view === "agents" ? "#agents" : "#now", page.url()).href);
+    if (view === "switcher") await page.locator("#agent-switcher-trigger").click();
+    const row = page.locator(selector);
+    await row.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const layout = await row.evaluate(el => {
+      const mark = el.querySelector(".catalog-row-mark");
+      const card = el.closest("li") || el;
+      const title = el.querySelector("strong > span:last-child");
+      const subtitle = el.querySelector("small, .agent-block-subtitle");
+      const bounds = node => node.getBoundingClientRect();
+      const type = node => {
+        const style = getComputedStyle(node);
+        return [style.fontSize, style.fontWeight, style.lineHeight, style.color];
+      };
+      const result = {
+        icon: mark.querySelector("svg").outerHTML,
+        inset: bounds(mark).left - bounds(card).left,
+        gap: bounds(title).left - bounds(mark).right,
+        height: bounds(card).height,
+        title: type(title), subtitle: type(subtitle),
+        metadata: subtitle.innerText.replace(/^\S+ /, ""),
+      };
+      for (const lengths of [[true, false], [false, true], [true, true]]) {
+        [title, subtitle].forEach((field, i) => {
+          field.textContent = lengths[i] ? "Long agent field ".repeat(40) : "Short";
+          const style = getComputedStyle(field);
+          if (style.whiteSpace !== "nowrap" || style.textOverflow !== "ellipsis" ||
+              (field.scrollWidth > field.clientWidth) !== lengths[i]) {
+            throw Error("Expected independent single-line truncation");
+          }
+        });
+        if (bounds(card).height !== result.height) throw Error("Agent row grew");
+      }
+      return result;
+    });
+    reference ||= layout;
+    assert.deepEqual(layout, reference, selector);
+    await row.click();
+    await page.waitForURL(url => url.hash === destination);
+  }
+  await page.goto(new URL("#now", page.url()).href);
+  await page.reload();
 }
 
 async function exercise(browser, fixture, agents, width, height, original) {
@@ -237,6 +293,7 @@ async function exercise(browser, fixture, agents, width, height, original) {
     };
 
     await open("now");
+    if (!original && width === 390) await compareAgentRows(page, agents.blocked);
     await answer.waitFor();
     await row(names.running, "Running").waitFor();
     fs.writeFileSync(path.join(fixture.workspace, "release-now-fixture"), "");
@@ -328,6 +385,10 @@ async function delegation(browser, fixture) {
     const childRow = page.getByRole("button", { name: "Open Index verification, Running, delegated agent", exact: true });
     await toggle.waitFor();
     assert.equal(await childRow.isVisible(), false);
+    if (mode !== "--original") {
+      const parent = page.getByRole("button", { name: "Open Search rollout, Never run", exact: true });
+      await parent.getByRole("img", { name: "Never run" }).waitFor();
+    }
     await page.getByLabel("1 delegated agents running").waitFor();
     await toggle.press("Enter");
     await childRow.waitFor();
