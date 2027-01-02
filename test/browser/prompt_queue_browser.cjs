@@ -44,6 +44,11 @@ if ["Initial turn", "Hold for worker loss", "Hold for explicit read", "Hold for 
     sleep 0.03
   end
 end
+if prompt.include?("Blocked report")
+  File.write(ARGV.fetch(ARGV.index("-o") + 1), JSON.generate(status: "blocked", summary: "Blocked by fixture"))
+  puts JSON.generate(type: "turn.completed")
+  exit
+end
 if prompt.include?("Protected fixture reply") && !File.exist?("protected-ready")
   puts JSON.generate(type: "turn.failed", error: { message: "Fixture rejected delivery" })
   exit 7
@@ -1003,6 +1008,77 @@ async function run(browser, label, options) {
     await until("all selected work settles", async () => (await api(selectionPath + "/prompt-queue")).prompt_queue.pending_count === 0);
     observe(label, "manual:selection-and-all-ordered", (await launches(workspace)).slice(-2).map(entry => entry.prompt).join(","),
       "Manual first,Manual second");
+
+    // A protected batch holds the report while six new prompts wait for selection.
+    const blocked = await create("Blocked queue", true);
+    const blockedPath = "/agents/" + blocked.key;
+    const blockedQueue = blockedPath + "/prompt-queue";
+    const current = async () => (await api(blockedPath)).agent;
+    await until("successful seed", async () => (await current()).status === "succeeded");
+    const waiting = [];
+    for (const prompt of ["Review the changes", "Check the tests", "Update the notes", "Check the build", "Review the PR", "Summarize results"]) {
+      const entry = await api(blockedPath + "/messages", 202, { prompt, start: false, delay: 3600 });
+      waiting.push(entry.queue_entry.id);
+    }
+    await page.goto(origin + "/ui#agent/" + blocked.key);
+    await panel.click();
+    const toolbar = list.locator("[data-queue-selection]");
+    const tools = list.locator("#queue-tools");
+    const checks = list.locator("[data-queue-select]");
+    const resumeSelected = list.locator("#queue-process-selected");
+    await tools.click();
+    await checks.first().check();
+    assert(await resumeSelected.isEnabled());
+    const icons = () => toolbar.locator("button:visible svg").evaluateAll(nodes => nodes.map(node => node.dataset.icon));
+    const successIcons = await icons();
+    if (capture) await page.screenshot({ path: join(capture, label + "-success.png") });
+
+    const reportEntry = enqueueHook(blocked, "enqueue_delegated_reply", "Blocked report", "blocked-report", report).queue_entry;
+    const held = await until("blocked protected report", async () => {
+      const agent = await current();
+      return agent.status === "blocked" && agent.prompt_queue;
+    });
+    assert.equal(held.processing.state, "failed");
+    assert.equal(held.can_resume, false);
+    assert.equal(held.queue_work.protected, true);
+    assert.deepEqual(held.queue_work.unresolved_entry_ids, [reportEntry.id]);
+    await page.reload();
+    await list.getByText("Could not process the queue.").waitFor();
+    if (capture) await page.screenshot({ path: join(capture, label + "-blocked.png") });
+    assert.equal(await checks.count(), 6);
+    assert(await checks.first().isChecked());
+    assert.deepEqual(await icons(), successIcons);
+    assert(await resumeSelected.isEnabled());
+    assert(await list.locator("#queue-discard").isDisabled());
+    const processPath = blockedQueue + "/process";
+    const selected = page.waitForResponse(response => response.url() === origin + processPath &&
+      response.request().method() === "POST");
+    await resumeSelected.click();
+    const reply = await selected;
+    assert.equal(reply.status(), 200);
+    const payload = reply.request().postDataJSON();
+    assert.deepEqual(payload.entry_ids, [waiting[0]]);
+    assert.equal(payload.continue_batch, held.queue_work.batch_id);
+    assert.deepEqual((await reply.json()).processed_entry_ids, [waiting[0], reportEntry.id]);
+    const done = await until("single selected run", async () => {
+      const agent = await current();
+      return !agent.running && agent.status === "succeeded" && agent;
+    });
+    assert.deepEqual(done.prompt_queue.entries.map(entry => entry.id), waiting.slice(1));
+    assert.equal((await api(processPath, 200, payload)).replayed, true);
+    await page.reload();
+    await list.getByText("5 queued").waitFor();
+    assert.equal(await checks.count(), 5);
+    assert.equal(await list.locator("[data-queue-select]:checked").count(), 0);
+    assert.equal((await current()).run_count, 3);
+    const deliveries = (await launches(workspace)).filter(turn => turn.prompt.includes("Review the changes"));
+    assert.equal(deliveries.length, 1);
+    assert(!deliveries[0].prompt.includes("Structured mixed fixture report"));
+    const reads = (await api(blockedPath + "/conversation")).conversation.filter(block =>
+      block.metadata?.queue_work_batch_id === held.queue_work.batch_id);
+    assert.equal(reads.length, 1);
+    assert.equal(reads[0].metadata.queue_work_dispositions[reportEntry.id].outcome, "incorporated");
+    if (capture) await page.screenshot({ path: join(capture, label + "-remaining.png") });
 
     const paused = await create("Resume queue", false);
     const pausedPath = "/agents/" + paused.key;
