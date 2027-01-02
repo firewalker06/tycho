@@ -45,10 +45,12 @@ module TnextNotificationBrowser
         </g>
         <path d="M71 70q3-3 6-2M115 68q3-1 6 2M86 96q10 9 20 0" fill="none" stroke="#ffefd1" stroke-width="2.5"/>
         #{[44, 31, 18].map do |y|
-          %(<g class="letter" transform="translate(86 #{y})">
+          %(<g transform="translate(86 #{y})">
+            <g class="letter">
               <rect width="20" height="14" rx="2" fill="#ffefd1" stroke-width="1.5"/>
               <path d="M1 2l9 6 9-6" fill="none" stroke="#a59682" stroke-width="1"/>
-            </g>)
+            </g>
+          </g>)
         end.join}
       </g>
     </svg>
@@ -81,8 +83,8 @@ module TnextNotificationBrowser
       .notification-loader .arm:first-child { transform-origin: right; }
       .notification-loader .arm:nth-child(2) { transform-origin: left; animation-name: lift-right; }
       .notification-loader .letter { animation-name: first-letter; }
-      .notification-loader .letter:nth-last-child(2) { animation-name: second-letter; }
-      .notification-loader .letter:last-child { animation-name: third-letter; }
+      .notification-loader g:nth-last-child(2) > .letter { animation-name: second-letter; }
+      .notification-loader g:last-child > .letter { animation-name: third-letter; }
       @keyframes balance {
         0%, 12%, 40%, 72%, 100% { transform: none; }
         15%, 27%, 39% { transform: translateY(3px); }

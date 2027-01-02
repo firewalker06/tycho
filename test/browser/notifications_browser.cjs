@@ -470,6 +470,17 @@ async function checkNotificationLoading(page, reduced) {
         .map(animation => animation.effect.getTiming().duration));
       assert.equal(animations.length === 0, reduced);
       assert(animations.every(duration => duration === 4800));
+      const positions = await fred.evaluate(svg => {
+        const running = svg.getAnimations({ subtree: true });
+        for (const animation of running) {
+          animation.pause();
+          animation.currentTime = 1920;
+        }
+        const positions = [...svg.querySelectorAll(".letter")].map(letter => letter.getBoundingClientRect().top);
+        for (const animation of running) animation.play();
+        return positions;
+      });
+      assert(positions[0] > positions[1] && positions[1] > positions[2]);
       assert.equal(await loading.getByRole("status").textContent(), "Loading notification…");
       assert.equal(await loading.getByRole("link").count(), 0);
       await request.continue();
