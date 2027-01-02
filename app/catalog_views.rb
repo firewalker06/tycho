@@ -171,9 +171,7 @@ module TnextCatalogViews
     .catalog-agent + .catalog-agent { margin-top: 6px; }
     .catalog-agent a { display: flex; gap: 10px; justify-content: space-between; align-items: center; min-height: 48px; padding: 8px 12px; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
     .catalog-agent a:hover { background: var(--selected); }
-    .catalog-agent-name, .catalog-agent-state { display: grid; gap: 3px; }
-    .catalog-agent-name small, .catalog-agent-state { color: var(--muted); font-size: 12px; }
-    .catalog-agent-state { flex: 0 0 auto; text-align: right; }
+    .catalog-agent-state { display: grid; gap: 3px; color: var(--muted); font-size: 12px; flex: 0 0 auto; text-align: right; }
     .catalog-unread { color: var(--accent); font-weight: 700; }
     .catalog-project > .catalog-agent-list { margin: 0 12px 12px; }
     .catalog-now-section + .catalog-now-section { margin-top: 18px; }
@@ -301,9 +299,8 @@ module TnextCatalogViews
       display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
       font-size: 13px; color: var(--muted);
     }
-    :is(.catalog-agent-name, .switcher-label, .now-row-title) .agent-role { display: flex; flex: none; }
+    :is(.catalog-agent-name, .switcher-label, .now-row-title) .agent-role { display: flex; flex: none; color: var(--accent); }
     :is(.catalog-agent-name, .switcher-label, .now-row-title) .agent-role .icon { width: 14px; height: 14px; }
-    :is(.catalog-agent-name, .switcher-label, .now-row-title) .agent-role { color: var(--accent); }
     .catalog-harness { display: inline; }
     .catalog-harness img { margin-right: 4px; vertical-align: -2px; }
     :root[data-appearance="light"] .catalog-harness img { filter: brightness(.28); }
@@ -333,7 +330,6 @@ module TnextCatalogViews
     #catalog .archive-pages button:last-child { margin-left: auto; }
     #catalog .archive-pages button:disabled { color: var(--muted); cursor: default; }
     #catalog .catalog-agent:has(> .catalog-delegates) > a { padding-inline-end: 0; }
-    #catalog .catalog-agent:has(> .catalog-delegates) .catalog-agent-name { padding-inline-end: 0; }
     #project-details { display: grid; gap: 12px; }
     .catalog-project-overview { display: grid; grid-template-columns: max-content minmax(0, 1fr); grid-template-rows: auto auto auto auto;
       align-items: center; min-width: 0; column-gap: 8px; }

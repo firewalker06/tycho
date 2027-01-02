@@ -221,6 +221,59 @@ function assertScene(sample, width, theme, populated) {
   }
 }
 
+async function compareAgentRows(page, agent) {
+  const destination = "#agent/" + encodeURIComponent(agent.key);
+  const selectors = {
+    now: ".agent-row[data-open-agent]",
+    agents: ".catalog-agent > a",
+    switcher: "[data-switcher-agent]",
+  };
+  let reference;
+  for (const [view, selector] of Object.entries(selectors)) {
+    await page.goto(new URL(view === "agents" ? "#agents" : "#now", page.url()).href);
+    if (view === "switcher") await page.locator("#agent-switcher-trigger").click();
+    const row = page.locator(selector).filter({ hasText: agent.name });
+    await row.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const layout = await row.evaluate(el => {
+      const mark = el.querySelector(".catalog-row-mark");
+      const title = el.querySelector("strong > span:last-child");
+      const subtitle = el.querySelector("small, .agent-block-subtitle");
+      const bounds = node => node.getBoundingClientRect();
+      const type = node => {
+        const style = getComputedStyle(node);
+        return [style.fontSize, style.fontWeight, style.lineHeight, style.color];
+      };
+      const result = {
+        icon: mark.querySelector("svg").outerHTML,
+        inset: bounds(mark).left - bounds(el).left,
+        gap: bounds(title).left - bounds(mark).right,
+        height: bounds(el).height,
+        title: type(title), subtitle: type(subtitle),
+        metadata: subtitle.innerText.replace(/^\S+ /, ""),
+      };
+      for (const lengths of [[true, false], [false, true], [true, true]]) {
+        [title, subtitle].forEach((field, i) => {
+          field.textContent = lengths[i] ? "Long agent field ".repeat(40) : "Short";
+          const style = getComputedStyle(field);
+          if (style.whiteSpace !== "nowrap" || style.textOverflow !== "ellipsis" ||
+              (field.scrollWidth > field.clientWidth) !== lengths[i]) {
+            throw Error("Expected independent single-line truncation");
+          }
+        });
+        if (bounds(el).height !== result.height) throw Error("Agent row grew");
+      }
+      return result;
+    });
+    reference ||= layout;
+    assert.deepEqual(layout, reference, selector);
+    await row.click();
+    await page.waitForURL(url => url.hash === destination);
+  }
+  await page.goto(new URL("#now", page.url()).href);
+  await page.reload();
+}
+
 async function exercise(browser, fixture, agents, width, height, original) {
   const context = await browserContext(browser, fixture.base, width, height, { timezoneId: "UTC" });
   try {
@@ -239,6 +292,7 @@ async function exercise(browser, fixture, agents, width, height, original) {
     };
 
     await open("now");
+    if (!original && width === 390) await compareAgentRows(page, agents.blocked);
     await answer.waitFor();
     await row(names.running, "Running").waitFor();
     fs.writeFileSync(path.join(fixture.workspace, "release-now-fixture"), "");

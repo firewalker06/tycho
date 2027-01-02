@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "catalog_icons"
+require_relative "server_views"
 
 module TnextAgentRoles
   CALENDAR = '<path d="M8 2v4 M16 2v4 M21 14V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8 M3 10h18"/><path d="m16 20 2 2 4-4"/>'
@@ -9,6 +10,31 @@ module TnextAgentRoles
   TAKEOVER = '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.8 17 5 19 5a1 1 0 0 1 1 1z M6.376 18.91a6 6 0 0 1 11.249.003"/><circle cx="12" cy="11" r="4"/>'
 
   private
+
+  def metadata_fields(meta, agent, project_name)
+    meta << project_name unless project_name.to_s.empty?
+    meta << owner_mark(agent) if @server_count > 1
+    harness = agent["agent"]
+    if harness.is_a?(String) && !harness.empty?
+      meta << harness_mark(harness)
+    end
+    meta.concat([agent["model"], agent["reasoning_effort"]].filter_map do |value|
+      escape(value) if value.is_a?(String) && !value.empty?
+    end)
+    meta.join(" / ")
+  end
+
+  def owner_mark(item)
+    return "" unless item["server_key"]
+
+    if item["server_local"]
+      %(<span class="catalog-owner catalog-host" aria-label="Host" title="Host">#{TnextServerIcons.draw("home")}</span>)
+    else
+      status = TnextServerViews.health(item["server_status"])
+      title = "#{item['server_name']} · #{status}"
+      %(<span class="catalog-owner" title="#{escape(title)}">#{TnextServerIcons.draw(item['server_icon'])}#{escape(item['server_name'])}#{item["server_status"] == "online" ? "" : " · #{status}"}</span>)
+    end
+  end
 
   def harness_mark(harness)
     logo = TnextCatalogIcons::HARNESS_LOGOS[harness]

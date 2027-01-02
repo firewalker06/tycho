@@ -68,8 +68,6 @@ module TnextNowBrowser
     #now-agents .agent-row-status {
       position: relative; display: grid; width: 42px; height: 42px; place-items: center;
     }
-    #now-agents .now-harness { display: inline-flex; align-items: center; gap: .35em; vertical-align: middle; }
-    #now-agents .now-harness .server-icon { width: 14px; height: 14px; }
     #now-agents [data-intent="warning"], #now-agents time[data-age="recent"] { color: var(--now-warning); }
     #now-agents [data-intent="danger"] { color: var(--now-danger); }
     #now-agents [data-intent="active"] { color: var(--accent); }

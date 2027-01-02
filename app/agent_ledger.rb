@@ -405,16 +405,7 @@ class TnextAgentLedger
       meta << %(<time data-agent-age class="#{freshness}" datetime="#{Time.at(stamp).utc.iso8601}">#{value}</time>)
     end
     meta << "Archived · read-only" if agent["archived"]
-    meta << highlight(project_name) unless project_name.to_s.empty?
-    meta << owner_mark(agent) if @server_count > 1
-    harness = agent["agent"]
-    if harness.is_a?(String) && !harness.empty?
-      meta << harness_mark(harness)
-    end
-    meta.concat([agent["model"], agent["reasoning_effort"]].filter_map do |value|
-      escape(value) if value.is_a?(String) && !value.empty?
-    end)
-    meta.join(" / ")
+    metadata_fields(meta, agent, highlight(project_name))
   end
 
   def highlight(value)
@@ -435,17 +426,5 @@ class TnextAgentLedger
       end
     end
     result << escape(text[plain_start..-1])
-  end
-
-  def owner_mark(item)
-    return "" unless item["server_key"]
-
-    if item["server_local"]
-      %(<span class="catalog-owner catalog-host" aria-label="Host" title="Host">#{TnextServerIcons.draw("home")}</span>)
-    else
-      status = TnextServerViews.health(item["server_status"])
-      title = "#{item['server_name']} · #{status}"
-      %(<span class="catalog-owner" title="#{escape(title)}">#{TnextServerIcons.draw(item['server_icon'])}#{escape(item['server_name'])}#{item["server_status"] == "online" ? "" : " · #{status}"}</span>)
-    end
   end
 end

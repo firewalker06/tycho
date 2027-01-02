@@ -12,6 +12,7 @@ class TnextNowView
 
   def initialize(catalog, schedules)
     @catalog = catalog
+    @server_count = catalog.servers.length
     @projects = catalog.projects.to_h { |project| [project["key"], project] }
     index_schedules(schedules)
   end
@@ -184,17 +185,9 @@ class TnextNowView
   def metadata(agent)
     project = @projects[agent["project_key"]]
     date = escape(updated(agent))
-    fields = [%(<time datetime="#{date}" data-now-age>n/a</time>), escape((project && project["name"]) || agent["project_key"] || "Project")]
-    if @catalog.servers.length > 1
-      owner = escape(agent["server_name"])
-      fields << %(<span class="now-harness" title="#{owner}">#{TnextServerIcons.draw(agent['server_local'] ? 'home' : agent['server_icon'])}#{owner}</span>)
-    end
-    harness = agent["agent"].to_s
-    unless harness.empty?
-      fields << harness_mark(harness)
-    end
-    fields.concat(%w[model reasoning_effort].map { |field| escape(agent[field]) })
-    fields.reject(&:empty?).join(" / ")
+    age = %(<time datetime="#{date}" data-now-age>n/a</time>)
+    project_name = (project && project["name"]) || agent["project_key"] || "Project"
+    metadata_fields([age], agent, escape(project_name))
   end
 
   def icon(artwork)
