@@ -453,6 +453,30 @@ async function chromeClick(app, url, agentKey, token, { offline = false, checkSe
   }
 }
 
+async function checkNotificationLoading(page, reduced) {
+  await page.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
+  for (const [pattern, panel] of [
+    [/\/ui-feature\/notification-.*\.js$/, "#feature-status"],
+    [/\/notifications\/[^/]+\/read$/, "#notification-view"]
+  ]) {
+    await page.route(pattern, async request => {
+      const loading = page.locator(panel);
+      const fred = loading.locator("svg");
+      await fred.waitFor({ timeout: 4000 });
+      const box = await fred.boundingBox();
+      assert.equal(box.width, 192);
+      assert.equal(box.height, 150);
+      const animations = await fred.evaluate(svg => svg.getAnimations({ subtree: true })
+        .map(animation => animation.effect.getTiming().duration));
+      assert.equal(animations.length === 0, reduced);
+      assert(animations.every(duration => duration === 4800));
+      assert.equal(await loading.getByRole("status").textContent(), "Loading notification…");
+      assert.equal(await loading.getByRole("link").count(), 0);
+      await request.continue();
+    }, { times: 1 });
+  }
+}
+
 async function routeCheck() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "tnext-notification-route-"));
   let provider, app, browser;
@@ -506,6 +530,9 @@ async function routeCheck() {
       const page = await context.newPage();
       page.setDefaultTimeout(12000);
       const direct = route("route:" + id);
+      if (id === "missing" && !original && !process.argv.includes("--route-baseline")) {
+        await checkNotificationLoading(page, viewport.width === 390);
+      }
       const receipt = notificationRead(direct, page);
       await page.goto(app.base + direct);
       const response = await receipt;
