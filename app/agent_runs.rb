@@ -940,7 +940,7 @@ class TnextAgentRuns
     workspace = project["path"].to_s
     template = creation_template(project, body["template_key"].to_s.strip)
 
-    prompt = body.fetch("prompt", template["prompt"]).to_s.strip
+    prompt = body.fetch("prompt", template["prompt"]).to_s
     name = body["name"].to_s.strip
     sandbox = body["sandbox_mode"].to_s.strip
     sandbox = template["sandbox_mode"] if sandbox.empty?
@@ -1022,8 +1022,9 @@ class TnextAgentRuns
   end
 
   def validate_creation(body, workspace, prompt, sandbox, model, effort, agent, require_workspace = true)
-    if prompt.empty? || prompt.bytesize > MAX_PROMPT
-      reason = prompt.empty? ? "Prompt is required" : "Prompt is too large"
+    blank = prompt.strip.empty?
+    if blank || prompt.bytesize > MAX_PROMPT
+      reason = blank ? "Prompt is required" : "Prompt is too large"
       raise RequestError.new(400, reason, true)
     end
     if require_workspace && !directory_available?(workspace)

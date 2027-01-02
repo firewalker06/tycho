@@ -165,6 +165,7 @@ module TnextTaskViews
         #{TnextFocusViews.shell}
         <div id="task-agent-dock">
           <div class="task-turn-actions">
+            <button id="task-start" type="button" hidden>Run saved prompt</button>
             <button id="task-stop" type="button" hidden>Stop</button>
           </div>
           <div id="task-queue-panel">
@@ -256,6 +257,7 @@ module TnextTaskViews
 
   STYLE = TnextConversationBrowser::STYLE + TnextAgentCreationBrowser::STYLE + <<~CSS
     .task-turn-actions:has(button:not([hidden])) { display: flex; gap: 8px; margin-bottom: 12px; }
+    #task-start { min-height: 44px; font-weight: 600; }
     #task-composer { margin-top: 16px; display: grid; gap: 8px; }
     #task-review-context { display: grid; gap: 6px; max-height: 20dvh; overflow: auto; }
     #task-review-context details { border: 1px solid var(--border); border-radius: 8px; padding: 6px; }
@@ -645,6 +647,7 @@ module TnextTaskViews
         const headerCopy = byId("task-copy-session");
         const headerFeedback = byId("task-header-feedback");
         const retryRead = byId("task-agent-retry");
+        const start = byId("task-start");
         const stop = byId("task-stop");
         const composer = byId("task-composer");
         const turnPrompt = composer.elements.namedItem("prompt");
@@ -1037,9 +1040,9 @@ module TnextTaskViews
         form.addEventListener("submit", event => {
           event.preventDefault();
           if (!formActive() || !event.submitter || event.submitter.disabled) return;
-          const text = prompt.value.trim();
+          const text = prompt.value;
           const error = byId("task-form-error");
-          if (!text) {
+          if (!text.trim()) {
             error.textContent = "Prompt is required.";
             prompt.setAttribute("aria-invalid", "true");
             prompt.focus();
@@ -1963,6 +1966,8 @@ module TnextTaskViews
           stop.textContent = stopping ? "Stopping…" : "Stop";
           stop.disabled = disabled || stopping;
           composer.hidden = !agent || readOnly || agent.recovery === "true" || inquiries.blocksComposer();
+          start.hidden = composer.hidden || agent?.canStart !== "true";
+          start.disabled = disabled;
           const savedFiles = fragment.querySelector("[data-agent-extra-controls]");
           if (savedFiles) savedFiles.hidden = !composer.hidden || Boolean(selected?.attachment) || !savedFiles.childElementCount;
           if (composer.hidden && editorKey) closeEditor(false);
@@ -2234,6 +2239,9 @@ module TnextTaskViews
           }
         }
 
+        start.addEventListener("click", () => void submitTurn({
+          action: "start", body: { client_request_id: crypto.randomUUID() }
+        }));
         stop.addEventListener("click", () => void submitTurn({
           action: "stop", body: { run_id: fragment.firstElementChild?.dataset.runId }
         }));
