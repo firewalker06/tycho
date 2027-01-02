@@ -32,6 +32,27 @@ async function checkGrid(grid, columns) {
     const region = page.getByRole("region", { name: "Conversation settings" });
     const grid = region.locator("dl");
     await region.getByRole("img", { name: "Running" }).waitFor();
+    assert(await region.getByRole("button", { name: "Close", exact: true }).isVisible());
+    const close = region.getByRole("button", { name: "Close", exact: true });
+    const route = page.url();
+    for (const width of [375, 1280]) {
+      await page.setViewportSize({ width, height: 450 });
+      const bounds = await region.boundingBox();
+      const expected = width === 375 ? { x: 0, y: 0, width, height: 450 } :
+        await page.locator('[data-agent-pane="conversation"] [data-panel-payload]').boundingBox();
+      assert.deepEqual(bounds, expected);
+      await region.evaluate(node => { node.scrollTop = node.scrollHeight; });
+      assert(await region.evaluate(node => node.scrollTop > 0));
+      assert(await close.evaluate(node => {
+        const rect = node.getBoundingClientRect();
+        return document.elementFromPoint(rect.x + 5, rect.y + 5) === node;
+      }));
+      await close.click();
+      assert.equal(page.url(), route);
+      assert(await page.locator("#task-conversation").isVisible());
+      await page.locator("#task-conversation-actions summary").click();
+      await page.getByRole("menuitem", { name: "Conversation settings" }).click();
+    }
     const labels = await grid.locator("dt").allTextContents();
     assert.deepEqual(labels, labels.toSorted());
     assert(labels.includes("Run ID"));
@@ -55,6 +76,8 @@ async function checkGrid(grid, columns) {
     assert.equal(await grid.locator("dt").count(), labels.length);
     assert(await copy.evaluate(node => document.activeElement === node));
     assert(await region.evaluate(node => node.scrollTop > 0));
+    await close.click();
+    assert(await page.locator("#task-conversation").isVisible());
     const unreadKey = await host.create("Unread settings");
     await host.completed(unreadKey);
     const response = await host.request("/ui/fragments/agents/" + unreadKey);

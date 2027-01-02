@@ -1622,11 +1622,6 @@ module TnextTaskViews
           return panelPayload("conversation")?.body.querySelector("#task-conversation-settings");
         }
 
-        function updateSettingsLabel() {
-          byId("conversation-settings-label").textContent = conversationSettings()?.hidden === false
-            ? "Hide conversation settings" : "Conversation settings";
-        }
-
         function updateMenuDetails(result) {
           const { archived, projectKey, projectName, running, templateName, title, queued } = result.dataset;
           const busy = running === "true";
@@ -1694,7 +1689,6 @@ module TnextTaskViews
           headerLink("[data-conversation-edit]", base && originalPeer !== "true" ? base + "/edit" : "", running === "true");
           headerLink("[data-conversation-clone]", base && originalPeer !== "true" && running !== "true" ? base + "/clone" : "");
           headerAction("[data-agent-archive]").hidden = !base;
-          updateSettingsLabel();
           updateMenuDetails(result);
           const focused = document.activeElement;
           if (headerActions.open && focused.matches('[role="menuitem"]') && headerActions.contains(focused) &&
@@ -1739,12 +1733,14 @@ module TnextTaskViews
           const settings = conversationSettings();
           closeHeaderActions();
           if (!settings) return;
-          settings.hidden = !settings.hidden;
-          updateSettingsLabel();
-          if (!settings.hidden) {
-            panels.showConversation();
-            settings.querySelector("#task-settings-title")?.focus({ preventScroll: true });
-          }
+          panels.showConversation();
+          settings.hidden = false;
+          settings.querySelector("#task-settings-title").focus({ preventScroll: true });
+        });
+        view.addEventListener("click", event => {
+          if (!event.target.closest("[data-close-settings]")) return;
+          conversationSettings().hidden = true;
+          headerTrigger.focus({ preventScroll: true });
         });
         headerCopy.addEventListener("click", async () => {
           const key = agentRoute(current)?.key;

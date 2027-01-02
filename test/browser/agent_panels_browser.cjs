@@ -174,6 +174,14 @@ async function sample(browser, fixture, original) {
         }
         assert(summaryScroll > 80, "Summary scrolls inside its slot");
         if (width >= 900) {
+          if (!original) {
+            await page.locator("#task-conversation-actions summary").click();
+            await page.getByRole("menuitem", { name: "Conversation settings" }).click();
+            const settings = page.locator("#task-conversation-settings");
+            await summaryPort().hover();
+            await settings.getByRole("button", { name: "Close", exact: true }).click();
+            await assertGeometry(["conversation", "summary"], slots);
+          }
           const port = conversationPort();
           await port.getByText(fixtureEnd).first().waitFor({ state: "visible" });
           await port.hover();

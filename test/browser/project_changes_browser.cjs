@@ -406,7 +406,7 @@ async function checkConversationMenu(browser, vm, width, height) {
     const settings = page.getByRole("region", { name: "Conversation settings", exact: true });
     await menuAction("Conversation settings");
     await settings.waitFor();
-    await menuAction("Hide conversation settings");
+    await settings.getByRole("button", { name: "Close", exact: true }).click();
     await settings.waitFor({ state: "hidden" });
     check("settings-toggled", await settings.isVisible(), false);
     await menuAction("Open project");
