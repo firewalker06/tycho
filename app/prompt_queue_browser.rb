@@ -131,7 +131,7 @@ module TnextPromptQueueBrowser
         if (node) {
           node.open = view.open;
           const knownIds = rows().map(id);
-          const selectable = rows().filter(entry => entry.querySelector("[data-queue-select]")).map(id);
+          const selectable = rows().filter(entry => entry.dataset.queued === "true").map(id);
           view.selected = view.selected.filter(value => selectable.includes(value));
           view.expanded = Object.fromEntries(knownIds.map((entryId, index) =>
             [entryId, view.expanded?.[entryId] ?? (index === 0 || Boolean(view.edits[entryId]))]));
