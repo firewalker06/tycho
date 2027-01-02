@@ -185,6 +185,7 @@ class TnextUI
             <a id="rail-settings" href="#settings">#{icon(SETTINGS)}<span>Settings</span></a>
             <main>
               <section id="feature-status" class="empty-panel" hidden>
+                #{TnextNotificationBrowser::LOADER}
                 <h2 id="feature-notification-error" hidden>Notification unavailable</h2>
                 <p role="status"></p>
                 <button type="button" id="retry-feature" hidden>Retry</button>
@@ -820,7 +821,9 @@ class TnextUI
         const notificationFailed = routeFeatures.includes("notification") && failedFeatures.has("notification");
         featureStatus.hidden = names.every(name => readyFeatures.has(name));
         featureNotificationError.hidden = !notificationFailed;
-        featureStatus.querySelector("p").textContent = notificationFailed ? "Could not load the notification view. Check your connection, then try again."
+        const loadingNotification = routeFeatures.includes("notification") && !failed && !featureStatus.hidden;
+        featureStatus.toggleAttribute("data-notification-loading", loadingNotification);
+        featureStatus.querySelector("p").textContent = loadingNotification ? "Loading notification…" : notificationFailed ? "Could not load the notification view. Check your connection, then try again."
           : failed ? "Could not load the browser files for this view." : "Loading view…";
         featureRetry.hidden = featureReload.hidden = !failed;
         featureReload.href = location.href;
@@ -1207,7 +1210,7 @@ class TnextUI
         if (!showNow || !projects) allClear.hidden = catalogRows.now.hidden = nowLoading.hidden = true;
         if (!showNow || !projects) unavailable.hidden = !showNow;
 
-        let title = "Needs attention";
+        let title = noticeRoute ? "Notification" : "Needs attention";
         let subtitle = access;
         if (showProject && !fullAgentForm && !editRoute && !(project && (workspaceRoute || diffRoute))) {
           [title, subtitle] = renderProject(project);
