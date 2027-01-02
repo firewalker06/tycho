@@ -28,11 +28,14 @@ $hash = (Get-FileHash -LiteralPath $name -Algorithm SHA256).Hash
 if ((Get-Content -Raw -LiteralPath "$name.sha256").Trim() -ne "$hash  $name") {
     throw 'Checksum mismatch'
 }
-$setup = Start-Process -FilePath ".\$name" -Wait -PassThru
+$install = Join-Path $env:LOCALAPPDATA 'Programs\Tycho'
+$arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$install`""
+$setup = Start-Process -FilePath ".\$name" -ArgumentList $arguments -Wait -PassThru
 if ($setup.ExitCode -ne 0) { throw "Installer exited with code $($setup.ExitCode)" }
 ```
 
-Accept the default location. Check the version and start the service.
+These commands install Tycho in the default directory without a prompt.
+Check the version and start the service.
 For upgrades, set the state path to your existing directory.
 
 ```powershell
