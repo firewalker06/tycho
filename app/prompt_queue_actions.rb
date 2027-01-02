@@ -206,7 +206,9 @@ module TnextPromptQueueActions
 
   def select_queue_entries(record, ordered_ids)
     record["queue_hold"] = queue_paused?(record)
-    record["queue_hold_reason"] ||= "The queue was paused before this selection" if record["queue_hold"]
+    # Explicit completion can clear the selected IDs before the run finishes.
+    # A later disposition can replace this reason with a request for input.
+    record["queue_hold_reason"] = "The remaining prompts are paused after manual selection." if record["queue_hold"]
     record["queue_only_ids"] = ordered_ids
   end
 
