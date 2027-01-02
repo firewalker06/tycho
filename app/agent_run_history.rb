@@ -199,7 +199,8 @@ module TnextAgentRunHistory
     if runs.empty? && !record["run_system_message"].to_s.empty?
       blocks << message("system", record["run_system_message"], record["created_at"])
     end
-    if runs.empty? && record["run_count"] == 0 && !record["prompt"].to_s.empty?
+    if runs.empty? && record["run_count"] == 0 && !record["clone_source"] && !record["context_options"] &&
+       !record["prompt"].to_s.empty?
       blocks << message("user", record["prompt"], record["created_at"])
     end
     runs.each do |run|

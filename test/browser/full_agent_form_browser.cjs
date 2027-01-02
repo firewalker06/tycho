@@ -253,7 +253,8 @@ async function exercise(browser, product, width, height) {
       if (process.env.IDLE_CAPTURE) await page.screenshot({ path: path.join(process.env.IDLE_CAPTURE, width + ".png") });
       const route = "/agents/" + encodeURIComponent(idle.key);
       await vm.json(route + "/start", 200, { method: "POST", data: {} });
-      await vm.completed(idle.key);
+      const started = await vm.completed(idle.key);
+      assert.equal(started.run_count, 1);
       await page.reload();
       await page.getByText(savedPrompt, { exact: true }).waitFor({ state: "attached" });
       assert.equal(await page.getByText(savedPrompt, { exact: true }).count(), 1);
@@ -281,7 +282,9 @@ async function exercise(browser, product, width, height) {
     assert.deepEqual(posts[2], posts[1]);
     assert.equal(posts[2].start, true);
     assert.equal(await count(), 2);
-    await vm.completed(lostKey);
+    const recovered = await vm.completed(lostKey);
+    assert.equal(recovered.run_count, 1);
+    assert.equal(recovered.prompt, quickText);
 
     console.log(JSON.stringify({ target, width, height, full_dialog: false, full_enter_posts: 0,
       back_and_reload_restore: true, cancel_posts: 0, idle_posts: 1, idle_runs: 0,

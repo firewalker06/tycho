@@ -1794,7 +1794,7 @@ class TnextAgentRuns
       offset = @logs.offset(path)
     end
     sources = @state.revisions(projects ? %w[agent removed-attachment] : %w[removed-attachment])
-    version = Digest::SHA256.hexdigest(JSON.generate([6, record["revision"], projects, sources, offset]))
+    version = Digest::SHA256.hexdigest(JSON.generate([7, record["revision"], projects, sources, offset]))
     page = read_conversation_page(record, query, version)
     return page if page
 

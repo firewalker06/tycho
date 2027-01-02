@@ -432,6 +432,7 @@ async function checkConversationMenu(browser, vm, width, height) {
         data: { project_key: "nongit", name: longName, prompt: "Fixture prompt", agent: "codex", start: false } });
       const record = readDocument(state, "agent", other.key);
       delete record.project_context;
+      record.prompt = "";
       writeDocument(state, "agent", other.key, record);
       const route = "/agents/" + other.key;
       await vm.json(route + "/pull-requests", 201, { method: "POST",
