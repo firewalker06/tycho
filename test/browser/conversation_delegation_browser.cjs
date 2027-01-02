@@ -74,7 +74,11 @@ async function checkHistory(page, base) {
   try {
     await vm.start();
     const parent = await vm.create("Release review", { start: false });
-    const child = await vm.create("Check tests", { start: false, parent_agent_key: parent });
+    const children = new Map();
+    for (const name of ["Check archive", "Verify" + "Release".repeat(10), "Check tests"]) {
+      children.set(name, await vm.create(name, { start: false, parent_agent_key: parent }));
+    }
+    const child = children.get("Check tests");
     const send = async (prompt, fields = {}) => {
       const response = await vm.request("/agents/" + child + "/messages", { method: "POST",
         data: { parent_agent_key: parent, prompt, start: true, client_request_id: randomUUID(), ...fields } });
@@ -104,8 +108,22 @@ async function checkHistory(page, base) {
       if (!legacy && !before) {
         const sent = page.locator(".delegation-send").filter({ hasText: message.split("\n")[0] });
         const queued = page.locator(".delegation-send").filter({ hasText: followup });
+        const created = page.locator(".delegation-send").filter({ has: page.locator(".delegation-brand", { hasText: "Created" }) });
         for (let attempt = 0; attempt < 2; attempt++) {
           await sent.waitFor();
+          assert.equal(await created.count(), children.size);
+          assert.equal(await created.locator(".delegation-prompt").count(), 0);
+          for (const [name, key] of children) {
+            const event = created.filter({ has: page.getByRole("link", { name: "Open subagent " + name, exact: true }) });
+            assert.equal(await event.locator(".delegation-brand").innerText(), "CREATED");
+            assert.match(await event.locator("time[data-delegation-time]").innerText(), /^\d+[smh]$/);
+            const card = event.locator(".delegation-card");
+            assert.equal(await card.getAttribute("href"), "#agent/" + key);
+            assert.equal(await card.locator("strong").textContent(), name);
+            assert.equal(await card.locator("small").textContent(), (key === child ? "Succeeded" : "Idle") + " · Atlas");
+            assert.equal(await card.locator("svg").count(), 1);
+            assert(await card.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+          }
           assert.equal(await sent.locator("pre").textContent(), message);
           assert.equal(await sent.locator(".delegation-brand").innerText(), "SENT");
           assert.equal(await queued.locator(".delegation-brand").innerText(), "QUEUED");
@@ -119,6 +137,12 @@ async function checkHistory(page, base) {
         await open.focus();
         await open.press("Enter");
         await page.waitForURL(url => url.hash === "#agent/" + child);
+        for (const [name, key] of children) {
+          await page.goto(vm.base + "/ui#agent/" + parent);
+          const card = created.getByRole("link", { name: "Open subagent " + name, exact: true });
+          await card.click();
+          await page.waitForURL(url => url.hash === "#agent/" + key);
+        }
         await checkHistory(page, vm.base);
       }
       await page.close();
