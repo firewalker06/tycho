@@ -1,0 +1,104 @@
+name: Check the shared installer
+on:
+  push:
+    branches: [verify-676-delta]
+permissions:
+  contents: read
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: linux-x64
+          - runner: ubuntu-24.04-arm
+            target: linux-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          set -eu
+          cp packaging/install.ps1 install.ps1
+          chmod +x install.ps1
+          ./install.ps1
+          test "$(~/.local/bin/tycho --version)" = 0.18.0
+          old=$(readlink ~/.local/bin/tycho)
+          if ./install.ps1 v9.9.9; then exit 1; fi
+          test "$(readlink ~/.local/bin/tycho)" = "$old"
+          sh install.ps1 v0.18.0
+          test "$(~/.local/bin/tycho --version)" = 0.18.0
+          ruby test/unit/unix_install_test.rb
+          name=Tycho-v0.18.0-${{ matrix.target }}.tar.gz
+          for file in "$name" "$name.sha256"; do
+            curl -fsSL -o "$file" "https://github.com/firewalker06/tycho/releases/download/v0.18.0/$file"
+          done
+          sed -n '/^target=linux-x64$/,/^)/p' docs/UNIX_INSTALL.md | sed 's/^target=linux-x64$/target=${{ matrix.target }}/' > "$RUNNER_TEMP/manual.sh"
+          sh "$RUNNER_TEMP/manual.sh"
+          test "$(~/.local/share/tycho-v0.18.0/bin/tycho --version)" = 0.18.0
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        method: [scripted, manual]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSVersion.Major -ne 5) { throw 'Expected Windows PowerShell' }
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'Local App Data'
+          New-Item -ItemType Directory -Path $env:LOCALAPPDATA | Out-Null
+          $command = "$env:LOCALAPPDATA\Programs\Tycho\tycho.exe"
+          if (Test-Path $command) { throw 'Existing installation' }
+          Copy-Item packaging/install.ps1 .
+          if ('${{ matrix.method }}' -eq 'scripted') {
+            function Invoke-WebRequest {
+              param([switch]$UseBasicParsing, $Uri, $OutFile)
+              Set-Content -LiteralPath $OutFile -Value 'invalid'
+            }
+            try { ./install.ps1 } catch {
+              if ($_.Exception.Message -notmatch 'Checksum mismatch') { throw }
+              $rejected = $true
+            }
+            if (!$rejected -or (Test-Path $command)) { throw 'Bad checksum accepted' }
+            Remove-Item Function:Invoke-WebRequest
+            try { ./install.ps1 v9.9.9 } catch { $missing = $true }
+            if (!$missing -or (Test-Path $command)) { throw 'Missing release accepted' }
+            ./install.ps1
+          } else {
+            $guide = Get-Content -Raw docs/UNIX_INSTALL.md
+            $blocks = [regex]::Matches($guide, '(?s)\x60{3}powershell\r?\n(.*?)\x60{3}')
+            $name = 'Tycho-v0.18.0-windows-x64.exe'
+            foreach ($file in $name, "$name.sha256") {
+              Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/firewalker06/tycho/releases/download/v0.18.0/$file" -OutFile $file
+            }
+            Invoke-Expression $blocks[0].Groups[1].Value
+          }
+          $version = & $command --version
+          if ($LASTEXITCODE -or $version -ne '0.18.0') { throw "Wrong version $version" }
+          Write-Host "Verified $command version $version"
+  unsupported:
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          set -eu
+          export HOME="$RUNNER_TEMP/unsupported"
+          if ./packaging/install.ps1 2>error; then exit 1; fi
+          grep -F 'Unsupported platform' error
+          test ! -e "$HOME"
+          if pwsh -NoProfile -File packaging/install.ps1 2>error; then exit 1; fi
+          grep -F 'Unsupported platform' error
