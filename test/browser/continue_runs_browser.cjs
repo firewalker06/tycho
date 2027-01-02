@@ -249,10 +249,7 @@ async function run(browser, label, viewport) {
     assert.equal(await stop.isVisible(), false);
     await api(path + "/start", 401, {}, false);
 
-    // Tycho Next no longer shows a separate Start control: a created-but-unrun
-    // agent's saved prompt is only reachable through the /start route directly, the same way
-    // the CLI's "agent start" command and an external API client reach it. Exercise that route
-    // the way "Direct Start fixture" below does, instead of a composer action.
+    // Check the Start API's launch failure and retry behavior separately from the form test.
     await rename(codex, codex + ".unavailable");
     const launchFailure = await api(path + "/start", 400, { client_request_id: randomUUID() });
     assert.equal(launchFailure.error, "Configure TYCHO_CODEX with the path to an executable Codex CLI");
