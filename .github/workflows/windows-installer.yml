@@ -17,7 +17,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: msys2/setup-msys2@v2
@@ -68,7 +68,7 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" packaging/windows/tycho.iss
           if ($LASTEXITCODE) { throw 'Installer compilation failed' }
           ./packaging/windows/smoke.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Tycho-v0.18.0-windows-x64
           path: dist/Tycho-v0.18.0-windows-x64.exe*
@@ -82,7 +82,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: Tycho-v0.18.0-windows-x64
       - name: Verify and attach to draft
