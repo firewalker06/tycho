@@ -31,8 +31,34 @@ module TnextNotificationBrowser
     </details>
   HTML
 
+  LOADER = <<~HTML
+    <svg class="notification-loader" aria-hidden="true" viewBox="0 0 192 150" width="192" height="150">
+      <ellipse cx="96" cy="127" rx="37" ry="2" opacity=".21"/>
+      <g class="fred" stroke="#090e1d" stroke-width="2" stroke-linecap="round" fill="#14234b">
+        <path class="arm" d="M54 96L42 89a5 5 0 1 1 2-6l11 6"/>
+        <path class="arm" d="M138 96l12-7a5 5 0 1 0-2-6l-11 6"/>
+        <path d="M52 89Q52 64 66 60Q96 55 126 60Q140 64 140 89Q140 115 126 118Q96 123 66 118Q52 115 52 89Z"/>
+        <path d="M58 76Q60 66 73 64" fill="none" stroke="#627ab4" stroke-width="3"/>
+        <g fill="#ffefd1" stroke="none">
+          <ellipse cx="78" cy="80" rx="4" ry="5"/>
+          <ellipse cx="114" cy="80" rx="4" ry="5"/>
+        </g>
+        <path d="M71 70q3-3 6-2M115 68q3-1 6 2M86 96q10 9 20 0" fill="none" stroke="#ffefd1" stroke-width="2.5"/>
+        #{[44, 31, 18].map do |y|
+          %(<g transform="translate(86 #{y})">
+            <g class="letter">
+              <rect width="20" height="14" rx="2" fill="#ffefd1" stroke-width="1.5"/>
+              <path d="M1 2l9 6 9-6" fill="none" stroke="#a59682" stroke-width="1"/>
+            </g>
+          </g>)
+        end.join}
+      </g>
+    </svg>
+  HTML
+
   VIEW = <<~HTML
     <section id="notification-view" class="empty-panel" aria-labelledby="notification-title" hidden>
+      #{LOADER}
       <h2 id="notification-title"></h2>
       <p data-notification-detail role="status"></p>
       <dl class="settings-facts" hidden></dl>
@@ -42,6 +68,61 @@ module TnextNotificationBrowser
   HTML
 
   STYLE = <<~CSS
+    .notification-loader { display: none; max-width: 100%; height: auto; margin: auto; }
+    [data-notification-loading] > .notification-loader { display: block; }
+    [data-notification-loading] > :is(h2, a) { display: none; }
+    [data-notification-loading] > p {
+      position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .notification-loader .fred, .notification-loader .arm, .notification-loader .letter {
+        transform-box: fill-box; transform-origin: center;
+        animation: balance 4.8s ease-in-out infinite;
+      }
+      .notification-loader .arm { animation-name: lift; }
+      .notification-loader .arm:first-child { transform-origin: right; }
+      .notification-loader .arm:nth-child(2) { transform-origin: left; animation-name: lift-right; }
+      .notification-loader .letter { animation-name: first-letter; }
+      .notification-loader g:nth-last-child(2) > .letter { animation-name: second-letter; }
+      .notification-loader g:last-child > .letter { animation-name: third-letter; }
+      @keyframes balance {
+        0%, 12%, 40%, 72%, 100% { transform: none; }
+        15%, 27%, 39% { transform: translateY(3px); }
+        51% { transform: rotate(-4deg); }
+        62% { transform: rotate(4deg); }
+        76% { transform: translateY(6px); }
+        81% { transform: translateY(-5px); }
+      }
+      @keyframes lift {
+        0%, 20%, 72%, 100% { transform: none; }
+        45%, 81% { transform: rotate(24deg); }
+      }
+      @keyframes lift-right {
+        0%, 20%, 72%, 100% { transform: none; }
+        45%, 81% { transform: rotate(-24deg); }
+      }
+      @keyframes first-letter {
+        0%, 100% { transform: translateY(-65px); opacity: 0; }
+        5%, 13%, 78% { opacity: 1; }
+        13%, 78% { transform: none; }
+        88% { transform: translate(-36px,-31px) rotate(-24deg); }
+        96% { transform: translate(-51px,-24px) rotate(-50deg); opacity: 0; }
+      }
+      @keyframes second-letter {
+        0%, 12%, 100% { transform: translateY(-55px); opacity: 0; }
+        17%, 25%, 78% { opacity: 1; }
+        25%, 78% { transform: none; }
+        88% { transform: translateY(-26px) rotate(45deg); }
+        96% { transform: translateY(-19px) rotate(90deg); opacity: 0; }
+      }
+      @keyframes third-letter {
+        0%, 24%, 100% { transform: translateY(-40px); opacity: 0; }
+        29%, 37%, 78% { opacity: 1; }
+        37%, 78% { transform: none; }
+        88% { transform: translate(36px,-12px) rotate(24deg); }
+        96% { transform: translate(51px,-5px) rotate(50deg); opacity: 0; }
+      }
+    }
     #notification-debugger { margin-top: 12px; }
     #notification-debugger form { display: grid; gap: 8px; }
     #notification-debugger form p { margin: 4px 0; }
@@ -235,6 +316,7 @@ module TnextNotificationBrowser
       let generation = 0;
 
       function show(title, label, message, pairs = [], destination = "", retrying = false) {
+        section.removeAttribute("data-notification-loading");
         currentLabel = label;
         setHeading(title, label);
         heading.textContent = title;
@@ -248,7 +330,13 @@ module TnextNotificationBrowser
       async function open(segment) {
         const version = ++generation;
         const id = trace?.recordId(location.href);
-        show("Loading notification", "Fetching retained details", "Loading notification…");
+        section.setAttribute("data-notification-loading", "");
+        currentLabel = "";
+        heading.textContent = "Notification";
+        setHeading(heading.textContent, currentLabel);
+        detail.textContent = "Loading notification…";
+        notificationFacts(facts, []);
+        retry.hidden = true;
         if (id) {
           await trace.pageOpened(id);
           void trace.record("route.parsed", { view: "notification" }, id);
