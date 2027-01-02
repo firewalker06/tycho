@@ -1044,6 +1044,13 @@ async function run(browser, label, options) {
     assert.deepEqual(held.queue_work.unresolved_entry_ids, [reportEntry.id]);
     await page.reload();
     await list.getByText("Could not process the queue.").waitFor();
+    const sendBounds = await page.locator("#task-send-prompt").evaluate(send => {
+      const box = send.getBoundingClientRect();
+      const dock = send.closest("#task-agent-dock").getBoundingClientRect();
+      return box.width > 0 && box.height > 0 && box.top >= dock.top && box.left >= 0 &&
+        box.right <= innerWidth && box.bottom <= Math.min(dock.bottom, innerHeight);
+    });
+    assert(sendBounds, "The full Send prompt button must fit below the blocked queue after reload");
     if (capture) await page.screenshot({ path: join(capture, label + "-blocked.png") });
     assert.equal(await checks.count(), 6);
     assert(await checks.first().isChecked());
@@ -1068,6 +1075,8 @@ async function run(browser, label, options) {
     assert.equal((await api(processPath, 200, payload)).replayed, true);
     await page.reload();
     await list.getByText("5 queued").waitFor();
+    await list.getByText("The remaining prompts are paused after manual selection.", { exact: true }).waitFor();
+    assert.doesNotMatch(await list.innerText(), /The last run ended with status blocked/);
     assert.equal(await checks.count(), 5);
     assert.equal(await list.locator("[data-queue-select]:checked").count(), 0);
     assert.equal((await current()).run_count, 3);

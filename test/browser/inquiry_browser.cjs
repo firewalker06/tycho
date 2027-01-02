@@ -172,6 +172,7 @@ async function runTrial(browser, root, source, width, height) {
     assert.deepEqual(entryIds, beforeQueue.entries.map(entry => entry.id));
     assert.equal(afterQueue.entries[0].state, "input_required");
     assert.equal(afterQueue.queue_work.state, "in_progress");
+    if (!original) assert.equal(afterQueue.can_resume, false);
     assert.equal(processStatus, 200);
     const settled = await waitFor(async () => {
       const data = await detail();
@@ -1027,6 +1028,43 @@ async function runTrial(browser, root, source, width, height) {
         fs.writeFileSync(releasePath, "");
       }
     }
+    if (!original) {
+      const [, created] = await request("/agents", {
+        project_key: "atlas", name: "Saved answer with delayed prompts", prompt: "Ask before selecting",
+        template_key: "custom", agent: harness, start: true, client_request_id: randomUUID(),
+      });
+      const path = "/agents/" + encodeURIComponent(created.agent.key);
+      const agent = async () => (await request(path))[1].agent;
+      const inquiry = await waitFor(async () => (await agent()).latest_inquiry, "Expected a new inquiry");
+      const prompts = ["Apply the saved settings", "Keep this prompt queued"];
+      for (const prompt of prompts) {
+        assert.equal((await request(path + "/messages", { prompt, start: false, delay: 3600, client_request_id: randomUUID() }))[0], 202);
+      }
+      const answer = { ...intent(expected), start: false };
+      assert.equal((await request(path + "/inquiries/" + inquiry.id + "/answer", answer))[0], 200);
+      const queue = (await agent()).prompt_queue;
+      assert.equal(queue.queue_work, null);
+      assert.equal(queue.can_resume, false);
+      await page.goto(origin + "/ui#agent/" + created.agent.key);
+      const panel = page.locator("[data-task-queue]");
+      await panel.locator("#queue-summary").click();
+      await panel.locator("#queue-tools").click();
+      await panel.locator("[data-queue-select]").first().check();
+      const processSelection = panel.locator("#queue-process-selected");
+      assert(await processSelection.isEnabled());
+      await capture("saved-answer-selection");
+      await processSelection.click();
+      const completed = await waitFor(async () => {
+        const current = await agent();
+        return current.run_count === 2 && !current.running && current;
+      }, "The saved answer and selected prompt did not run");
+      assert.equal(completed.status, "succeeded");
+      assert.deepEqual(completed.prompt_queue.entries.map(entry => entry.prompt), [prompts[1]]);
+      const input = launches().at(-1).input;
+      assert.match(input, /"title":\s*"Atlas"/);
+      assert(input.includes(prompts[0]) && !input.includes(prompts[1]));
+    }
+
   } catch (error) {
     if (process.env.INQUIRY_EVIDENCE) {
       fs.mkdirSync(process.env.INQUIRY_EVIDENCE, { recursive: true });

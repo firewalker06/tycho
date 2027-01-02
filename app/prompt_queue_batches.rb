@@ -230,6 +230,8 @@ module TnextPromptQueueBatches
       else
         hold_queue(record, "Automatic recovery ended with status #{result}")
       end
+    elsif successful && selected && record["queue_hold"]
+      record["queue_hold_reason"] = "The remaining prompts are paused after manual selection."
     elsif !successful && !selected
       if record["queue_hold"]
         record["queue_hold_reason"] ||= "The queue was already paused"
