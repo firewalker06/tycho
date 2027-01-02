@@ -97,11 +97,14 @@ Dir.mktmpdir("tycho-install-") do |home|
     #!/bin/sh
     case "$*" in
       "list --versions tycho") echo "tycho $BREW_VERSION" ;;
-      "uninstall tycho") touch "$HOME/removed" ;;
+      "uninstall tycho")
+        test "$HOMEBREW_NO_AUTOREMOVE" = 1 || exit 1
+        touch "$HOME/removed" ;;
       *) exit 1 ;;
     esac
   SH
   env["VERSION"] = "v1.0.0"
+  env["HOMEBREW_NO_AUTOREMOVE"] = nil
   install = lambda do |answer, success|
     out, err, status = Open3.capture3(env, "packaging/unix/install.sh", env["VERSION"], stdin_data: answer)
     raise err unless status.success? == success

@@ -127,16 +127,24 @@ The installer leaves the state directory in place.
 
 After a successful scripted installation, the script offers to remove
 Homebrew Tycho versions earlier than 0.18.0. Enter y to remove the package
-and its command. Press Enter to keep it. For manual installation, check
-`brew list --versions tycho` and use `brew uninstall tycho` only if you
-choose to remove an older version. Keep your state and settings.
+and its command. Press Enter to keep it. The script keeps other packages,
+your state and your settings.
+
+For manual installation, check `brew list --versions tycho`. If you choose
+to remove a version earlier than 0.18.0, run this command to keep other packages.
+
+```sh
+HOMEBREW_NO_AUTOREMOVE=1 brew uninstall tycho
+```
+
 Use `command -v tycho` to check the active command. Put the new bin
 directory first on PATH or use the full path to the new executable.
 
 A maintainer can add the generated `tycho.rb` to a tap. Once the tap is
 available, use its full formula name with `brew install`, `brew upgrade`
-and `brew uninstall`. Homebrew checks the same archive against the digest
-in the formula. Use the first start commands above with Homebrew on your PATH.
+and the uninstall command above. Homebrew checks the same archive against
+the digest in the formula. Use the first start commands above with Homebrew
+on your PATH.
 
 ## Prepare release files locally
 
