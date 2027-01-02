@@ -204,10 +204,10 @@ function assertScene(sample, width, theme, populated) {
     const name = sample.name[index];
     const meta = sample.meta[index];
     within(row.width, width >= 1440 ? (summary.width - 24) / 3 : summary.width, 2, "Row width");
-    within(row.height, mode === "--original" ? 66 : 58, 2, "Row height");
+    within(row.height, mode === "--original" ? 66 : 60, 2, "Row height");
     const offsets = width >= 1440 ? [110, 110, 220, 220, 331] : [110, 188, 298, 376, 487];
     const previousRows = width >= 1440 ? Math.floor(index / 2) : index;
-    within(row.y - summary.y, offsets[index] - (mode === "--original" ? 0 : previousRows * 8), 2, "Row start");
+    within(row.y - summary.y, offsets[index] - (mode === "--original" ? 0 : previousRows * 6), 2, "Row start");
     within(name.x - row.x, (index === 2 ? 83 : 63) + (mode === "--original" ? 0 : 2), 2, "Name inset");
     assert.equal(row.hit, 3);
     assert.equal(row.backgroundColor, surface);
@@ -224,15 +224,15 @@ function assertScene(sample, width, theme, populated) {
 async function compareAgentRows(page, agent) {
   const destination = "#agent/" + encodeURIComponent(agent.key);
   const selectors = {
-    now: ".agent-row[data-open-agent]",
-    agents: ".catalog-agent > a",
-    switcher: "[data-switcher-agent]",
+    now: `.agent-row[data-open-agent="${agent.key}"]`,
+    agents: `.catalog-agent > a[href="${destination}"]`,
+    switcher: `[data-switcher-agent="${agent.key}"]`,
   };
   let reference;
   for (const [view, selector] of Object.entries(selectors)) {
     await page.goto(new URL(view === "agents" ? "#agents" : "#now", page.url()).href);
     if (view === "switcher") await page.locator("#agent-switcher-trigger").click();
-    const row = page.locator(selector).filter({ hasText: agent.name });
+    const row = page.locator(selector);
     await row.waitFor();
     await page.evaluate(() => document.fonts.ready);
     const layout = await row.evaluate(el => {

@@ -62,7 +62,7 @@ module TnextNowBrowser
     #now-agents .now-grid { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 12px; min-width: 0; }
     #now-agents .agent-row {
       display: grid; grid-template-columns: 42px minmax(0, 1fr); align-items: center; gap: 10px;
-      width: 100%; min-width: 0; min-height: 58px; padding: 7px 10px 7px 12px; background: var(--panel); color: var(--ink); text-align: left;
+      width: 100%; min-width: 0; min-height: 60px; padding: 7px 10px 7px 12px; background: var(--panel); color: var(--ink); text-align: left;
     }
     #now-agents .agent-row:focus-visible, #now-agents .now-tree-toggle:focus-visible { outline-offset: -3px; }
     #now-agents .agent-row-status {
