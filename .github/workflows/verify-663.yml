@@ -1,55 +1,63 @@
-name: Check the exact manual installation examples
+name: Verify Tycho release installation
 on:
   push:
     branches: [verify-663-45238e40]
 permissions:
   contents: read
 jobs:
-  windows:
-    runs-on: windows-2022
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - shell: powershell
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $command = "$env:LOCALAPPDATA\Programs\Tycho\tycho.exe"
-          if (Test-Path $command) { throw 'Existing installation' }
-          $guide = Get-Content -Raw docs/UNIX_INSTALL.md
-          $blocks = [regex]::Matches($guide, '(?s)\x60{3}powershell\r?\n(.*?)\x60{3}')
-          $name = 'Tycho-v0.18.0-windows-x64.exe'
-          foreach ($file in $name, "$name.sha256") {
-            Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/firewalker06/tycho/releases/download/v0.18.0/$file" -OutFile $file
-          }
-          Invoke-Expression $blocks[1].Groups[1].Value
-          Invoke-Expression ($blocks[2].Groups[1].Value -split '\$env:TYCHO_STATE_DIR')[0]
-          $version = & $command --version
-          if ($LASTEXITCODE -or $version -ne '0.18.0') { throw "Wrong version $version" }
-          Write-Host "Verified $command version $version"
-  linux:
+  homebrew:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     strategy:
+      fail-fast: false
       matrix:
-        include:
-          - runner: ubuntu-24.04
-            target: linux-x64
-          - runner: ubuntu-24.04-arm
-            target: linux-arm64
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 5
+        answer: ['n', 'y', 'manual']
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - shell: bash
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
         run: |
           set -eu
-          target=${{ matrix.target }}
-          name="Tycho-v0.18.0-$target.tar.gz"
-          for file in "$name" "$name.sha256"; do
-            curl -fsSL -o "$file" "https://github.com/firewalker06/tycho/releases/download/v0.18.0/$file"
-          done
-          sed -n '/^## Manual Linux installation/,/^## First start/p' docs/UNIX_INSTALL.md | sed -n '/^target=linux-x64$/,/^)/p' | sed "s/^target=linux-x64$/target=$target/" > "$RUNNER_TEMP/manual.sh"
-          sh "$RUNNER_TEMP/manual.sh"
-          test "$(~/.local/share/tycho-v0.18.0/bin/tycho --version)" = 0.18.0
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          test -z "$(brew list --versions tycho || :)"
+          brew tap firewalker06/tycho
+          test "$(git -C "$(brew --repo firewalker06/tycho)" rev-parse HEAD)" = 03eb6a0b914719e2a16eb7dd3000c9e4292da5fb
+          brew install --force-bottle firewalker06/tycho/tycho
+          test "$(brew list --versions tycho)" = 'tycho 0.17.0'
+          command="$(brew --prefix)/bin/tycho"
+          test -x "$command"
+          mkdir -p ~/.tycho/config ~/.tycho/logs
+          printf 'projects: []\n' > ~/.tycho/config/hq.yml
+          printf 'user data\n' > ~/.tycho/logs/history
+          sha256sum ~/.tycho/config/hq.yml ~/.tycho/logs/history > "$RUNNER_TEMP/state"
+          unset HOMEBREW_NO_AUTOREMOVE
+          brew list --versions | LC_ALL=C sort > "$RUNNER_TEMP/before"
+          grep -E '^(ruby|openssl@3|ca-certificates) ' "$RUNNER_TEMP/before"
+          if [ '${{ matrix.answer }}' = manual ]; then
+            sed -n '/^## Homebrew$/,/^## Prepare release files/p' docs/UNIX_INSTALL.md | sed -n '/^HOMEBREW_NO_AUTOREMOVE=/p' > "$RUNNER_TEMP/manual.sh"
+            test -s "$RUNNER_TEMP/manual.sh"
+            sh "$RUNNER_TEMP/manual.sh"
+          else
+            printf '%s\n' '${{ matrix.answer }}' | sh packaging/unix/install.sh v0.18.0 2> "$RUNNER_TEMP/prompt"
+            grep -F 'Remove Homebrew Tycho 0.17.0' "$RUNNER_TEMP/prompt"
+            test "$(~/.local/bin/tycho --version)" = 0.18.0
+          fi
+          brew list --versions | LC_ALL=C sort > "$RUNNER_TEMP/after"
+          diff -u <(grep -v '^tycho ' "$RUNNER_TEMP/before") <(grep -v '^tycho ' "$RUNNER_TEMP/after")
+          echo 'All other packages and versions preserved'
+          cat "$RUNNER_TEMP/after"
+          sha256sum -c "$RUNNER_TEMP/state"
+          if [ '${{ matrix.answer }}' != n ]; then
+            test -z "$(brew list --versions tycho || :)"
+            test ! -e "$command"
+            test ! -L "$command"
+            echo 'Package and command removed'
+          else
+            test "$(brew list --versions tycho)" = 'tycho 0.17.0'
+            test -x "$command"
+            echo 'Package and command preserved'
+          fi
