@@ -237,6 +237,7 @@ async function compareAgentRows(page, agent) {
     await page.evaluate(() => document.fonts.ready);
     const layout = await row.evaluate(el => {
       const mark = el.querySelector(".catalog-row-mark");
+      const card = el.closest("li") || el;
       const title = el.querySelector("strong > span:last-child");
       const subtitle = el.querySelector("small, .agent-block-subtitle");
       const bounds = node => node.getBoundingClientRect();
@@ -246,9 +247,9 @@ async function compareAgentRows(page, agent) {
       };
       const result = {
         icon: mark.querySelector("svg").outerHTML,
-        inset: bounds(mark).left - bounds(el).left,
+        inset: bounds(mark).left - bounds(card).left,
         gap: bounds(title).left - bounds(mark).right,
-        height: bounds(el).height,
+        height: bounds(card).height,
         title: type(title), subtitle: type(subtitle),
         metadata: subtitle.innerText.replace(/^\S+ /, ""),
       };
@@ -261,7 +262,7 @@ async function compareAgentRows(page, agent) {
             throw Error("Expected independent single-line truncation");
           }
         });
-        if (bounds(el).height !== result.height) throw Error("Agent row grew");
+        if (bounds(card).height !== result.height) throw Error("Agent row grew");
       }
       return result;
     });
