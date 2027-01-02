@@ -23,11 +23,13 @@ try {
     if ($checksum -ne "$hash  $name") {
         throw "Checksum mismatch for $name"
     }
-    $process = Start-Process -FilePath $installer -Wait -PassThru
+    $install = Join-Path $env:LOCALAPPDATA 'Programs\Tycho'
+    $arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$install`""
+    $process = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru
     if ($process.ExitCode -ne 0) {
         throw "Installer exited with code $($process.ExitCode)"
     }
-    $command = Join-Path $env:LOCALAPPDATA 'Programs\Tycho\tycho.exe'
+    $command = Join-Path $install 'tycho.exe'
     $installed = & $command --version
     if ($LASTEXITCODE -ne 0 -or $installed -ne $Version.Substring(1)) {
         throw "Cannot verify Tycho $Version at $command"

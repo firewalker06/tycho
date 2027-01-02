@@ -31,6 +31,32 @@ Dir.mktmpdir("tycho-install-") do |home|
   end
 
   File.write("#{home}/state", "user data")
+  guide = File.read("docs/UNIX_INSTALL.md")
+  manual = guide.split("## Manual Linux installation").fetch(1).split("```sh\n").fetch(1).split("```").first
+  Dir.mktmpdir("manual-", home) do |directory|
+    name = "Tycho-v0.18.0-linux-x64.tar.gz"
+    destination = "#{directory}/.local/share/tycho-v0.18.0"
+    check = lambda do |success|
+      _, error, status = Open3.capture3(env.merge("HOME" => directory), "sh", "-c", manual, chdir: directory)
+      raise error unless status.success? == success && File.directory?(destination) == success
+    end
+    File.write("#{tools}/sha256sum", "#!/bin/sh\nexit 1\n", perm: 0o755)
+    check.call(false)
+    File.write("#{directory}/#{name}.sha256", "")
+    check.call(false)
+    File.write("#{home}/bin/tycho", "#!/bin/sh\necho 0.18.0\n", perm: 0o755)
+    raise unless system("tar", "-czf", "#{directory}/#{name}", "bin", chdir: home)
+    digest = Digest::SHA256.file("#{directory}/#{name}").hexdigest
+    File.write("#{directory}/#{name}.sha256", "#{digest}  #{name}\n")
+    check.call(false)
+    File.write("#{tools}/sha256sum", "#!/bin/sh\nprintf 'invalid  %s\\n' \"$1\"\n", perm: 0o755)
+    File.write("#{directory}/#{name}.sha256", "invalid  #{name}\n")
+    check.call(false)
+    File.unlink("#{tools}/sha256sum")
+    check.call(false)
+    File.write("#{directory}/#{name}.sha256", "#{digest}  #{name}\n")
+    check.call(true)
+  end
   targets = { "linux-arm64" => %w[Linux aarch64],
               "linux-x64" => %w[Linux x86_64] }
   targets.each do |target, platform|

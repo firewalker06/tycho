@@ -12,7 +12,8 @@ the same private state directory. Check the version before startup.
 Use Windows PowerShell 5.1 on x64 Windows. For scripted installation,
 save the [PowerShell script](../packaging/windows/install.ps1) as
 install.ps1 and run it from its directory. It downloads the installer
-and checks its SHA-256 digest before startup.
+and checks its SHA-256 digest before installation. It installs Tycho in
+`%LOCALAPPDATA%\Programs\Tycho` without a prompt and checks the version there.
 
 ```powershell
 .\install.ps1 -Version v0.18.0
@@ -27,7 +28,8 @@ $hash = (Get-FileHash -LiteralPath $name -Algorithm SHA256).Hash
 if ((Get-Content -Raw -LiteralPath "$name.sha256").Trim() -ne "$hash  $name") {
     throw 'Checksum mismatch'
 }
-Start-Process -FilePath ".\$name" -Wait
+$setup = Start-Process -FilePath ".\$name" -Wait -PassThru
+if ($setup.ExitCode -ne 0) { throw "Installer exited with code $($setup.ExitCode)" }
 ```
 
 Accept the default location. Check the version and start the service.
@@ -77,11 +79,23 @@ Set target to your selection. Use a new directory for each upgrade.
 target=linux-x64
 name="Tycho-v0.18.0-$target.tar.gz"
 dest="$HOME/.local/share/tycho-v0.18.0"
-[ "$(sha256sum "$name")" = "$(cat "$name.sha256")" ] &&
+(
+  if command -v sha256sum >/dev/null; then
+    digest=$(sha256sum "$name") || exit 1
+  else
+    digest=$(shasum -a 256 "$name") || exit 1
+  fi
+  expected=$(cat "$name.sha256") || exit 1
+  if ! printf '%s\n' "${digest%% *}" | grep -Eq '^[0-9a-f]{64}$' ||
+     [ "$digest" != "${digest%% *}  $name" ] || [ "$digest" != "$expected" ]; then
+    echo "Checksum mismatch" >&2
+    exit 1
+  fi
   mkdir -p "$HOME/.local/share" &&
   mkdir "$dest" &&
   tar -xzf "$name" -C "$dest" &&
   "$dest/bin/tycho" --version
+)
 ```
 
 Check that the version is 0.18.0. For manual installation use
