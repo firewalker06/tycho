@@ -32,6 +32,7 @@ class QueueCliFixture
 
         verify_claim_and_complete
         verify_selection
+        verify_terminal_selection
         verify_recovery("block", "blocked")
         verify_recovery("ask", "awaiting-input")
         verify_discard
@@ -339,6 +340,23 @@ class QueueCliFixture
     assert(input.include?("Keep the reply brief.") == minimal, input)
   end
 
+  def verify_terminal_selection
+    state = TnextStateFixture.open(@host.state)
+    %w[success no_action_needed partial failed blocked stopped input_required].each do |result|
+      new_agent
+      selected = enqueue("Run this message")
+      retained = enqueue("Keep this message")
+      record = state.read("agent", @key)
+      record.merge!("phase" => "finished", "result" => result, "queue_hold" => true)
+      state.save_agent(record)
+      equal(nil, snapshot["selection_restriction"])
+      equal([selected], select("process", [selected], [selected, retained])["processed_entry_ids"])
+      @host.wait_for("selection after #{result}") { request(@agent).dig("agent", "status") == "succeeded" }
+      equal([retained], visible_ids)
+      equal(1, request(@agent).dig("agent", "run_count"))
+    end
+  end
+
   def verify_recovery(trigger, status)
     new_agent
     first = enqueue("[#{trigger}-operator]")
@@ -347,7 +365,10 @@ class QueueCliFixture
     ids = [first, later, keep]
     select("process", [first], ids)
     @host.wait_for(status) { request(@agent).dig("agent", "status") == status }
-    batch = snapshot.dig("queue_work", "batch_id")
+    held = snapshot
+    batch = held.dig("queue_work", "batch_id")
+    equal(trigger == "ask", !held["selection_restriction"].nil?)
+    equal(false, held["can_resume"])
     options = ["--continue-batch", batch]
     if trigger == "ask"
       inquiry = request(@agent).dig("agent", "latest_inquiry", "id")
@@ -363,6 +384,7 @@ class QueueCliFixture
       JSON.parse((@workspace / "schedule-prompts.jsonl").read.lines.last).include?(later)
     end
     assert(select("process", [keep], ids, *options, status: 1)["error"].include?("HTTP 409"))
+    equal("Wait for the agent to finish.", snapshot["selection_restriction"])
     prompt = JSON.parse((@workspace / "schedule-prompts.jsonl").read.lines.last)
     assert(prompt.include?("Which fixture option?")) if trigger == "ask"
     assert(prompt.index(first) < prompt.index(later))
@@ -385,6 +407,7 @@ class QueueCliFixture
         state if state.dig("queue_work", "state") == "failed"
       end
       later = enqueue("Later fixture instruction", delay: 3600)
+      equal(nil, snapshot["selection_restriction"])
       request("#{@queue}/discard", { "reason" => "Stale fixture",
                                      "expected_revision" => failed["revision"],
                                      "expected_batch_id" => failed.dig("queue_work", "batch_id") }, status: 409)

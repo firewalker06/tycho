@@ -2,7 +2,8 @@
 
 module TnextPromptQueue
   SETTLED_QUEUE_STATES = %w[completed removed discarded].freeze
-  RECOVERY_QUEUE_STATES = %w[failed blocked input_required stopped open].freeze
+  CONTINUABLE_QUEUE_STATES = %w[failed blocked input_required stopped].freeze
+  RECOVERY_QUEUE_STATES = (CONTINUABLE_QUEUE_STATES + ["open"]).freeze
   LAST_ISO8601_SECOND = 253_402_300_799
 
   # The schedule owner supplies one stable occurrence ID for each requested run.
@@ -372,6 +373,18 @@ module TnextPromptQueue
     item.merge("protected" => entry["source"] == "delegation_callback")
   end
 
+  def queue_selection_restriction(record, batch)
+    return "Wait for the agent to finish." if TnextAgentRunHistory::ACTIVE_PHASES.include?(record["phase"])
+    return "Answer the inquiry to process queued messages." if current_inquiry(record)
+    return "Process the saved answer first." if pending_inquiry_answer(record)
+    return "Restore the queue workspace to process messages." unless queue_workspace_available?(record)
+    return "Resolve context replacement before processing messages." if record["context_pending_at"] || record["context_replacement_recovery"]
+    return unless batch
+    return if CONTINUABLE_QUEUE_STATES.include?(queue_batch_state(record, batch))
+
+    "Process the current batch first."
+  end
+
   def queue_projection(record)
     entries = queue_entries(record).select { |entry| queue_visible?(entry) }
     paused = queue_paused?(record)
@@ -408,6 +421,7 @@ module TnextPromptQueue
                         "interrupted" => !!interrupted },
       "pause_reason" => paused && record["queue_hold_reason"],
       "can_resume" => state == "stopped" && paused && !batch && !pending_inquiry_answer(record) && !recovery_entry(record) && queue_workspace_available?(record),
+      "selection_restriction" => (queue_selection_restriction(record, batch) unless waiting.empty?),
       "processing_stopped" => state == "stopped",
       "blocked_by_inquiry" => !current_inquiry(record).nil?,
       "unprocessed_reason" => interrupted ? message : nil,
