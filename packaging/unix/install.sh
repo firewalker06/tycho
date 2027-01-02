@@ -78,9 +78,9 @@ if command -v brew >/dev/null; then
       if (parts[2] < 18) print $2
     }')
   if [ -n "$old" ]; then
-    printf 'Remove Homebrew Tycho %s and its command? State and settings stay intact. [y/N] ' "$old" >&2
+    printf 'Remove Homebrew Tycho %s and its command? Other packages, state and settings stay intact. [y/N] ' "$old" >&2
     if read -r answer && [ "$answer" = y ]; then
-      brew uninstall tycho || fail "Homebrew removal failed. Installed at $link"
+      HOMEBREW_NO_AUTOREMOVE=1 brew uninstall tycho || fail "Homebrew removal failed. Installed at $link"
     fi
   fi
   if [ -n "$package" ]; then
