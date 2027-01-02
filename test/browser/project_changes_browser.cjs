@@ -433,8 +433,9 @@ async function checkConversationMenu(browser, vm, width, height) {
         assert.deepEqual(bounds, { x: 0, y: 0, width, height });
       } else {
         assert.equal(bounds.x, before.x);
+        assert.equal(bounds.y, before.y);
         assert.equal(bounds.width, before.width);
-        assert.equal(bounds.y + bounds.height, height - 24);
+        assert.equal(bounds.y + bounds.height, height - 12);
         assert(await diff.isVisible());
         assert.equal(await page.locator("#task-agent-dock").boundingBox(), null);
       }
